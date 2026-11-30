@@ -19,7 +19,6 @@ var tick := 0
 var revision := 0
 var paused_left := 0.0
 var ending := ""
-var ending_offer: Dictionary = {}
 var debug_run := false
 var _results: Dictionary = {}
 
@@ -67,8 +66,9 @@ func assign_characters() -> void:
 func can_start() -> bool:
 	if phase != "lobby": return false
 	var present := 0
-	for member: Dictionary in members.values():
-		if member["state"] == "departed": continue
+	for id: String in members:
+		var member: Dictionary = members[id]
+		if not required_at_start(id, member, host_id): continue
 		if not member["connected"] or not member["ready"]: return false
 		present += 1
 	return present >= minimum_loaded
@@ -79,9 +79,14 @@ func begin(new_epoch: String) -> bool:
 	assign_characters()
 	epoch = new_epoch
 	phase = "loading"
-	for member: Dictionary in members.values():
-		if member["state"] != "departed": member["state"] = "loading"
+	for id: String in members:
+		if required_at_start(id, members[id], host_id): members[id]["state"] = "loading"
 	return true
+
+
+## A restored spectator can reconnect at any time. The host still loads the campus.
+static func required_at_start(id: String, member: Dictionary, host: String) -> bool:
+	return member.get("state") != "departed" and (member.get("state") != "escaped" or id == host)
 
 
 func loaded(id: String) -> void:
@@ -93,8 +98,9 @@ func loaded(id: String) -> void:
 func check_loaded() -> void:
 	if phase != "loading": return
 	var present := 0
-	for member: Dictionary in members.values():
-		if member["state"] == "departed": continue
+	for id: String in members:
+		var member: Dictionary = members[id]
+		if not required_at_start(id, member, host_id): continue
 		if member["state"] != "alive" or not member["connected"]: return
 		present += 1
 	if present >= minimum_loaded: phase = "playing"
@@ -107,8 +113,7 @@ func disconnect_member(id: String) -> void:
 		return
 	members[id]["connected"] = false
 	members[id]["remaining"] = RESERVATION_SECONDS
-	if phase == "loading": members[id]["state"] = "loading"
-	ending_offer.clear()
+	if phase == "loading" and required_at_start(id, members[id], host_id): members[id]["state"] = "loading"
 	check_loaded()
 
 
@@ -125,7 +130,6 @@ func remove(id: String) -> void:
 	else:
 		members[id]["state"] = "departed"
 		members[id]["connected"] = false
-	ending_offer.clear()
 	if phase == "playing" and alive_ids().is_empty(): phase = "ended"
 
 
@@ -157,13 +161,12 @@ func elapsed(dt: float) -> Array:
 	paused_left = maxf(0.0, paused_left - dt)
 	for id: String in members:
 		var m: Dictionary = members[id]
-		if m["connected"] or m["state"] == "departed": continue
+		if m["connected"] or m["state"] in ["escaped", "departed"]: continue
 		m["remaining"] = maxf(0.0, float(m["remaining"]) - dt)
 		if m["remaining"] <= 0.0:
 			m["state"] = "departed"
 			departed.append(id)
 	if not departed.is_empty():
-		ending_offer.clear()
 		check_loaded()
 	if phase == "playing" and alive_ids().is_empty(): phase = "ended"
 	return departed
@@ -176,32 +179,17 @@ func pause(id: String, value: bool) -> bool:
 	return true
 
 
-func offer_ending(id: String, route: String, eligible: Array) -> bool:
-	if phase != "playing" or route not in ENDINGS or id not in alive_ids(): return false
-	var alive := alive_ids()
-	for who: String in alive:
-		if who not in eligible or not members[who]["connected"]: return false
-	ending_offer = {"route": route, "members": alive, "confirmed": [id]}
-	return true
-
-
-func confirm_ending(id: String, accept: bool) -> bool:
-	if ending_offer.is_empty() or id not in ending_offer["members"]: return false
-	if not accept:
-		ending_offer.clear()
-		return false
-	if id not in ending_offer["confirmed"]: ending_offer["confirmed"].append(id)
-	for who: String in ending_offer["members"]:
-		if not members[who]["connected"] or members[who]["state"] != "alive" or who not in ending_offer["confirmed"]: return false
-	ending = String(ending_offer["route"])
-	phase = "ended"
+func escape(id: String, route: String) -> bool:
+	if phase != "playing" or route not in ENDINGS or members.get(id, {}).get("state") != "alive": return false
+	members[id]["state"] = "escaped"
+	if ending.is_empty(): ending = route
+	if alive_ids().is_empty(): phase = "ended"
 	return true
 
 
 func death(id: String) -> void:
 	if not members.has(id): return
 	members[id]["state"] = "dead"
-	ending_offer.clear()
 	if alive_ids().is_empty(): phase = "ended"
 
 
@@ -216,4 +204,4 @@ func remember(id: String, sequence: int, result: Dictionary) -> void:
 
 
 func public_state() -> Dictionary:
-	return {"revision": revision, "epoch": epoch, "phase": phase, "members": members.duplicate(true), "host": host_id, "title": title, "minimum_loaded": minimum_loaded, "capacity": capacity, "difficulty": difficulty, "rules_dlc": rules_dlc, "tick": tick, "paused": paused_left, "ending": ending, "offer": ending_offer.duplicate(true), "debug": debug_run}
+	return {"revision": revision, "epoch": epoch, "phase": phase, "members": members.duplicate(true), "host": host_id, "title": title, "minimum_loaded": minimum_loaded, "capacity": capacity, "difficulty": difficulty, "rules_dlc": rules_dlc, "tick": tick, "paused": paused_left, "ending": ending, "debug": debug_run}

@@ -257,7 +257,7 @@ func _process(dt: float) -> bool:
 	if ending_test and network.room != null and network.room.phase == "ended":
 		ending_wait += dt
 		if ending_wait >= (3.0 if role == "host" else 1.0):
-			check(network.room.ending == "face" and state.get("life", {}).get("ended") == "face", "real ENet client receives shared whitelist ending")
+			check(network.room.ending == "face" and state.get("life", {}).get("ended") == "face", "real ENet client receives its personal whitelist ending")
 			var notes: Dictionary = state.session.modules["story.investigation"].data.entries
 			check(notes.has("paper:lesson:B") and not notes.has("paper:lesson:A"), "reconnected clients receive the same performed paper experiment")
 			if role == "guest-1": check(network.local_id == saved_identity, "route survives original-member reconnect")
@@ -265,7 +265,7 @@ func _process(dt: float) -> bool:
 	if _play_interval_complete():
 		if ending_test and role == "host":
 			var route := network.simulation.shared[&"story.routes"] as RoutesModule
-			print("ENDING TRACE: ", {"stage": stage, "hacked": route.hacked, "data": route.data_synced, "reconnected": original_guest_reconnected, "qualified": network.simulation.gameplay.qualified, "offer": network.room.ending_offer, "choices": network.simulation.actor(network.local_id).choice})
+			print("ENDING TRACE: ", {"stage": stage, "hacked": route.hacked, "data": route.data_synced, "reconnected": original_guest_reconnected, "members": network.room.members, "choices": network.simulation.actor(network.local_id).choice})
 		check(snapshots > 10, "received repeated baselines")
 		check(motions > 40, "received motion over unreliable ENet")
 		check(not ending_test and network.room != null and network.room.phase == "playing", "room stays running / ending completes before timeout")
@@ -496,14 +496,14 @@ func _ending_member(dt: float) -> void:
 			network.command("choice", {"scene": state.scene, "choice_id": choice.id, "index": 1})
 		elif not state.session.modules["story.investigation"].data.entries.has("paper:lesson:B"):
 			network.command("interact", {"scene": state.scene})
-	if role == "host" and not choice.is_empty() and choice.get("source") == "routes" and int(choice["id"]) != last_choice:
+	if not choice.is_empty() and choice.get("source") == "routes" and int(choice["id"]) != last_choice:
 		last_choice = int(choice["id"])
 		var route: Dictionary = state["session"]["modules"]["story.routes"]["data"]
 		var quiz: Dictionary = route["face_quiz"]
 		var answer := 0 if int(quiz["done"]) == 3 else int(RoutesModule.QUESTIONS[quiz["order"][int(quiz["done"])]] ["answer"])
 		network.command("choice", {"scene": state["scene"], "choice_id": choice["id"], "index": answer})
-	if not network.room.ending_offer.is_empty() and network.local_id not in network.room.ending_offer["confirmed"]:
-		network.command("ending_confirm", {"scene": state["scene"], "offer_id": network.room.ending_offer.get("id", ""), "accept": true})
+	if role != "host" and choice.is_empty() and state.session.world_id == "out" and network.room.members[network.room.host_id].state == "escaped" and state.life.ended.is_empty():
+		network.command("interact", {"scene": state["scene"]})
 
 
 func _soak_scenario() -> void:

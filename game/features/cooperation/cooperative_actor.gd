@@ -25,6 +25,7 @@ var command_sequence := -1
 var input_age := 0.0
 var input := {"x": 0.0, "y": 0.0, "yaw": 0.0, "pitch": 0.0, "run": false}
 var held_phone := false
+var rest_cool: Dictionary = {}
 var gesture_until := 0
 var moving := false
 var running := false
@@ -189,7 +190,7 @@ func capture() -> Dictionary:
 	return {"session": session.capture(pose), "scene": scene_version, "seamless": seamless_from >= 0, "seat": own_seat, "input_seq": input_sequence, "command_seq": command_sequence,
 		"life": {"dead": fate().dead, "ended": fate().ended, "fx": fate().death_fx, "msg": fate().death_msg, "source": fate().death_source, "wake": fate().wake_pending, "elapsed": death_elapsed},
 		"choice": choice.duplicate(true), "terminal": terminal, "mic": mic, "activities": activities.capture(), "phone_uid": phone_uid, "special_return": special_return.duplicate(true), "hidden_history": hidden_history.duplicate(), "tunnel_return": tunnel_return.duplicate(true), "locker": {"t": locker.t, "stage": locker.stage}, "vehicle": vehicle, "events": events.duplicate(true), "event_seq": event_sequence,
-		"search": bag()._job.duplicate(true), "pending": pending.duplicate(true), "runtime": runtime.duplicate(true)}
+		"search": bag()._job.duplicate(true), "pending": pending.duplicate(true), "runtime": runtime.duplicate(true), "rest_cool": rest_cool.duplicate()}
 
 
 func restore(data: Dictionary) -> void:
@@ -221,6 +222,9 @@ func restore(data: Dictionary) -> void:
 	events = data.get("events", []).duplicate(true)
 	event_sequence = int(data.get("event_seq", 0))
 	bag()._job = data.get("search", {}).duplicate(true)
+	rest_cool = data.get("rest_cool", (feature(&"campus.facilities") as FacilitiesModule).act_cool).duplicate()
+	for key: String in rest_cool.keys():
+		if not FacilitiesModule.SAN_ACTS.has(key): rest_cool.erase(key)
 	pending = data.get("pending", []).duplicate(true)
 	for key: String in data.get("runtime", {}):
 		var m := feature(StringName(key))

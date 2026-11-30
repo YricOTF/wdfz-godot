@@ -17,7 +17,7 @@ static func base(a: CooperativeActor) -> Dictionary:
 	var meal := false
 	for m: Array in CampusData.campus().get("meals", []):
 		if s.tsec >= float(m[0]) and s.tsec < float(m[1]): meal = true
-	var ctx := {"cooperative": true, "scene": a.location(), "world_id": a.location(), "x": w.x, "y": w.y, "w": w, "height": float(a.pose["position"][1]),
+	var ctx := {"cooperative": true, "rest_cool": a.rest_cool, "scene": a.location(), "world_id": a.location(), "x": w.x, "y": w.y, "w": w, "height": float(a.pose["position"][1]),
 		"ang": CampusGeometry.ang_from_yaw(float(a.pose["yaw"])), "pitch": float(a.pose["pitch"]), "tsec": s.tsec, "day": s.day,
 		"clock": clock, "game_clock": clock, "dead": a.fate().dead, "diff": a.fate().diff,
 		"moving": a.moving, "running": a.running, "run": a.running, "seated": s.seated, "san": s.san, "viol": s.viol,

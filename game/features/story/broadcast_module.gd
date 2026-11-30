@@ -522,11 +522,11 @@ func cover() -> bool:
 	return not p.is_empty() and String(_c.get("scene", "")) == "out" and _here().distance_to(Vector2(float(p["x"]), float(p["y"]))) <= 34.0
 
 
-func try_exit() -> bool:
+func try_exit(stop_crowd: bool = true) -> bool:
 	var gate: Vector2 = _c.get("gate_n", Vector2(1028, 190))
 	if bool(_c.get("dead", false)) or b["phase"] != "bell" or int(b["completed"]) != 4 or not cover() or _here().distance_to(gate) > 45.0:
 		return false
-	stop()
+	if stop_crowd: stop()
 	_emit("ending", {"id": "dismissal"})
 	return true
 

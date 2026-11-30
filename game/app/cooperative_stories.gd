@@ -154,7 +154,7 @@ func flush(a: CooperativeActor, source: String) -> void:
 				if e["settle"]:
 					a.school().change_san(snappedf(52.0 * float(a.school().pressure()["rest"]), .1))
 					a.school().add_violation(15)
-					(a.feature(&"campus.facilities") as FacilitiesModule).act_cool["sleep"] = a.school().game_clock() + 200
+					a.rest_cool["sleep"] = a.school().game_clock() + 200
 					a.event("notice", {"text": "我在宿舍醒来。队友没有离开，校园时间仍在继续。"})
 			"ending":
 				a.hidden_history[String(e["id"])] = true
@@ -163,10 +163,8 @@ func flush(a: CooperativeActor, source: String) -> void:
 					a.school().start_seated("teach1")
 					a.event("notice", {"text": "《管制刀具》· 小刀被收走。你在自己的座位醒来，队友仍在行动。"})
 				else:
-					# The room keeps running until every teammate agrees; do not leave
-					# an actor in an already-cleared dream that wakes at the default dorm.
 					if e["id"] == "inception": _return_from_dream(a, e["from"])
-					game._offer_ending(a, e["id"])
+					game.finish_route(a, e["id"])
 			"kill":
 				game.kill(a, String(e.get("msg", e.get("text", ""))), e["fx"], e["source"], false)
 				if source == "gaze": (a.feature(&"story.window_gaze") as WindowGazeModule).after_kill(a.fate().dead)

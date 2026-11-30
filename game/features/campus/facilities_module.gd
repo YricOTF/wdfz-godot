@@ -230,9 +230,9 @@ func rest_out(w: Vector2) -> String:
 	return ""
 
 
-static func rest_hint(key: String) -> String:
+static func rest_hint(key: String, cooperative: bool = false) -> String:
 	var a: Dictionary = SAN_ACTS[key]
-	return "%s（%d 分钟）" % [a["n"], int(a["min"])]
+	return String(a["n"]) if cooperative else "%s（%d 分钟）" % [a["n"], int(a["min"])]
 
 
 func rest(key: String) -> void:
@@ -242,15 +242,17 @@ func rest(key: String) -> void:
 	if (_c.get("closed", []) as Array).has(key):
 		_say(DayModule.CLOSED_MSG.get(key, "我：门锁着。"))
 		return
-	if act_cool.has(key) and _clock() < float(act_cool[key]):
+	var cooldowns: Dictionary = _c.get("rest_cool", act_cool)
+	if cooldowns.has(key) and _clock() < float(cooldowns[key]):
 		_say("我：刚做过。现在没那个心情。")
 		return
 	if rest_intercept.is_valid() and bool(rest_intercept.call(key)):
 		return
-	_emit("advance", {"minutes": float(a["min"])})
+	var minutes := 0.0 if _c.get("cooperative", false) else float(a["min"])
+	if minutes > 0.0: _emit("advance", {"minutes": minutes})
 	_emit("rest_gain", {"base":float(a["san"])}) # The app applies pressure after advance, including a midnight boundary.
 	# Cooldown starts at the destination clock, including 01:00 -> 07:20.
-	var remaining:=float(a["min"])
+	var remaining := minutes
 	var time:=float(_c.get("tsec",700.0))
 	var day:=int(_c.get("day",1))
 	while remaining>0:
@@ -258,10 +260,10 @@ func rest(key: String) -> void:
 		time=slice["time"]
 		day=slice["day"]
 		remaining=slice["remaining"]
-	act_cool[key] = SchoolClock.continuous(day,time)+float(a["cd"])
+	cooldowns[key] = SchoolClock.continuous(day,time)+float(a["cd"])
 	_emit("fact", {"key": key})
 	_emit("stamina", {"amount": 25.0})
-	_emit("skip", {"minutes": float(a["min"]), "name": String(a["n"])})
+	if minutes > 0.0: _emit("skip", {"minutes": minutes, "name": String(a["n"])})
 	_say(String(a["msg"]))
 	_toast(String(a["n"]) + " · 休息结束")
 
@@ -271,7 +273,7 @@ func rest(key: String) -> void:
 func hint(room: Variant, ch: String) -> String:
 	var r := rest_for(room, ch)
 	if r != "":
-		return rest_hint(r)
+		return rest_hint(r, bool(_c.get("cooperative", false)))
 	var host := String(room.get("host", "")) if room != null else ""
 	match ch:
 		"k":
@@ -555,7 +557,8 @@ func _canteen_window() -> void:
 		_say("我：窗口里的人头也不抬：「饭点过了。要吃，拿钱来。」")
 		return
 	_pending = {"kind": "meal"}
-	_emit("choice", {"text": "窗口里还剩一点饭菜。「一个硬币一份。」", "labels": ["投一枚硬币买饭（游戏时间 10 分钟）", "算了"]})
+	var buy := "投一枚硬币买饭" if _c.get("cooperative", false) else "投一枚硬币买饭（游戏时间 10 分钟）"
+	_emit("choice", {"text": "窗口里还剩一点饭菜。「一个硬币一份。」", "labels": [buy, "算了"]})
 
 
 func _vending() -> void:

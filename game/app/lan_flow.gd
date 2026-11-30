@@ -14,11 +14,9 @@ var _input_window: Array = []
 var _seen_event := 0
 var _shown_choice := -1
 var _last_motion := -1
-var _special_choice := ""
 var _game_id := ""
 var _maze_fx: MazeFx
 var _snake_direction := Vector2i.ZERO
-var _special_id := ""
 var _paused := false
 var _lost := false
 var _installed := false
@@ -39,9 +37,7 @@ var _patrol_sample: Variant = null
 var _anchored: Variant = null
 var prediction := LanPrediction.new()
 var _mic: MicPanel
-var _time_prompt := ""
-var _ending_prompt := ""
-var _board_prompt := ""
+var _dismissed_terminal: Variant = null
 var _recorded := false
 var _pointer_inside := false
 var remote := TerracottaSession.new()
@@ -106,10 +102,6 @@ func _ready() -> void:
 			network.room.difficulty = difficulty
 			network._publish_room())
 	panel.save_requested.connect(network.save)
-	panel.ending_requested.connect(func() -> void:
-		panel.hide()
-		resume()
-		send("ending_request"))
 	panel.debug_requested.connect(func(action: String, fields: Dictionary) -> void: send(action, fields))
 	panel.give_requested.connect(func(target: String, item: String) -> void: send("give", {"to": target, "item": item}))
 	network.discovery.found.connect(panel.found)
@@ -381,6 +373,8 @@ func _room_changed(state: Dictionary) -> void:
 		if network.is_ready(): cover.set_progress(1.0, "本机准备完毕 · 等待队员")
 	if phase == "playing" and _installed and not _paused and not _lost:
 		_enter_ready_room()
+	if _ended_seen and is_instance_valid(app.ui.ending_panel) and (app.ui.ending_panel.visible or _spectating):
+		_watch.visible = not network.room.alive_ids().is_empty()
 
 
 func _loading_cover(stage: String) -> LoadingScreen:
@@ -413,16 +407,11 @@ func send(action: String, fields: Dictionary = {}) -> void:
 	fields["scene"] = _scene
 	if action in ["cancel", "terminal", "mic"] and not fields.has("operation_id"): fields["operation_id"] = current.get("operation_id", "")
 	if action in ["choice", "cancel"] and not fields.has("choice_id"): fields["choice_id"] = _shown_choice
-	if action in ["board_confirm", "time_confirm", "ending_confirm"] and not fields.has("offer_id"): fields["offer_id"] = _special_id
 	network.command(action, fields)
 
 
 func choice(index: int) -> void:
-	if _special_choice != "":
-		send(_special_choice, {"accept": index == 0})
-		_special_choice = ""
-		_special_id = ""
-	else: send("choice", {"index": index})
+	send("choice", {"index": index})
 	app.ui.hide_choice()
 	resume()
 
@@ -484,9 +473,7 @@ func stop() -> void:
 	_observing = ""
 	prediction.clear()
 	_input_window.clear()
-	_time_prompt = ""
-	_ending_prompt = ""
-	_board_prompt = ""
+	_game_id = ""
 	_recorded = false
 	_input_seq = 0
 	_remote_token = ""
@@ -505,12 +492,8 @@ func stop() -> void:
 
 func _reset_local_modals() -> void:
 	if app.exam_flow.active(): app._cancel_cinematics()
-	_special_choice = ""
-	_special_id = ""
 	_shown_choice = -1
-	_time_prompt = ""
-	_ending_prompt = ""
-	_board_prompt = ""
+	_dismissed_terminal = null
 	if not is_instance_valid(app.ui) or not app.ui.is_inside_tree(): return
 	app.ui.hide_choice()
 	app.ui.hide_bag()
@@ -594,6 +577,7 @@ func _snapshot(data: Dictionary) -> void:
 		app.phone().page = phone_page if same_phone else "home"
 		app.session.clock.restore(source["clock"])
 		app.session.character_id = StudentCast.resolve(source.get("character"))
+	var boarded: bool = data.get("vehicle", false) and not current.get("vehicle", false)
 	current = data
 	if network.room.phase == "playing" and not _lost and not _spectating and network.is_ready():
 		app.exam_flow.team_state(bool(data.get("exam_pending", false)), float(data.get("exam_left", -1.0)))
@@ -602,7 +586,7 @@ func _snapshot(data: Dictionary) -> void:
 	if is_instance_valid(app._mates_nodes) and not app._mates_nodes._echoes.is_empty():
 		for person: Dictionary in data.get("team", {}).values():
 			if person.get("seated", false): app._mates_nodes.clear_seat_witness(person.get("seat_id", ""))
-	if network.room.phase == "ended" and not _recorded:
+	if (not String(data["life"]["ended"]).is_empty() or network.room.phase == "ended") and not _recorded:
 		_recorded = true
 		var error := network.store.result(network.room.public_state(), network.local_id, data["life"])
 		if not error.is_empty(): app.ui.show_notice(error)
@@ -647,13 +631,14 @@ func _snapshot(data: Dictionary) -> void:
 	var view_changed: bool = first or member != _view_member or next_scene != _view_scene or app.session.world_id != source["world_id"]
 	if view_changed:
 		_place_view(member, next_scene, String(source["world_id"]), source["player"], not first and not _spectating and view.get("seamless", false))
+	if boarded: _reset_local_modals()
+	if app._drive_view != null and not current.get("vehicle", false): app._leave_drive()
 	if app.story().dead and app.story().ended.is_empty() and not _death_seen:
 		_death_seen = true
 		_death_t = 0.0
 		app.player.enabled = false
 		app.player.clear_input()
-		app.ui.hide_choice()
-		app.ui.hide_bag()
+		_reset_local_modals()
 		app.audio.death(app.story().death_fx)
 		app._start_death_cg(DeathCG.resolve(app.story().death_source, app.story().death_fx))
 	elif not app.story().dead and _death_seen:
@@ -663,6 +648,7 @@ func _snapshot(data: Dictionary) -> void:
 		resume()
 	if app.story().ended != "" and not _ended_seen:
 		_ended_seen = true
+		_reset_local_modals()
 		app.player.enabled = false
 		_watch.hide()
 		app.ui.hide_death()
@@ -673,33 +659,23 @@ func _snapshot(data: Dictionary) -> void:
 		var ending_session := app.session
 		var show_card := func() -> void:
 			if app.session != ending_session or network.room == null: return
-			app.ui.show_ending(String(card.get("title", "合作通关")), String(card.tag) if absorbed else "合作通关", card.get("lines", []), "本局为局域网合作，个人记录与单人分开。", PackedStringArray(), "", card.get("memory", ending_id), card.get("evidence", {}))
-			_watch.visible = absorbed and not network.room.alive_ids().is_empty()
+			var meta := "本次结果已记录。"
+			if not network.room.alive_ids().is_empty():
+				meta = "队友仍在探索。你可以留下观战。"
+				if network.transport.serving: meta += "房主返回主菜单会关闭房间。"
+			app.ui.show_ending(String(card.get("title", "合作通关")), String(card.get("tag", "")), card.get("lines", []), meta, PackedStringArray(), "", card.get("memory", ending_id), card.get("evidence", {}))
+			_watch.visible = not network.room.alive_ids().is_empty()
 			if _watch.visible: _watch.move_to_front()
 		var evidence: Dictionary = card.get("evidence", {})
 		var cut := ending_id if absorbed else (EndingCut.PAPER_REVIEW if evidence.has("sample") else "")
 		if cut.is_empty() or not app._play_ending_cut(cut, evidence, show_card):
 			if absorbed: app._show_false_normal()
 			show_card.call()
+	_sync_modals()
 	for event: Dictionary in data.get("events", []):
 		if int(event["seq"]) <= _seen_event: continue
 		_seen_event = int(event["seq"])
 		_event(event)
-	var choice_data: Dictionary = data.get("choice", {})
-	if choice_data.is_empty() and _shown_choice >= 0:
-		_shown_choice = -1
-		if _special_choice.is_empty(): app.ui.hide_choice()
-	if not choice_data.is_empty() and int(choice_data.get("id", -1)) != _shown_choice:
-		_shown_choice = int(choice_data["id"])
-		app.ui.show_choice(String(choice_data.get("text", "请选择")), choice_data.get("labels", []), true)
-		app.player.enabled = false
-		app.player.clear_input()
-		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	if bool(data.get("terminal", false)):
-		app.ui.show_terminal("\n".join(PackedStringArray(app.phone().puzzle["history"])), app.phone().status_text())
-		app.player.enabled = false
-		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	_update_offers()
 	# Network snapshots update world state. Local view culling runs through prefetch,
 	# so packets cannot alternate between eye-height and body-height region lists.
 	if not view_changed: app._sync_world(false)
@@ -708,14 +684,7 @@ func _snapshot(data: Dictionary) -> void:
 		panel.inventory(app._bag_entries())
 		panel.show_team(data.get("team", {}))
 	_sync_input()
-	var activity: Dictionary = data.get("activities", {})
-	if not activity.is_empty():
-		var id := String(activity["id"])
-		if activity["game"] == "snake" and id != _game_id: app._start_snake()
-		elif activity["game"] != "snake" and app.snake_open(): app._stop_snake(true)
-		_game_id = id
-		CooperativeActivities.display(activity, app.phone().plane, app._snake)
-		if app._snake_panel != null: app._snake_panel.board.queue_redraw()
+	_sync_activity(data.get("activities", {}))
 	if app.phone_open(): app._phone_paint()
 	if not first and network.room.phase == "playing":
 		_longest_snapshot_us = maxi(_longest_snapshot_us, Time.get_ticks_usec() - started_at)
@@ -824,43 +793,51 @@ func _event(e: Dictionary) -> void:
 					app.audio.play("threat.breath", {"k": 0.7})
 					app.ui.show_notice("我：耳朵后面有呼吸声。")
 				"push": app.ui.show_notice("我撞开柜门跌了出来——柜子里什么也没有。")
-		"phone": app._open_phone()
+		"phone":
+			if not app.story().over() and not current.get("vehicle", false): app._open_phone()
 		"mic": open_mic()
 
 
-func _update_offers() -> void:
-	if app.story().over(): return
-	var offers: Array = [
-		["ending_confirm", network.room.ending_offer, "队友已完成逃离条件。确认后一起离开校园？", ["确认逃离", "暂时留下"]],
-		["time_confirm", current.get("time_offer", {}), "全队一起等待 %d 个游戏分钟？全员同意后才结算奖励与时间。" % int(current.get("time_offer", {}).get("minutes", 0)), ["同意等待", "继续探索"]],
-		["board_confirm", current.get("boarding", {}), "确认上车后，一人驾驶，全队共同面对追逐。", ["确认上车", "暂不上车"]]]
-	var live := false
-	for offer: Array in offers:
-		var info: Dictionary = offer[1]
-		if offer[0] == _special_choice and info.get("id") == _special_id: live = true
-	if not _special_choice.is_empty() and not live:
-		_special_choice = ""
-		_special_id = ""
+func _sync_modals() -> void:
+	if app.story().over() or _spectating or _paused or current.get("vehicle", false): return
+	var data: Dictionary = current.get("choice", {})
+	if data.is_empty() and _shown_choice >= 0:
+		_shown_choice = -1
 		app.ui.hide_choice()
-	if app.ui.notes_open() or not current.get("choice", {}).is_empty() or app.ui.choice_open() or app.ui.terminal_open(): return
-	for offer: Array in offers:
-		var info: Dictionary = offer[1]
-		if info.is_empty() or network.local_id in info.get("confirmed", []): continue
-		var key := String(info.get("id", str(info.get("expires", ""))))
-		var shown := _ending_prompt if offer[0] == "ending_confirm" else (_time_prompt if offer[0] == "time_confirm" else _board_prompt)
-		if shown == key: continue
-		if offer[0] == "ending_confirm": _ending_prompt = key
-		elif offer[0] == "time_confirm": _time_prompt = key
-		else: _board_prompt = key
-		_special_choice = offer[0]
-		_special_id = String(info.get("id", ""))
-		app.ui.hide_bag()
+	if not current.get("terminal", false):
+		_dismissed_terminal = null
+		if app.ui.terminal_open(): app.ui.hide_terminal()
+	elif current.get("operation_id", "") != _dismissed_terminal:
 		app._close_phone()
-		app.ui.show_choice(offer[2], offer[3], false)
-		app.player.enabled = false
-		app.player.clear_input()
-		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		app.ui.hide_bag()
+		app.phone().set_context(app._phone_context())
+		app._paint_terminal()
 		return
+	if data.is_empty() or int(data["id"]) == _shown_choice or app.phone_open() or app.ui.bag_open() or app.ui.notes_open() or app.snake_open(): return
+	_shown_choice = int(data["id"])
+	app.ui.show_choice(String(data.get("text", "请选择")), data.get("labels", []), true)
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
+func close_terminal() -> void:
+	_dismissed_terminal = current.get("operation_id", "")
+	app.ui.hide_terminal()
+	send("cancel")
+	resume()
+
+
+func _sync_activity(activity: Dictionary) -> void:
+	var id := String(activity.get("id", ""))
+	var game := String(activity.get("game", ""))
+	if game == "plane" and not (app.phone_open() and app.phone().page == "plane") and id != _game_id:
+		# The phone can close before the start acknowledgement arrives.
+		send("game_close", {"game_id": id})
+	if game == "snake" and id != _game_id: app._start_snake()
+	elif game != "snake" and app.snake_open(): app._stop_snake(true)
+	_game_id = id
+	if not activity.is_empty(): CooperativeActivities.display(activity, app.phone().plane, app._snake)
+	if app.phone_open() and app.phone().page == "plane" and game.is_empty() and app._phone_danger(): app._phone_select("home")
+	if app._snake_panel != null: app._snake_panel.board.queue_redraw()
 
 
 func _motion(data: Dictionary) -> void:
@@ -983,8 +960,10 @@ func _refresh_diagnostics() -> void:
 func _step_input(dt: float) -> void:
 	var player := app.player
 	var vehicle := bool(current.get("vehicle", false))
-	var active := (player.enabled or vehicle) and not _paused and not player.debug_frozen
+	var active := player.enabled and not _paused and not player.debug_frozen and not vehicle
 	var axis := player.movement_axis() if active else Vector2.ZERO
+	if vehicle and current.get("driver") == network.local_id and not _paused and not player.debug_frozen:
+		axis = app._drive_axis()
 	var intent := Basis(Vector3.UP, player.rotation.y) * Vector3(axis.x, 0, axis.y)
 	# If the host stalls, continue resending the recent ticks until it catches up.
 	# Capping prediction also bounds the amount of stale movement on release.
@@ -1037,6 +1016,12 @@ func _physics_process(dt: float) -> void:
 	_presented_frame = frame
 	var elapsed := _presentation_elapsed
 	_presentation_elapsed = 0.0
+	if bool(current.get("vehicle", false)) and app.garage().chase != null and not _spectating:
+		var driver: bool = current.get("driver") == network.local_id
+		app._show_drive(driver)
+		app._present_drive(app.garage().chase, " · 驾驶" if driver else " · 乘客")
+		return
+	if app._drive_view != null: app._leave_drive()
 	_present(elapsed)
 	if is_instance_valid(_mic) and _mic.visible:
 		var radio := app.broadcast()
@@ -1044,20 +1029,6 @@ func _physics_process(dt: float) -> void:
 		var names: Array = []
 		for id: String in radio.papers(): names.append([id, app.items().item_name(id)])
 		_mic.paint(names, String(radio.b["selected"]), radio.paper_text(String(radio.b["selected"])) if radio.papers().has(String(radio.b["selected"])) else "请选择通知稿", "按住朗读，松开暂停", float(current.get("radio_live", {}).get("progress", 0)), radio.reading_seconds(), bool(current.get("radio_live", {}).get("held", false)), not radio.papers().is_empty())
-	if bool(current.get("vehicle", false)) and app.garage().chase != null and not _spectating:
-		if app._drive_view == null:
-			app._drive_view = CarChaseView.new()
-			app._drive_view.position = Vector3(0, 400, 0)
-			app.add_child(app._drive_view)
-			app._campus_world().hide()
-		var chase: Dictionary = app.garage().chase
-		app._drive_view.update(chase)
-		var eye := app._drive_view.position + CarChaseView.eye(chase)
-		app.player.global_position = eye - Vector3(0, app.player.camera.position.y, 0)
-		app.player.rotation.y = 0.0
-		app.player.set_pitch(-0.04)
-		app.ui.show_status("校外道路 · " + ("驾驶" if current.get("driver") == network.local_id else "乘客"), "速度 %d · 车况 %d/3 · %d%%" % [roundi(float(chase["speed"]) * 3.6), int(chase["hp"]), roundi(float(chase["distance"]) / CarChaseRules.DISTANCE * 100.0)], "", "")
-	elif app._drive_view != null: app._leave_drive()
 
 
 func _clear_maze_fx() -> void:
@@ -1087,6 +1058,7 @@ func _present(dt: float) -> void:
 	var pose := app.player.capture_pose()
 	var room: Variant = app.campus().room(app.session.world_id)
 	app.phone().set_context(app._phone_context())
+	app.facilities().set_context(app._facility_context())
 	app.patrol().set_context(app._patrol_context(room, pose))
 	app.anomaly().set_context(app._anomaly_context(room, pose))
 	app.broadcast().set_context(app._broadcast_context())
@@ -1100,7 +1072,9 @@ func _present(dt: float) -> void:
 	app.player.camera.get_node("Torch").visible = app.items().torch_on
 	var hot_names := [app.items().item_name(String(app.items().hot[0])) if app.items().hot[0] != null else "空", app.items().item_name(String(app.items().hot[1])) if app.items().hot[1] != null else "空"]
 	app.ui.show_hot("1 · %s    2 · %s" % hot_names, app.items().hot, hot_names)
-	if app.phone_open() and (not app.phone().available() or school.inspection_active() or app.story().over() or app.ui.terminal_open() or app.ui.choice_open() or app._phone_danger()): app._close_phone()
+	if app.phone_open():
+		if not app.phone().available(): app._close_phone(true)
+		elif app.phone().page == "plane" and (app._phone_danger() or school.inspection_active()): app._phone_select("home")
 	if app._chalk_step(dt, app.anomaly(), school, room, pose) and app.anomaly().warning_visible() and not app.anomaly().pre_told: send("warning_seen")
 	app._phantom_step(dt, school, room, pose, app.anomaly())
 	app._show_plane(app.paper())

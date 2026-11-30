@@ -212,6 +212,8 @@ func test_app_actions() -> void:
 	app.audio.stop_audition()
 	app.debug_panel.dismiss()
 	app.player.enabled = false  # Driving deliberately disables walking, not the UI joystick.
+	app.ui.set_drive_controls("driver")
+	await _frames(2)
 	var stick := app.ui.stick
 	var at := stick.get_global_rect().get_center()
 	await _finger(6,at+Vector2(30,-50),true)
@@ -221,8 +223,21 @@ func test_app_actions() -> void:
 	drive = app._drive_input()
 	check(not drive.throttle and drive.braking and float(drive.steering) < 0,"pulling the joystick back brakes, matching the reference car controls")
 	await _finger(6,at,false)
-	app.ui.clear_touch()
 	check(app._drive_input() == {"throttle":false,"braking":false,"steering":0.0},"release clears every touch driving input")
+	var gas := app.ui._drive_pedals.get_node("Accelerate") as Control
+	var brake := app.ui._drive_pedals.get_node("Brake") as Control
+	await _finger(6, at + Vector2(26, 0), true)
+	await _finger(7, gas.get_global_rect().get_center(), true)
+	check(app._drive_input().throttle and app._drive_input().steering > .2, "a second finger can hold the accelerator while steering")
+	await _finger(7, brake.get_global_rect().get_center(), false)
+	check(not app._drive_input().throttle and app._drive_input().steering > .2, "lifting the accelerator finger outside its button releases the pedal")
+	await _finger(8, brake.get_global_rect().get_center(), true)
+	check(app._drive_input().braking, "the brake pedal can be held while steering")
+	app.ui.set_drive_controls("passenger")
+	check(app.ui.drive_touch().is_zero_approx() and not gas.is_visible_in_tree(), "changing to passenger releases controls and hides the pedals")
+	await _finger(8, brake.get_global_rect().get_center(), false)
+	await _finger(6, at, false)
+	app.ui.set_drive_controls("")
 	app.pause_game()
 	app.ui.show_settings(app.settings.values)
 	app.ui.show_touch_layout_editor()

@@ -78,7 +78,8 @@ func active_actors() -> Array:
 func normalize_members() -> void:
 	if room == null or room.phase != "playing": return
 	for a: CooperativeActor in active_actors():
-		room.members[a.id]["state"] = "dead" if a.fate().dead and not a.fate().wake_pending else "alive"
+		if a.fate().ended in CooperativeRoom.ENDINGS: room.members[a.id]["state"] = "escaped"
+		else: room.members[a.id]["state"] = "dead" if a.fate().dead and not a.fate().wake_pending else "alive"
 	if room.alive_ids().is_empty(): room.phase = "ended"
 
 
@@ -211,13 +212,10 @@ func tick(dt: float) -> void:
 		_advance_exams(Time.get_unix_time_from_system())
 		if exam_pending(): return
 	if exam_window: _finish_offline_exams(Time.get_unix_time_from_system())
-	for i in 6 if gameplay.studying() else 1:
-		if room.phase != "playing": break
-		if i > 0 and not gameplay.studying(): break
-		_step(dt, i == 0)
+	_step(dt)
 
 
-func _step(dt: float, physics_tick: bool = true) -> void:
+func _step(dt: float) -> void:
 	var started := Time.get_ticks_usec()
 	for key: String in lease_info.keys():
 		if not lease_info.has(key): continue
@@ -238,11 +236,11 @@ func _step(dt: float, physics_tick: bool = true) -> void:
 	var active: Array = []
 	for id: String in actors:
 		var a: CooperativeActor = actors[id]
-		if room.members[id]["state"] == "departed": continue
+		if room.members[id]["state"] in ["departed", "escaped"]: continue
 		a.input_age += dt
 		a.enter_cool = maxf(0.0, a.enter_cool - dt)
 		if a.input_age > 0.25 or not room.members[id]["connected"]: a.clear_input()
-		if physics_tick: a.consume_input(id != room.host_id)
+		a.consume_input(id != room.host_id)
 		a.school().advance_game_time(minutes)
 		a.session.clock.advance(dt)
 		if a.school().seated and (absf(float(a.input["x"])) + absf(float(a.input["y"]))) > 0.08 and a.choice.is_empty():
@@ -251,7 +249,7 @@ func _step(dt: float, physics_tick: bool = true) -> void:
 		physics.advance(a, dt)
 		active.append(CooperativePhysics.instance_key(a))
 		gameplay.personal(a, dt)
-		if not CooperativePhysics.private_world(a.location()): contexts[id] = CooperativeContext.patrol(a)
+		if not a.vehicle and not CooperativePhysics.private_world(a.location()): contexts[id] = CooperativeContext.patrol(a)
 	var personal_end := Time.get_ticks_usec()
 	for e: Dictionary in patrol.step(dt, actors, contexts):
 		if actors.has(e["member"]): gameplay.apply_event(actors[e["member"]], "patrol", e)
@@ -264,7 +262,7 @@ func _step(dt: float, physics_tick: bool = true) -> void:
 		a.bag().desk_used = inventory.containers["desk_used"]
 		if not a.fate().over():
 			for death: Dictionary in a.school().take_deaths(): gameplay.kill(a, String(death["msg"]), String(death["fx"]), String(death["source"]))
-		if not a.fate().over() and a.choice.is_empty():
+		if not a.fate().over() and not a.vehicle and a.choice.is_empty():
 			var crossed := campus().crossing(a.location(), a.pose)
 			if not crossed.is_empty(): travel(a, String(crossed["world"]), crossed["pose"], true)
 		for text: String in a.bag().take_notices(): a.event("notice", {"text": text})
@@ -316,7 +314,7 @@ func command(id: String, data: Dictionary) -> Dictionary:
 	if sequence <= a.command_sequence or sequence < 0: return {"ok": false, "error": "操作已过期。"}
 	a.command_sequence = sequence
 	var result := {"ok": false, "error": "当前无法操作。"}
-	if data.get("action") == "spectate" and data.get("target") is String and a.fate().dead and not a.fate().wake_pending:
+	if data.get("action") == "spectate" and data.get("target") is String and a.fate().over() and not a.fate().wake_pending:
 		var who := String(data.get("target", ""))
 		if who in room.alive_ids():
 			spectators[id] = who
@@ -331,7 +329,7 @@ func command(id: String, data: Dictionary) -> Dictionary:
 
 
 func input(id: String, data: Dictionary) -> void:
-	if not is_participating(id) or room.phase != "playing" or room.paused_left > 0 or data.get("epoch") != room.epoch or not room.members[id]["connected"]: return
+	if not is_participating(id) or actor(id).fate().over() or room.phase != "playing" or room.paused_left > 0 or data.get("epoch") != room.epoch or not room.members[id]["connected"]: return
 	if exam_pending(): return
 	if data.has("frames"):
 		actors[id].queue_inputs(LanProtocol.inputs(data), data.get("phone") == true and actor(id).bag().has("phone"))
@@ -359,7 +357,8 @@ func motion(for_id: String) -> Dictionary:
 	if observing != "": viewer = actor(observing)
 	for id: String in actors:
 		var a: CooperativeActor = actors[id]
-		if room.members[id]["state"] == "departed": continue
+		if room.members[id]["state"] in ["departed", "escaped"]: continue
+		if a.vehicle and not viewer.vehicle: continue
 		var common := physics.space != null and physics.space.contains(a.location()) and physics.space.contains(viewer.location())
 		if id != viewer.id and (CooperativePhysics.private_world(a.location()) or CooperativePhysics.private_world(viewer.location())): continue
 		if id != for_id and a.location() != viewer.location() and not common: continue
@@ -418,10 +417,8 @@ func state_for(id: String) -> Dictionary:
 	data["item_revision"] = inventory.revision
 	data["items"] = inventory.owners.get(id, {}).duplicate()
 	data["patrol_target"] = patrol.target if room.debug_run else ""
-	data["qualified"] = gameplay.qualified.duplicate()
-	data["time_offer"] = gameplay._time_offer.duplicate(true)
+	data["cyber_unlocked"] = gameplay.cyber_unlocked
 	data["driver"] = gameplay.driver
-	data["boarding"] = gameplay.boarding.duplicate(true)
 	data["car_job"] = gameplay.garage_jobs.get(id, {}).duplicate(true)
 	data["operation_id"] = gameplay.operation_id(a)
 	data["team"] = team_for(a)
@@ -444,15 +441,15 @@ func team_for(viewer: CooperativeActor) -> Dictionary:
 	for id: String in actors:
 		if room.members[id]["state"] == "departed": continue
 		var other := actor(id)
-		var distance := physics.actor_distance(viewer, other)
+		var distance := physics.actor_distance(viewer, other) if not viewer.vehicle and not other.vehicle else INF
 		team[id] = {"seated": other.school().seated, "seat_id": other.school().seat_id, "place": other.school().place_name(other.location(), float(other.pose["position"][1])),
 			"distance": snappedf(distance, .1) if is_finite(distance) else -1.0,
-			"can_give": id != viewer.id and room.members[id]["connected"] and not viewer.fate().over() and not other.fate().over() and physics.can_exchange(viewer, other)}
+			"can_give": id != viewer.id and room.members[id]["connected"] and not viewer.fate().over() and not other.fate().over() and distance <= 2.0 and physics.can_exchange(viewer, other)}
 	return team
 
 
 func observed(id: String) -> String:
-	if not actors.has(id) or not actor(id).fate().dead or actor(id).fate().wake_pending: return ""
+	if not actors.has(id) or not actor(id).fate().over() or actor(id).fate().wake_pending: return ""
 	var alive := room.alive_ids()
 	if alive.is_empty(): return ""
 	var who := String(spectators.get(id, ""))
@@ -478,7 +475,7 @@ func restore(data: Dictionary) -> void:
 		member.pose = physics.space.resume_pose(member.location(), member.pose)
 		member.session.character_id = room.members[id]["character"]
 		room.members[id]["seat"] = member.own_seat
-		if is_participating(id): physics.place(member)
+		if is_participating(id) and member.fate().ended not in CooperativeRoom.ENDINGS: physics.place(member)
 		else: physics.remove_actor(id)
 	inventory.restore(data["items"])
 	for a: CooperativeActor in actors.values(): inventory.restore_phone(a)
@@ -495,7 +492,7 @@ func restore(data: Dictionary) -> void:
 		if not leases.has(key): continue
 		var owner := actor(String(leases[key]))
 		var source := key.get_slice("|", 0)
-		var active: bool = owner.choice.get("source") == source or gameplay._time_offer.get("owner") == owner.id or (source == "terminal" and owner.terminal) or (source == "broadcast" and (owner.mic or gameplay._radio_job.get("owner") == owner.id)) or (source == "garage" and gameplay.garage_jobs.has(owner.id)) or (source == "exchange" and (shared[&"story.exchange"] as ExchangeModule).s["phase"] == "escort")
+		var active: bool = owner.choice.get("source") == source or (source == "terminal" and owner.terminal) or (source == "broadcast" and (owner.mic or gameplay._radio_job.get("owner") == owner.id)) or (source == "garage" and gameplay.garage_jobs.has(owner.id)) or (source == "exchange" and (shared[&"story.exchange"] as ExchangeModule).s["phase"] == "escort")
 		var expired := float(data.get("lease_info", {}).get(key, {}).get("expires", calendar.seconds + 1)) <= calendar.seconds
 		if not active or expired: release_source(source, owner.id)
 	physics.sync_doors(campus(),gameplay.lifts,gameplay.lift_engines)

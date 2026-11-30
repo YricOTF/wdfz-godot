@@ -30,9 +30,6 @@ func fresh() -> void:
 func command(a: CooperativeActor, action: String, fields: Dictionary = {}) -> Dictionary:
 	if action in ["cancel", "terminal", "mic"] and not fields.has("operation_id"): fields["operation_id"] = sim.gameplay.operation_id(a)
 	if action in ["choice", "cancel"] and not fields.has("choice_id"): fields["choice_id"] = a.choice.get("id", -1)
-	if action in ["board_confirm", "time_confirm", "ending_confirm"] and not fields.has("offer_id"):
-		var offer: Dictionary = sim.gameplay.boarding if action == "board_confirm" else sim.gameplay._time_offer if action == "time_confirm" else sim.room.ending_offer
-		fields["offer_id"] = offer.get("id", "")
 	var request := {"epoch": sim.room.epoch, "scene": a.scene_version, "seq": a.command_sequence + 1, "action": action}
 	request.merge(fields, true)
 	return sim.command(a.id, request)
@@ -90,8 +87,8 @@ func run() -> void:
 	for i in 110:
 		sim.tick(1.0 / 60.0)
 		await physics_frame
-	if sim.gameplay.boarding.is_empty(): print("CAR TRACE: ", a.pose, " / ", garage.job, " / ", a.events.slice(-6))
-	check(not sim.gameplay.boarding.is_empty() and not garage.driving(), "C01 key job offers boarding before the chase starts")
+	if not garage.driving(): print("CAR TRACE: ", a.pose, " / ", garage.job, " / ", a.events.slice(-6))
+	check(garage.driving() and a.vehicle and not sim.actor("b").vehicle, "the key job starts a chase without boarding nearby teammates")
 	await fresh()
 	a = sim.actor("a")
 	b = sim.actor("b")
@@ -231,7 +228,7 @@ func extensions() -> void:
 	await fresh()
 	a = sim.actor("a")
 	b = sim.actor("b")
-	# A completed classroom question is a controlled precondition; waiting still goes through R and team consent.
+	# Reopening a completed question does not advance everyone else's day.
 	var day := a.feature(&"school.days") as DayModule
 	var key := DayModule.lesson_key_of(a.school().day, a.school().tsec)
 	day.lessons[key] = {"task": 0, "left": 0.0, "done": true}
@@ -241,15 +238,11 @@ func extensions() -> void:
 	if a.choice.get("source") == "investigation":
 		command(a, "choice", {"index": -1})
 		command(a, "lesson")
-	check(a.choice.get("menu") == "wait", "C15 completed lesson opens real study choice")
-	command(a, "choice", {"index": 0})
-	for id: String in ["b", "c"]: command(sim.actor(id), "time_confirm", {"accept": true})
+	check(a.choice.is_empty() and day.waiting == null, "a completed lesson opens no team wait")
 	var seconds := sim.calendar.seconds
 	var active := b.session.clock.active_seconds
 	sim.tick(.1)
-	check(is_equal_approx(sim.calendar.seconds - seconds, .6) and is_equal_approx(b.session.clock.active_seconds - active, .6), "C15 six full simulation steps advance every member")
-	command(a, "lesson")
-	check(not sim.gameplay.studying(), "C15 pressing lesson again cancels acceleration")
+	check(is_equal_approx(sim.calendar.seconds - seconds, .1) and is_equal_approx(b.session.clock.active_seconds - active, .1), "a teammate's lesson leaves the simulation at normal speed")
 	await fresh()
 	a = sim.actor("a")
 	b = sim.actor("b")

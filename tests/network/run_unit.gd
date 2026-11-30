@@ -91,6 +91,15 @@ func run() -> void:
 	var record: Dictionary = room.members["b"]["participation"]
 	check(is_equal_approx(record["seconds"] - record["alive_seconds"], 3.0), "spectator time is distinguished from living participation")
 	check(CooperativeValidation.validate(sim.capture()).is_empty(), "participation persists in validated cooperative checkpoints")
+	var resumed := CooperativeRoom.new()
+	resumed.add_member("host", "房主", true)
+	resumed.add_member("guest", "队友")
+	resumed.members["guest"].merge({"state": "escaped", "connected": false}, true)
+	resumed.minimum_loaded = 1
+	resumed.ready("host", true, "none")
+	check(resumed.begin("personal-escape-resume"), "a saved escape cannot block the remaining players from loading")
+	resumed.loaded("host")
+	check(resumed.phase == "playing" and resumed.members["guest"]["state"] == "escaped" and resumed.reconnect("guest"), "the escaped player can still reconnect to spectate")
 	sim.queue_free()
 	await process_frame
 	var figures := RemoteStudents.new()

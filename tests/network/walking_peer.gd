@@ -81,6 +81,9 @@ func run() -> void:
 		check(notice.text == OpeningStory.handover(app.session.character_id), "each new co-op player sees their own character and the first lead")
 		if hosting:
 			for actor: CooperativeActor in network.simulation.actors.values():
+				actor.bag().add("phone")
+				actor.bag().add("pen")
+				actor.bag().take_notices()
 				network.simulation.travel(actor,"out",{"position":[76.,.05,74.],"yaw":0.,"pitch":0.})
 		while app.session.world_id != "out" and Time.get_ticks_msec()<deadline: await physics_frame
 		print("FIELD: ", "host" if hosting else "guest", " ",app.session.world_id, " ",Time.get_ticks_msec())
@@ -99,6 +102,7 @@ func observe_student() -> void:
 	var saw_walking := false
 	var saw_stop := false
 	var at_door := false
+	var in_car := false
 	var deadline := Time.get_ticks_msec()+120000
 	var frame := 0
 	while Time.get_ticks_msec()<deadline:
@@ -118,6 +122,11 @@ func observe_student() -> void:
 				var normal: Vector2 = entry.n
 				var start := CampusGeometry.to_scene(layout,entry.p)-normal*1.25
 				network.simulation.travel(remote,"teach1",{"position":[start.x,.05,start.y],"yaw":atan2(-normal.x,-normal.y),"pitch":0.})
+			elif at_door and not in_car and remote.pose.pitch > 1.0:
+				in_car = true
+				var sim := network.simulation
+				sim.travel(remote, GarageModule.ROOM, sim.spawn(GarageModule.ROOM))
+				sim.gameplay._start_car(remote)
 			var figure: Node3D = app.lan.avatars.peers.get(id)
 			if figure != null:
 				var avatar: StudentAvatar = figure.get_child(0)
@@ -131,6 +140,7 @@ func observe_student() -> void:
 func walk() -> void:
 	_check_ground_prompt()
 	_check_patrol_motion()
+	await _check_local_windows()
 	var start := app.player.global_position
 	var previous := start
 	var reverse_ticks := 0
@@ -188,6 +198,87 @@ func walk() -> void:
 	app.lan._snapshot(old_snapshot)
 	check(app.session.world_id=="out" and app.lan._view_scene==current_region,"an older reliable snapshot cannot undo an already presented crossing")
 	print("DOOR: distance_m=",(previous-start).dot(ahead)," reverse_ticks=",reverse_ticks," max_forward_m=",worst_forward)
+	await _drive_with_touch()
+
+
+func _check_local_windows() -> void:
+	app.ui.set_touch_enabled(true)
+	app._open_bag()
+	await process_frame
+	app.ui.select_bag_item("pen")
+	var drop := app.ui.bag_panel.find_child("Drop_pen", true, false) as Button
+	check(drop != null, "the guest can select an item from the real replicated inventory")
+	if drop != null:
+		drop.pressed.emit()
+		var snapshot := network._last_snapshot
+		await create_timer(1.1).timeout
+		check(network._last_snapshot > snapshot and app.ui._bag_drop_row.visible,
+			"the pending discard survives repeated authoritative inventory updates")
+		app.lan.send("hot", {"index": 0, "item": "phone"})
+		var until := Time.get_ticks_msec() + 4000
+		while app.items().hot[0] != "phone" and Time.get_ticks_msec() < until: await physics_frame
+		check(app.items().hot[0] == "phone" and app.ui._bag_pending_drop == "pen", "changing a different item preserves the current discard")
+		(app.ui.bag_panel.find_child("BagConfirmDrop", true, false) as Button).pressed.emit()
+		until = Time.get_ticks_msec() + 4000
+		while app.items().has("pen") and Time.get_ticks_msec() < until: await physics_frame
+		check(not app.items().has("pen") and app.ui.bag_open(), "confirming the discard removes that item through the host and keeps the bag open")
+	app._use_item("phone")
+	var deadline := Time.get_ticks_msec() + 5000
+	while not app.phone_open() and Time.get_ticks_msec() < deadline: await physics_frame
+	check(app.phone_open(), "the server response opens the phone")
+	if not app.phone_open(): return
+	app._phone_select("wireless")
+	var snapshot := network._last_snapshot
+	await create_timer(.6).timeout
+	check(network._last_snapshot > snapshot and app.phone_open() and app.phone().page == "wireless", "snapshot refresh keeps the phone and its current page open")
+	var state := app.anomaly().an.duplicate(true)
+	app.anomaly().an["active"] = true
+	app.lan._present(0.0)
+	check(app.phone_open(), "a danger closes games without forcing the normal phone page shut")
+	app.anomaly().an = state
+	app._close_phone()
+
+
+func _drive_with_touch() -> void:
+	app.player.set_pitch(1.12)
+	var deadline := Time.get_ticks_msec() + 20000
+	while not app.driving() and Time.get_ticks_msec() < deadline: await physics_frame
+	check(app.driving() and app.ui._drive_mode == "driver" and not app.player.enabled, "the guest gets driving controls with walking disabled")
+	if not app.driving(): return
+	for i in 3: await process_frame
+	var gas := app.ui._drive_pedals.get_node("Accelerate") as Control
+	var brake := app.ui._drive_pedals.get_node("Brake") as Control
+	var stick := app.ui.stick
+	var centre := stick.get_global_rect().get_center()
+	var wheel := centre + Vector2.RIGHT * stick.size.x * .12
+	_touch(5, wheel, true)
+	_touch(6, gas.get_global_rect().get_center(), true)
+	var drive_until := network.room.tick + 110
+	deadline = Time.get_ticks_msec() + 6000
+	while network.room.tick < drive_until and Time.get_ticks_msec() < deadline: await physics_frame
+	check(app.garage().chase != null, "the driver stays in the chase while applying touch controls")
+	if app.garage().chase == null: return
+	var chase: Dictionary = app.garage().chase
+	var speed := float(chase.speed)
+	check(chase.distance > 3.0 and speed > 4.0 and chase.x > 0.12, "the remote host applies simultaneous touch acceleration and steering")
+	_touch(5, wheel, false)
+	_touch(6, gas.get_global_rect().get_center(), false)
+	_touch(7, brake.get_global_rect().get_center(), true)
+	drive_until = network.room.tick + 80
+	deadline = Time.get_ticks_msec() + 6000
+	while network.room.tick < drive_until and Time.get_ticks_msec() < deadline: await physics_frame
+	check(app.garage().chase != null and app.garage().chase.speed < speed - 3.0, "the remote host brakes when the client holds the brake pedal")
+	_touch(7, brake.get_global_rect().get_center(), false)
+	await physics_frame
+	check(not app._drive_input().braking, "releasing the brake clears the client input")
+
+
+func _touch(index: int, point: Vector2, pressed: bool) -> void:
+	var event := InputEventScreenTouch.new()
+	event.index = index
+	event.position = root.get_final_transform() * point
+	event.pressed = pressed
+	Input.parse_input_event(event)
 
 
 func _check_ground_prompt() -> void:

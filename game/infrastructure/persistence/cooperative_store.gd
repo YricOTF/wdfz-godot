@@ -53,8 +53,8 @@ func result(room: Dictionary, member: String, life: Dictionary) -> String:
 			var parsed: Variant = JSON.parse_string(old.get_as_text())
 			if parsed is Array: history = parsed
 	for entry: Variant in history:
-		if entry is Dictionary and entry.get("epoch") == room["epoch"]: return ""
-	history.append({"epoch": room["epoch"], "member": member, "members": room["members"], "ending": room["ending"], "personal": life, "debug": room["debug"]})
+		if entry is Dictionary and entry.get("epoch") == room["epoch"] and entry.get("member") == member: return ""
+	history.append({"epoch": room["epoch"], "member": member, "members": room["members"], "ending": life.get("ended", ""), "personal": life, "debug": room["debug"]})
 	while history.size() > 100: history.pop_front()
 	DirAccess.make_dir_recursive_absolute(destination.get_base_dir())
 	var file := FileAccess.open(destination + ".tmp", FileAccess.WRITE)

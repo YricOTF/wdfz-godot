@@ -43,9 +43,6 @@ func personal_name_cards() -> void:
 	command(a, "interact")
 	check(a.school().seat_card.checked, "reading the same counter personally releases natural recovery")
 
-func agree_time() -> void:
-	for id: String in ["b", "c"]: command(sim.actor(id), "time_confirm", {"accept": true})
-
 func transactions() -> void:
 	await fresh()
 	var a := sim.actor("a")
@@ -54,12 +51,11 @@ func transactions() -> void:
 	command(a, "cancel")
 	check(not a.terminal, "C05 current terminal close still releases operation")
 	check(tile(a, "teach1", "w"), "rest fixture reaches an actual sink")
+	a.school().san = 50
+	var before := sim.calendar.tsec
 	command(a, "interact")
-	check(not sim.gameplay._time_offer.is_empty(), "C02 real sink proposes a team rest")
-	check(not command(a, "cancel", {"operation_id": "previous"}).get("ok", true) and not sim.gameplay._time_offer.is_empty(), "C05 old operation close cannot cancel the current wait offer")
-	check(not command(a, "think").get("ok", true), "C02 pending wait cannot overwrite its resource transaction")
-	command(a, "cancel")
-	check(sim.gameplay._time_offer.is_empty() and sim.leases.is_empty(), "C02 cancelling wait releases only live operation")
+	check(a.school().san > 50 and a.rest_cool.has("wash"), "the real sink applies a private rest reward and cooldown")
+	check(sim.calendar.tsec == before and sim.leases.is_empty(), "rest leaves the shared clock and facilities available")
 	a.bag().add("coil")
 	sim.inventory.reconcile(a)
 	command(a, "drop", {"item": "coil"})
@@ -127,8 +123,7 @@ func games_and_dream() -> void:
 	command(a, "interact")
 	check(a.choice.get("menu") == "computer", "C22 real computer offers the minigame")
 	command(a, "choice", {"index": 0})
-	agree_time()
-	check(a.activities.game == "snake" and sim.actor("b").activities.game.is_empty(), "C22 computer and team consent start only the operator's snake game")
+	check(a.activities.game == "snake" and sim.actor("b").activities.game.is_empty(), "the computer immediately starts only the operator's snake game")
 	var token := a.activities.id
 	check(not command(a, "game_input", {"game_id": token, "operation": "turn", "x": 1, "y": 1}).get("ok", true), "C22 invalid diagonal input cannot forge snake state")
 	var data := saved("C22 snake round")
@@ -144,21 +139,19 @@ func games_and_dream() -> void:
 	check(tile(a, "dorm2", "b"), "C24 dormitory bed is a real interaction target")
 	var origin := a.pose.duplicate(true)
 	command(a, "interact")
-	agree_time()
 	check(a.location() == InceptionModule.ROOM and sim.actor("b").location() == "teach1", "C25 sleeping enters only the owner's dream")
 	dream.roll = func() -> float: return 1.0 # The top falls: exit is a real ending.
 	command(a, "item", {"item": "top"})
 	point(a, InceptionModule.ROOM, CampusGeometry.tile_center(CampusData.rooms()[InceptionModule.ROOM], InceptionModule.EXIT.x, InceptionModule.EXIT.y))
 	command(a, "interact")
-	check(sim.room.ending_offer.get("route") == "inception" and sim.room.phase == "playing", "C24 hidden true ending still waits for teammates")
+	check(a.fate().ended == "inception" and sim.room.phase == "playing", "the dream exit settles only the player who finds it")
 	sim.tick(1.0 / 60.0)
-	check(a.location() == "dorm2" and absf(a.pose["position"][0] - origin["position"][0]) < .01 and absf(a.pose["position"][2] - origin["position"][2]) < .01, "C25 completed dream returns to its own entrance while the team decides")
-	command(sim.actor("b"), "ending_confirm", {"accept": false})
-	check(sim.room.ending_offer.is_empty() and sim.room.phase == "playing", "C24 declined dream ending leaves the team playing")
-	command(a, "ending_request")
-	check(sim.room.ending_offer.get("route") == "inception", "C24 completed personal route can be proposed again without replaying the dream")
-	for id: String in ["b", "c"]: command(sim.actor(id), "ending_confirm", {"accept": true})
-	check(sim.room.ending == "inception", "C24 hidden true ending settles only after full consent")
+	check(a.location() == "dorm2" and absf(a.pose["position"][0] - origin["position"][0]) < .01 and absf(a.pose["position"][2] - origin["position"][2]) < .01, "the completed dream retains its true entrance pose")
+	check(sim.actor("b").fate().ended.is_empty() and sim.actor("c").fate().ended.is_empty(), "the remaining teammates can keep playing")
+	var partial := saved("personal ending before the room finishes")
+	sim.restore(partial)
+	sim.normalize_members()
+	check(a.fate().ended == "inception" and sim.room.members.a.state == "escaped" and sim.room.phase == "playing", "restoring a partly completed room preserves the personal escape")
 
 func records_and_input() -> void:
 	await fresh()
@@ -222,7 +215,7 @@ func west_gate_trial() -> void:
 	b = sim.actor("b")
 	c = sim.actor("c")
 	command(a, "choice", {"index":1})
-	check(a.school().seat_card.clearance == 1 and b.school().seat_card.clearance == 0 and sim.gameplay.qualified.is_empty(), "restored approval is personal and does not start a group escape")
+	check(a.school().seat_card.clearance == 1 and b.school().seat_card.clearance == 0 and a.fate().ended.is_empty(), "restored approval is personal and does not start a group escape")
 	var green := saved("signed paper before crossing")
 	sim.restore(green)
 	a = sim.actor("a")
@@ -235,7 +228,7 @@ func west_gate_trial() -> void:
 	sim.gameplay.personal(a, .05)
 	check(a.school().seat_card.trial_punch == "proxy" and a.point(CampusData.rooms()).x > gate.x + RollcallCard.EXIT_OFFSET, "only the crossing student returns to the inside of the gate")
 	check(not b.school().seat_card.trial_done() and not c.school().seat_card.trial_done() and c.pose == teammate_pose, "teammates retain their own position and progress")
-	check(sim.room.phase == "playing" and sim.room.ending.is_empty() and sim.room.ending_offer.is_empty() and not command(a, "ending_request").get("ok", true), "the exercise cannot open a team ending")
+	check(sim.room.phase == "playing" and sim.room.ending.is_empty() and not command(a, "ending_request").get("ok", true), "the exercise cannot open a team ending")
 	var notebook := a.feature(&"story.investigation") as InvestigationModule
 	check(notebook.entries.get("westTrial", {}).get("kind") == "验证", "the team gets a sourced investigation note from the exercise")
 	notebook.set_context(CooperativeContext.investigation(b))
@@ -243,9 +236,9 @@ func west_gate_trial() -> void:
 
 	var legacy := saved("completed west-gate trial")
 	legacy.actors["a"].session.modules["school.day"].data.seat_card.erase("trial_punch")
-	legacy.gameplay.extra.qualified = {"route": "face", "paper": true, "owner": "a", "world": "out", "x": gate.x, "y": gate.y}
-	sim.room.ending_offer = {"id": "legacy-paper", "route": "face", "members": ["a", "b", "c"], "confirmed": ["a"]}
-	legacy.room.offer = sim.room.ending_offer.duplicate(true)
-	check(CooperativeValidation.validate(legacy).is_empty(), "older paper-only qualifications remain readable")
+	legacy.gameplay.extra["qualified"] = {"route": "face", "paper": true, "owner": "a", "world": "out", "x": gate.x, "y": gate.y}
+	legacy.room["offer"] = {"id": "legacy-paper", "route": "face", "members": ["a", "b", "c"], "confirmed": ["a"]}
+	var why := CooperativeValidation.validate(legacy)
+	check(why.is_empty(), "older paper-only qualifications remain readable: " + why)
 	sim.restore(legacy)
-	check(sim.actor("a").school().seat_card.trial_punch == "proxy" and sim.gameplay.qualified.is_empty() and sim.room.ending_offer.is_empty(), "checkpoints keep the evidence and discard the obsolete exit offer")
+	check(sim.actor("a").school().seat_card.trial_punch == "proxy" and a.fate().ended.is_empty(), "checkpoints keep the evidence and discard the obsolete exit offer")

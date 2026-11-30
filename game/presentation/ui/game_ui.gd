@@ -999,13 +999,18 @@ func _slot_size() -> float:
 
 ## entries: [{id, name, text, hot (-1, 0 or 1)}]; capacity is the bag size (empty slots are drawn).
 func show_bag(entries: Array, capacity: int = -1) -> void:
+	var next_capacity := capacity if capacity > 0 else _bag_capacity
+	if bag_open() and entries == _bag_entries and next_capacity == _bag_capacity: return
+	if not _bag_pending_drop.is_empty():
+		var previous := _bag_entry(_bag_pending_drop)
+		var matching := entries.any(func(e: Dictionary) -> bool:
+			return e["id"] == _bag_pending_drop and e.get("uid") == previous.get("uid") and not e.get("bound", false))
+		if not matching: _cancel_drop()
 	_bag_entries = entries.duplicate(true)
-	if capacity > 0:
-		_bag_capacity = capacity
+	_bag_capacity = next_capacity
 	var ids: Array = entries.map(func(e: Dictionary) -> String: return String(e["id"]))
 	if not ids.has(_bag_selected):
 		_bag_selected = String(ids[0]) if not ids.is_empty() else ""
-	_cancel_drop()
 	_bag_scroll.stop_motion()
 	for child in _bag_list.get_children():
 		_bag_list.remove_child(child)
@@ -1026,9 +1031,13 @@ func show_bag(entries: Array, capacity: int = -1) -> void:
 	if not was_open:
 		_bag_scroll.scroll_vertical = 0
 	if not was_open and not _touch_enabled:
-		var slot := _bag_list.get_node_or_null("Slot_" + _bag_selected) as Button
-		if slot != null:
-			slot.grab_focus.call_deferred()
+		_focus_bag_slot.call_deferred(_bag_selected)
+
+
+func _focus_bag_slot(id: String) -> void:
+	if not bag_open() or _bag_selected != id or not _bag_pending_drop.is_empty(): return
+	var slot := _bag_list.get_node_or_null("Slot_" + id) as Button
+	if slot != null: slot.grab_focus()
 
 
 func select_bag_item(id: String) -> void:
@@ -1045,14 +1054,17 @@ func bag_selected() -> String:
 	return _bag_selected
 
 
+func _bag_entry(id: String) -> Dictionary:
+	for entry: Dictionary in _bag_entries:
+		if entry["id"] == id: return entry
+	return {}
+
+
 func _show_bag_detail() -> void:
 	for child in _bag_detail.get_children():
 		_bag_detail.remove_child(child)
 		child.queue_free()
-	var entry: Dictionary = {}
-	for e: Dictionary in _bag_entries:
-		if String(e["id"]) == _bag_selected:
-			entry = e
+	var entry := _bag_entry(_bag_selected)
 	if entry.is_empty():
 		_bag_detail.add_child(UIArt.view(UIArt.surface("empty_bag"), Vector2(0, 120)))
 		var empty := Label.new()
@@ -2629,6 +2641,52 @@ func movement_touch() -> Vector2:
 	return stick._value if _touch_enabled and touch_controls.is_visible_in_tree() else Vector2.ZERO
 
 
+var _drive_mode := ""
+var _drive_pedals: HBoxContainer
+var _drive_gas := false
+var _drive_brake := false
+
+
+func set_drive_controls(mode: String) -> void:
+	if _drive_mode == mode: return
+	if mode == "driver" and not is_instance_valid(_drive_pedals):
+		_drive_pedals = HBoxContainer.new()
+		_drive_pedals.name = "DrivePedals"
+		_drive_pedals.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+		_drive_pedals.offset_left = -24
+		_drive_pedals.offset_right = -24
+		_drive_pedals.offset_top = -24
+		_drive_pedals.offset_bottom = -24
+		_drive_pedals.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+		_drive_pedals.grow_vertical = Control.GROW_DIRECTION_BEGIN
+		_drive_pedals.add_theme_constant_override("separation", 14)
+		touch_controls.add_child(_drive_pedals)
+		for spec: Array in [["Brake", "刹车"], ["Accelerate", "油门"]]:
+			var pedal := TouchActionButton.new()
+			pedal.name = spec[0]
+			pedal.text = spec[1]
+			pedal.custom_minimum_size = Vector2(94, 74)
+			pedal.theme_type_variation = "TouchButton"
+			pedal.focus_mode = Control.FOCUS_NONE
+			if spec[0] == "Accelerate":
+				pedal.button_down.connect(func() -> void: _drive_gas = true)
+				pedal.button_up.connect(func() -> void: _drive_gas = false)
+			else:
+				pedal.button_down.connect(func() -> void: _drive_brake = true)
+				pedal.button_up.connect(func() -> void: _drive_brake = false)
+			_drive_pedals.add_child(pedal)
+	clear_touch()
+	_drive_mode = mode
+	_refresh_play_controls()
+
+
+func drive_touch() -> Vector2:
+	if _drive_mode != "driver" or not touch_controls.is_visible_in_tree(): return Vector2.ZERO
+	var axis := movement_touch()
+	axis.y = 1.0 if _drive_brake else (-1.0 if _drive_gas else axis.y)
+	return axis
+
+
 func set_paper_flight(on: bool) -> void:
 	if on==_paper_flying: return
 	_paper_flying = on
@@ -2648,7 +2706,11 @@ func _refresh_play_controls() -> void:
 	var ending_open := is_instance_valid(ending_panel) and ending_panel.visible
 	var playing := _mode == "play" and not _cut_active and not ending_open
 	hud.visible = playing
-	touch_controls.visible = playing and _touch_enabled and not _paper_flying
+	touch_controls.visible = playing and _touch_enabled and not _paper_flying and _drive_mode != "passenger"
+	look_pad.visible = _drive_mode.is_empty()
+	for id: String in TouchLayout.IDS:
+		if id != "stick": touch_control(id).visible = _drive_mode.is_empty()
+	if is_instance_valid(_drive_pedals): _drive_pedals.visible = _drive_mode == "driver"
 	if is_instance_valid(_paper_pad): _paper_pad.visible = playing and _touch_enabled and _paper_flying
 
 
@@ -2670,6 +2732,8 @@ func show_paper_time(seconds: float) -> void:
 
 
 func clear_touch() -> void:
+	_drive_gas = false
+	_drive_brake = false
 	stick.clear()
 	look_pad.clear()
 	for button: Node in touch_controls.find_children("*", "TouchActionButton", true, false):

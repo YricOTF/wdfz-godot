@@ -134,12 +134,14 @@ func host(name: String, who: String, requested_port: int, resume: bool = false) 
 		room.members = prior["members"].duplicate(true)
 		room.difficulty = String(prior["difficulty"])
 		room.rules_dlc = bool(prior.get("rules_dlc", false))
+		room.ending = String(prior.get("ending", ""))
 		room.capacity = int(prior["capacity"])
 		room.title = String(prior.get("title", room.title))
 		for id: String in room.members:
 			if room.members[id]["talent"] == "watch": room.members[id]["talent"] = "none"
 			if room.members[id]["state"] == "departed": continue
-			room.members[id].merge({"ready": id == local_id, "connected": id == local_id, "state": "lobby"}, true)
+			var state := "escaped" if room.members[id]["state"] == "escaped" else "lobby"
+			room.members[id].merge({"ready": id == local_id, "connected": id == local_id, "state": state}, true)
 		credentials = saved["credentials"].duplicate()
 		credentials[reconnect_token.sha256_text()] = local_id
 	connections[1] = local_id
@@ -371,9 +373,6 @@ func _control(peer_id: int, data: Dictionary) -> void:
 			if room.epoch.is_empty() or data.get("epoch") != room.epoch: return
 			_loading_peers.erase(peer_id)
 			room.loaded(id)
-			if simulation != null and room.phase == "playing":
-				for key: String in simulation.actors:
-					if simulation.actor(key).fate().dead and not simulation.actor(key).fate().wake_pending: room.members[key]["state"] = "dead"
 			_publish_room()
 		"command":
 			if simulation == null or not SaveSchema.is_integer(data.get("seq"), 0, 2147483647): return
@@ -503,7 +502,6 @@ func _receive_room(state: Dictionary) -> void:
 	room.rules_dlc = bool(state.get("rules_dlc", false))
 	room.paused_left = float(state.get("paused", 0))
 	room.ending = String(state.get("ending", ""))
-	room.ending_offer = state.get("offer", {}).duplicate(true)
 	room.debug_run = bool(state.get("debug", false))
 	room_changed.emit(state)
 

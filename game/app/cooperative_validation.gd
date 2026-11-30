@@ -35,7 +35,7 @@ static func validate(data: Dictionary) -> String:
 			characters[character] = true
 		if not actor_data.get("session") is Dictionary or not actor_data.get("life") is Dictionary or not actor_data.get("seat") is String: return "合作角色状态无效。"
 		if member.has("character") and actor_data["session"].has("character") and member["character"] != actor_data["session"]["character"]: return "成员与个人存档的角色不一致。"
-		if member.get("state") not in ["loading", "alive", "dead", "departed"] or not SaveSchema.number_in(member.get("remaining"), 0, CooperativeRoom.RESERVATION_SECONDS): return "合作成员阶段无效。"
+		if member.get("state") not in ["loading", "alive", "dead", "escaped", "departed"] or not SaveSchema.number_in(member.get("remaining"), 0, CooperativeRoom.RESERVATION_SECONDS): return "合作成员阶段无效。"
 		if member.has("participation"):
 			var record: Variant = member["participation"]
 			if not record is Dictionary or not SaveSchema.is_integer(record.get("first_tick"), 0, 2147483647) or not SaveSchema.is_integer(record.get("last_tick"), int(record["first_tick"]), 2147483647): return "合作参与时段无效。"
@@ -45,6 +45,11 @@ static func validate(data: Dictionary) -> String:
 		if not actor_data.get("events") is Array or actor_data["events"].size() > 64 or not actor_data.get("pending") is Array or actor_data["pending"].size() > 32 or not actor_data.get("terminal") is bool or not actor_data.get("vehicle") is bool: return "合作操作状态无效。"
 		for key: String in ["ended", "fx", "msg", "source"]:
 			if not actor_data["life"].get(key) is String: return "合作生死资料无效。"
+		if member["state"] == "escaped" and actor_data["life"]["ended"] not in CooperativeRoom.ENDINGS: return "合作成员离校状态无效。"
+		var rest: Variant = actor_data.get("rest_cool", {})
+		if not rest is Dictionary: return "个人休息冷却无效。"
+		for key: String in rest:
+			if not FacilitiesModule.SAN_ACTS.has(key) or not SaveSchema.number_in(rest[key], 0, 1e9): return "个人休息冷却无效。"
 		var seat := String(actor_data["seat"])
 		if seats.has(seat) or not (candidate.modules.get_module(&"school.day") as SchoolModule).assign_own_seat(seat): return "合作座位重复或无效。"
 		seats[seat] = true
@@ -115,9 +120,7 @@ static func validate(data: Dictionary) -> String:
 		if not info is Dictionary or info.get("resource_id") != key or data["leases"].get(key) != info.get("owner_member_id") or not info.get("operation_id") is String or not SaveSchema.is_integer(info.get("generation"), 1, 2147483647) or not SaveSchema.number_in(info.get("expires"), 0, SaveSchema.MAX_SECONDS): return "合作占用代次无效。"
 	for key: String in data["leases"]:
 		if not actors.has(data["leases"][key]): return "合作占用者不存在。"
-	if not SaveSchema.number_in(room.get("paused"), 0, CooperativeRoom.PAUSE_SECONDS) or not room.get("debug") is bool or not room.get("offer") is Dictionary: return "合作暂停或结算状态无效。"
-	if not room["offer"].is_empty():
-		if room["offer"].get("route") not in CooperativeRoom.ENDINGS or not _people(room["offer"].get("members"), actors) or not _people(room["offer"].get("confirmed"), actors): return "合作结算确认无效。"
+	if not SaveSchema.number_in(room.get("paused"), 0, CooperativeRoom.PAUSE_SECONDS) or not room.get("debug") is bool: return "合作暂停状态无效。"
 	return _gameplay(data["gameplay"], actors)
 
 
@@ -202,7 +205,7 @@ static func _personal_stories(runtime: Dictionary) -> String:
 
 
 static func _gameplay(g: Dictionary, actors: Dictionary) -> String:
-	for key: String in ["lifts", "lift_engines", "lift_owners", "lift_riders", "radio_job", "pending", "time_offer", "extra"]:
+	for key: String in ["lifts", "lift_engines", "lift_owners", "lift_riders", "radio_job", "pending", "extra"]:
 		if not g.get(key) is Dictionary: return "合作玩法状态缺少 " + key
 	for key: String in ["driver", "termination_owner", "anomaly_owner"]:
 		if not g.get(key) is String or (g[key] != "" and not actors.has(g[key])): return "合作任务负责人无效。"
@@ -215,8 +218,9 @@ static func _gameplay(g: Dictionary, actors: Dictionary) -> String:
 	for host: String in ElevatorModule.HOSTS:
 		if not g["lift_engines"].get(host) is Dictionary or not lift.validate(g["lift_engines"][host]).is_empty(): return "合作电梯无效。"
 	var extra: Dictionary = g["extra"]
-	for key: String in ["radio", "qualified", "boarding", "escort_lag", "escort_lost"]:
+	for key: String in ["radio", "escort_lag", "escort_lost"]:
 		if not extra.get(key) is Dictionary: return "合作路线状态缺少 " + key
+	if not extra.get("cyber_unlocked", false) is bool or not extra.get("qualified", {}) is Dictionary: return "合作停机出口状态无效。"
 	if not extra["radio"].get("held") is bool or not SaveSchema.number_in(extra["radio"].get("progress"), 0, 60): return "广播进度无效。"
 	if extra["radio"].get("origin") != null:
 		var origin: Variant = extra["radio"]["origin"]
@@ -232,18 +236,6 @@ static func _gameplay(g: Dictionary, actors: Dictionary) -> String:
 		if not actors.has(id) or not work is Dictionary or not work.get("cell") is String or not work.get("wire") is bool: return "个人车辆任务无效。"
 		for key: String in ["x", "y", "t", "dur"]:
 			if not SaveSchema.number_in(work.get(key), 0, 100000): return "个人车辆计时无效。"
-	var study: Variant = extra.get("study_owner", "")
-	if not study is String or (study != "" and not actors.has(study)): return "课堂整理发起者无效。"
-	var wait: Variant = extra.get("study_wait")
-	if wait != null and (not wait is Dictionary or not wait.get("key") is String or not _world(wait.get("room")) or not SaveSchema.number_in(wait.get("until"), 0, 1500)): return "课堂整理进度无效。"
-	var board: Dictionary = extra["boarding"]
-	if not board.is_empty():
-		if not actors.has(board.get("driver")) or not _people(board.get("members"), actors) or not _people(board.get("confirmed"), actors) or not SaveSchema.number_in(board.get("expires"), 0, SaveSchema.MAX_SECONDS): return "上车确认无效。"
-	if not board.is_empty() and board.has("position") and (not _vector(board["position"]) or not _world(board.get("world")) or not board.get("id") is String): return "车辆集合点无效。"
-	var qualified: Dictionary = extra["qualified"]
-	if not qualified.is_empty():
-		if not qualified.get("paper", false) is bool or (qualified.get("paper", false) and qualified.get("route") != "face"): return "共同离校回执无效。"
-		if not actors.has(qualified.get("owner")) or qualified.get("route") not in CooperativeRoom.ENDINGS or not _world(qualified.get("world")) or not SaveSchema.number_in(qualified.get("x"), -100000, 100000) or not SaveSchema.number_in(qualified.get("y"), -100000, 100000): return "共同结局条件无效。"
 	for id: Variant in extra["escort_lag"]:
 		if not actors.has(id) or not SaveSchema.number_in(extra["escort_lag"][id], 0, SaveSchema.MAX_SECONDS): return "队伍跟随时间无效。"
 	for id: Variant in extra["escort_lost"]:
@@ -257,21 +249,6 @@ static func _gameplay(g: Dictionary, actors: Dictionary) -> String:
 		if not actors.has(radio_job.get("owner")) or not SaveSchema.is_integer(radio_job.get("index"), 0, 20) or not SaveSchema.number_in(radio_job.get("left"), 0, 120) or not _world(radio_job.get("world")) or not _pose(radio_job.get("pose")): return "广播工作进度无效。"
 	for key: String in g["pending"]:
 		if StringName(key) not in CooperativeFactory.SHARED or not g["pending"][key] is Dictionary: return "共享操作来源无效。"
-	var offer: Dictionary = g["time_offer"]
-	if offer.is_empty(): return ""
-	if not actors.has(offer.get("owner")) or not SaveSchema.is_integer(offer.get("scene"), 1, 2147483647) or not _vector(offer.get("position")) or not SaveSchema.number_in(offer.get("minutes"), 0, 180) or not SaveSchema.number_in(offer.get("expires"), 0, SaveSchema.MAX_SECONDS) or not _people(offer.get("confirmed"), actors) or not offer.get("operation") is Dictionary or not offer.get("id") is String: return "全队等待确认无效。"
-	var operation: Dictionary = offer["operation"]
-	if operation.is_empty(): return ""
-	match String(operation.get("kind", "")):
-		"rest":
-			if not FacilitiesModule.SAN_ACTS.has(operation.get("key")): return "等待活动无效。"
-		"facility":
-			var value: Variant = operation.get("value")
-			if not value is Array or value.size() != 3 or value[0] not in ["Z", "C"] or not SaveSchema.is_integer(value[1], 0, 1000) or not SaveSchema.is_integer(value[2], 0, 1000): return "等待设施无效。"
-		"lesson":
-			if not operation.get("key") is String: return "等待课堂无效。"
-		"meal", "supply": pass
-		_: return "等待操作无效。"
 	return ""
 
 

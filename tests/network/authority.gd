@@ -38,9 +38,6 @@ func fresh() -> void:
 func command(a: CooperativeActor, action: String, fields: Dictionary = {}) -> Dictionary:
 	if action in ["cancel", "terminal", "mic"] and not fields.has("operation_id"): fields["operation_id"] = sim.gameplay.operation_id(a)
 	if action in ["choice", "cancel"] and not fields.has("choice_id"): fields["choice_id"] = a.choice.get("id", -1)
-	if action in ["board_confirm", "time_confirm", "ending_confirm"] and not fields.has("offer_id"):
-		var offer: Dictionary = sim.gameplay.boarding if action == "board_confirm" else sim.gameplay._time_offer if action == "time_confirm" else sim.room.ending_offer
-		fields["offer_id"] = offer.get("id", "")
 	var packet := {"epoch": sim.room.epoch, "scene": a.scene_version, "seq": a.command_sequence + 1, "action": action}
 	packet.merge(fields, true)
 	return sim.command(a.id, packet)
@@ -58,7 +55,7 @@ func run() -> void:
 	transport_ordering()
 	lobby_reconnect()
 	await fresh()
-	time_consent()
+	personal_rest()
 	await fresh()
 	persistence()
 	await fresh()
@@ -122,31 +119,32 @@ func transactions() -> void:
 	check(CooperativeValidation.validate(sim.capture()).is_empty(), "overflow ownership save validates")
 
 
-func time_consent() -> void:
+func personal_rest() -> void:
 	var a := sim.actor("a")
 	var b := sim.actor("b")
 	a.school().san = 40.0
+	b.school().san = 40.0
 	var before := sim.calendar.tsec
-	sim.gameplay.prepare(a)
-	(sim.shared[&"campus.facilities"] as FacilitiesModule).rest("wash")
-	check(a.school().san == 40.0 and sim.calendar.tsec == before, "rest proposal grants neither time nor healing")
-	command(b, "time_confirm", {"accept": false})
-	check(a.school().san == 40.0 and sim.calendar.tsec == before, "declined rest has no reward or cooldown")
-	sim.gameplay.prepare(a)
-	(sim.shared[&"campus.facilities"] as FacilitiesModule).rest("wash")
-	command(b, "time_confirm", {"accept": true})
-	check(a.school().san > 40 and sim.calendar.tsec == before + 4, "unanimous rest commits reward and time once")
-	check(a.school().tsec == b.school().tsec, "jump advances all members together")
-	a.bag().add("coin")
 	var f := sim.shared[&"campus.facilities"] as FacilitiesModule
+	sim.gameplay.prepare(a)
+	f.rest("wash")
+	sim.gameplay.drain(a, "facilities")
+	check(a.school().san > 40.0 and b.school().san == 40.0 and sim.calendar.tsec == before, "rest immediately restores only the user and leaves the shared clock alone")
+	var rested := a.school().san
+	f.rest("wash")
+	sim.gameplay.drain(a, "facilities")
+	check(a.school().san == rested, "the personal rest cooldown prevents repeatedly farming SAN")
+	sim.gameplay.prepare(b)
+	f.rest("wash")
+	sim.gameplay.drain(b, "facilities")
+	check(b.school().san > 40.0 and sim.calendar.tsec == before, "one student's cooldown cannot block a teammate's rest")
+	a.bag().add("coin")
 	f._pending = {"kind": "meal"}
 	sim.gameplay._choice(a, "facilities", {"text": "吃饭", "labels": ["吃", "取消"]})
 	var san := a.school().san
 	command(a, "choice", {"index": 0})
-	check(a.bag().has("coin") and a.school().san == san, "meal awaits consent before payment or healing")
-	a.pose["position"][0] += 2
-	command(b, "time_confirm", {"accept": true})
-	check(a.bag().has("coin") and a.school().san == san and sim.gameplay._time_offer.is_empty(), "leaving the facility cancels pending meal transaction")
+	check(not a.bag().has("coin") and a.school().san > san and sim.calendar.tsec == before, "a personal meal charges and heals once without waiting for a vote")
+	check(CooperativeValidation.validate(sim.capture()).is_empty(), "individual cooldowns are valid checkpoint state")
 
 
 func persistence() -> void:
@@ -275,14 +273,14 @@ func whitelist() -> void:
 		var question: Dictionary = RoutesModule.QUESTIONS[route.face_quiz["order"][int(route.face_quiz["done"])]]
 		check(command(a, "choice", {"index": int(question["answer"])}).get("ok", false), "shared gate answer %d" % i)
 	command(a, "choice", {"index": 0})
-	check(sim.room.phase == "playing" and not sim.room.ending_offer.is_empty(), "gate requires final teammate consent")
+	check(sim.room.phase == "playing" and a.fate().ended == "face" and b.fate().ended.is_empty(), "the gate ends only the student who chose to leave")
+	check(sim.room.members.a.state == "escaped" and not sim.physics.bodies.has("a"), "the escaped student no longer collides in campus")
 	place(b, "teach1", Vector2(500, 500))
-	command(b, "ending_confirm", {"accept": true})
-	check(sim.room.phase == "playing" and sim.room.ending_offer.is_empty(), "departed teammate cannot accept old gate offer remotely")
+	check(command(a, "spectate", {"target": "b"}).get("ok", false), "the escaped host can spectate a playing teammate")
 	place(b, "out", Vector2(401, 1250))
-	command(a, "ending_request")
-	command(b, "ending_confirm", {"accept": true})
-	check(sim.room.ending == "face" and a.fate().ended == "face" and b.fate().ended == "face", "whitelist closes one shared ending for both")
+	command(b, "interact")
+	command(b, "choice", {"index": 0})
+	check(sim.room.phase == "ended" and b.fate().ended == "face", "a teammate can use the shared verification at the gate and leave later")
 
 
 func portal() -> void:
@@ -309,20 +307,23 @@ func portal() -> void:
 	f.portal_ask()
 	sim.gameplay.drain(a, "facilities")
 	command(a, "choice", {"index": 0})
-	command(b, "ending_confirm", {"accept": true})
-	check(sim.room.ending == "portal", "each gathered member consents to crossing portal")
+	check(a.fate().ended == "portal" and b.fate().ended.is_empty(), "the portal only settles the person who walks into it")
+	sim.gameplay.prepare(b)
+	sim.gameplay.apply_result(b, {"facility": ["K", 0, 0]})
+	command(b, "choice", {"index": 0})
+	check(sim.room.phase == "ended" and b.fate().ended == "portal", "the assembled portal remains usable by a teammate")
 
 
 func car() -> void:
 	var a := sim.actor("a")
 	var b := sim.actor("b")
 	for p: CooperativeActor in [a, b]: place(p, "garage1", Vector2(500, 500))
-	sim.gameplay._board_car(a)
-	command(a, "board_confirm", {"accept": true})
-	check(not a.vehicle and not b.vehicle, "driver cannot start before passenger accepts")
-	command(b, "board_confirm", {"accept": true})
 	var garage := sim.shared[&"garage.world"] as GarageModule
-	check(a.vehicle and b.vehicle and garage.driving(), "both confirmed riders share one chase")
+	var spot := garage.car_right_cell().split(":")
+	sim.gameplay._start_car(a)
+	check(a.vehicle and not b.vehicle and garage.driving(), "a driver can leave while the other player stays on foot")
+	sim.gameplay.apply_result(b, {"car": [int(spot[0]), int(spot[1])]})
+	check(b.vehicle and sim.gameplay.passengers == ["a", "b"], "interacting with the stationary car lets a teammate opt in")
 	for i in 2400:
 		if garage.chase == null: break
 		var d: Dictionary = garage.chase
@@ -330,9 +331,9 @@ func car() -> void:
 		a.input["y"] = -1.0
 		a.input["x"] = clampf((target - float(d["x"])) * 2, -1, 1)
 		sim.gameplay._garage_tick(1.0 / 60.0)
-	check(sim.gameplay.qualified.get("route") == "car", "real driving physics completes forks and escape distance")
-	command(b, "ending_confirm", {"accept": true})
-	check(sim.room.ending == "car", "driver and passenger jointly finish car route")
+	check(sim.room.phase == "ended" and a.fate().ended == "car" and b.fate().ended == "car", "the chase settles its occupants directly")
+	check(not a.vehicle and not b.vehicle and sim.gameplay.driver.is_empty(), "successful chase releases its vehicle state")
+
 
 
 func cyber() -> void:
@@ -356,7 +357,10 @@ func cyber() -> void:
 	sim.gameplay.shared_tick(300)
 	check(phone.termination["remaining"] == 300, "operator death does not freeze shared countdown")
 	sim.gameplay.shared_tick(300)
-	check(sim.room.ending == "cyber" and b.fate().ended == "cyber" and a.fate().dead, "surviving teammate finishes cyber while original death remains recorded")
+	check(sim.gameplay.cyber_unlocked and b.fate().ended.is_empty() and a.fate().dead, "shutdown unlocks an exit without forcing the survivor to leave")
+	place(b, "out", CampusGeometry.gate_center(CampusData.campus(), "n"))
+	command(b, "interact")
+	check(b.fate().ended == "cyber" and sim.room.phase == "ended", "the survivor can use the released north gate")
 
 
 func dismissal() -> void:
@@ -386,10 +390,8 @@ func dismissal() -> void:
 		if not crowd.is_empty():
 			for p: CooperativeActor in [a, b]: place(p, "out", Vector2(float(crowd["x"]), float(crowd["y"])))
 		sim.gameplay._broadcast_tick(1)
-		if not sim.room.ending_offer.is_empty(): break
-	check(not sim.room.ending_offer.is_empty(), "following crowd qualifies both members individually")
-	command(b, "ending_confirm", {"accept": true})
-	check(sim.room.ending == "dismissal", "shared broadcast route concludes")
+		if sim.room.phase == "ended": break
+	check(a.fate().ended == "dismissal" and b.fate().ended == "dismissal", "following the crowd lets each participating member escape")
 
 
 func international() -> void:
@@ -422,10 +424,8 @@ func international() -> void:
 		var tail: Vector2 = visit.members().back()
 		for p: CooperativeActor in [a, b]: place(p, "out", tail + Vector2(4, 0))
 		sim.gameplay._exchange_tick(0.25)
-		if not sim.room.ending_offer.is_empty(): break
-	check(not sim.room.ending_offer.is_empty(), "both members reach escort destination")
-	command(b, "ending_confirm", {"accept": true})
-	check(sim.room.ending == "international", "shared escort route concludes")
+		if sim.room.phase == "ended": break
+	check(a.fate().ended == "international" and b.fate().ended == "international", "each member who reaches the escort destination escapes")
 
 
 func transport_ordering() -> void:

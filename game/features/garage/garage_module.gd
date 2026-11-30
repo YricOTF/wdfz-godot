@@ -161,7 +161,12 @@ static func car_name(c: int, r: int) -> String:
 
 
 func car_hint(c: int, r: int) -> String:
+	if can_board(c, r): return "上车 · 乘客"
 	return car_name(c, r) + (" · 已试，不匹配" if car_tried.has("%d:%d" % [c, r]) else " · 查看车辆")
+
+
+func can_board(c: int, r: int) -> bool:
+	return chase != null and float(chase["distance"]) < 4.0 and car_right == "%d:%d" % [c, r]
 
 
 ## The key's ring names the plate of the right car (items.js 'key' use / Investigation.carKey).
@@ -325,7 +330,7 @@ func tick(dt: float) -> void:
 	if not (dt > 0.0):
 		return
 	_job_tick(dt)
-	if chase != null:
+	if chase != null and not _c.get("cooperative", false):
 		return
 	if String(_c.get("scene", "")) != ROOM or _room.is_empty() or bool(_c.get("dead", false)):
 		roam["on"] = false
@@ -447,10 +452,10 @@ func throw_coin() -> bool:
 
 # ---- the drive (car-chase.js) ----
 
-func start_chase() -> void:
+func start_chase(keep_shadow: bool = false) -> void:
 	car_used = true
 	chase = CarChaseRules.new_state()
-	roam["on"] = false
+	if not keep_shadow: roam["on"] = false
 	_emit("drive")
 	_say("我：按住前进，避开障碍。看清路牌，再选路。")
 

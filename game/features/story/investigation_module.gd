@@ -207,8 +207,9 @@ func supply_offer(room: String) -> bool:
 	if s["site"] != room or bool(s["taken"]):
 		return false
 	_pending = {"kind": "supply"}
+	var open_label := "拆封领取" if _c.get("cooperative", false) else "拆封领取（游戏时间 6 分钟）"
 	_emit("choice", {"text": "旁边有一只封好的临时补给箱。一次领取一份药片；硬币还可以留作买饭或车库诱饵。",
-		"labels": ["拆封领取（游戏时间 6 分钟）", "投币领取（消耗 1 枚硬币）", "先不取，继续查看设施"]})
+		"labels": [open_label, "投币领取（消耗 1 枚硬币）", "先不取，继续查看设施"]})
 	return true
 
 
@@ -224,7 +225,8 @@ func _take(pay: bool) -> void:
 		return
 	supply["taken"] = true
 	_emit("supply", {"pay": pay})
-	record("supplyTaken", "已领取临时补给箱的药片。" + ("用了一个硬币，省下拆封时间。" if pay else "花了六分钟拆封，保留了硬币。"), "验证")
+	var detail := "拆开了封条，保留硬币。" if _c.get("cooperative", false) else "花了六分钟拆封，保留了硬币。"
+	record("supplyTaken", "已领取临时补给箱的药片。" + ("用了一枚硬币解锁。" if pay else detail), "验证")
 	_emit("save")
 
 

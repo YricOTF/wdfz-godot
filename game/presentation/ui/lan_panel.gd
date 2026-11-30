@@ -17,7 +17,6 @@ signal remove_requested(id: String)
 signal configure_requested(capacity: int, difficulty: String)
 signal rules_requested(enabled: bool)
 signal save_requested
-signal ending_requested
 signal give_requested(target: String, item: String)
 signal debug_requested(action: String, fields: Dictionary)
 var nickname: LineEdit
@@ -277,7 +276,6 @@ func _ready() -> void:
 	_team_actions.add_child(pause_row)
 	_button(pause_row, "全队暂停", func() -> void: pause_requested.emit(true)).name = "PauseTeam"
 	_button(pause_row, "恢复全队", func() -> void: pause_requested.emit(false), "ResumeTeam")
-	_button(_team_actions, "共同逃离", func() -> void: ending_requested.emit(), "EscapeTeam")
 	_button(_team_actions, "保存进度", func() -> void: save_requested.emit()).name = "SaveTeam"
 	transfer = OptionButton.new()
 	transfer.custom_minimum_size.y = 48
@@ -311,7 +309,7 @@ func _ready() -> void:
 	_button(debug, "传送到队友（标记整局）", func() -> void:
 		if _debug_target.selected >= 0: debug_requested.emit("debug_teleport", {"to": _debug_target.get_item_metadata(_debug_target.selected)}))
 	_button(_details, "Terracotta · 开源许可", func() -> void: OS.shell_open("https://github.com/burningtnt/Terracotta/tree/v0.4.2"))
-	_label(_details, "公开路线与隐藏逃离均需全队确认。梦境和特殊电梯只影响进入者；小游戏独立进行，照片只留本机。规则怪谈由房主建房时选择。")
+	_label(_details, "休息、上车和逃离由各自决定。队友可继续探索；小游戏独立进行，照片只留本机。规则怪谈由房主建房时选择。")
 	_actions = HBoxContainer.new()
 	column.add_child(_actions)
 	ready_button = CheckButton.new()
@@ -477,7 +475,6 @@ func _update_layout() -> void:
 	_team_actions.get_node("PauseRow").visible = running
 	_team_actions.find_child("PauseTeam", true, false).visible = hosting
 	_team_actions.get_node("SaveTeam").visible = hosting and running
-	_team_actions.get_node("EscapeTeam").visible = running
 	transfer.visible = running
 	_details.get_node("HostDebug").visible = hosting and running
 	_choose_cast.visible = waiting

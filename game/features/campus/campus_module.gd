@@ -347,13 +347,13 @@ func hint(world_id: String, pose: Dictionary) -> String:
 	return interaction_prompt(world_id, pose).text
 
 
-func interaction_prompt(world_id: String, pose: Dictionary) -> Dictionary:
+func interaction_prompt(world_id: String, pose: Dictionary, cooperative: bool = false) -> Dictionary:
 	var site := observation_at(world_id, pose)
 	if not site.is_empty(): return {"text": "查看" + String(site.title), "reading": true}
-	return {"text": _ordinary_hint(world_id, pose)}
+	return {"text": _ordinary_hint(world_id, pose, cooperative)}
 
 
-func _ordinary_hint(world_id: String, pose: Dictionary) -> String:
+func _ordinary_hint(world_id: String, pose: Dictionary, cooperative: bool) -> String:
 	var p: Array = pose["position"]
 	if world_id == "out":
 		var here_w := CampusGeometry.to_world(null, float(p[0]), float(p[2]))
@@ -361,7 +361,7 @@ func _ordinary_hint(world_id: String, pose: Dictionary) -> String:
 		if nb.is_empty():
 			var act := String(rest_out.call(here_w)) if rest_out.is_valid() else ""
 			if act != "":
-				return FacilitiesModule.rest_hint(act)
+				return FacilitiesModule.rest_hint(act, cooperative)
 			var gate := gate_at(here_w)
 			return RoutesModule.gate_name(gate) if gate != "" else ""
 		return "进入 " + String(nb["obj"]["name"])

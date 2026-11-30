@@ -9,7 +9,11 @@ static func color(id: String) -> Color:
 
 
 static func active_members(state: Dictionary) -> Array:
-	return state.get("members", {}).values().filter(func(m: Dictionary) -> bool: return m.get("state") != "departed")
+	var members: Dictionary = state.get("members", {})
+	var result := []
+	for id: String in members:
+		if CooperativeRoom.required_at_start(id, members[id], String(state.get("host", ""))): result.append(members[id])
+	return result
 
 
 static func ordered_ids(state: Dictionary, local_id: String) -> Array:
@@ -51,6 +55,7 @@ static func member_text(id: String, m: Dictionary, state: Dictionary, local_id: 
 	if StudentCast.valid(m.get("character")): who += " · " + String(StudentCast.PEOPLE[m["character"]]["name"])
 	var detail := ""
 	if m.get("state") == "departed": detail = "已离队"
+	elif m.get("state") == "escaped": detail = "已离开校园"
 	elif not m.get("connected", false): detail = "暂时断线 · 角色保留 %d 秒" % ceili(float(m.get("remaining", 0)))
 	elif state.get("phase") == "loading": detail = "已就绪" if m.get("state") == "alive" else "正在准备校园"
 	elif state.get("phase") == "ended": detail = "本局已结束"
@@ -59,7 +64,7 @@ static func member_text(id: String, m: Dictionary, state: Dictionary, local_id: 
 	else: detail = "探索中"
 	var gift: Dictionary = TalentModule.DEF.get(m.get("talent", "none"), {})
 	if not gift.is_empty(): detail += " · " + String(gift["n"])
-	if not nearby.is_empty() and m.get("state") != "departed":
+	if not nearby.is_empty() and m.get("state") == "alive":
 		detail += "\n" + String(nearby.get("place", ""))
 		if id != local_id and float(nearby.get("distance", -1)) >= 0: detail += " · 距你 %d 米" % roundi(float(nearby["distance"]))
 	return who + "\n" + detail

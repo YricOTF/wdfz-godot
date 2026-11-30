@@ -1335,9 +1335,11 @@ func _refresh_interaction_prompt(delta: float = 0.0) -> void:
 		if radio_hint == "" and exchange() != null:
 			exchange().set_context(_exchange_context())
 			radio_hint = exchange().hint()
-		var prompt := {"text": radio_hint} if radio_hint != "" else rules.interaction_prompt(session.world_id, player.capture_pose())
+		var cooperating := is_instance_valid(lan) and lan.playing()
+		var prompt := {"text": radio_hint} if radio_hint != "" else rules.interaction_prompt(session.world_id, player.capture_pose(), cooperating)
 		var hint := String(prompt.text)
 		if hint == "西小门" and school().seat_card.clearance == 1 and not routes().data_synced: hint = ""
+		if hint == "校门" and cooperating and lan.current.get("cyber_unlocked", false): hint = "北门 · 离开校园"
 		ui.show_prompt(hint, prompt.get("reading", false))
 
 
@@ -1849,9 +1851,10 @@ func _item_keys(bag: InventoryModule) -> void:
 func _bag_entries() -> Array:
 	var bag := items()
 	var out: Array = []
+	var owned: Dictionary = lan.current.get("items", {}) if is_instance_valid(lan) and lan.playing() else {}
 	for id: String in bag.bag:
 		out.append({"id": id, "name": bag.item_name(id) + (" · 撑开着" if id == "brolly" and bag.brolly_up else "") + (" · 开着" if id == "torch" and bag.torch_on else ""),
-			"short": bag.item_name(id), "text": bag.item_text(id), "hot": bag.hot.find(id), "bound": bag.is_bound(id)})
+			"short": bag.item_name(id), "text": bag.item_text(id), "hot": bag.hot.find(id), "bound": bag.is_bound(id), "uid": owned.get(id, "")})
 	return out
 
 
@@ -1978,7 +1981,8 @@ func _use_item(id: String) -> void:
 
 func _drop_item(id: String) -> void:
 	if is_instance_valid(lan) and lan.playing():
-		lan.send("drop", {"item": id})
+		var uid: String = lan.current.get("items", {}).get(id, "")
+		lan.send("drop", {"item": id, "uid": uid})
 		return
 	var bag := items()
 	if bag == null or _dead():
@@ -2551,7 +2555,7 @@ func _facility_context_base() -> Dictionary:
 	for m: Array in CampusData.campus().get("meals", []):
 		if day_rules.tsec >= float(m[0]) and day_rules.tsec < float(m[1]):
 			meal = true
-	return {"scene": session.world_id, "x": w.x, "y": w.y, "ang": CampusGeometry.ang_from_yaw(float(pose["yaw"])), "tsec": day_rules.tsec,"day":day_rules.day,
+	return {"cooperative": is_instance_valid(lan) and lan.playing(), "scene": session.world_id, "x": w.x, "y": w.y, "ang": CampusGeometry.ang_from_yaw(float(pose["yaw"])), "tsec": day_rules.tsec,"day":day_rules.day,
 		"clock": day_rules.game_clock(), "meal": meal, "rest_mul": float(day_rules.pressure()["rest"]), "exam": day_rules.exam,
 		"has": func(id: String) -> bool: return bag != null and bag.has(id),
 		"add": func(id: String) -> bool: return _add_item(id),
@@ -3480,7 +3484,9 @@ func _close_phone(dark: bool = false) -> void:
 	if not phone_open():
 		return
 	_phone_panel.visible = false
-	if is_instance_valid(lan) and lan.playing() and phone().page == "plane": lan.close_game()
+	if is_instance_valid(lan) and lan.playing() and phone().page == "plane":
+		lan.close_game()
+		phone().page = "home"
 	if dark and not story().dead:
 		ui.show_notice("我：屏幕一下子黑了。我抬起头。")
 	if session != null and session.running and not get_tree().paused and not story().dead and not ui.choice_open() and not ui.terminal_open():
@@ -3495,13 +3501,13 @@ func _phone_danger() -> bool:
 
 
 func _phone_select(app: String) -> void:
-	if is_instance_valid(lan) and lan.playing():
-		if phone().page == "plane" and app != "plane": lan.close_game()
-		if app == "plane": lan.send("game_start", {"game": "plane"})
 	var net := phone()
 	if app == "plane" and _phone_danger():
 		ui.show_notice("遇险时不能玩纸飞机")
 		app = "home"
+	if is_instance_valid(lan) and lan.playing():
+		if net.page == "plane" and app != "plane": lan.close_game()
+		if app == "plane" and net.page != "plane": lan.send("game_start", {"game": "plane"})
 	net.page = app
 	_phone_paint()
 
@@ -4972,9 +4978,7 @@ func _terminal_command(line: String) -> void:
 
 func _terminal_closed() -> void:
 	if is_instance_valid(lan) and lan.playing():
-		ui.hide_terminal()
-		lan.send("cancel")
-		lan.resume()
+		lan.close_terminal()
 		return
 	ui.hide_terminal()
 	if phone() != null:
@@ -5351,12 +5355,18 @@ func _play_car_intro() -> void:
 
 
 func _enter_drive() -> void:
-	_clear_talent_view()
 	var gates: Dictionary = CampusData.campus().get("gates", {})
 	var gn: Dictionary = gates.get("n", {"x": 514, "y": 95})
 	var at := CampusGeometry.to_scene(null, Vector2(float(gn["x"]) * 2.0, (float(gn["y"]) + 40.0) * 2.0))
 	if session.world_id != "out":
 		travel("out", {"position": [at.x, 0.05, at.y], "yaw": CampusGeometry.yaw_from_ang(-PI * 0.5), "pitch": 0.0}, false)
+	_show_drive(true)
+
+
+func _show_drive(driver: bool) -> void:
+	ui.set_drive_controls("driver" if driver else "passenger")
+	if _drive_view != null: return
+	_clear_talent_view()
 	if _drive_view == null:
 		_drive_view = CarChaseView.new()
 		_drive_view.name = "CarChaseView"
@@ -5367,6 +5377,8 @@ func _enter_drive() -> void:
 		world.visible = false
 	player.enabled = false
 	player.clear_input()
+	ui.show_prompt("")
+	ui.set_lift_close(false)
 	var night := Environment.new()
 	night.background_mode = Environment.BG_COLOR
 	night.background_color = Color(0.03, 0.035, 0.05)
@@ -5380,6 +5392,7 @@ func _enter_drive() -> void:
 
 
 func _leave_drive() -> void:
+	ui.set_drive_controls("")
 	if _drive_view != null:
 		_drive_view.queue_free()
 		_drive_view = null
@@ -5402,25 +5415,30 @@ func _drive_step(delta: float) -> void:
 	cars.chase_step(delta, _drive_input())
 	if cars.chase != null:
 		var d: Dictionary = cars.chase
-		_drive_view.update(d)
-		var eye := _drive_view.position + CarChaseView.eye(d)
-		player.global_position = eye - Vector3(0, player.camera.position.y, 0)
-		player.rotation.y = 0.0
-		player.set_pitch(-0.04)
-		ui.show_status("校外道路", "速度 %d · 车况 %d/3 · %d%%" % [roundi(float(d["speed"]) * 3.6), int(d["hp"]), roundi(float(d["distance"]) / CarChaseRules.DISTANCE * 100.0)], "warn" if float(d["pursuit"]) > 40.0 else "", "")
+		_present_drive(d)
 		if not story().dead:
 			ui.show_death_scene("vignette", float(d["pursuit"]) / CarChaseRules.PURSUIT_LIMIT * 0.6)
 	_apply_garage_events()
 
 
 func _drive_input() -> Dictionary:
-	# car-chase.js: the same joystick controls the car, including reverse pull to brake.
-	if player.editing_text():
-		return {"throttle":false,"braking":false,"steering":0.0}
-	var touch := ui.movement_touch()
-	return {"throttle":Input.is_action_pressed("move_forward") or touch.y < -.25,
-		"braking":Input.is_action_pressed("move_back") or touch.y > .3,
-		"steering":clampf(Input.get_axis("move_left","move_right")+touch.x,-1,1)}
+	return CarChaseRules.controls(_drive_axis())
+
+
+func _drive_axis() -> Vector2:
+	if player.editing_text() or ui._mode != "play": return Vector2.ZERO
+	var touch := ui.drive_touch()
+	return Vector2(clampf(Input.get_axis("move_left", "move_right") + touch.x, -1, 1),
+		clampf(Input.get_axis("move_forward", "move_back") + touch.y, -1, 1))
+
+
+func _present_drive(chase: Dictionary, role: String = "") -> void:
+	_drive_view.update(chase)
+	var eye := _drive_view.position + CarChaseView.eye(chase)
+	player.global_position = eye - Vector3(0, player.camera.position.y, 0)
+	player.rotation.y = 0.0
+	player.set_pitch(-0.04)
+	ui.show_status("校外道路" + role, "速度 %d · 车况 %d/3 · %d%%" % [roundi(float(chase["speed"]) * 3.6), int(chase["hp"]), roundi(float(chase["distance"]) / CarChaseRules.DISTANCE * 100.0)], "warn" if float(chase["pursuit"]) > 40.0 else "", "")
 
 
 ## Escape routes: delayed lines, terminals, gates, the face quiz and endings.

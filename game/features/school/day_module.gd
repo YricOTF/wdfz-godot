@@ -176,7 +176,9 @@ func press(ctx: Dictionary) -> void:
 	var tsec := float(ctx["tsec"])
 	var key := lesson_key_of(day, tsec)
 	if lessons.has(key) and bool(lessons[key]["done"]):
-		if not bool(lessons[key].get("waitUsed", false)):
+		if ctx.get("cooperative", false):
+			_emit("notice", {"text": "本节课堂任务已完成。可以留在座位，也可以继续探索。"})
+		elif not bool(lessons[key].get("waitUsed", false)):
 			_emit("choice", {"menu": "wait", "text": "课堂任务已结束。整理笔记到下课：时间加快，恢复、同化与危险照常结算。遇到危险或集合预警立即停止，也可以随时按 R 停止。", "labels": ["开始整理（6 倍时间）", "现在离开座位"]})
 		return
 	if not lessons.has(key):

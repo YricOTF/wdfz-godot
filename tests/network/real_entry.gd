@@ -1,6 +1,5 @@
 extends "res://tests/network/consistency.gd"
 ## Controlled locations/items, but every route is entered by interact/choice/item commands.
-## Unlike the legacy authority fixtures, never calls _board_car or _offer_ending.
 func run() -> void:
 	await fresh()
 	await car_entry()
@@ -19,9 +18,6 @@ func run() -> void:
 	print("LAN REAL-ENTRY: %d checks, %d failures" % [checks, failures])
 	quit(1 if failures else 0)
 
-func agree(action: String) -> void:
-	for a: CooperativeActor in sim.active_actors(): command(a, action, {"accept": true})
-
 func gather(world: String, at: Vector2) -> void:
 	for a: CooperativeActor in sim.active_actors(): point(a, world, at)
 
@@ -39,18 +35,18 @@ func car_entry() -> void:
 	for i in 110:
 		sim.tick(1.0 / 60.0)
 		await physics_frame
-	check(not sim.gameplay.boarding.is_empty() and not garage.driving(), "car: actual key task reaches boarding")
-	agree("board_confirm")
-	check(garage.driving() and sim.gameplay.passengers.size() == 3, "car: consent starts one chase")
+	check(garage.driving() and a.vehicle and sim.gameplay.passengers == ["a"], "car: actual key task starts the driver alone")
+	var b := sim.actor("b")
+	command(b, "interact")
+	check(b.vehicle and not sim.actor("c").vehicle, "car: nearby passenger boards using a normal interaction")
 	for i in 2400:
 		if garage.chase == null: break
 		var d: Dictionary = garage.chase
 		var target := 2.0 if d["distance"] < 65 else (-1.5 if d["distance"] < 95 else (2.0 if d["distance"] < 220 else -2.0))
 		sim.input(a.id, {"epoch": sim.room.epoch, "scene": a.scene_version, "seq": i, "x": clampf((target - float(d["x"])) * 2, -1, 1), "y": -1.0, "yaw": 0, "pitch": 0, "run": false})
 		sim.tick(1.0 / 60.0)
-	check(sim.gameplay.qualified.get("route") == "car", "car: steering and escape distance reach qualification")
-	agree("ending_confirm")
-	check(sim.room.ending == "car", "car: real route finishes through team confirmation")
+	check(a.fate().ended == "car" and b.fate().ended == "car", "car: driving past both forks settles the occupants")
+	check(sim.room.phase == "playing" and not sim.actor("c").fate().over(), "car: a teammate outside the car keeps playing")
 
 func whitelist_entry() -> void:
 	var a := sim.actor("a")
@@ -71,8 +67,7 @@ func whitelist_entry() -> void:
 		var q: Dictionary = RoutesModule.QUESTIONS[route.face_quiz["order"][int(route.face_quiz["done"])]]
 		command(a, "choice", {"index": int(q["answer"])})
 	command(a, "choice", {"index": 0})
-	agree("ending_confirm")
-	check(sim.room.ending == "face", "whitelist: physical gate quiz and consent finish route")
+	check(a.fate().ended == "face" and b.fate().ended.is_empty(), "whitelist: physical gate quiz and personal decision finish the route")
 
 func portal_entry() -> void:
 	var a := sim.actor("a")
@@ -99,8 +94,7 @@ func portal_entry() -> void:
 	# Return to the same built device via E, rather than invoking portal_ask directly.
 	command(a, "interact")
 	command(a, "choice", {"index": 0})
-	agree("ending_confirm")
-	check(sim.room.ending == "portal", "portal: actual device offers and completes escape")
+	check(a.fate().ended == "portal" and sim.actor("b").fate().ended.is_empty(), "portal: actual device lets the user escape without moving teammates")
 
 func cyber_entry() -> void:
 	var a := sim.actor("a")
@@ -123,8 +117,10 @@ func cyber_entry() -> void:
 	command(a, "cancel")
 	# Long countdown uses the same authoritative shared scheduler as the running simulation.
 	for i in 1200: sim.gameplay.shared_tick(.5)
-	agree("ending_confirm")
-	check(sim.room.ending == "cyber", "cyber: elapsed countdown and team consent complete")
+	check(sim.gameplay.cyber_unlocked and not a.fate().over(), "cyber: elapsed countdown unlocks the north gate without a popup")
+	point(a, "out", CampusGeometry.gate_center(CampusData.campus(), "n"))
+	command(a, "interact")
+	check(a.fate().ended == "cyber" and sim.room.phase == "playing", "cyber: the north gate settles the person who uses it")
 
 func dismissal_entry() -> void:
 	var a := sim.actor("a")
@@ -148,9 +144,8 @@ func dismissal_entry() -> void:
 		var crowd := radio.crowd()
 		if not crowd.is_empty(): gather("out", Vector2(float(crowd["x"]), float(crowd["y"])))
 		sim.gameplay.shared_tick(1)
-		if not sim.room.ending_offer.is_empty(): break
-	agree("ending_confirm")
-	check(sim.room.ending == "dismissal", "dismissal: following actual crowd qualifies entire team")
+		if sim.room.phase == "ended": break
+	check(sim.room.phase == "ended" and sim.room.alive_ids().is_empty() and sim.room.ending == "dismissal", "dismissal: the actual crowd can lead each follower out")
 
 func international_entry() -> void:
 	var a := sim.actor("a")
@@ -187,6 +182,5 @@ func international_entry() -> void:
 		tail = visit.members().back()
 		gather("out", tail + Vector2(4, 0))
 		sim.gameplay.shared_tick(.25)
-		if not sim.room.ending_offer.is_empty(): break
-	agree("ending_confirm")
-	check(sim.room.ending == "international", "international: full escort path and consent finish")
+		if sim.room.phase == "ended": break
+	check(sim.room.phase == "ended" and sim.room.ending == "international", "international: each follower finishes the route at the escort destination")

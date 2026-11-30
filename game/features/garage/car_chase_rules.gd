@@ -19,6 +19,10 @@ const OBSTACLES := [[45.0, 0.0], [78.0, 2.7], [108.0, -2.7], [190.0, 0.0], [225.
 const FORKS := [[150.0, 1], [255.0, -1]]
 
 
+static func controls(axis: Vector2) -> Dictionary:
+	return {"throttle": axis.y < -0.25, "braking": axis.y > 0.3, "steering": clampf(axis.x, -1.0, 1.0)}
+
+
 static func new_state() -> Dictionary:
 	return {"distance": 0.0, "x": 0.0, "speed": 0.0, "lateralSpeed": 0.0, "scraping": false,
 		"hp": 3, "pursuit": 0.0, "nextObstacle": 0, "nextFork": 0}
