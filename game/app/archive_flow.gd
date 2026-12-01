@@ -118,7 +118,7 @@ func play(id: String) -> bool:
 	add_child(stage)
 	stage.finished.connect(stop.bind(true))
 	var character := StudentCast.DEFAULT
-	if entry.get("cut") == "opening" and _opening():
+	if _opening():
 		character = StudentCast.resolve(FileAccess.get_file_as_string(app.saves.side_path("opening_seen")).strip_edges())
 	var error := stage.begin(entry,app.router.worlds,app.ui,app.settings,app.audio.muted,character)
 	if error != "":

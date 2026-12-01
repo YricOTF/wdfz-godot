@@ -218,10 +218,10 @@ func begin(id: String, world: Node3D, campus: Dictionary, player: PlayerControll
 			env.environment.ambient_light_color = Color(0.9, 0.95, 0.95)
 			env.environment.fog_enabled = true
 			env.environment.fog_mode = Environment.FOG_MODE_EXPONENTIAL
-		elif id == "international":
+		elif id in ["international", "knife"]:
 			env.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 			env.environment.ambient_light_color = Color("#e2e6dd")
-			env.environment.ambient_light_energy = .8
+			env.environment.ambient_light_energy = .8 if id == "international" else .42
 		_root.add_child(env)
 	else:
 		world.add_child(_root)
@@ -251,6 +251,7 @@ func begin(id: String, world: Node3D, campus: Dictionary, player: PlayerControll
 		_apply(0)
 		return
 	if id=="knife":
+		cam.environment = _stage_env
 		_knife=KnifeScene.new()
 		_root.add_child(_knife)
 		_knife.begin()

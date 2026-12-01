@@ -7,7 +7,6 @@ const SPOTS := [[.27,-.26,.06],[-.27,-.24,.04],[.32,-.12,.14],[-.33,-.1,.16],[.2
 ## The HorrorKit hand inside each old hand frame: fingers to the frame's +z, sized like the old fx hand.
 const HAND_FIT := 1.75
 const STEEL := Color("#8a8a84")
-const UNIFORM := Color("#2a3445")
 
 
 ## Fine vertical lines of brushed steel: columns of slightly different brightness (the same every run).
@@ -71,18 +70,6 @@ static func build(c: DeathStage) -> void:
 	c.d["photo"]=c.box(.03,.005,.04,Color("#47515a"),-1,.058,.005,D-.43)
 	c.d["card"].rotation.y=.5
 	c.d["photo"].rotation.y=.5
-	# The others in the car (students in uniform) crowd in from both sides: their shoulders come to rest .4 m from you.
-	c.d["people"]=[]
-	for side in [-1.0,1.0]:
-		var person := FigureModel.make("person",UNIFORM,false,1.0)
-		HorrorKit.dress(person,HorrorKit.figure_skin(UNIFORM,1.0))
-		var g := Node3D.new()
-		g.add_child(person)
-		person.rotation.y=PI
-		g.rotation.y=-side*.5*PI
-		c.put(g,side*.78,0,.18)
-		g.visible=false   # a tinted figure mesh at half a metre is a bare mannequin; the hands carry this scene
-		c.d["people"].append(g)
 	c.d["hands"]=[]
 	for i in SPOTS.size():
 		# Same frame (transform, scale .8, timing) as the old fx hand; inside it a jointed, rim-lit shadow hand.
@@ -135,11 +122,6 @@ static func update(c: DeathStage, t: float) -> void:
 	c.d["full"].visible=f["full"]
 	for key: String in c.d["segs"]:
 		c.d["segs"][key].visible=String(f["segments"]).contains(key)
-	for k in 2:
-		var who: Node3D=c.d["people"][k]
-		var side := -1.0 if k == 0 else 1.0
-		var squeeze := 1.0 if f["end"] else c.ss(t,.6,2.9)
-		who.position.x=side*lerpf(.78,.5,squeeze)
 	# After the strike the panel flares up over the floor and the card (the veil is still heavy at first).
 	(c.d["panel_light"] as OmniLight3D).light_energy=2.5+17.0*float(f["end"])
 	c.d["card"].visible=f["end"]

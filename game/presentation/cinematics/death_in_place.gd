@@ -500,20 +500,20 @@ func _show_fence_here(t: float) -> void:
 
 func _build_double_here() -> void:
 	# Two of the same person walking in step; one is half a beat late, and when they meet only one is left.
-	p["one"] = _silhouette("person",-.28,1.9,false,{"skew":.25})
-	p["two"] = _silhouette("person",.28,1.9,false,{"skew":.25})
+	p["one"] = _player_double(Vector3(-.28,-1.6,1.9))
+	p["two"] = _player_double(Vector3(.28,-1.6,1.9))
 	focus = _anchor(Vector3(0,0,1))
 
 
 func _show_double_here(t: float) -> void:
 	var close := c.ss(t,.28,.82)
 	for i in 2:
-		var actor: Node3D = p["one" if i==0 else "two"]
+		var actor: StudentAvatar = p["one" if i == 0 else "two"]
 		var late := .1*i
-		var gait := sin((t-late)*c.dur*5.0)
-		actor.position = Vector3((-.28 if i==0 else .28)*(1-close),-1.6+.012*absf(gait),lerpf(1.9,.5,c.ss(t-late,.28,.82)))
-		actor.rotation = Vector3(0,PI,.03*gait)
-		_turn_head(actor,0.0,.3*c.ss(t-late,.4,.55)-.3*c.ss(t-late,.6,.7))
+		var time := t - late
+		actor.position = Vector3((-.28 if i == 0 else .28)*(1-close),-1.6,lerpf(1.9,.5,c.ss(time,.28,.82)))
+		_pose_double(actor, "walk" if time > .28 and time < .82 else "idle", maxf(0.0,time) * c.dur,
+			Vector3(0,0,.3*c.ss(time,.4,.55)-.3*c.ss(time,.6,.7)))
 	p["one"].visible = t<.76
 
 
@@ -591,16 +591,18 @@ func _show_face_here(t: float) -> void:
 
 
 func _build_mirror_here() -> void:
-	p["head"] = _face_at(0,1.6,{"skew":.3})
+	p["reflection"] = _player_double(Vector3(0,-1.6,1.6))
 	p["cracks"] = _crack_net(Vector3(.04,.03,.66),13,7,Color("8e9799"),.0012,.8)
-	focus = p["head"]
+	focus = _anchor(Vector3(0,0,1.6))
 
 
 func _show_mirror_here(t: float) -> void:
 	# The reflection moves first: its head tilts a beat before the camera rolls the same way.
-	var head: Node3D = p["head"]
-	head.position.z = lerpf(1.6,.66,c.ss(t,.23,.62))
-	head.rotation.z = -.22*c.ss(t,.25,.45)
+	var reflection: StudentAvatar = p["reflection"]
+	reflection.position.z = lerpf(1.6,.66,c.ss(t,.23,.62))
+	focus.position.z = reflection.position.z
+	_pose_double(reflection, "interact" if t > .23 else "idle", maxf(0.0,t - .23) * c.dur,
+		Vector3(0,0,-.22*c.ss(t,.25,.45)))
 	_show_net(p["cracks"],t,.62)
 	_pose(t,0,0,0,-.03*c.ss(t,.4,.6),-3*c.ss(t,.6,.85))
 

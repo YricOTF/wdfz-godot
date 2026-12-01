@@ -1101,14 +1101,16 @@ func _present(dt: float) -> void:
 	app._audio_step(dt, app.patrol(), school, room, pose["position"])
 	var senses_enabled := not _spectating and not app.story().over() and not bool(current.get("vehicle", false))
 	app._update_campus_lighting(world, dt, senses_enabled)
-	if not is_instance_valid(app._death_cg):
+	# A live death sequence can temporarily pose either attacker in the actual world.
+	var death_playing := is_instance_valid(app._death_cg) and app._death_cg.on
+	if not death_playing:
 		app._present_patrol(world, visible_patrol(), patrol_dt, senses_enabled)
 	if world != null:
 		world.set_player_scene(app.player.position)
 		app.garage().set_context(app._garage_context())
 		var shadow := app.session.world_id == GarageModule.ROOM and app.garage().roam_visible()
 		var shadow_at := CampusGeometry.to_scene(room, Vector2(float(app.garage().roam["x"]), float(app.garage().roam["y"]))) if shadow else Vector2.ZERO
-		world.show_garage_shadow(shadow, shadow_at, float(pose["position"][1]))
+		if not death_playing: world.show_garage_shadow(shadow, shadow_at, float(pose["position"][1]))
 		app._present_car_highlight(world, senses_enabled)
 		world.show_silhouettes(school.inspection_points(), room, float(pose["position"][1]))
 		world.show_portal(bool(app.facilities().portal["open"]), bool(app.facilities().portal["sketch"]))

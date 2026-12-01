@@ -183,8 +183,11 @@ func test_app() -> void:
 	if DisplayServer.get_name()!="headless":
 		check(is_instance_valid(app._ending_cut) and app._ending_cut.kind=="knife","native fake ending plays its sixteen-second cinematic")
 		var props: KnifeScene=app._ending_cut._knife
+		check(app._ending_cut.cam.environment != null and not app._ending_cut.cam.environment.fog_enabled,
+			"the staged camera keeps the current teacher and props clear of campus fog")
 		for mesh: Node in props.stages[1].find_children("*","MeshInstance3D",true,false):
-			check((mesh as MeshInstance3D).material_override.disable_fog,"staged knife props do not inherit the campus fog")
+			var material := (mesh as MeshInstance3D).material_override as StandardMaterial3D
+			if material != null: check(material.disable_fog, "staged knife props also disable fog in their own material")
 		for k in [.1,.3,.55,.85]:
 			app._ending_cut._apply(k)
 			await _frames(1)

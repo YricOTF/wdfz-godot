@@ -127,6 +127,7 @@ func preview_death(cause: String) -> String:
 	preview_camera.attributes=source.attributes
 	preview_camera.make_current()
 	preview=DeathCG.new()
+	preview.character = app.session.character_id
 	preview.sound_output=app.audio.preview_play
 	app.audio.preview_play("death.base")
 	app.audio.preview_play("death."+cause if app.audio.has("death."+cause) else "death.generic")

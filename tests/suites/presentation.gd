@@ -501,6 +501,7 @@ func test_cinematic_cast() -> void:
 				check(cut._walk[0].animation.current_animation == "walk", "the crowd in the vehicle cut actually walks")
 			"knife":
 				check(cut._knife.stages[0].get_children().any(func(node: Node) -> bool: return node is OtherworldFigure), "the knife ending uses the current otherworld teacher")
+				check(cut.cam.environment != null and not cut.cam.environment.fog_enabled, "the current teacher is presented in the stage's fog-free environment")
 			"beast":
 				cut.tick(5.5)
 				check(cut._beast.figure.animation.current_animation == "walk", "the classroom escape uses the current moving figure")

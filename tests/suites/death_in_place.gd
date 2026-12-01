@@ -74,6 +74,7 @@ func test_modes_and_geometry() -> void:
 		for id: String in DeathCG.CAUSES:
 			var cg := DeathCG.new()
 			stage_root.add_child(cg)
+			cg.character = "xu"
 			var sounds: Array[String] = []
 			cg.sound_output = func(sound: String,_options: Dictionary) -> void: sounds.append(sound)
 			cg.begin_live(id,player,world,ui,DeathCG.duration(id,0),seated)
@@ -85,6 +86,10 @@ func test_modes_and_geometry() -> void:
 			if not seated and id == "garage":
 				var shadow := cg.shots.p.get("shadow") as OtherworldFigure
 				check(shadow != null and shadow.face.has_node("LuminousGrin"), "the off-camera garage attacker keeps its glowing grin in the death effect")
+			if not seated and id in ["twin", "mirror"]:
+				var likeness := cg.shots.p.get("two" if id == "twin" else "reflection") as StudentAvatar
+				check(likeness != null and likeness.character == "xu" and likeness.skeleton != null,
+					"the live double or reflection uses this run's selected rig: " + id)
 			for fraction: float in [0.0,.22,.58,.8]:
 				cg.update(cg.dur*fraction)
 				if onsite:
@@ -204,6 +209,14 @@ func test_borrowed_visuals() -> void:
 	check(not cg.live_scene and not world.visible and not cg.shots is DeathInPlace, "reusing a live instance for a replay restores isolated presentation mode")
 	check(cg.shots.p.get("man") is OtherworldFigure, "the archive uses the same patroller as the live campus")
 	cg.finish()
+	cg.character = "qiao"
+	for id: String in ["twin", "mirror"]:
+		cg.begin(id,player,world,app.ui,4.8)
+		cg.update(3.5)
+		var likeness := cg.shots.p.get("two" if id == "twin" else "refl") as StudentAvatar
+		check(likeness != null and likeness.character == "qiao" and likeness.animation.current_animation == "walk",
+			"the archive also animates the selected student's double: " + id)
+		cg.finish()
 	cg.queue_free()
 	app.return_to_menu()
 	app.queue_free()

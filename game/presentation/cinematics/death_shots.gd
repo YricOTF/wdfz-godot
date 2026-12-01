@@ -139,6 +139,21 @@ func _anchor(at: Vector3) -> Node3D:
 	c.put(node,at.x,at.y,at.z,root)
 	return node
 
+func _player_double(at: Vector3, parent: Node3D = null) -> StudentAvatar:
+	var figure := StudentAvatar.new()
+	(parent if parent != null else root).add_child(figure)
+	figure.dress(c.character)
+	figure.position = at
+	return figure
+
+func _pose_double(figure: StudentAvatar, clip: String, seconds: float, glance: Vector3) -> void:
+	FigureGait.sample_clip(figure.animation, clip, seconds)
+	if figure.skeleton == null: return
+	var head := figure.skeleton.find_bone(&"Head")
+	if head < 0: return
+	var pose := figure.skeleton.get_bone_pose_rotation(head)
+	figure.skeleton.set_bone_pose_rotation(head, pose * Basis.from_euler(glance).get_rotation_quaternion())
+
 func _room(width: float = 7, depth: float = 16, tone: Color = WALL) -> void:
 	_box(Vector3(width,.08,depth),Vector3(0,-1.6,depth*.5-1),Color("57554e"))
 	_box(Vector3(width,.08,depth),Vector3(0,1.9,depth*.5-1),Color("6f6d66"))
@@ -1132,26 +1147,24 @@ func _build_double() -> void:
 		_text("高二(3)",Vector3(-2.4,.7,z),.14).rotation.y=PI/2
 	_box(Vector3(.05,.9,1.4),Vector3(-2.44,.1,6.8),Color("5a4632"))
 	for i in 3: _box(Vector3(.02,.35,.26),Vector3(-2.41,.1+(i-1)*.08,6.25+i*.55),Color("b9b19a"))
-	# Another student in your uniform, with your badge on the same side. He does what you do, half a beat late.
-	p["two"]=_fig(Vector3(0,-1.6,8),"person",1.0,Color("262d3a"),{"tone":SKIN,"mouth":"closed","skew":.1,"hair":true,"socket":.75},.2)
-	p["two"].rotation.y=PI
-	_box(Vector3(.03,.03,.01),Vector3(.12,1.3,.135),Color("8a2f2a"),p["two"])
-	focus=p["two"].get_meta("head")
+	# The double wears the player's uniform and repeats their look half a beat late.
+	var figure := _player_double(Vector3(0,-1.6,8))
+	p["two"] = figure
+	focus = _anchor(Vector3(0,0,8))
+	focus.reparent(figure, false)
+	focus.position = Vector3.UP * 1.55
 
 ## What you do with your head: a slow look around, so the one who copies it is late by .06 of the time.
 func _a_look(t: float) -> float:
 	return .17*sin(TAU*t*1.4)*(1.0-c.ss(t,.6,.8))
 
 func _show_double(t: float) -> void:
-	var two: Node3D=p["two"]
+	var two: StudentAvatar = p["two"]
 	var d:=_a_walk(t,.835,3.2,.5)
 	var x:=lerpf(lerpf(lerpf(.2,-.15,_a_cut(t,.42)),.08,_a_cut(t,.62)),0.0,_a_cut(t,.835))
 	two.position=Vector3(x,-1.6,d)
-	two.rotation=Vector3(0,PI,0)
-	(two.get_node("Body") as Node3D).scale=Vector3(1,1+.006*sin(t*c.dur*1.6),1)
-	var head: Node3D=two.get_meta("head")
-	head.rotation=Vector3(0,PI-_a_look(t-.06)*3.0,.12*c.ss(t,.62,.8))
-	HorrorKit.pose_head(head,0.0)
+	_pose_double(two, "walk" if t > .25 and t < .8 else "idle", t * c.dur,
+		Vector3(0, -_a_look(t-.06)*3.0, .12*c.ss(t,.62,.8)))
 	var out:=_fig_blink(t,.40,.43) or _fig_blink(t,.60,.63) or _fig_blink(t,.815,.845)
 	(p["tube"] as Light3D).light_energy=0.0 if out else 3.0
 	(p["near"] as Light3D).light_energy=0.0 if out else 3.0
@@ -2063,10 +2076,9 @@ func _build_mirror() -> void:
 	_box(Vector3(1.0,2.1,.05),Vector3(.5,0,0),Color("8a7f6a"),p["door"])
 	_box(Vector3(1.1,.03,.2),Vector3(0,1.82,wz+1.4),LIGHT,rig)
 	c.motive_light(Vector3(0,1.2,wz+1.4),Color("d2d4d0"),1.4,4.2,rig)
-	# The one who stands in there: in your uniform, in the dark doorway, then close behind the glass.
-	p["refl"]=_fig(Vector3(.4,-1.6,_MZ+2.2),"person",1.0,Color("262d3a"),{"tone":SKIN,"mouth":"closed","skew":.2,"size":1.2,"hair":true,"socket":.8},.2,rig)
-	p["refl"].rotation.y=PI
-	p["head"]=p["refl"].get_meta("head")
+	# The reflection wears your uniform and moves from the doorway to the glass.
+	var actor := _player_double(Vector3(.4,-1.6,_MZ+2.2),rig)
+	p["refl"] = actor
 	p["hands"]=[]
 	for i in 2:
 		var h:=_fig_hand({"long":1.1,"thin":.4,"arm":.28,"tone":SKIN},rig)
@@ -2084,12 +2096,13 @@ func _build_mirror() -> void:
 		var rod:=_rod(from,to,.003,PAPER,rig)
 		RenderMaterials.set_override(rod, crack)
 		p["fractures"].append(rod)
-	focus=p["head"]
+	focus = _anchor(Vector3.ZERO)
+	focus.reparent(actor, false)
+	focus.position = Vector3.UP * 1.55
 
 func _show_mirror(t: float) -> void:
 	var rig: Node3D=p["rig"]
-	var refl: Node3D=p["refl"]
-	var head: Node3D=p["head"]
+	var refl: StudentAvatar = p["refl"]
 	# The push-in: you lean over the basins to the glass, finished by .55.
 	rig.position=Vector3(0,0,1.9*(1.0-c.ss(t,0,.55)))
 	p["door"].rotation.y=1.0*c.ss(t,.22,.5)
@@ -2099,10 +2112,8 @@ func _show_mirror(t: float) -> void:
 	var z:=lerpf(lerpf(_MZ+2.2,_MZ+.3,walk),_MZ+.17,close)
 	var x:=lerpf(lerpf(.4,0.0,c.ss(t,.55,.8)),0.0,close)+.04*sin(t*c.dur*1.3)*(1.0-walk)
 	refl.position=Vector3(x,-1.6,z)
-	refl.rotation=Vector3(0,PI,0)
-	(refl.get_node("Body") as Node3D).scale=Vector3(1,1+.006*sin(t*c.dur*1.6),1)
-	head.rotation=Vector3(0,PI,.22*c.ss(t,.3,.5)*(1.0-walk))
-	HorrorKit.pose_head(head,0.0)
+	_pose_double(refl, "walk" if t > .62 and t < .88 else "idle", t * c.dur,
+		Vector3(0, 0, .22*c.ss(t,.3,.5)*(1.0-walk)))
 	for i in 2:
 		var s:=1.0 if i==0 else -1.0
 		var hand: Node3D=p["hands"][i]

@@ -11,6 +11,7 @@ const LIFT_DIGIT := {1: "bc", 2: "abged", 3: "abgcd", 4: "fgbc", 5: "afgcd"}
 var on := false
 ## Live deaths keep their surroundings; archives and previews author their own sets.
 var live_scene := false
+var character := StudentCast.DEFAULT
 var fx := ""
 var k := 0.0
 var dur := 3.0

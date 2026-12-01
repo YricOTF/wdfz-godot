@@ -117,6 +117,7 @@ func begin(entry: Dictionary, worlds: Array[WorldDefinition], view: GameUI, opti
 		death = DeathCG.new()
 		add_child(death)
 		death.audio = audio
+		death.character = character
 		var fx := String(entry["fx"])
 		var scene := DeathCG.resolve(String(entry.get("id","")),fx)
 		var shot_duration := DeathCG.duration(scene,StoryModule.duration(fx))
