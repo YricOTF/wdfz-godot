@@ -399,9 +399,9 @@ func _build_rollcall() -> void:
 		_box(Vector3(.06,2.1,.95),Vector3(2.43,-.55,z+1.0),Color("5a4a36"))
 		_text("高二(4)",Vector3(2.4,.7,z+1.0),.14).rotation.y=-PI/2
 	_box(Vector3(.05,.9,1.2),Vector3(2.44,.1,3.4),Color("5a4632"))
-	# The patroller: tall, in a dark grey uniform with a red armband; a grey face that is slightly wrong.
-	p["man"]=_fig(Vector3(.3,-1.6,4.4),"teacher",.98,Color("2b2c30"),{"tone":SKIN,"skew":.4,"size":1.2,"hair":true,"socket":.8},.2)
-	_box(Vector3(.08,.09,.08),Vector3(.19,1.8,0),Color("8a2f2a"),p["man"])
+	var patroller := OtherworldFigure.make("patroller")
+	root.add_child(patroller)
+	p["man"] = patroller
 	var book := _anchor(Vector3(.1,-.55,4.2))
 	_box(Vector3(.42,.56,.025),Vector3.ZERO,COAL,book)
 	_box(Vector3(.36,.5,.012),Vector3(0,0,-.02),Color("8c8676"),book)
@@ -418,8 +418,7 @@ func _build_rollcall() -> void:
 	focus=book
 
 func _show_rollcall(t: float) -> void:
-	var man: Node3D=p["man"]
-	var head: Node3D=man.get_meta("head")
+	var man: OtherworldFigure = p["man"]
 	var book: Node3D=p["book"]
 	var tube: Light3D=p["tube"]
 	var gone:=t>=.3
@@ -430,9 +429,9 @@ func _show_rollcall(t: float) -> void:
 	var z:=lerpf(lerpf(3.2,2.0,c.ss(t,.45,.8)),1.9,close)
 	man.position=Vector3(.3,-1.6,4.4) if not gone else Vector3(lerpf(lerpf(.62,.3,c.ss(t,.3,.8)),.08,close),-1.6,z)
 	var lean_angle:=lerpf(.05+.1*lean,.75,close) if gone else 0.0
-	man.rotation=Vector3(lean_angle,PI+.1*lean*(1-close),0)
-	head.rotation=Vector3(-.18+.2*lean+.6*close,PI+.3*lean*(1 if c.fx!="names" else -1)*(1-close),.18*lean*(1-close))
-	HorrorKit.pose_head(head,.1+.3*c.ss(t,.8,.95))
+	man.rotation = Vector3(lean_angle, .1 * lean * (1 - close), 0)
+	man.face.rotation = Vector3(-.18 + .2 * lean + .6 * close, .3 * lean * (1 if c.fx != "names" else -1) * (1 - close), .18 * lean * (1 - close))
+	FigureGait.sample_clip(man.animation, "walk" if t > .45 and t < .8 else "idle", t * c.dur)
 	tube.light_energy=0.0 if _fig_blink(t,.27,.31) else 3.0
 	if gone:
 		book.position=Vector3(lerpf(.5,.4,reach),lerpf(-.62,-.5,reach)-.5*close,z-lerpf(.9,1.0,reach))
@@ -501,9 +500,9 @@ func _build_garage() -> void:
 			tubes.append(_box(Vector3(.12,.05,1.8),Vector3(x,.94,z),LIGHT))
 		p["rows"].append({"tubes":tubes,"light":c.motive_light(Vector3(0,.8,z),TUBE,3.0,6.5,root)})
 	p["over"]=c.motive_light(Vector3(0,.95,-.8),TUBE,3.0,5.0,root)
-	# The man, in the lane, standing still between the cuts.
-	p["man"]=_fig(Vector3(.3,-1.6,8),"teacher",.78,Color("2b2c30"),{"tone":SKIN,"skew":.4,"mouth":"closed","hair":true,"socket":.8,"size":1.15},.2)
-	p["man"].rotation.y=PI
+	var attacker := OtherworldFigure.garage_shadow()
+	root.add_child(attacker)
+	p["man"] = attacker
 	# For the shadow identity his shadow arrives first: a long, pale-black slant on the floor, .1 of the shot ahead of him.
 	p["shadow"]=_box(Vector3(.7,.012,1),Vector3(0,-1.594,8),Color("000000"),null,.42)
 	p["shadow"].visible=false
@@ -516,13 +515,12 @@ func _b_garage_at(t: float) -> Vector2:
 	return Vector2(x,d)
 
 func _show_garage(t: float) -> void:
-	var man: Node3D=p["man"]
-	var head: Node3D=man.get_meta("head")
+	var man: OtherworldFigure = p["man"]
 	var at:=_b_garage_at(t)
 	var rush:=c.ss(t,.83,.88)
 	man.position=Vector3(at.x,-1.6,at.y)
-	man.rotation=Vector3(.1*rush,PI-.08*rush,0)
-	head.rotation=Vector3(-.15+.2*rush,PI+.2*c.ss(t,.6,.75)-.15*rush,-.25*c.ss(t,.6,.75))
+	man.rotation = Vector3(.1 * rush, -.08 * rush, 0)
+	man.face.rotation = Vector3(-.15 + .2 * rush, .2 * c.ss(t,.6,.75) - .15 * rush, -.25 * c.ss(t,.6,.75))
 	focus.position=Vector3(at.x,.25,at.y)
 	# A row dies at every cut (flickering just before with full effects, a slow fade without).
 	var cuts:=[.42,.62,.83]

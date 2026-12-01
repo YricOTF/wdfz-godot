@@ -78,13 +78,11 @@ func _form(g: Node3D, lines: Array, size: Vector2, at: Vector3) -> Node3D:
 
 
 func _person(g: Node3D, at: Vector3) -> void:
-	var fig:=FigureModel.make("tall",Color("#0f1214"),true)
-	# The original cut's MeshBasicMaterial explicitly ignores campus fog.
-	for mesh: Node in fig.find_children("*","MeshInstance3D",true,false):
-		(mesh as MeshInstance3D).material_override.disable_fog=true
+	var fig := OtherworldFigure.make("teacher")
 	fig.position=at
 	fig.rotation.y=PI
 	g.add_child(fig)
+	FigureGait.sample_clip(fig.animation, "idle", 0.0)
 
 
 func begin() -> void:

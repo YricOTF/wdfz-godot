@@ -79,7 +79,15 @@ func run() -> void:
 		check(app.exam_flow.paper().phase == "done" and not app.exam_flow.active(), "both players have handed in their paper and woken up")
 		var notice := app.ui.get_node("%Toast") as Label
 		check(notice.text == OpeningStory.handover(app.session.character_id), "each new co-op player sees their own character and the first lead")
+		await _check_standing_eye()
 		if hosting:
+			# Wait for the guest to measure the camera before a teleport can reset it.
+			var ready_to_leave := func() -> bool:
+				for other: CooperativeActor in network.simulation.actors.values():
+					if other.id != network.local_id and float(other.pose["pitch"]) < .25: return false
+				return true
+			var stand_deadline := Time.get_ticks_msec() + 8000
+			while not ready_to_leave.call() and Time.get_ticks_msec() < stand_deadline: await physics_frame
 			for actor: CooperativeActor in network.simulation.actors.values():
 				actor.bag().add("phone")
 				actor.bag().add("pen")
@@ -96,6 +104,20 @@ func run() -> void:
 	app.queue_free()
 	await process_frame
 	quit(1 if failures else 0)
+
+
+func _check_standing_eye() -> void:
+	check(app.player.seated and absf(app.player.camera.position.y - CameraMotion.SEATED_EYE) < .02,
+		"the player starts with the seated eye height after waking")
+	var scene := app.lan._view_scene
+	var deadline := Time.get_ticks_msec() + 4000
+	Input.action_press("move_forward")
+	while app.player.seated and Time.get_ticks_msec() < deadline: await physics_frame
+	Input.action_release("move_forward")
+	await create_timer(.65).timeout
+	check(not app.player.seated and app.lan._view_scene == scene and absf(app.player.camera.position.y - CameraMotion.EYE) < .02,
+		"standing at the same desk restores the real eye height without a scene reset")
+	if not hosting: app.player.set_pitch(.33)
 
 
 func observe_student() -> void:
@@ -302,7 +324,8 @@ func _check_patrol_motion() -> void:
 	var position := app.player.position + Vector3.FORWARD * 5.0
 	var point := CampusGeometry.to_world(null, position.x, position.z)
 	var tick := app.lan._last_motion
-	var prior_sample: Variant = app.lan._patrol_sample
+	var prior_motion := app.lan._patrol_motion
+	app.lan._patrol_motion = PatrolMotionView.new()
 	var watcher := app.patrol()
 	var prior_state: String = watcher.pat["state"]
 	watcher.pat["state"] = "idle"
@@ -312,11 +335,38 @@ func _check_patrol_motion() -> void:
 	app.lan._present(0.0)
 	check(world.patrol_figure_shown() and world._patrol_figure.position.distance_to(Vector3(position.x, 0, position.z)) < .01,
 		"the visible patrol appears with its motion datagram while the reliable state still says idle")
-	app.lan._motion({"epoch": network.room.epoch, "tick": tick + 2, "players": {}})
+	var figure := world._patrol_figure
+	var continuous := true
+	for i in range(1, 10):
+		if i != 6:  # One datagram is lost between regularly spaced host samples.
+			var next := sample.duplicate()
+			next[1] += i * 54
+			next[4] += i * 54
+			app.lan._motion({"epoch": network.room.epoch, "tick": tick + i * 3 + 1, "players": {}, "patrol": next})
+		for frame in 3:
+			var before := figure.position.x
+			app.lan._present(1.0 / 60.0)
+			if i >= 4:
+				continuous = continuous and figure.visible and figure.position.x > before + .005 and figure.animation.current_animation == "walk"
+	check(continuous, "the patrol moves on every frame and keeps its walk clip through packet gaps")
+	var animation_time := figure.animation.current_animation_position
+	var paused_at := figure.position
+	var prior_pause := network.room.paused_left
+	network.room.paused_left = .3
+	app.lan._present(.2)
+	network.room.paused_left = prior_pause
+	check(figure.position == paused_at and figure.animation.current_animation == "walk" and figure.animation.current_animation_position == animation_time,
+		"team pause preserves the patrol pose and animation phase")
+	var blink := sample.duplicate()
+	blink[1] += 9000
+	blink[4] += 9000
+	app.lan._motion({"epoch": network.room.epoch, "tick": tick + 31, "players": {}, "patrol": blink})
+	check(absf((app.lan.patrol_view()["position"] as Vector3).x - position.x - 10.0) < .01, "a long patrol blink does not interpolate across the campus")
+	app.lan._motion({"epoch": network.room.epoch, "tick": tick + 34, "players": {}})
 	app.lan._present(0.0)
 	check(not world.patrol_figure_shown(), "the next motion datagram can also hide the patrol immediately")
 	app.lan._last_motion = tick
-	app.lan._patrol_sample = prior_sample
+	app.lan._patrol_motion = prior_motion
 	watcher.pat["state"] = prior_state
 
 

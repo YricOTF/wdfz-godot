@@ -4755,6 +4755,10 @@ func _body_context() -> Dictionary:
 		"space": player.enabled and Input.is_key_pressed(KEY_SPACE) and not ui.choice_open()}
 
 
+func _update_player_view(delta: float) -> void:
+	player.update_view(delta, body().eye_drop() + (inception().eye_drop() if inception_flow.here() else 0.0))
+
+
 func _body_step(delta: float) -> void:
 	var limbs := body()
 	if limbs == null:
@@ -4763,7 +4767,7 @@ func _body_step(delta: float) -> void:
 	limbs.tick(delta)
 	if limbs.hold > 0.0:
 		ui.show_search(limbs.hold / BodyModule.VAULT_HOLD)
-	player.update_view(delta, limbs.eye_drop()+(inception().eye_drop() if inception_flow.here() else 0.0))
+	_update_player_view(delta)
 	if limbs.fall != null:
 		player.enabled = false
 	var cap := school().stamina_max() - limbs.stamina_cap_drop()

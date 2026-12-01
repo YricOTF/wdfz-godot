@@ -33,7 +33,7 @@ var _observing := ""
 var _view_scene := -1
 var _view_member := ""
 var _watch_pose := {}
-var _patrol_sample: Variant = null
+var _patrol_motion := PatrolMotionView.new()
 var _anchored: Variant = null
 var prediction := LanPrediction.new()
 var _mic: MicPanel
@@ -465,7 +465,7 @@ func stop() -> void:
 	_death_seen = false
 	_ended_seen = false
 	_last_motion = -1
-	_patrol_sample = null
+	_patrol_motion = PatrolMotionView.new()
 	_watch_pose.clear()
 	_view_member = ""
 	_view_scene = -1
@@ -563,7 +563,7 @@ func _snapshot(data: Dictionary) -> void:
 		_death_seen = false
 		_ended_seen = false
 		_last_motion = -1
-		_patrol_sample = null
+		_patrol_motion = PatrolMotionView.new()
 		_host_ack = int(data.get("input_seq", -1))
 		_input_seq = maxi(0, _host_ack)
 		network._command_seq = int(data.get("command_seq", 0)) + 1
@@ -843,7 +843,8 @@ func _sync_activity(activity: Dictionary) -> void:
 func _motion(data: Dictionary) -> void:
 	if not playing() or data.get("epoch") != _epoch or int(data.get("tick", -1)) <= _last_motion: return
 	_last_motion = int(data["tick"])
-	_patrol_sample = data.get("patrol", [])
+	var space := app.router.resident.space if app.router.same_space("out", "out") else null
+	_patrol_motion.receive(data.get("patrol", []), float(_last_motion) / Engine.physics_ticks_per_second, space)
 	var member := _observing if _spectating else network.local_id
 	var own: Dictionary = data.get("players", {}).get(member, {})
 	if not own.is_empty() and not _spectating:
@@ -855,12 +856,12 @@ func _motion(data: Dictionary) -> void:
 			_place_view(member, _scene, own["world"], own["pose"], own.get("seam", false))
 	if avatars != null: avatars.receive(data, member, app.session.world_id, network.room.members)
 	if own.is_empty() or own["world"] != app.session.world_id or int(own["scene"]) != _view_scene or bool(current.get("vehicle", false)): return
+	app.player.seated = bool(own["seated"])
 	if _spectating:
 		_watch_pose = own["pose"]
 		return
 	var p: Array = own["pose"]["position"]
 	var position := Vector3(p[0], p[1], p[2])
-	app.player.seated = bool(own["seated"])
 	app.player.hiding = bool(own["hiding"])
 	if own.has("sprint"): app.player.can_sprint = bool(own["sprint"])
 	if own.has("speed"): app.player.speed_multiplier = float(own["speed"]) / 1000.0
@@ -1050,9 +1051,14 @@ func _sync_maze_fx() -> void:
 
 func _present(dt: float) -> void:
 	if app.exam_flow.active() or current.get("exam_pending", false): return
+	var frozen := network.room.paused_left > 0.0 or network.room.phase != "playing"
+	if not frozen and not app.opening_busy() and (_spectating or not app.story().over()):
+		app._update_player_view(dt)
 	_sync_maze_fx()
 	if is_instance_valid(_maze_fx): _maze_fx.advance(dt, app.settings.get_int("shake") == 0 or app.settings.get_int("reduce_flash") != 0)
-	if is_instance_valid(avatars): avatars.frozen = network.room.paused_left > 0 or network.room.phase != "playing"
+	if is_instance_valid(avatars): avatars.frozen = frozen
+	var patrol_dt := 0.0 if frozen else dt
+	_patrol_motion.advance(patrol_dt)
 	var school := app.school()
 	var world := app._campus_world()
 	var pose := app.player.capture_pose()
@@ -1095,7 +1101,8 @@ func _present(dt: float) -> void:
 	app._audio_step(dt, app.patrol(), school, room, pose["position"])
 	var senses_enabled := not _spectating and not app.story().over() and not bool(current.get("vehicle", false))
 	app._update_campus_lighting(world, dt, senses_enabled)
-	app._present_patrol(world, visible_patrol(), dt, senses_enabled)
+	if not is_instance_valid(app._death_cg):
+		app._present_patrol(world, visible_patrol(), patrol_dt, senses_enabled)
 	if world != null:
 		world.set_player_scene(app.player.position)
 		app.garage().set_context(app._garage_context())
@@ -1161,11 +1168,9 @@ func ground_target() -> int:
 
 
 func patrol_view() -> Dictionary:
-	if _patrol_sample == null: return app._patrol_view()
-	if not _patrol_sample is Array or _patrol_sample.size() != 7: return {}
-	var at := Vector2(_patrol_sample[1], _patrol_sample[2]) / 100.0
-	var look := Vector2(_patrol_sample[4], _patrol_sample[5]) / 100.0
-	return app._patrol_view_at(String(_patrol_sample[0]), at, float(_patrol_sample[3]) / 1000.0, look, String(_patrol_sample[6]))
+	if not _patrol_motion.received: return app._patrol_view()
+	var space := app.router.resident.space if app.router.same_space("out", "out") else null
+	return _patrol_motion.view(app.session.world_id, space)
 
 
 func visible_patrol() -> Dictionary:

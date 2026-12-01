@@ -598,6 +598,8 @@ func _run_features() -> void:
 	presentation._test_portal_device()
 	print("CASE: presentation._test_ending_cut")
 	presentation._test_ending_cut()
+	print("CASE: presentation.test_cinematic_cast")
+	await presentation.test_cinematic_cast()
 	print("CASE: presentation._test_death_cg")
 	presentation._test_death_cg()
 	print("CASE: presentation._test_day_banner")

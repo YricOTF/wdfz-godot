@@ -433,7 +433,7 @@ func _test_portal_device() -> void:
 	dev.free()
 	for prop_name: String in ["server_rack", "server_console", "speaker_box", "locker_bank_4", "window_in_150", "desk_computer", "chair_office"]:
 		check(ResourceLoader.exists("res://assets/campus/props/%s.glb" % prop_name), "the cyber ending's prop %s is exported" % prop_name)
-	check(ResourceLoader.exists("res://assets/campus/patrol/patrol_figure.glb"), "the patroller's own model is there for the corridor")
+	check(ResourceLoader.exists(OtherworldFigure.DIRECTORY % "patroller"), "the current patroller's model is exported for the corridor")
 
 
 func _test_ending_cut() -> void:
@@ -455,6 +455,60 @@ func _test_ending_cut() -> void:
 	check(EndingCut.car_lights(0.03) == 0.0 and EndingCut.car_lights(0.5) == 1.0 and not EndingCut.car_thing_visible(0.03) and not EndingCut.car_thing_visible(0.3) and EndingCut.car_fade(0.1) == 0.0 and EndingCut.car_fade(0.33) > 0.4 and EndingCut.car_fade(0.5) == 0.0 and is_equal_approx(EndingCut.car_fade(0.95), 0.5), "the garage lights flicker, something shows in the flicker only, black between garage and gate")
 	var g := EndingCut.gate_scene(CampusData.campus(), "w")
 	check(is_equal_approx(g.x, 200.0 * 2.0 / 9.0) and is_equal_approx(g.z, 624.0 * 2.0 / 9.0), "the gate is placed from the campus plan")
+
+
+func test_cinematic_cast() -> void:
+	var stage := Node3D.new()
+	root.add_child(stage)
+	var world := CampusWorld.new()
+	world.archive_backdrop = true
+	stage.add_child(world)
+	var ui: GameUI = preload("res://game/presentation/ui/game_ui.tscn").instantiate()
+	stage.add_child(ui)
+	var player: PlayerController = preload("res://game/presentation/actors/player.tscn").instantiate()
+	stage.add_child(player)
+	for id: String in ["international", "dismissal", "false_normal", "face", "cyber", "car", "knife", "beast"]:
+		var cut := EndingCut.new()
+		stage.add_child(cut)
+		cut.begin(id, world, CampusData.campus(), player, ui, Callable(), {"character": "xu"})
+		match id:
+			"international":
+				cut.tick(1.5)
+				var visitor: StudentAvatar = cut._walk[0]
+				check(visitor.skeleton != null and visitor.character != "xu" and visitor.animation.current_animation == "walk", "the exchange group walks with the modern rigs and excludes the player")
+			"dismissal":
+				cut.tick(5.0)
+				var student: Dictionary = cut._students[0]
+				check(student.seated is OtherworldFigure and student.standing.visible and student.standing.animation != null, "dismissal reuses both live classroom poses")
+				cut.tick(4.0)
+				check(cut._line[0].animation.current_animation == "walk", "the dismissal stairwell figures play a walk cycle")
+				cut.tick(5.0)
+				check(cut._walkers[0] is StudentAvatar and cut._walkers[0].animation.current_animation == "walk", "the ordinary pupils outside the gate use the animated student rig")
+			"false_normal":
+				check(cut._replacement.character == "xu" and cut._replacement.skeleton != null and not ClassmatesView._uniforms.is_empty(), "the assimilation classroom uses the selected player model and current ordinary classmates")
+			"face":
+				cut.tick(6.0)
+				check(cut._figs[0] is OtherworldFigure and cut._figs[0].visible, "the whitelist gate reveals the current otherworld figures")
+			"cyber":
+				cut.tick(4.0)
+				check(cut._tall.animation != null and cut._tall.animation.current_animation == "idle", "the shutdown scene poses the current rigged patroller")
+			"car":
+				var shadow := cut._thing as OtherworldFigure
+				world.show_garage_shadow(true, Vector2.ZERO, 0.0)
+				check(shadow != null and shadow.face.has_node("LuminousGrin") and shadow.face.rotation == world._garage_shadow.face.rotation, "the garage cut uses the gameplay shadow's luminous face")
+				world.show_garage_shadow(false, Vector2.ZERO, 0.0)
+				cut.tick(6.0)
+				check(cut._walk[0].animation.current_animation == "walk", "the crowd in the vehicle cut actually walks")
+			"knife":
+				check(cut._knife.stages[0].get_children().any(func(node: Node) -> bool: return node is OtherworldFigure), "the knife ending uses the current otherworld teacher")
+			"beast":
+				cut.tick(5.5)
+				check(cut._beast.figure.animation.current_animation == "walk", "the classroom escape uses the current moving figure")
+		cut.cancel()
+		cut.queue_free()
+		await _frames(1)
+	stage.queue_free()
+	await _frames(2)
 
 
 func _test_opening() -> void:

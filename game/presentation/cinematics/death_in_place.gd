@@ -269,7 +269,10 @@ func _show_net(net: Array, t: float, start: float, span: float = .22) -> void:
 
 func _build_rollcall_here() -> void:
 	_bind_attacker(false)
-	if _attacker == null: p["visitor"] = _silhouette("teacher",.32,2.1)
+	if _attacker == null:
+		var visitor := OtherworldFigure.make("patroller")
+		root.add_child(visitor)
+		p["visitor"] = visitor
 	# The register comes up by itself: a hardback held open low in the view, lines of names in ink, the last
 	# line yours. Paper is lit by the room, so it stays darker than the people.
 	var book := _anchor(Vector3(-.1,-.5,1.3))
@@ -306,29 +309,19 @@ func _show_rollcall_here(t: float) -> void:
 	if _attacker != null:
 		_approach(t)
 		return
-	var visitor: Node3D = p["visitor"]
+	var visitor: OtherworldFigure = p["visitor"]
 	visitor.position = Vector3(lerpf(.32,.12,close),-1.6,lerpf(2.1,.62,c.ss(t,.3,.86)))
-	_turn_head(visitor,0.0,.25*c.ss(t,.55,.8))
+	visitor.face.rotation.z = .25 * c.ss(t,.55,.8)
+	FigureGait.sample_clip(visitor.animation, "walk" if t > .3 and t < .86 else "idle", t * c.dur)
 	_pose(t,.04*close,0,0,0,-4*close)
 
 
 func _build_garage_here() -> void:
 	_bind_attacker(true)
 	if _attacker == null:
-		p["shadow"] = _silhouette("roam",-.1,2.2,false,{"mouth":"none","skew":.35})
-		# Two dull glints deep in the sockets: the only thing that catches light on it.
-		var skull: Node3D = (p["shadow"] as Node3D).get_meta("head")
-		p["eyes"] = []
-		for side in [-1,1]:
-			var glint := MeshInstance3D.new()
-			var dot := SphereMesh.new()
-			dot.radius = .0042
-			dot.height = .0084
-			glint.mesh = dot
-			RenderMaterials.set_override(glint, c._mat(Color(.52,.56,.52)))
-			skull.add_child(glint)
-			glint.position = Vector3(side*.033,.012,-.07)
-			p["eyes"].append(glint)
+		var shadow := OtherworldFigure.garage_shadow()
+		root.add_child(shadow)
+		p["shadow"] = shadow
 	focus = _anchor(Vector3(0,.05,1))
 
 
@@ -337,13 +330,13 @@ func _show_garage_here(t: float) -> void:
 	if _attacker != null:
 		_approach(t)
 		return
-	var shadow: Node3D = p["shadow"]
+	var shadow: OtherworldFigure = p["shadow"]
 	# It stands still for a long moment, then comes in a few uneven steps and leans over you at the end.
 	var walk := c.ss(t,.32,.5)*.45+c.ss(t,.58,.84)*.55
 	shadow.position = Vector3(lerpf(-.1,.05,walk),-1.6,lerpf(2.2,.46,walk))
-	shadow.rotation = Vector3(.12*c.ss(t,.76,.88),PI,.04*sin(t*7.0)*walk)
-	_turn_head(shadow,0.0,.35*c.ss(t,.4,.6)-.2*c.ss(t,.75,.88))
-	for eye: Node3D in p["eyes"]: eye.visible = t>.28 and not (t>.62 and t<.65)
+	shadow.rotation = Vector3(.12*c.ss(t,.76,.88),0.0,.04*sin(t*7.0)*walk)
+	shadow.face.rotation.z = .35 * c.ss(t,.4,.6) - .2 * c.ss(t,.75,.88)
+	shadow.face.visible = t > .28 and not (t > .62 and t < .65)
 	_pose(t,0,.015*sin(t*13)*close,0,0,-5*close)
 
 

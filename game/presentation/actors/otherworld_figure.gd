@@ -4,6 +4,7 @@ extends Node3D
 ## their necks, expressions and uniforms belong to this presentation.
 const DIRECTORY := "res://assets/campus/figures/otherworld/%s.glb"
 const SKIN := preload("res://game/presentation/actors/otherworld_cloth.gdshader")
+const GRIN_SHADER := preload("res://game/presentation/world/campus/garage_grin.gdshader")
 const PROPORTIONS := {"sit":Vector3(1,1.04,1), "person":Vector3(1,1.04,1),
 	"teacher":Vector3(1.06,1.34,1), "patroller":Vector3(1.18,1.51,1.12), "roam":Vector3(.94,1.45,1.02)}
 static var _models: Dictionary = {}
@@ -54,6 +55,27 @@ static func make(kind: String, packed: PackedScene = null, variant: int = 0) -> 
 		actor.face.reparent(mount, false)
 		actor.face.transform = Transform3D.IDENTITY
 		FigureGait.attach(actor)
+	return actor
+
+
+static func garage_shadow() -> OtherworldFigure:
+	var actor := make("roam")
+	actor.name = "GarageShadow"
+	var smile := CampusData.actor_scene("res://assets/campus/fx/smile.glb")
+	if smile == null: return actor
+	var grin := smile.instantiate() as Node3D
+	grin.name = "LuminousGrin"
+	grin.scale = Vector3(.28, .205, .64)
+	grin.rotation.y = PI
+	grin.position = Vector3(0, -1.72 * grin.scale.y, -.034)
+	var glow := ShaderMaterial.new()
+	glow.shader = GRIN_SHADER
+	for mesh: MeshInstance3D in grin.find_children("*", "MeshInstance3D", true, false):
+		RenderMaterials.set_override(mesh, glow)
+		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	actor.face.mesh = null
+	actor.face.add_child(grin)
+	actor.face.rotation = Vector3(-.28, .20, -.24)
 	return actor
 
 

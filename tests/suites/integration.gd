@@ -531,7 +531,7 @@ func _test_car_route(app: GameApp) -> void:
 	var grin := shadow.find_child("LuminousGrin", true, false) as Node3D if shadow != null else null
 	var meshes := grin.find_children("*", "MeshInstance3D", true, false) if grin != null else []
 	var face := meshes[0] as MeshInstance3D if not meshes.is_empty() else null
-	check(face != null and face.material_override is ShaderMaterial and face.material_override.shader == CampusWorld.GARAGE_GRIN_SHADER,
+	check(face != null and face.material_override is ShaderMaterial and face.material_override.shader == OtherworldFigure.GRIN_SHADER,
 		"the garage shadow uses the original smiling face with an emissive material")
 	cars.roam["stage"] = "wait"
 	cars.roam["waitT"] = 999.0

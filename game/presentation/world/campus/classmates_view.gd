@@ -8,12 +8,11 @@ var normal := false
 var teacher: Node3D
 signal room_sound(cue: String, point: Vector3)
 static var _uniforms: Array[Mesh] = []
-var _checked_uniforms := false
+static var _checked_uniforms := false
 var _gaze_time := 0.0
 var _face_step := 0.0
 var _sound_wait := 3.0
 var _listening := false
-var _lesson_material: StandardMaterial3D
 var _card: Node3D
 var _card_face: MeshInstance3D
 var _card_back: MeshInstance3D
@@ -140,29 +139,34 @@ func _pose(data: Dictionary, kind: String) -> void:
 	_show_mode(data)
 
 
+static func seated_pupil(index: int) -> MeshInstance3D:
+	if not _checked_uniforms:
+		_checked_uniforms = true
+		var scene := CampusData.actor_scene("res://assets/characters/classmates.glb")
+		var extras := scene.instantiate() if scene != null else null
+		if extras != null:
+			for part: MeshInstance3D in extras.find_children("*", "MeshInstance3D", true, false):
+				if part.mesh != null:
+					RenderMaterials.apply_character_palette(part.mesh)
+					_uniforms.append(part.mesh)
+			extras.free()
+		if _uniforms.is_empty(): CampusEntryLog.resource_issue("同学模型缺少可用网格 · classmates.glb")
+	if _uniforms.is_empty(): return null
+	var pupil := MeshInstance3D.new()
+	pupil.mesh = _uniforms[index % _uniforms.size()]
+	pupil.scale = Vector3.ONE * (.96 + .016 * float(index * 7 % 6))
+	return pupil
+
+
 func _show_mode(data: Dictionary) -> void:
 	(data.actor as Node3D).visible = not normal
 	if normal and data.civilian == null:
 		var civilian: Node3D
 		if data.kind == "sit":
-			if _uniforms.is_empty() and not _checked_uniforms:
-				_checked_uniforms = true
-				var scene := CampusData.actor_scene("res://assets/characters/classmates.glb")
-				var extras := scene.instantiate() if scene != null else null
-				if extras != null:
-					for mesh: MeshInstance3D in extras.find_children("*","MeshInstance3D",true,false):
-						if mesh.mesh != null:
-							RenderMaterials.apply_character_palette(mesh.mesh)
-							_uniforms.append(mesh.mesh)
-					extras.free()
-				if _uniforms.is_empty(): CampusEntryLog.resource_issue("同学模型缺少可用网格 · classmates.glb")
-			if _uniforms.is_empty():
+			civilian = seated_pupil(int(data.seat))
+			if civilian == null:
 				(data.actor as Node3D).show()
 				return
-			var pupil := MeshInstance3D.new()
-			pupil.mesh = _uniforms[int(data.seat) % _uniforms.size()]
-			pupil.scale = Vector3.ONE * (.96 + .016 * float(int(data.seat)*7 % 6))
-			civilian = pupil
 		elif data.teacher:
 			var staff := StudentAvatar.new()
 			staff.dress_teacher()
@@ -171,8 +175,10 @@ func _show_mode(data: Dictionary) -> void:
 			staff.rotation.y = PI
 			civilian = staff
 		else:
-			if _lesson_material == null: _lesson_material = FigureModel.material(Color("5d6873"))
-			civilian = FigureModel.make("person", Color.WHITE, false, 1.0, Color.BLACK, true, false, _lesson_material, true)
+			var student := StudentAvatar.new()
+			student.dress(StudentCast.IDS[int(data.seat) % StudentCast.IDS.size()])
+			student.advance("idle", 0.0)
+			civilian = student
 		(data.node as Node3D).add_child(civilian)
 		data.civilian = civilian
 	if data.civilian != null: (data.civilian as Node3D).visible = normal

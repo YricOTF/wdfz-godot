@@ -4,7 +4,7 @@ extends Node3D
 ## used as an animation target; all motion belongs to the ending camera and props.
 
 var room: Dictionary
-var figure: Node3D
+var figure: OtherworldFigure
 var light: MeshInstance3D
 
 
@@ -36,7 +36,7 @@ static func frame(k: float, r: Dictionary, shake: bool) -> Dictionary:
 
 func begin(r: Dictionary) -> void:
 	room = r
-	figure = FigureModel.make("person",Color("#2a3a5a"),true)
+	figure = OtherworldFigure.make("person")
 	add_child(figure)
 	light = MeshInstance3D.new()
 	var plane := QuadMesh.new()
@@ -54,7 +54,11 @@ func begin(r: Dictionary) -> void:
 func apply(k: float, camera: Camera3D, shake: bool) -> Dictionary:
 	var state := frame(k,room,shake)
 	figure.position = state["figure"]
+	figure.position.y = 0.0
 	figure.visible = state["visible"]
+	if figure.visible:
+		var moving := (k > .16 and k < .3) or (k > .36 and k < .88)
+		FigureGait.sample_clip(figure.animation, "walk" if moving else "idle", k * 9.0)
 	var facing := to_global(state["from"] if k<.36 else state["walk_to"])
 	facing.y = figure.global_position.y
 	if facing.distance_to(figure.global_position)>.001:

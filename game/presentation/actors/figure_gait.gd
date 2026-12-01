@@ -24,3 +24,12 @@ static func step(root: Node3D, distance: float, dt: float) -> void:
 		animation.advance(dt)
 	elif animation.current_animation == "idle" and animation.current_animation_position < .20:
 		animation.advance(dt)
+
+
+## Sample a scripted pose from the shot's clock so replays can seek directly.
+static func sample_clip(animation: AnimationPlayer, clip: String, seconds: float) -> void:
+	if animation == null or not animation.has_animation(clip): return
+	var take := animation.get_animation(clip)
+	if animation.current_animation != clip: animation.play(clip, 0.0)
+	var position := clampf(seconds, 0.0, take.length) if take.loop_mode == Animation.LOOP_NONE else fposmod(seconds, take.length)
+	animation.seek(position, true)

@@ -79,6 +79,12 @@ func test_modes_and_geometry() -> void:
 			cg.begin_live(id,player,world,ui,DeathCG.duration(id,0),seated)
 			var onsite := id not in ["crowd","void","abyss"]
 			check(DeathSceneCatalog.uses_live_world(id)==onsite and cg.live_scene and ((cg.shots is DeathInPlace)==onsite), "live entry selects the explicit site/space policy: "+id)
+			if not seated and id == "patrol":
+				var visitor := cg.shots.p.get("visitor") as OtherworldFigure
+				check(visitor != null and visitor.animation != null, "an off-camera patroller uses the current rig in the death effect")
+			if not seated and id == "garage":
+				var shadow := cg.shots.p.get("shadow") as OtherworldFigure
+				check(shadow != null and shadow.face.has_node("LuminousGrin"), "the off-camera garage attacker keeps its glowing grin in the death effect")
 			for fraction: float in [0.0,.22,.58,.8]:
 				cg.update(cg.dur*fraction)
 				if onsite:
@@ -196,6 +202,7 @@ func test_borrowed_visuals() -> void:
 	cg.finish()
 	cg.begin("patrol",player,world,app.ui,4.8)
 	check(not cg.live_scene and not world.visible and not cg.shots is DeathInPlace, "reusing a live instance for a replay restores isolated presentation mode")
+	check(cg.shots.p.get("man") is OtherworldFigure, "the archive uses the same patroller as the live campus")
 	cg.finish()
 	cg.queue_free()
 	app.return_to_menu()

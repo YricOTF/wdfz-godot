@@ -109,7 +109,7 @@ func begin(entry: Dictionary, worlds: Array[WorldDefinition], view: GameUI, opti
 		ending.audio = audio
 		ending.finished.connect(func(_skipped: bool) -> void: _done())
 		if kind == "portal": (router.world_instance() as CampusWorld).show_portal(true)
-		var opts := {"tsec":_clock, "paper_exit":entry.get("end") == "facePaper"}
+		var opts := {"tsec":_clock, "paper_exit":entry.get("end") == "facePaper", "character":character}
 		if opts["paper_exit"]: (router.world_instance() as CampusWorld).show_west_trial(1)
 		if kind == "car": opts["switch"] = _car_out
 		ending.begin(kind,router.world_instance(),CampusData.campus(),player,ui,func() -> void: audio.play("ui.beep"),opts)
