@@ -4,7 +4,7 @@ config_version=5
 [application]
 config/name="武大附中 · 里世界 — Godot 移植版"
 config/description="探索校园、遵守规则，寻找里世界的出口。"
-config/version="0.6.5"
+config/version="0.6.6"
 config/icon="res://assets/branding/icon.svg"
 run/main_scene="res://game/app/app.tscn"
 config/features=PackedStringArray("4.7", "Forward Plus")
