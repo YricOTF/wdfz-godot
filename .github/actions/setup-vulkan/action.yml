@@ -5,6 +5,12 @@ runs:
   steps:
     - shell: bash
       run: |
+        # The regional EC2 archive can consume the job budget on large font and Mesa downloads.
+        for source in /etc/apt/sources.list /etc/apt/sources.list.d/ubuntu.sources; do
+          if [[ -f "$source" ]]; then
+            sudo sed -Ei 's#https?://[a-z0-9-]+\.ec2\.archive\.ubuntu\.com/ubuntu([[:space:]]|/|$)#https://azure.archive.ubuntu.com/ubuntu\1#g' "$source"
+          fi
+        done
         sudo apt-get update -qq
         sudo apt-get install -y --no-install-recommends xvfb weston x11-xkb-utils libvulkan1 mesa-vulkan-drivers fonts-noto-cjk
         python - <<'PY'
