@@ -40,9 +40,11 @@ def ribbon(mesh, path, width, tint):
                 mesh.tris.append(tri if rows is front else tri[::-1])
 
 
-def add_gear(mesh, role, coat, polygons, eye, skin):
+def add_gear(mesh, role, coat, layout, polygons, eye, skin):
     faces = [[p[0][0], p[j][0], p[j+1][0]] for p in polygons for j in range(1, len(p)-1)]
-    a, b, c = coat[np.asarray(faces)].transpose(1, 0, 2)
+    triangles = np.asarray(faces)
+    a, b, c = layout[triangles].transpose(1, 0, 2)
+    fitted = coat[triangles]
     u, v = b - a, c - a
     denom = u[:, 0] * v[:, 1] - u[:, 1] * v[:, 0]
     usable = np.abs(denom) > 1e-9
@@ -53,13 +55,16 @@ def add_gear(mesh, role, coat, polygons, eye, skin):
         t = (dx * v[:, 1] - dy * v[:, 0]) / denom
         s = (dy * u[:, 0] - dx * u[:, 1]) / denom
         valid = usable & (s >= 0) & (t >= 0) & (s+t <= 1)
-        depth = (a[:, 2] + t*u[:, 2] + s*v[:, 2])[valid]
-        if depth.size:
-            z = depth.max() + gap if back else depth.min() - gap
+        candidates = np.flatnonzero(valid)
+        if candidates.size:
+            depth = (a[:, 2] + t*u[:, 2] + s*v[:, 2])[candidates]
+            i = candidates[np.argmax(depth) if back else np.argmin(depth)]
+            point = np.array([1-t[i]-s[i], t[i], s[i]]) @ fitted[i]
         else:
-            nearest = np.argmin((coat[:, 0]-x)**2 + (coat[:, 1]-y)**2)
-            z = coat[nearest, 2]
-        return np.array([x, y, z])
+            distance = (a[:, 0]-x)**2 + (a[:, 1]-y)**2
+            point = fitted[np.argmin(distance), 0].copy()
+        point[2] += gap if back else -gap
+        return point
 
     chest = 'Chest'
     if role == 'lin':
@@ -70,9 +75,9 @@ def add_gear(mesh, role, coat, polygons, eye, skin):
         for side in (-1, 1):
             lug = [x+side*.062, y+.026, z]
             path = [(lug, chest)]
-            for h in np.linspace(y+.048, 1.414, 9):
-                f = (h-y-.048)/(1.414-y-.048)
-                path.append((shell((x+side*.063)*(1-f)+side*.087*f, h), chest))
+            for h in np.linspace(1.243, 1.414, 9):
+                f = (h-1.243)/(1.414-1.243)
+                path.append((shell((-.022+side*.063)*(1-f)+side*.087*f, h), chest))
             path.extend([(shell(side*.083, 1.431), chest), (shell(side*.080, 1.442, True), chest),
                          (shell(side*.052, 1.450, True), chest), (shell(0, 1.452, True), chest)])
             ribbon(mesh, path, .010, '53483e')
@@ -130,7 +135,7 @@ def add_gear(mesh, role, coat, polygons, eye, skin):
                 else:
                     bind = chest
                 path.append((point, bind))
-            path.append(([.094, 1.443, .003], chest))
+            path.append(((shell(.094, 1.443) + shell(.094, 1.443, True))*.5, chest))
             ribbon(mesh, path, .021, '71644e')
     else:
         # A padded headband lies around the collar and joins the two swivelling ear cups.

@@ -12,6 +12,7 @@ from tempfile import NamedTemporaryFile
 import numpy as np
 
 from student_motion import CLIPS, ONE_SHOTS, pose
+from student_rig import SKIRT_WAIST
 
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE = "https://raw.githubusercontent.com/makehumancommunity/makehuman/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data/3dobjs/base.obj"
@@ -486,8 +487,8 @@ def pleated_skirt(mesh):
             (.557,.242,.170,.90,"343d50"), (.544,.253,.179,1,"434d65"),
             (.550,.252,.178,1,"a09785"), (.556,.252,.178,1,"535e76"),
             (.621,.241,.171,1,"566178"), (.735,.226,.163,.78,"535e76"),
-            (.831,.183,.141,.59,"4d586d"), (.909,.161,.124,.23,"434e62"),
-            (.950,.151,.114,.035,"353e50"), (.967,.149,.112,0,"394256")]:
+            (.831,.195,.150,.59,"4d586d"), (.909,.177,.134,.23,"434e62"),
+            (.950,.166,.123,.035,"353e50"), (*SKIRT_WAIST,0,"394256")]:
         ring = []
         for j in range(sides):
             a = TAU*j/sides
@@ -519,6 +520,41 @@ def rotation(euler):
     return np.array([[1-2*(y*y+z*z),2*(x*y-z*w),2*(x*z+y*w)],
                      [2*(x*y+z*w),1-2*(x*x+z*z),2*(y*z-x*w)],
                      [2*(x*z-y*w),2*(y*z+x*w),1-2*(x*x+y*y)]])
+
+
+def student_pose(bones, role, clip, phase):
+    shift, angles = pose(clip, phase)
+    if clip == "idle":
+        rest = 1 if role in ("lin", "xu") else -1
+        wave = sin(TAU * phase)
+        shift[0] = rest*.007 + wave*.0015
+        angles["Hips"] = (.4, rest*1.4, rest*.8)
+        angles["Spine"] = (-1 + wave*.55, -rest*.7, -rest*.8)
+        for side, sign in (("L", 1), ("R", -1)):
+            free = sign == rest
+            angles["Arm"+side] = (3.5 if free else .5, sign*1.5, sign*2)
+            angles["Elbow"+side] = (11 if free else 6, 0, 0)
+            angles["Thigh"+side] = (2 if free else -.8, 0, 0)
+            angles["Knee"+side] = (-3.5 if free else -1.3, 0, 0)
+    elif clip in {"sit", "sit_down", "stand_up", "ride", "drive", "type"}:
+        if clip not in {"drive", "type"}:
+            seat = angles["ThighL"][0]/86
+            elbow_lift = {"lin": 13, "shen": 15, "qiao": 13, "xu": 20}[role]
+            for side, sign in (("L", 1), ("R", -1)):
+                a, e = angles["Arm"+side], angles["Elbow"+side]
+                angles["Arm"+side] = (a[0]+(9 if role == "xu" else 4)*seat, a[1], a[2])
+                angles["Elbow"+side] = (e[0]+elbow_lift*seat, e[1], e[2])
+                angles["Hand"+side] = (3*seat, sign*60*seat, -sign*3*seat)
+        # Keep the ankles on their standing plane while legs of different lengths fold into a seat.
+        drops = []
+        for side in ("L", "R"):
+            hip, knee, ankle = (bones[k+side][1] for k in ("Thigh", "Knee", "Foot"))
+            thigh = rotation(angles["Thigh"+side])
+            shin = thigh @ rotation(angles["Knee"+side])
+            seated_ankle = hip + thigh @ (knee-hip) + shin @ (ankle-knee)
+            drops.append(ankle[1]-seated_ankle[1])
+        shift[1] = sum(drops)*.5
+    return shift, angles
 
 
 def drape(bones, angles, name):
@@ -598,7 +634,7 @@ class GLB:
         self.doc["accessors"].append(acc)
         return len(self.doc["accessors"])-1
 
-    def build(self, mesh, clips=CLIPS):
+    def build(self, mesh, clips=CLIPS, student=None):
         names = mesh.names
         nodes = self.doc["nodes"]
         nodes.append({"name":"Student","children":[1,len(names)+1]})
@@ -626,14 +662,22 @@ class GLB:
         props["COLOR_0"]=self.array(rgba,"VEC4","H",normalized=True)
         self.doc["meshes"].append({"name":"CampusStudent","primitives":[{"attributes":props,
                                     "indices":self.array(faces.flatten(),"SCALAR","H"),"material":0}]})
+        cloth_bones = mesh.bones
+        cloth_scale = np.ones(3)
+        if student is not None and "Lap00" in mesh.bones:
+            cloth_scale = student.cloth_scale
+            hip = mesh.bones["Hips"][1]
+            cloth_bones = {name: (parent, (rest-hip)/cloth_scale + [0, .905, 0])
+                           for name, (parent, rest) in mesh.bones.items()}
         for clip,length in clips.items():
             phase=np.linspace(0,1,17)
             times=self.array(phase*length,"SCALAR",bounds=True)
             hold_times=self.array([0,length],"SCALAR",bounds=True)
-            samples=[pose(clip,t) for t in phase]
-            if "Lap00" in mesh.bones and clip in ("sit","ride","sit_down","stand_up"):
+            samples = ([student_pose(mesh.bones, student.role, clip, t) for t in phase]
+                       if student is not None else [pose(clip, t) for t in phase])
+            if student is None and "Lap00" in mesh.bones and clip in ("sit","ride","sit_down","stand_up"):
                 for shift,angles in samples:
-                    seated = -shift[1]/.435
+                    seated = angles["ThighL"][0]/86
                     for side in ("L","R"):
                         arm = angles["Arm"+side]
                         elbow = angles["Elbow"+side]
@@ -658,7 +702,7 @@ class GLB:
             for bone in names:
                 if bone.startswith("Clavicle") or bone=="Neck": continue
                 if bone.startswith(("Lap","Rim","Hem")):
-                    cloth=[drape(mesh.bones,rot,bone) for _,rot in samples]
+                    cloth=[drape(cloth_bones,rot,bone)*cloth_scale for _,rot in samples]
                     channel(bone,"translation",cloth,"VEC3")
                     continue
                 values=[]
@@ -752,13 +796,13 @@ def main():
                 skirt = Mesh(mesh.bones)
                 pleated_skirt(skirt)
         if role in ("lin","qiao"):
-            extra=Mesh(mesh.bones)
+            extra=Mesh(skeleton(design[-2]))
             face_and_hands(extra,role,source)
             classroom_outfit(extra,role,classroom=True)
             classroom.seated_extra(extra,"Seated"+role.title())
         model=GLB()
         clips={c:CLIPS[c] for c in ("read","speak")} if role=="teacher" else CLIPS
-        model.build(mesh, clips)
+        model.build(mesh, clips, student=student)
         if student is not None:
             student.apply(model, skirt)
         model.save(out/(role+".glb"))

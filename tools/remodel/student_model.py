@@ -13,6 +13,7 @@ import numpy as np
 from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageOps
 
 from student_gear import add_gear
+from student_rig import SKIRT_WAIST, fit_skirt, fit_student_rig, pattern_coordinates, shape_build
 from student_uniforms import paint_uniform, school_collar
 
 
@@ -315,41 +316,58 @@ class StudentModel:
         lower_face = np.exp(-((y + .69)/.46)**2) * np.clip((z-eyes[2]+.45)*2, 0, 1)
         self.body[:, 1] += .080 * lower_face
         self.body[:, 2] -= .037 * lower_face
-        self.girth = {'lin': .108, 'qiao': .109, 'shen': .114, 'xu': .107}[role]
-        self.frames = self.rest_frames()
+        shape_build(self.body, sources.base, role)
+        self.frames, self.cloth_scale = fit_student_rig(mesh, sources.base, self.body, role, self.look.face_height)
         self.influences = np.zeros((len(self.body), len(mesh.names)))
         for name, rows in sources.weights.items():
             entries = np.asarray(rows)
             self.influences[entries[:, 0].astype(int), mesh.names.index(rig_bone(name))] += entries[:, 1]
         self.clothes = []
         garment, shoe = WARDROBE[role]
-        for name in (garment, shoe):
+        wardrobe = [garment, shoe]
+        if role == 'qiao':
+            wardrobe.append('male_casualsuit02')  # Woven warm-up trousers worn with the track jersey.
+        for name in wardrobe:
             asset = Proxy(sources, 'clothes', name, self.body)
             influence = np.einsum('vi,vij->vj', asset.weights, self.influences[asset.refs])
             asset.world, asset.joints, asset.blend = self.bind(asset.points, influence)
             self.clothes.append(asset)
-        self.top, self.bottom = self.panels(self.clothes[0])
-        # School track pants are cut more loosely than the fitted base, especially below the knee.
+        # Rest on the actual outsole. Hair, anatomy, clothes, joint pivots and motion use one floor.
+        sole = self.clothes[1].world[:, 1].min()
+        self.frames[:, 1, 3] -= sole
+        for name, (parent, rest) in mesh.bones.items():
+            mesh.bones[name] = (parent, rest - [0, sole, 0])
+        for asset in self.clothes:
+            asset.world[:, 1] -= sole
         garment = self.clothes[0]
-        trouser = np.unique([v for poly in self.bottom for v, _ in poly]).astype(int)
-        for sign, side in ((1, 'L'), (-1, 'R')):
-            ids = trouser[sign*garment.world[trouser, 0] > 0]
-            levels = np.array([mesh.bones[k+side][1] for k in ('Foot', 'Knee', 'Thigh')])
-            leg_y = garment.world[ids, 1]
-            ease = (1.22 if role == 'qiao' else 1.10) - .08*np.clip((leg_y-.50)/.36, 0, 1)
-            for axis in (0, 2):
-                centre = np.interp(leg_y, levels[:, 1], levels[:, axis])
-                garment.world[ids, axis] = centre + (garment.world[ids, axis]-centre)*ease
-        self.skin_world, self.skin_joints, self.skin_weights = self.bind(self.body, self.influences)
+        self.top, lower = self.panels(garment)
+        pants = self.clothes[2] if role == 'qiao' else garment
+        if pants is not garment:
+            _, lower = self.panels(pants)
+            pants.faces = lower
+            pants.hidden.clear()  # Its unused long sleeves must not hide the jersey wearer's arms.
+        split = role in ('qiao', 'xu')
+        if split:
+            garment.faces = self.top
+        garment.uniform_panels = (self.top, [] if split else lower)
+        if pants is not garment:
+            pants.uniform_panels = ([], lower)
+        if role != 'xu':
+            self.fit_trousers(pants, lower)
+            pants.layout = pattern_coordinates(pants.world, mesh.bones)
+        self.fit_shirt(garment)
+        if role == 'qiao':
+            # Keep the top of the separate warm-up trousers inside the untucked jersey.
+            torso = np.unique([v for poly in self.top for v, _ in poly])
+            hem = garment.world[torso[np.abs(garment.points[torso, 0]) < 2.1], 1].min()
+            tuck = np.clip((pants.world[:, 1]-hem+.045)/.055, 0, 1)
+            pants.world[:, 0] *= 1 - .23*tuck
+            pants.world[:, 2] *= 1 - .25*tuck
         if role == 'xu':
-            shirt = self.clothes[0]
-            shirt.faces = self.top
-            # Tuck the shirt hem inside the waistband while leaving the cuffs loose.
-            tuck = np.clip((1.06 - shirt.world[:, 1])/.17, 0, 1)
-            tuck *= np.clip((2.2 - abs(shirt.points[:, 0]))/.55, 0, 1)
-            shirt.world[:, 0] *= 1 - .23*tuck
-            shirt.world[:, 2] *= 1 - .23*tuck
-            shirt.world[:, 1] += .084*tuck
+            arm_bones = [mesh.names.index(bone+side) for side in ('L', 'R') for bone in ('Arm', 'Elbow', 'Hand')]
+            garment.sleeves = (np.isin(garment.joints, arm_bones)*garment.blend).sum(axis=1)
+        garment.layout = pattern_coordinates(garment.world, mesh.bones)
+        self.skin_world, self.skin_joints, self.skin_weights = self.bind(self.body, self.influences)
         shoe = self.clothes[1]
         # The source shoes have a separate pair of tall socks. Keep the sock inside the trouser cuff.
         visible = []
@@ -366,50 +384,60 @@ class StudentModel:
         shoe.faces = visible
         school_collar(mesh, role, self.clothes[0], self.top)
         eye = self.head_points(np.array([self.joint('l-eye')]))[0]
-        add_gear(mesh, role, self.clothes[0].world, self.top, eye, self.skin_world)
+        add_gear(mesh, role, garment.world, garment.layout, self.top, eye, self.skin_world)
+
+    def fit_trousers(self, pants, lower):
+        ids = np.unique([v for poly in lower for v, _ in poly])
+        for sign, side in ((1, 'L'), (-1, 'R')):
+            leg = ids[sign*pants.world[ids, 0] > 0]
+            levels = np.array([self.mesh.bones[k+side][1] for k in ('Foot', 'Knee', 'Thigh')])
+            y = pants.world[leg, 1]
+            ease = 1.10 - .08*np.clip((y-levels[1, 1])/(levels[2, 1]-levels[1, 1]), 0, 1)
+            for axis in (0, 2):
+                centre = np.interp(y, levels[:, 1], levels[:, axis])
+                pants.world[leg, axis] = centre + (pants.world[leg, axis]-centre)*ease
+
+    def fit_shirt(self, garment):
+        # In the source A-pose the torso hem is separated from the cuffs, including vertices
+        # that inherit a little thigh weight from the body. Keep sleeves out of waist tailoring.
+        ids = np.unique([v for poly in self.top for v, _ in poly])
+        trunk = np.clip((2.95 - np.abs(garment.points[ids, 0]))/.65, 0, 1)
+        fabric = garment.world[ids].copy()
+        hip = self.mesh.bones['Hips'][1]
+        hem = fabric[trunk > .95, 1].min()
+        near = np.clip((hem+.21-fabric[:, 1])/.21, 0, 1) * trunk
+        if self.role == 'xu':
+            waist_y = hip[1] + (SKIRT_WAIST[0]-.905)*self.cloth_scale[1]
+            fabric[:, 1] += max(0., waist_y-.022-hem) * near
+            pin = np.clip((waist_y+.067-fabric[:, 1])/.067, 0, 1)*trunk
+            radii = np.array(SKIRT_WAIST[1:]) * self.cloth_scale[[0, 2]] - .006
+            relative = fabric[:, [0, 2]] - hip[[0, 2]]
+            length = np.linalg.norm(relative / radii, axis=1)
+            relative *= (1 - pin*(1 - 1/np.maximum(1, length)))[:, None]
+            fabric[:, [0, 2]] = relative + hip[[0, 2]]
+            # Fabric inside the waistband moves with the pelvis when the legs fold.
+            influence = np.zeros((len(ids), len(self.mesh.names)))
+            np.add.at(influence, (np.arange(len(ids))[:, None], garment.joints[ids]),
+                      garment.blend[ids]*(1-pin[:, None]))
+            influence[:, self.mesh.names.index('Hips')] += pin
+            joints = np.argsort(-influence, axis=1, kind='stable')[:, :4]
+            weights = np.take_along_axis(influence, joints, axis=1)
+            garment.joints[ids] = joints
+            garment.blend[ids] = weights / weights.sum(axis=1, keepdims=True)
+        else:
+            if self.role == 'qiao':
+                fabric[:, 1] += (hip[1]-.014-hem) * near
+                ease = np.exp(-((fabric[:, 1]-hip[1]-.21)/.16)**2) * trunk
+                fabric[:, 0] *= 1 + .095*ease + .035*near
+                fabric[:, 2] *= 1 + .052*ease + .04*near
+            else:
+                fabric[:, 1] += max(0., hip[1]-.008-hem) * near
+                fabric[:, 0] *= 1-.045*near
+                fabric[:, 2] *= 1-.045*near
+        garment.world[ids] = fabric
 
     def joint(self, name):
         return self.sources.base.joint(name, self.body)
-
-    def rest_frames(self):
-        # Bring the complete fitted A-pose into the animation rig's relaxed bind pose.
-        # Limb length changes along its own axis while preserving the cross-section.
-        bones = self.mesh.bones
-        flip = np.diag([-1., 1., -1.])
-        neck, pelvis = self.joint('neck'), self.joint('pelvis')
-        torso = flip * self.girth
-        torso[1, 1] = (bones['Neck'][1][1] - bones['Hips'][1][1]) / (neck[1] - pelvis[1])
-        torso[2, 1] = self.girth * (neck[2] - pelvis[2]) / (neck[1] - pelvis[1])
-        def frame(matrix, start, end):
-            return np.column_stack((matrix, end - matrix @ start))
-        trunk = frame(torso, neck, bones['Neck'][1])
-        frames = {name: trunk for name in self.mesh.names}
-        face_scale = .110 if self.look.shape == 'male' else .112
-        head = flip * [face_scale, face_scale * self.look.face_height, face_scale]
-        frames['Neck'] = frames['Head'] = frame(head, neck, bones['Neck'][1])
-        for initial, side in (('l-', 'R'), ('r-', 'L')):
-            def segment(bone, child, start, end):
-                a, b = self.joint(initial + start), self.joint(initial + end)
-                dst_a, dst_b = bones[bone + side][1], bones[child + side][1]
-                delta, source_delta = dst_b - dst_a, flip @ (b - a)
-                u = source_delta / np.linalg.norm(source_delta)
-                v = delta / np.linalg.norm(delta)
-                x, y, z = np.cross(u, v)
-                k = np.array([[0, -z, y], [z, 0, -x], [-y, x, 0]])
-                turn = np.eye(3) + k + k @ k / (1 + u @ v)
-                length = np.linalg.norm(delta) / np.linalg.norm(source_delta)
-                stretch = self.girth * np.eye(3) + (length - self.girth) * np.outer(u, u)
-                frames[bone + side] = frame(turn @ stretch @ flip, a, dst_a)
-            segment('Clavicle', 'Arm', 'clavicle', 'shoulder')
-            segment('Arm', 'Elbow', 'shoulder', 'elbow')
-            segment('Elbow', 'Hand', 'elbow', 'hand')
-            segment('Hand', 'Fingers', 'hand', 'finger-3-1')
-            frames['Fingers' + side] = frames['Hand' + side]
-            segment('Thigh', 'Knee', 'upper-leg', 'knee')
-            segment('Knee', 'Foot', 'knee', 'ankle')
-            segment('Foot', 'Toe', 'ankle', 'toe-1-1')
-            frames['Toe' + side] = frames['Foot' + side]
-        return np.asarray([frames[name] for name in self.mesh.names])
 
     def bind(self, points, influence):
         joints = np.argsort(-influence, axis=1, kind='stable')[:, :4]
@@ -436,9 +464,13 @@ class StudentModel:
         world, joints, weights = self.skin_world, self.skin_joints, self.skin_weights
         hidden = set.union(*(outfit.hidden for outfit in self.clothes))
         skin, tights = [], []
+        hip_y = self.mesh.bones['Hips'][1][1]
+        arm_bones = [self.mesh.names.index(bone+side)
+                     for side in ('L', 'R') for bone in ('Arm', 'Elbow', 'Hand', 'Fingers')]
+        arms = self.influences[:, arm_bones].sum(axis=1)
         for poly in base.groups['body']:
             ids = [v for v, _ in poly]
-            legs = max(world[ids, 1]) < .915 and np.abs(self.body[ids, 0]).max() < 3.2
+            legs = max(world[ids, 1]) < hip_y+.012 and arms[ids].max() < .1
             if legs:
                 if self.role == 'xu' and min(world[ids, 1]) > .067:
                     tights.append(poly)
@@ -589,23 +621,27 @@ class StudentModel:
             if self.role == 'qiao' and asset is garment:
                 # These two garments share the UV cut; use the long jersey hem with the running-kit fabric.
                 textile = 'clothes/female_sportsuit01/female_sportsuit01'
-            tex = self.sources.image(textile + '_diffuse.png', 1024).convert('RGB')
-            if asset is garment:
-                tex = paint_uniform(self.role, garment, self.top, self.bottom, self.sources.image(textile + '_ao.png', 1024))
-            mat = image_material(glb, asset.name, tex, .90 if asset is garment else .76)
+            is_uniform = asset is not self.clothes[1]
+            if is_uniform:
+                top, bottom = asset.uniform_panels
+                tex = paint_uniform(self.role, asset, top, bottom, self.sources.image(textile + '_ao.png', 1024))
+            else:
+                tex = self.sources.image(textile + '_diffuse.png', 1024).convert('RGB')
+            mat = image_material(glb, asset.name, tex, .90 if is_uniform else .76)
             normal_path = textile + '_normal.png'
             if normal_path in self.sources.pack.namelist():
-                normal = self.sources.image(normal_path, 1024 if asset is garment else 512).convert('RGB')
+                normal = self.sources.image(normal_path, 1024 if is_uniform else 512).convert('RGB')
                 glb.doc['materials'][mat]['normalTexture'] = {
                     'index': embed_image(glb, asset.name + '_normal', normal, True), 'scale': .70}
             textured_primitive(glb, asset.world, asset.uv, asset.faces, asset.joints, asset.blend, mat)
 
     def skirt(self, glb, cloth):
         # Keep the existing animated cloth controls. Split the back UV seam without splitting the normals.
-        points = np.asarray(cloth.vertices)
-        angle = np.arctan2(points[:, 0], -points[:, 2]) / (2*np.pi)
+        pattern = np.asarray(cloth.vertices)
+        points = fit_skirt(pattern, self.mesh.bones, self.cloth_scale)
+        angle = np.arctan2(pattern[:, 0], -pattern[:, 2]) / (2*np.pi)
         u = angle % 1
-        v = np.clip((.967 - points[:, 1]) / .425, 0, 1)
+        v = np.clip((.967 - pattern[:, 1]) / .425, 0, 1)
         uv = np.column_stack((np.r_[u, u+1], np.tile(v, 2)))
         polys = []
         for tri in cloth.tris:

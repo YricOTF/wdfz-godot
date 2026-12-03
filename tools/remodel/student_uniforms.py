@@ -16,6 +16,7 @@ def paint_uniform(role, garment, top, bottom, occlusion):
     size = occlusion.width
     xyz = np.zeros((size, size, 3), dtype=np.float32)
     panel = np.zeros((size, size), dtype=np.uint8)
+    sleeves = np.zeros((size, size), dtype=np.float32) if role == 'xu' else None
     for region, polygons in ((1, top), (2, bottom)):
         for poly in polygons:
             for i in range(1, len(poly)-1):
@@ -31,9 +32,12 @@ def paint_uniform(role, garment, top, bottom, occlusion):
                 xy = np.stack((xx+.5-a[0], yy+.5-a[1]), axis=-1)
                 u, v = (xy @ np.linalg.inv(axes).T).transpose(2, 0, 1)
                 inside = (u >= 0) & (v >= 0) & (u+v <= 1)
-                sample = np.stack((1-u-v, u, v), axis=-1) @ garment.world[vs]
+                barycentric = np.stack((1-u-v, u, v), axis=-1)
+                sample = barycentric @ garment.layout[vs]
                 xyz[yy[inside], xx[inside]] = sample[inside]
                 panel[yy[inside], xx[inside]] = region
+                if sleeves is not None:
+                    sleeves[yy[inside], xx[inside]] = (barycentric @ garment.sleeves[vs])[inside]
     x, y, z = xyz.transpose(2, 0, 1)
     width = np.abs(x)
     top, leg = panel == 1, panel == 2
@@ -44,11 +48,11 @@ def paint_uniform(role, garment, top, bottom, occlusion):
     pixels[leg & (width > .107) & (np.abs(z-.015) < .004)] = accent
     if role == 'xu':
         # Cream blouse and sleeves under a V-neck knitted school vest.
-        sleeve = width > (.175 + np.clip(1.41-y, 0, .52)*.15)
+        sleeve = sleeves > .54
         v_neck = (z < 0) & (np.abs(x) < np.clip((y-1.336)*.55, 0, .080))
         pixels[top & (sleeve | v_neck)] = accent
         pixels[top & (np.abs(width - (y-1.336)*.55) < .004) & (z < 0) & (y > 1.336)] = trim
-        pixels[top & (np.abs(width - (.175 + np.clip(1.41-y, 0, .52)*.15)) < .004)] = trim
+        pixels[top & (np.abs(sleeves-.54) < .045)] = trim
     elif role == 'qiao':
         shoulder = 1.375 - .32*np.clip(width-.07, 0, .22)
         pixels[top & (y > shoulder) & (width > .09)] = accent
