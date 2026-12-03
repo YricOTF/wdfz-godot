@@ -254,17 +254,32 @@ func test_opening_asset_recovery() -> void:
 	check(actor.visible, "an unreadable uniform library leaves the pupil visible without indexing an empty array")
 	ClassmatesView._uniforms = uniforms
 	view.free()
-	for path: String in ["res://assets/characters/classmates.glb", "res://assets/characters/teacher.glb",
-			"res://assets/characters/" + StudentCast.DEFAULT + ".glb", OtherworldFigure.DIRECTORY % "sit"]:
+	var paths := PackedStringArray(["res://assets/characters/classmates.glb",
+			"res://assets/characters/teacher.glb", OtherworldFigure.DIRECTORY % "sit"])
+	for id: String in StudentCast.IDS:
+		paths.append("res://assets/characters/%s.glb" % id)
+	for path: String in paths:
 		var scene := CampusData.decode_actor(FileAccess.get_file_as_bytes(path), path)
 		check(scene != null and scene.can_instantiate(), "the original cast model can be decoded and packed: " + path)
 		if scene == null or not scene.can_instantiate(): continue
 		var rebuilt := scene.instantiate()
 		check(not rebuilt.find_children("*", "MeshInstance3D", true, false).is_empty(), "recovered pupils and opening actors retain their meshes: " + path)
-		if path.ends_with("/teacher.glb") or path.ends_with("/" + StudentCast.DEFAULT + ".glb"):
+		var playable := StudentCast.valid(path.get_file().get_basename())
+		if path.ends_with("/teacher.glb") or playable:
 			var animation := rebuilt.find_child("AnimationPlayer", true, false) as AnimationPlayer
 			check(animation != null and animation.has_animation("read" if path.ends_with("/teacher.glb") else "sit"), "the opening can play the original animation on the recovered model")
 			check(not rebuilt.find_children("*", "Skeleton3D", true, false).is_empty(), "the opening actor keeps a poseable skeleton")
+		if playable:
+			var skin_found := false
+			var fabric_found := false
+			for part: MeshInstance3D in rebuilt.find_children("*", "MeshInstance3D", true, false):
+				for i in part.mesh.get_surface_count():
+					var mat := part.mesh.surface_get_material(i) as BaseMaterial3D
+					if mat == null or mat.albedo_texture == null: continue
+					if mat.resource_name == "Skin": skin_found = true
+					if mat.resource_name.contains("casualsuit") and mat.normal_enabled and mat.normal_texture != null:
+						fabric_found = true
+			check(skin_found and fabric_found, "the standalone student GLB restores its skin and fabric textures: " + path)
 		rebuilt.free()
 
 

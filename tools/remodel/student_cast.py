@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the four original, vertex-painted, single-surface skinned campus students."""
+"""Build the playable campus students, opening teacher and seated classmates."""
 import argparse
 import hashlib
 import json
@@ -7,6 +7,7 @@ import struct
 import urllib.request
 from math import cos, exp, pi, sin, tanh
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 
 import numpy as np
 
@@ -330,7 +331,8 @@ def face_and_hands(mesh, role, source):
         mesh.tube([head(-.085,7.31,1.55),head(0,7.345,1.565),head(.085,7.31,1.55)],.00195,"6e5845","Head")
 
 
-def outfit(m, role, classroom=False):
+def classroom_outfit(m, role, classroom=False):
+    """Vertex-painted clothing for the opening teacher and background students."""
     coat,sleeve,trim,pants,shoe,hair,skin,width,jaw=CAST[role]
     if classroom:
         coat,sleeve,trim,pants = "506780","d5d9d5","a7b9cc","414858"
@@ -436,33 +438,6 @@ def outfit(m, role, classroom=False):
         m.patch([shell(x,y,.013) for x,y in [(.045,1.296),(.127,1.296),(.125,1.242),(.047,1.240)]],"3c454c",chest)
         m.tube([shell(.105,1.28,.018),shell(.105,1.315,.018)],.003,"b4a891",chest)
         textbook(m)
-    if role=="lin":
-        # Fabric camera sling crossing the jacket, camera housing, barrel and window.
-        m.tube([[-.124,1.416,-.07],[-.083,1.327,-.127],[.005,1.204,-.132],[.077,1.090,-.111],[.138,1.011,-.078]],.013,"6e5040",chest,8)
-        m.rings([(-.043,1.129,-.145,.065,.027),(-.043,1.137,-.145,.070,.032),
-                 (-.043,1.193,-.145,.070,.032),(-.043,1.204,-.145,.063,.027)],"3c4244","Spine",12)
-        m.oval([-.063,1.208,-.146],(.022,.012,.019),"6b7374","Spine",10)
-        m.patch([(-.097,1.130,-.174),(.017,1.130,-.161),(.019,1.201,-.157),(-.097,1.201,-.157)],"363e45","Spine")
-        m.oval([-.043,1.166,-.178],(.031,.030,.020),"8e9292","Spine")
-        m.oval([-.043,1.166,-.197],(.022,.022,.008),"263745","Spine")
-        m.oval([-.078,1.188,-.161],(.01,.006,.002),"d4c9b4","Spine")
-        m.tube([[-.15,1.39,-.054],[-.108,1.236,-.126],[-.086,1.191,-.156]],.0035,"383b3d",chest)
-    elif role=="shen":
-        m.tube([[.139,1.406,-.063],[.100,1.297,-.120],[-.005,1.156,-.135],[-.130,1.005,-.106]],.014,"786143",chest)
-        m.oval([-.156,.965,-.051],(.077,.086,.079),"817256","Hips",14)
-        m.patch([(-.217,1.01,-.091),(-.113,1.025,-.129),(-.120,.959,-.137),(-.205,.945,-.108)],"a18a67","Hips")
-        for j in range(2):
-            m.tube([[.061+j*.011,1.297,-.129],[.064+j*.011,1.335,-.122]],.0035,["b99b67","34434b"][j],chest)
-    elif role=="qiao":
-        for s in (-1,1):
-            m.tube([[s*.175,1.382,-.046],[s*.127,1.347,-.098],[s*.074,1.327,-.120]],.006,"eee3cc",chest)
-        m.oval([-.264*width,.932,-.055],(.044,.017,.022),"443f3f","ElbowR")
-    elif role=="xu":
-        m.oval([0,1.427,.048],(.123,.074,.097),"b4aa91",chest,28)
-        for s in (-1,1):
-            m.oval([s*.091,1.419,-.079],(.034,.041,.036),"423b40",chest)
-            m.oval([s*.106,1.417,-.101],(.024,.029,.021),"ab7555",chest)
-        m.tube([[-.074,1.418,-.036],[-.083,1.462,.019],[0,1.483,.068],[.083,1.462,.019],[.074,1.418,-.036]],.009,"413d41",chest)
 
 
 def posed_bones(bones, shift, angles):
@@ -511,12 +486,12 @@ def pleated_skirt(mesh):
             (.557,.242,.170,.90,"343d50"), (.544,.253,.179,1,"434d65"),
             (.550,.252,.178,1,"a09785"), (.556,.252,.178,1,"535e76"),
             (.621,.241,.171,1,"566178"), (.735,.226,.163,.78,"535e76"),
-            (.831,.197,.150,.49,"4d586d"), (.902,.175,.135,.2,"434e62"),
-            (.923,.173,.133,.05,"353e50"), (.952,.173,.133,0,"394256")]:
+            (.831,.183,.141,.59,"4d586d"), (.909,.161,.124,.23,"434e62"),
+            (.950,.151,.114,.035,"353e50"), (.967,.149,.112,0,"394256")]:
         ring = []
         for j in range(sides):
             a = TAU*j/sides
-            fold = [1.,.985,.94,.90,.915,.956][j%6]
+            fold = [1.,.994,.966,.87,.878,.976][j%6]
             depth = 1 - (1-fold)*fullness
             panel = j*SKIRT_PANELS/sides
             k = int(panel)
@@ -738,32 +713,61 @@ class GLB:
         raw=json.dumps(self.doc,separators=(",",":")).encode()
         raw+=b" "*(-len(raw)%4)
         size=28+len(raw)+len(self.binary)
-        path.write_bytes(struct.pack("<4sIII4s",b"glTF",2,size,len(raw),b"JSON")+raw+
-                         struct.pack("<I4s",len(self.binary),b"BIN\0")+self.binary)
+        data = (struct.pack("<4sIII4s", b"glTF", 2, size, len(raw), b"JSON") + raw
+                + struct.pack("<I4s", len(self.binary), b"BIN\0") + self.binary)
+        if path.is_file() and path.read_bytes() == data:
+            return
+        with NamedTemporaryFile(dir=path.parent, delete=False) as output:
+            temporary = Path(output.name)
+        try:
+            temporary.write_bytes(data)
+            temporary.replace(path)
+        finally:
+            temporary.unlink(missing_ok=True)
 
 
 def main():
+    from student_model import StudentSources, StudentModel
+
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--base",type=Path,default=ROOT/"build"/"student-art"/"hm08.obj")
-    source=anatomy(parser.parse_args().base)
+    cache = ROOT / "build" / "student-art"
+    parser.add_argument("--base", type=Path, default=cache / "hm08.obj")
+    parser.add_argument("--asset-pack", type=Path, default=cache / "system-assets.zip")
+    args = parser.parse_args()
+    source = anatomy(args.base)
+    sources = StudentSources(args.base, cache, args.asset_pack)
     out=ROOT/"assets"/"characters"
     out.mkdir(parents=True,exist_ok=True)
     classroom=GLB()
     for role,design in CAST.items():
         mesh=Mesh(skeleton(design[-2], skirt=role=="xu"))
-        face_and_hands(mesh,role,source)
+        student = None
+        skirt = None
+        if role == "teacher":
+            face_and_hands(mesh, role, source)
+            classroom_outfit(mesh, role)
+        else:
+            student = StudentModel(sources, role, mesh, cache)
+            if role == "xu":
+                skirt = Mesh(mesh.bones)
+                pleated_skirt(skirt)
         if role in ("lin","qiao"):
             extra=Mesh(mesh.bones)
             face_and_hands(extra,role,source)
-            outfit(extra,role,classroom=True)
+            classroom_outfit(extra,role,classroom=True)
             classroom.seated_extra(extra,"Seated"+role.title())
-        outfit(mesh,role)
         model=GLB()
         clips={c:CLIPS[c] for c in ("read","speak")} if role=="teacher" else CLIPS
         model.build(mesh, clips)
+        if student is not None:
+            student.apply(model, skirt)
         model.save(out/(role+".glb"))
-        print(f"{role}: {len(mesh.vertices)} vertices, {len(mesh.tris)} triangles, {len(mesh.bones)} bones, {len(clips)} clips")
+        primitives = model.doc["meshes"][0]["primitives"]
+        vertices = sum(model.doc["accessors"][p["attributes"]["POSITION"]]["count"] for p in primitives)
+        triangles = sum(model.doc["accessors"][p["indices"]]["count"] // 3 for p in primitives)
+        print(f"{role}: {vertices} vertices, {triangles} triangles, {len(mesh.bones)} bones, {len(clips)} clips")
 
+    sources.pack.close()
     classroom.doc.pop("animations")
     classroom.doc.pop("skins")
     classroom.save(out/"classmates.glb")

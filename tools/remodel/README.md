@@ -35,6 +35,18 @@ godot --headless --path . --import
 
 这组死亡演出衣物供死亡镜头使用。开场的主角、老师和同班同学由 `student_cast.py` 生成。老师使用独立骨架模型，同班同学共用两种烘焙坐姿。
 
+## 四名可选学生
+
+`student_model.py` 按 16–17 岁的人体比例生成林澈、乔禾、沈墨和许棠，先把皮肤、眼睛、头发与校服贴合到各自的身体，再将四人绑定到游戏里的动作骨架。校服图案和领口在 `student_uniforms.py`，社团配件在 `student_gear.py`。每个 GLB 自带贴图，许棠的百褶裙使用 36 根独立的裙片控制骨。[美术来源与许可](../../third_party/makehuman/README.md)
+
+在仓库根目录运行以下命令。Python 生成步骤需要 NumPy 和 Pillow，头像拍摄使用 Godot 的有窗口渲染。首次生成会把校验过的原始资源缓存在 `build/student-art/`。可传入 `--base /path/to/hm08.obj` 和 `--asset-pack /path/to/makehuman_system_assets_cc0.zip` 复用本地资源。
+
+```bash
+python3 tools/remodel/student_cast.py
+godot --headless --path . --editor --import
+godot --path . --script res://tools/capture/capture_student_portraits.gd
+```
+
 ## 里世界人物与字迹
 
 运行 `python3 tools/remodel/otherworld.py` 生成坐姿同学、站姿同学、教师、巡察者与车库人影。可传入 `--base /path/to/hm08.obj` 离线重建。脚本复用选角模型的骨架和步态，以固定的 HM08 网格雕出眼窝、面颊和嘴唇。每人显示一个身体和一张独立转动的脸，共用一个不透明材质。坐姿已经烘焙，走动和做操的人物使用骨骼动画。模型位于 `assets/campus/figures/otherworld/`。
