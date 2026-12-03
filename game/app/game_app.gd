@@ -4821,9 +4821,6 @@ func _apply_body_events() -> void:
 				if _add_item(String(e["id"])):
 					limbs.gave_medkit(String(e["day"]))
 					_apply_body_events()
-			"remove":
-				if items() != null:
-					items().remove(String(e["id"]))
 			"land":
 				_land_outside(String(e["room"]), int(e["side"]))
 				player.enabled = true

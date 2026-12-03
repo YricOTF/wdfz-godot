@@ -50,7 +50,7 @@ window.NativeOffices = (() => {
     function solid(x, z, w, d, top, bottom = 0) {
       const px = cx + cs*x + sn*z, pz = cz - sn*x + cs*z;
       const hw = (cs ? w : d)/2, hd = (cs ? d : w)/2;
-      c.R.propExtra.push({x0:px-hw, x1:px+hw, z0:pz-hd, z1:pz+hd, y0:bottom, y1:top});
+      c.R.propExtra.push({kind:'office', x0:px-hw, x1:px+hw, z0:pz-hd, z1:pz+hd, y0:bottom, y1:top});
     }
     function chair(x, z, turn = 0) {
       K.asset('chair_office', x, 0, z, turn);

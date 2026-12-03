@@ -248,12 +248,45 @@ func test_app() -> void:
 	before = bag.ground.duplicate(true)
 	app._drop_item("pen")
 	check(bag.has("pen") and bag.hot[1] == "pen" and bag.ground == before, "a full ground list cannot evict another item on a manual drop")
+	bag.ground.clear()
+	await _test_treatment_ownership(app)
 	root.size = old_size
 	root.content_scale_size = old_scale
 	app.return_to_menu()
 	await _frames(2)
 	app.queue_free()
 	await _frames(1)
+
+
+func _test_treatment_ownership(app: GameApp) -> void:
+	app.body().injury = 60
+	app.items().add("medkit")
+	app.items().add("medkit")
+	app._open_bag()
+	app._use_item("medkit")
+	app._open_bag()
+	app._drop_item("medkit")
+	check(app.body().treat != null and app.items().count("medkit") == 1, "single-player treatment can continue with one kit left")
+	app._drop_item("medkit")
+	check(app.body().treat == null and app.items().ground.size() == 2, "dropping the final kit cancels treatment before the bag closes")
+	app._close_bag()
+	app.pause_game()
+	app.resume_game()
+	app._body_step(BodyModule.MEDKIT_TIME)
+	check(app.body().injury == 60 and app.items().ground.size() == 2, "resuming after dropping treatment supplies cannot heal")
+	app._pick_up_ground(0)
+	app._pick_up_ground(0)
+	app._use_item("medkit")
+	app._body_step(1.0)
+	app.save_game(true)
+	app.load_game()
+	await _frames(2)
+	app._body_step(BodyModule.MEDKIT_TIME)
+	check(app.body().treat == null and app.body().injury == 60 and app.items().count("medkit") == 2, "loading an unfinished treatment neither completes it nor consumes its supplies")
+	app._open_bag()
+	app._use_item("medkit")
+	app._body_step(BodyModule.MEDKIT_TIME)
+	check(app.body().injury == 20 and app.items().count("medkit") == 1 and app.body().treat == null, "a completed treatment spends exactly one kit and heals once")
 
 
 ## The redesigned bag: slot grid with capacity, a detail pane for the selected item, the same actions.

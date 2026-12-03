@@ -70,6 +70,25 @@ func _inventory() -> Dictionary:
 			groups[String(child.name)]={"meshes":meshes.size(),"multimeshes":multi.size(),"visible":child.visible}
 	return {"groups":groups,"lights":world.find_children("*","Light3D",true,false).size(),"room_lights":world.lighting.room_lights.size(),"local_lights_active":world.lighting.local_light_count(),"shadow_lights":world.find_children("*","Light3D",true,false).filter(func(l: Light3D) -> bool: return l.shadow_enabled and l.visible).size(),"nodes":world.find_children("*","Node",true,false).size()}
 
+func _compare_low_preset() -> void:
+	var current := app.settings.graphics()
+	var previous := current.merged({"render_budget": 0, "upscaler": 1}, true)
+	var walls: Array[OccluderInstance3D] = []
+	if is_instance_valid(app.router.resident):
+		var exterior := app.router.resident.regions.get("out") as CampusWorld
+		if exterior != null:
+			for facade: Node3D in exterior.shells.values():
+				var wall := facade.get_node_or_null("OpaqueWallOccluder") as OccluderInstance3D
+				if wall != null: walls.append(wall)
+	var mobile := RenderingServer.get_current_rendering_method() == "mobile"
+	for label in ["previous_1", "current_1", "current_2", "previous_2"]:
+		var use_current: bool = label.begins_with("current")
+		for wall in walls: wall.visible = use_current
+		RenderQuality.apply_resolution(root, mobile, current if use_current else previous)
+		await _measure(label)
+	for wall in walls: wall.show()
+	RenderQuality.apply_resolution(root, mobile, current)
+
 func _run() -> void:
 	if DisplayServer.get_name()=="headless" or RenderingServer.get_current_rendering_driver_name()!="vulkan":
 		printerr("Render profiling requires a real Vulkan window; headless cannot measure graphics performance.")
@@ -140,6 +159,8 @@ func _run() -> void:
 		await _frames(1)
 	await _measure("baseline")
 	root.get_texture().get_image().save_png(output.get_basename()+".png")
+	if "--compare-low" in args:
+		await _compare_low_preset()
 	if "--quick" in args:
 		app.return_to_menu()
 		app.queue_free()

@@ -10,6 +10,7 @@ static func create() -> GameSession:
 	var nav := CampusData.patrol_nav()
 	var entrance := EntranceExam.new()
 	var talents := TalentModule.new(entrance)
+	var inventory := InventoryModule.new(rooms, campus, talents)
 	var names := {}
 	for id: String in AnomalyModule.DEFS:
 		names[id] = String(AnomalyModule.DEFS[id].get("cn", id))
@@ -20,7 +21,7 @@ static func create() -> GameSession:
 		LiftCrowdModule.new(),
 		MazeModule.new(CampusData.maze_geometry(), CampusData.maze_data()),
 		SchoolModule.new(rooms, outdoor, campus),
-		InventoryModule.new(rooms, campus, talents),
+		inventory,
 		StoryModule.new(),
 		KnifeModule.new(),
 		WudaKidModule.new(),
@@ -37,7 +38,7 @@ static func create() -> GameSession:
 		entrance,
 		talents,
 		FakeNormalModule.new(),
-		BodyModule.new(rooms),
+		BodyModule.new(rooms, inventory),
 		ExchangeModule.new(nav, outdoor, campus),
 		DayModule.new(),
 		TalesModule.new(rooms, CampusData.patrol_data().get("route", {}).get("nodes", [])),

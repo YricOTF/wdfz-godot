@@ -31,10 +31,19 @@ var events: Array = []
 
 var _c: Dictionary = {}
 var _rooms: Dictionary = {}
+var _inventory: InventoryModule
 
 
-func _init(rooms: Dictionary = {}) -> void:
+func _init(rooms: Dictionary = {}, inventory: InventoryModule = null) -> void:
 	_rooms = rooms
+	_inventory = inventory
+	if _inventory != null: _inventory.item_depleted.connect(_item_depleted)
+
+
+func _item_depleted(id: String) -> void:
+	if treat != null and id == "medkit":
+		treat = null
+		_say("急救包已经不在身边，包扎已取消。")
 
 
 func module_id() -> StringName:
@@ -186,6 +195,7 @@ func eye_drop() -> float:
 
 
 func use_medkit() -> bool:
+	if _inventory == null or not _inventory.has("medkit"): return false
 	if injury <= 0.0:
 		_say("我：我没有受伤。")
 		return false
@@ -258,9 +268,9 @@ func tick(dt: float) -> void:
 		treat["t"] = float(treat["t"]) + dt
 		if float(treat["t"]) >= MEDKIT_TIME:
 			treat = null
+			if _inventory == null or not _inventory.remove("medkit"): return
 			var before := injury
 			injury = maxf(0.0, injury - MEDKIT)
-			_emit("remove", {"id": "medkit"})
 			_emit("fact", {"what": "treated", "from": before, "to": injury})
 			_say("我：包扎好了。" + ("还疼，但能走了。" if injury >= 25.0 else "好多了。"))
 		return

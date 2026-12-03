@@ -8,6 +8,8 @@ extends FeatureModule
 ## Item uses that need unported systems (phone, leave slip, compass, coin, atlas, map, memo,
 ## umbrella shield, portal materials) answer honestly that they are not ported yet.
 
+signal item_depleted(id: String)
+
 const STATE_VERSION := 1
 const STACKABLE := ["pill", "snack", "coin", "leave", "medkit", "elixir", "seal", "battery"]
 const MAX_STACK := 99
@@ -265,6 +267,7 @@ func remove(id: String) -> bool:
 		torch_on = false
 	if id == "brolly":
 		brolly_up = false
+	if not has(id): item_depleted.emit(id)
 	return true
 
 

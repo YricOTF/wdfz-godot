@@ -772,7 +772,14 @@ func _prepare_visual(tier: int, model: Node3D = null) -> Node3D:
 				panel.position = bounds.get_center()
 				model.add_child(panel)
 		CampusMeshCells.apply(model, not resident)
-		if not (resident and scene_id == "out"): CampusBatches.add_occluder(model)
+		if resident and scene_id == "out":
+			# Entering a floor hides only its facade. Keep its occluding walls under
+			# the same parent so its doorway and indoor sightlines open with it.
+			if tier == 0:
+				for facade: Node3D in model.get_meta("facades").values():
+					CampusBatches.add_occluder(facade)
+		else:
+			CampusBatches.add_occluder(model)
 	if scene_id == "out": CampusArchitecture.add_courtyard(model, resident)
 	return model
 

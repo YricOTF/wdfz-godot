@@ -180,7 +180,7 @@
   }
   /* 巡察世界的数据：栅格位图、导航图（边不带折线）、路线、区域与速度常数——全部取旧版运行时的值 */
   function patrolData(){
-    // Rebuild the grids that the new outdoor footprints and bridge openings changed.
+    // Rebuild grids affected by the outdoor footprints, entrances and interior furniture.
     function bake(id, boxes, origin) {
       var grid = window.PATROL_GEOMETRY[id], bytes = new Uint8Array(Math.ceil(grid.W * grid.H / 8));
       var radius = .30 / window.U2M;
@@ -368,7 +368,10 @@
       boxes.push(box(b.x0, b.z0, b.x1, b.z1, 'foot'));
     }); });
     [['stairExtra', 'stairExtra'], ['propExtra', 'prop']].forEach(function(p){
-      (R[p[0]] || []).forEach(function(b){ boxes.push(b.y1 === undefined ? box(b.x0, b.z0, b.x1, b.z1, p[1]) : box(b.x0, b.z0, b.x1, b.z1, 'office', {y0:b.y0, y1:b.y1})); });
+      (R[p[0]] || []).forEach(function(b){
+        var office = b.kind === 'office';
+        boxes.push(box(b.x0, b.z0, b.x1, b.z1, office ? 'office' : p[1], office ? {y0:b.y0, y1:b.y1} : null));
+      });
     });
     var spawn = defaultSpawn(R), start = null;
     if(id === window.ClassroomLayout.ownSeat.room) start = seatStart(R);

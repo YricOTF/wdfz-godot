@@ -223,7 +223,9 @@ func _test_body_rules() -> void:
 		b.tick(0.1)
 	var ev := b.take_events()
 	check(ev.any(func(e: Dictionary) -> bool: return e["kind"] == "kill" and e["source"] == "campus_fall"), "the roof is a fatal fall")
-	var l := BodyModule.new(rooms)
+	var inventory := InventoryModule.new(rooms, CampusData.campus())
+	inventory.add("medkit")
+	var l := BodyModule.new(rooms, inventory)
 	l.reset()
 	l.set_context(_bodyctx("link1", mid, PI))
 	l.vault()
@@ -245,7 +247,12 @@ func _test_body_rules() -> void:
 	for _i in 41:
 		l.tick(0.1)
 	ev = l.take_events()
-	check(l.injury == 25.0 and ev.any(func(e: Dictionary) -> bool: return e["kind"] == "remove"), "a medkit heals 40")
+	check(l.injury == 25.0 and not inventory.has("medkit"), "a medkit heals 40 and consumes one kit on completion")
+	var detached := BodyModule.new(rooms)
+	detached.injury = 60
+	detached.treat = {"t": 3.9}
+	detached.tick(0.2)
+	check(detached.treat == null and detached.injury == 60 and not detached.use_medkit(), "a restored treatment without an inventory cannot pay for healing")
 	l.injury = 10.0
 	for _i in 25:
 		l.tick(1.0)
