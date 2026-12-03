@@ -5,9 +5,8 @@ extends RefCounted
 ## (encoded by RunTrack); events (anomalies, patrol, inspection, choices, achievements, endings…) are kept
 ## with where they happened, and every 10 s the day and the clock. The patroller's position is kept once a
 ## second while it is in the same building (not shown in play; only in the replay and the footprint map).
-## The one in progress is written to a side file every ~10 s, matched to the run id of the save: on a
-## load it carries on if the ids match, else starts again from that moment marked "partial". A clear hands
-## it to the record; a death or a new run drops it.
+## An ordinary run checkpoints on save and every ~10 s. A matching run id resumes the replay on load.
+## A missing checkpoint starts a partial replay. Speedruns keep their own replay in memory until a clear.
 
 const MAX_EVENTS := 600
 const MAX_PAT := 7200

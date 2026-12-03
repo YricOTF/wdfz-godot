@@ -748,7 +748,7 @@ func start_new_game(difficulty: String = "easy", talent_id: String = "none", cha
 	dlc.start(settings.rules_armed,net.run_seed)
 	if scoring != null:
 		scoring.begin("s%d%04d" % [int(Time.get_unix_time_from_system()), randi() % 10000])
-		_write_side("runlog_cur.json", null)
+		_persist_replay_checkpoint(true)
 		_runlog.begin(scoring.run)
 	var rules := candidate.modules.get_module(&"campus.world") as CampusModule
 	var pose := rules.start_pose() if rules != null and initial_world == rules.start_world() else router.current.spawn_pose()
@@ -896,6 +896,8 @@ func save_game(quiet: bool = false) -> void:
 	var error := session.validate(snapshot, router.known_ids())
 	if error.is_empty():
 		error = saves.write(snapshot)
+		if error.is_empty():
+			_persist_replay_checkpoint()
 	if not quiet or not error.is_empty():
 		ui.show_notice("已保存测试进度。" if error.is_empty() else error)
 	ui.set_save_available(saves.exists())
@@ -909,8 +911,6 @@ func _load_save_result(result: Dictionary) -> void:
 	if is_instance_valid(lan) and lan.active():
 		ui.show_notice("合作存档由房主在大厅恢复。")
 		return
-	speedrun.disarm()
-	ui.speedrun_text = ""
 	if result.is_empty(): result = saves.read()
 	if result.has("error"):
 		ui.show_notice(result["error"])
@@ -928,6 +928,8 @@ func _load_save_result(result: Dictionary) -> void:
 		ui.show_notice(error)
 		return
 	candidate.restore(data)
+	speedrun.disarm()
+	ui.speedrun_text = ""
 	_install_session(candidate, _resume_pose(candidate.world_id, data["player"]))
 	var old_paper: Dictionary = data["modules"].get("school.day", {}).get("data", {}).get("seat_card", {})
 	if not old_paper.has("proof") and school() != null and investigation() != null and investigation().visible("parking"):
@@ -3876,7 +3878,14 @@ func _score_step(delta: float) -> void:
 	if watcher != null:
 		pstate = {"walk": watcher.pat["state"] == "walk", "room": String(watcher.pat["room"]), "x": float(watcher.pat["x"]), "y": float(watcher.pat["y"])}
 	if _runlog.tick(delta, pstate, fresh):
-		_write_side("runlog_cur.json", _runlog.pack())
+		_persist_replay_checkpoint()
+
+
+## Speedruns keep their replay in memory until a clear adds it to the records.
+## Only an ordinary run owns the checkpoint used to resume an ordinary save.
+func _persist_replay_checkpoint(clear: bool = false) -> void:
+	if speedrun.run.is_empty():
+		_write_side("runlog_cur.json", null if clear else _runlog.pack())
 
 
 ## Everything the ending's score needs from the other modules.
@@ -3926,7 +3935,7 @@ func _score_ending(id: String, title: String) -> Dictionary:
 		if exploration() != null:
 			pack["sketch"] = exploration().capture().get("seen", {})
 		res["id"] = runs().add(res, pack)
-		_write_side("runlog_cur.json", null)
+		_persist_replay_checkpoint(true)
 	return res
 
 
@@ -3936,7 +3945,7 @@ func _score_death() -> void:
 		return
 	sm.death_line(_score_context())
 	_runlog.discard()
-	_write_side("runlog_cur.json", null)
+	_persist_replay_checkpoint(true)
 
 
 ## The result page after a clear (ending card → 结算).

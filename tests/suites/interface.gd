@@ -63,6 +63,7 @@ func test_theme_and_clock() -> void:
 
 
 func test_records_layout() -> void:
+	test_record_timestamps()
 	var ui: GameUI = preload("res://game/presentation/ui/game_ui.tscn").instantiate()
 	root.add_child(ui)
 	await _frames(3)
@@ -128,3 +129,36 @@ func test_records_layout() -> void:
 	await _frames(2)
 	root.size = old_size
 	root.content_scale_size = old_scale
+
+
+func test_record_timestamps() -> void:
+	var store := RunRecords.new(_test_path.get_base_dir() + "/record-timestamps")
+	var panel := RecordsPanel.new(store)
+	var day := Time.get_unix_time_from_datetime_string("2026-12-03T12:00:00") * 1000
+	check(panel._fmt_date(day, 480) == "2026-12-03 20:00 UTC+08:00", "Beijing clear shows local time and offset")
+	var midnight := Time.get_unix_time_from_datetime_string("2026-01-01T00:00:00") * 1000
+	check(panel._fmt_date(midnight, -210.0) == "2025-12-31 20:30 UTC-03:30", "a fractional offset crosses the date and year after JSON reload")
+	var fall_back := Time.get_unix_time_from_datetime_string("2026-11-01T05:30:00") * 1000
+	check(panel._fmt_date(fall_back, -240) == "2026-11-01 01:30 UTC-04:00" and panel._fmt_date(fall_back + 3600000, -300) == "2026-11-01 01:30 UTC-05:00",
+		"the two occurrences of the repeated hour retain their respective offsets")
+	var before := Time.get_datetime_string_from_system(false, true).left(16)
+	var meta := ScoreRules.sample_meta("B", "car")
+	meta["source"] = "play"
+	var id := store.add(meta)
+	var saved_offset: int = store.get_record(id)["utcOffsetMinutes"]
+	var expected := panel._fmt_date(meta["at"], saved_offset)
+	check(expected.left(16) in [before, Time.get_datetime_string_from_system(false, true).left(16)] and panel._fmt_date(meta["at"]) == expected,
+		"new clears capture local time and old clears display the current device offset")
+	meta["utcOffsetMinutes"] = 345 if saved_offset != 345 else -210
+	meta["at"] = day
+	store.add(meta)
+	store.reset_cache()
+	check(store.get_record(id)["utcOffsetMinutes"] == saved_offset and store.grades()["B"]["firstUtcOffsetMinutes"] == saved_offset,
+		"reloading records keeps the offset of the first clear even after a later clear in another time zone")
+	panel._build_list()
+	var other_zone := "2026-12-03 17:45 UTC+05:45" if saved_offset != 345 else "2026-12-03 08:30 UTC-03:30"
+	check(panel._body.get_children().any(func(row: Node) -> bool: return row is Button and row.text.ends_with(other_zone)),
+		"the record list displays the persisted time zone after the player travels")
+	panel.free()
+	DirAccess.remove_absolute(store.dir.path_join("clears.json"))
+	DirAccess.remove_absolute(store.dir)
