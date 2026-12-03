@@ -104,10 +104,11 @@ var _help_button: Button
 
 
 func _ready() -> void:
+	theme = NightMenuTheme.shared()
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	UISkin.shade(self, 0.76)
+	UISkin.shade(self, 0.76, NightMenuTheme.SHADE)
 	_panel = PanelContainer.new()
-	_panel.add_theme_stylebox_override("panel", UISkin.cinematic_panel(16))
+	_panel.add_theme_stylebox_override("panel", NightMenuTheme.board(16))
 	add_child(_panel)
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 10)
@@ -130,7 +131,7 @@ func _ready() -> void:
 	# Long failure reports belong to the scrollable body; they must not squeeze
 	# its viewport into the fixed tabs/footer on a short landscape screen.
 	status = _label(content, "2–4 人合作 · 一人建房，好友加入")
-	status.add_theme_color_override("font_color", UISkin.MUTED)
+	status.add_theme_color_override("font_color", NightMenuTheme.MUTED)
 	_retry = _button(content, "重连原角色", func() -> void: reconnect_requested.emit(), "RetryConnection")
 	_retry.hide()
 	_confirm_box = VBoxContainer.new()

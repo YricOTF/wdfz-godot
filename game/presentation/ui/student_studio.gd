@@ -23,7 +23,7 @@ func _ready() -> void:
 	add_child(viewport_3d)
 	var environment := Environment.new()
 	environment.background_mode = Environment.BG_COLOR
-	environment.background_color = Color("162632")
+	environment.background_color = Color("20271f")
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	environment.ambient_light_color = Color("e4eaf0")
 	environment.ambient_light_energy = .43

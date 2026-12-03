@@ -290,7 +290,7 @@ var pause_screen: MenuScreen
 
 
 var menu_preview: MenuPreview
-var menu_rain: MenuRain
+var cover_dust: CorridorDust
 var boot_splash: BootSplash
 var menu_wake: MenuWake
 ## Only the launched app plays the menu's entrance (like the boot animation); embedded apps in tests and
@@ -308,16 +308,16 @@ func _build_side_menu() -> SideMenu:
 	# The panorama obscures the still picture as it comes into view.
 	var photo := menu.get_node("MenuPhoto")
 	menu.move_child(menu_preview, photo.get_index() + 1)
-	menu_rain = MenuRain.new()
-	menu_rain.name = "CoverRain"
-	menu.add_child(menu_rain)
-	menu.move_child(menu_rain, menu_preview.get_index() + 1)
+	cover_dust = CorridorDust.new()
+	cover_dust.name = "CorridorDust"
+	menu.add_child(cover_dust)
+	menu.move_child(cover_dust, menu_preview.get_index() + 1)
 	var side := SideMenu.new()
 	menu.add_child(side)
 	side.setup(content)
 	menu_preview.load_failed.connect(func() -> void:
 		side.set_backdrop_orbit(false)
-		menu_rain.visible = not reduce_motion
+		cover_dust.visible = not reduce_motion
 		show_notice("校园实景读取失败，可点右下角重试。"))
 	side.quit_requested.connect(func() -> void: quit_requested.emit())
 	side.entry_report_copied.connect(func() -> void: show_notice("入校诊断已复制。"))
@@ -343,7 +343,7 @@ func set_menu_presentation(reduced: bool, orbit: bool) -> void:
 	menu_preview.still = reduced
 	menu_preview.set_orbit(orbit)
 	menu_screen.set_backdrop_orbit(menu_preview.orbit)
-	menu_rain.visible = not reduced and not menu_preview.orbit
+	cover_dust.visible = not reduced and not menu_preview.orbit
 	if reduced and is_instance_valid(menu_wake): menu_wake.finish()
 	if is_instance_valid(settings_panel): settings_panel.set_reduce_motion(reduced)
 	if is_instance_valid(selection_panel): selection_panel.set_reduce_motion(reduced)
@@ -1606,7 +1606,7 @@ func _center_list() -> void:
 
 ## The text opening runs while the game is paused. Each page can be advanced early.
 const OPENING_PAGE := 3.4
-## Rainy campus cover art. MenuPreview can replace it with the baked campus panorama.
+## After-hours corridor cover. MenuPreview can replace it with the baked campus panorama.
 func _build_menu_photo() -> void:
 	var pic := UIArt.view(preload("res://assets/ui/menu_key_art.jpg"), Vector2.ZERO)
 	pic.name = "MenuPhoto"
@@ -2320,7 +2320,7 @@ var _ending_art: TextureRect
 func set_wuda_armed(armed: bool, tell: bool = false) -> void:
 	%SchoolName.modulate=Color("#cdbb86") if armed else Color.WHITE
 	if tell:
-		%Description.text="……你想起来了：你家就住在珞珈山下。" if armed else "……还是当个普通的转学生吧。"
+		menu_screen.show_memory("……你想起来了：你家就住在珞珈山下。" if armed else "……还是当个普通的转学生吧。")
 
 
 func set_ending_wake(shown: bool) -> void:
@@ -2527,6 +2527,7 @@ func show_choice(text: String, labels: Array, cancellable: bool = true, illustra
 	if notes_open(): notes_panel.hide()
 	if is_instance_valid(map_panel): map_panel.hide()
 	if is_instance_valid(selection_panel): selection_panel.hide()
+	choice_panel.theme = NightMenuTheme.shared() if _mode in ["menu", "pause"] else null
 	_choice_scroll.stop_motion()
 	_paper_read = false
 	if is_instance_valid(_paper_progress): _paper_progress.hide()

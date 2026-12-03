@@ -9,7 +9,7 @@ extends RefCounted
 ## grain 1/0 · mouse, touch 25–250 look sensitivity % · text 85–150 % · touch_size 85–125 % ·
 ## quality 0–4 presets / 5 custom; GraphicsProfile expands independent parameters.
 ## fps_limit 0 unlimited / 20–360. VSync is independent. menu_orbit 1/0 selects the baked campus panorama
-## or the rainy campus cover. auto_land rotates between landscape sides only.
+## or the after-hours corridor cover. auto_land rotates between landscape sides only.
 ## Desktop defaults to windowed. Android and iOS use fullscreen.
 ## The Web "graphics mode" (WebGL / WebGPU) is replaced by Godot's renderer. Touch layout is
 ## stored separately from numeric settings and from gameplay saves.

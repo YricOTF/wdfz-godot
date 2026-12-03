@@ -8,7 +8,7 @@
 
 [sub_resource type="Gradient" id="PauseGradient"]
 offsets = PackedFloat32Array(0, 0.5, 1)
-colors = PackedColorArray(0.018, 0.03, 0.046, 0.61, 0.022, 0.04, 0.06, 0.72, 0.014, 0.026, 0.04, 0.91)
+colors = PackedColorArray(0.024, 0.032, 0.024, 0.66, 0.025, 0.035, 0.027, 0.74, 0.016, 0.022, 0.015, 0.92)
 
 [sub_resource type="GradientTexture2D" id="PauseScrim"]
 gradient = SubResource("PauseGradient")
@@ -84,7 +84,7 @@ focus_mode = 0
 [node name="Description" type="Label" parent="Root/Menu/Margin/Center/Content"]
 unique_name_in_owner = true
 layout_mode = 2
-text = "遵守规则，寻找出口。"
+text = "灯按拍子闪时，别站在走廊中间。"
 horizontal_alignment = 1
 autowrap_mode = 2
 [node name="NewGame" type="Button" parent="Root/Menu/Margin/Center/Content"]

@@ -7,7 +7,7 @@ var selected := ""
 var cards: Dictionary = {}
 var confirm: Button
 var studio: StudentStudio
-var _stage_box: PanelContainer
+var _studio_mount: MarginContainer
 var _role: Label
 var _name_label: Label
 var _line: Label
@@ -22,9 +22,10 @@ var _scene_box: MarginContainer
 
 func _ready() -> void:
 	name = "CharacterPicker"
+	theme = NightMenuTheme.shared()
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = MOUSE_FILTER_STOP
-	UISkin.shade(self, .96)
+	UISkin.shade(self, .97, NightMenuTheme.SHADE)
 	_scene_box = MarginContainer.new()
 	_scene_box.mouse_filter = MOUSE_FILTER_IGNORE
 	add_child(_scene_box)
@@ -32,18 +33,43 @@ func _ready() -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 18)
 	_scene_box.add_child(row)
-	_stage_box = PanelContainer.new()
-	_stage_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_stage_box.size_flags_stretch_ratio = .8
-	_stage_box.add_theme_stylebox_override("panel", _surface(Color("182832"),Color("46606b")))
-	row.add_child(_stage_box)
+	var stage := PanelContainer.new()
+	stage.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	stage.size_flags_stretch_ratio = .64
+	stage.add_theme_stylebox_override("panel", NightMenuTheme.board(2))
+	row.add_child(stage)
+	UIArt.decorate(stage)
+	var photograph := VBoxContainer.new()
+	photograph.add_theme_constant_override("separation", 2)
+	stage.add_child(photograph)
+	_studio_mount = MarginContainer.new()
+	_studio_mount.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	photograph.add_child(_studio_mount)
+	var rotate_hint := _label(photograph, 13)
+	rotate_hint.text = "拖动旋转"
+	rotate_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	rotate_hint.add_theme_color_override("font_color", NightMenuTheme.MUTED)
+	var dossier := PanelContainer.new()
+	dossier.add_theme_stylebox_override("panel", NightMenuTheme.board(16))
+	dossier.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(dossier)
 	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", 6)
-	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(column)
-	_role = _label(column, 17)
+	column.add_theme_constant_override("separation", 8)
+	dossier.add_child(column)
+	var header := HBoxContainer.new()
+	column.add_child(header)
+	var heading := _label(header, 21)
+	heading.text = "选择角色"
+	heading.theme_type_variation = "HeadingLabel"
+	heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_role = _label(header, 14)
+	_role.theme_type_variation = "HudPill"
+	_role.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	column.add_child(HSeparator.new())
 	_name_label = _label(column, 32)
-	_line = _label(column, 17)
+	_name_label.theme_type_variation = "HeadingLabel"
+	_line = _label(column, 16)
+	_line.add_theme_color_override("font_color", NightMenuTheme.MUTED)
 	_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var grid := GridContainer.new()
 	grid.name = "Cast"
@@ -62,14 +88,14 @@ func _ready() -> void:
 		inside.mouse_filter = MOUSE_FILTER_IGNORE
 		card.add_child(inside)
 		inside.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		inside.offset_left = 3
-		inside.offset_right = -3
+		inside.offset_left = 8
+		inside.offset_right = -6
 		inside.add_theme_constant_override("separation", 5)
 		var portrait := TextureRect.new()
 		portrait.texture = load("res://assets/characters/%s.webp" % id)
 		portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-		portrait.custom_minimum_size.x = 40
+		portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		portrait.custom_minimum_size.x = 42
 		portrait.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		portrait.mouse_filter = MOUSE_FILTER_IGNORE
 		inside.add_child(portrait)
@@ -88,15 +114,17 @@ func _ready() -> void:
 	confirm.theme_type_variation = "PrimaryButton"
 	confirm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	resized.connect(_fit)
+	theme_changed.connect(func() -> void: _fit.call_deferred())
 	hide()
 
 
 func open(id: String, owners: Dictionary = {}, local: String = "") -> void:
-	_from = weakref(get_viewport().gui_get_focus_owner())
+	if not visible:
+		_from = weakref(get_viewport().gui_get_focus_owner())
+		studio = StudentStudio.new()
+		_studio_mount.add_child(studio)
 	_slots = owners
 	_local_id = local
-	studio = StudentStudio.new()
-	_stage_box.add_child(studio)
 	show()
 	move_to_front()
 	_fit()
@@ -118,9 +146,7 @@ func _select(id: String) -> void:
 
 func _paint() -> void:
 	var data: Dictionary = StudentCast.PEOPLE[selected]
-	var color := Color(data["color"])
-	_role.text = "选择角色  /  " + String(data["club"])
-	_role.modulate = color
+	_role.text = data["club"]
 	_name_label.text = data["name"]
 	_line.text = "“%s”" % data["line"]
 	for id: String in cards:
@@ -130,9 +156,9 @@ func _paint() -> void:
 		label.text = String(StudentCast.PEOPLE[id]["name"]) + ("\n" + status if status != "" else "")
 		var card: Button = cards[id]
 		card.accessibility_name = "%s · %s" % [StudentCast.PEOPLE[id]["name"], label.text.get_slice("\n", 1)]
-		card.modulate = Color("99a7ad") if taken else Color.WHITE
-		var style := _surface(Color("253a45") if id == selected else Color("17242e"), Color(StudentCast.PEOPLE[id]["color"]) if id == selected else UISkin.CARD_EDGE)
-		for state in ["normal","pressed","hover"]: card.add_theme_stylebox_override(state,style)
+		card.modulate = Color("c6c6ba") if taken else Color.WHITE
+		card.theme_type_variation = "PrimaryButton" if id == selected else "CommandButton"
+		label.add_theme_color_override("font_color", NightMenuTheme.INK if id == selected else NightMenuTheme.CHALK)
 	confirm.disabled = _taken(selected)
 	confirm.text = "已被队友选用" if confirm.disabled else "选用角色"
 
@@ -159,7 +185,7 @@ func close() -> void:
 	if not visible: return
 	hide()
 	if is_instance_valid(studio):
-		_stage_box.remove_child(studio)
+		_studio_mount.remove_child(studio)
 		studio.queue_free()
 		studio = null
 	var prior := _from.get_ref() as Control if _from != null else null
@@ -184,18 +210,16 @@ func _input(event: InputEvent) -> void:
 
 
 func _fit() -> void:
-	var margin := 12 if size.y < 440 else clampi(roundi(size.y * .055), 18, 54)
+	var margin := clampi(roundi(size.y * .045), 12, 44)
 	for side in ["left","top","right","bottom"]: _scene_box.add_theme_constant_override("margin_"+side, margin)
-	_name_label.add_theme_font_size_override("font_size", 25 if size.y < 440 else 40)
-
-
-static func _surface(background: Color, edge: Color) -> StyleBoxFlat:
-	var style := UISkin.cinematic_panel(2)
-	style.bg_color = background
-	style.border_color = edge
-	style.set_border_width_all(1)
-	style.shadow_size = 0
-	return style
+	var text_scale := get_theme_default_font_size() / 16.0
+	_name_label.add_theme_font_size_override("font_size", roundi((26 if size.y < 440 else 36) * sqrt(text_scale)))
+	_line.add_theme_font_size_override("font_size", roundi(16 * sqrt(text_scale)))
+	_role.add_theme_font_size_override("font_size", roundi(14 * sqrt(text_scale)))
+	var card_size := roundi(16 * text_scale)
+	for label: Label in _labels.values():
+		label.add_theme_font_size_override("font_size", card_size)
+		label.custom_minimum_size.x = ceilf(label.get_theme_font("font").get_string_size("队友已选", HORIZONTAL_ALIGNMENT_LEFT, -1, card_size).x) + 4
 
 
 static func _label(parent: Control, font_size: int) -> Label:
