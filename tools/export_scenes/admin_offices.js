@@ -1,24 +1,28 @@
 // Each office opens onto the south corridor. Coordinates are floor tiles,
 // with x measured from the first clear column of the office.
 window.NativeOffices = (() => {
+  function staffOffice(middleDesk) {
+    return [['desk', 2, 3], [middleDesk, 5, 6, 1], ['desk', 2, 9, 3], ['files', 1, 1], ['cabinet', 5, 1], ['bench', 5, 13, 3]];
+  }
   const plans = {
     clinic: [['desk', 2, 5, 1], ['cabinet', 1, 2], ['bench', 3, 10, 1]],
     reception: [['desk', 2, 4], ['files', 5, 2], ['desk', 5, 8, 1], ['bench', 1, 12, 1]],
-    staff: [['desk', 2, 3], ['computer', 5, 6, 1], ['desk', 2, 9, 3], ['files', 1, 1], ['cabinet', 5, 1], ['bench', 5, 13, 3]],
+    staff: staffOffice('computer'),
+    paperwork: staffOffice('filing'),
     records: [['files', 2, 2], ['files', 5, 2], ['files', 1, 6, 1], ['files', 1, 9, 1], ['desk', 4, 10, 2], ['cabinet', 5, 13]],
     meeting: [['meeting', 3, 6], ['files', 5, 2], ['desk', 1, 12, 3], ['cabinet', 5, 11]],
     principal: [['desk', 3, 5, 2], ['cabinet', 5, 2], ['files', 1, 2], ['meeting', 4, 10], ['bench', 1, 13, 1]],
     registry: [['desk', 4, 3], ['files', 1, 6, 1], ['cabinet', 6, 2], ['desk', 4, 9, 2], ['bench', 1, 12, 1]],
   };
   const floors = [
-    ['clinic', 'reception', 'records', 'staff', 'meeting', 'registry'],
-    [null, 'meeting', 'staff', 'records', 'reception', 'staff'],
-    ['records', 'staff', 'meeting', 'registry', 'staff', 'reception'],
-    ['staff', 'meeting', 'reception', 'staff', 'registry', 'records'],
+    ['clinic', 'reception', 'records', 'paperwork', 'meeting', 'registry'],
+    [null, 'meeting', 'staff', 'records', 'reception', 'paperwork'],
+    ['records', 'paperwork', 'meeting', 'registry', 'staff', 'reception'],
+    ['staff', 'meeting', 'reception', 'paperwork', 'registry', 'records'],
     ['principal', 'reception', 'meeting', 'records', 'staff', 'meeting'],
   ];
   const columns = [1, 10, 18, 26, 34, 42];
-  const tiles = {desk:'d', lending:'d', computer:'d', files:'R', cabinet:'f', meeting:'o', bench:'o'};
+  const tiles = {desk:'d', lending:'d', computer:'d', filing:'d', files:'R', cabinet:'f', meeting:'o', bench:'o'};
   function arrange(rooms) {
     for (let f = 1; f <= floors.length; f++) {
       const room = rooms['admin' + f];
@@ -77,6 +81,7 @@ window.NativeOffices = (() => {
         chair(0, .72);
         break;
       case 'lending':
+      case 'filing':
       case 'desk':
         table(1.55, .78);
         K.box('wood', -.46, .41, 0, .42, .60, .64, 0x8d745b, 1);
@@ -84,10 +89,18 @@ window.NativeOffices = (() => {
           K.box('wood', -.46, .21+.19*j, .33, .39, .17, .025, 0xa58b6c, 1);
           K.box('metal', -.46, .24+.19*j, .352, .14, .014, .023, 0x454f4e, 1);
         }
-        if (kind === 'lending') K.box('paper', 0, .791, 0, .34, .034, .25, 0x496760, 1);
-        else papers(.15,.774,.10);
-        K.box('plastic', -.45,.825,-.15,.27,.10,.18,0x344747,1);
-        K.box('plastic', -.45,.878,-.15,.29,.036,.066,0x283431,1);
+        if (kind === 'filing') {
+          // A tied archive folder and an open register on the searchable work surface.
+          K.box('paper', -.44, .806, -.10, .36, .064, .28, 0xb79262, 1);
+          K.box('fabric', -.44, .839, -.10, .014, .004, .28, 0xede2c8, 1);
+          K.box('paper', .16, .786, .08, .50, .024, .32, 0x53695a, 1);
+          for (const x of [.04, .28]) K.box('paper', x, .805, .08, .23, .014, .30, 0xe9e0c9, 1);
+        } else {
+          if (kind === 'lending') K.box('paper', 0, .791, 0, .34, .034, .25, 0x496760, 1);
+          else papers(.15,.774,.10);
+          K.box('plastic', -.45,.825,-.15,.27,.10,.18,0x344747,1);
+          K.box('plastic', -.45,.878,-.15,.29,.036,.066,0x283431,1);
+        }
         chair(.10, .72);
         break;
       case 'cabinet':

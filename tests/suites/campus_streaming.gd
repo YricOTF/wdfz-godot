@@ -106,6 +106,12 @@ func test_admin_offices() -> void:
 			"%s has searchable office desks and file shelves" % room.id)
 		check(room.boxes.any(func(b: Dictionary) -> bool: return b.k == "office" and is_equal_approx(float(b.y1), .774)),
 			"%s has desk-height furniture collision" % room.id)
+		# Each floor already has the north-wall workstation. Only the staff-room screens
+		# use a separate above-desktop collision box in the office furniture recipe.
+		var staff_screens: Array = room.boxes.filter(func(b: Dictionary) -> bool:
+			return b.k == "office" and float(b.y0) >= .74 and float(b.y1) > 1.0)
+		check(staff_screens.size() == (0 if floor_number == 1 else 1),
+			"%s keeps the planned number of staff-room computers" % room.id)
 	var registry := CampusData.layout("admin3")
 	var at := CampusGeometry.to_scene(registry, CampusGeometry.tile_center(registry, 30, 3))
 	var lending := CampusGeometry.to_scene(registry, CampusGeometry.tile_center(registry, 8, 2))
