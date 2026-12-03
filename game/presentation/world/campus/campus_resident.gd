@@ -8,6 +8,8 @@ const MODEL_RETRY_MS := 10000
 const EVICTION_INTERVAL_MS := 400
 const DETAIL_LIMIT := 12
 const MOBILE_DETAIL_LIMIT := 4
+const MEMORY_PROBE_INTERVAL_MS := 10000
+const ANDROID_TRIM_PRESSURE := 2
 
 var regions: Dictionary = {}
 var space: CampusSpace
@@ -17,6 +19,8 @@ var builds := 0
 var nearby_visuals := OS.get_name() == "Android"
 var mobile_streaming := OS.get_name() == "Android"
 var _low_memory := false
+var _memory_events: Object
+var _next_memory_probe := 0
 var _portals: Array[Dictionary] = []
 var _visible_neighbours := PackedStringArray()
 var _preview_lights: Dictionary = {}
@@ -37,6 +41,10 @@ var _overcast := 0.0
 
 func _ready() -> void:
 	_portals = CampusConnections.resident_portals(space)
+	if mobile_streaming and CampusEntryLog.available():
+		_memory_events = Engine.get_singleton("WdfzEntryDiagnostics")
+		_memory_events.connect("memory_trim_requested", _consume_android_trim, CONNECT_DEFERRED)
+		_consume_android_trim()
 
 
 func _make(id: String) -> CampusWorld:
@@ -173,21 +181,35 @@ func update_view(at: Vector3) -> void:
 	_shelter = _threshold_shelter(at, thresholds, sides)
 	_refresh_visibility()
 	if not nearby_visuals: return
+	_set_wanted_models(not _low_memory)
+
+
+func _set_wanted_models(prefetch: bool) -> void:
 	_wanted = PackedStringArray([active])
 	if not _lift_landing.is_empty(): _wanted.append(_lift_landing)
 	_wanted.append_array(_visible_neighbours)
-	if not _low_memory:
-		var local := space.frame(active).affine_inverse() * at
+	if prefetch:
+		var local := space.frame(active).affine_inverse() * _view_at
 		_wanted.append_array(CampusConnections.nearby(active, local))
 
 
-func _notification(what: int) -> void:
-	if what != NOTIFICATION_OS_MEMORY_WARNING or not mobile_streaming: return
-	_low_memory = true
-	if not active.is_empty(): update_view(_view_at)
+func _consume_android_trim() -> void:
+	if _memory_events == null: return
+	var request: int = _memory_events.consumeMemoryTrim()
+	if request != 0: trim_memory(request >= ANDROID_TRIM_PRESSURE)
+
+
+func trim_memory(pressure: bool) -> void:
+	_low_memory = _low_memory or pressure
+	if not active.is_empty(): _set_wanted_models(false)
+	var released := 0
 	for id: String in regions:
 		if permanent_model(id) or _wanted.has(id) or _entry_models.has(id): continue
-		(regions[id] as CampusWorld).discard_resident_model()
+		var world := regions[id] as CampusWorld
+		if not world.geometry_ready: continue
+		world.discard_resident_model()
+		if not world.geometry_ready: released += 1
+	print("Campus memory trim pressure=%s released=%d" % [pressure, released])
 
 
 func _threshold_shelter(at: Vector3, thresholds: Array[Dictionary], sides: Dictionary) -> float:
@@ -317,6 +339,11 @@ func _process(_delta: float) -> void:
 
 
 func _start_model(id: String) -> void:
+	if _memory_events != null and not _low_memory and Time.get_ticks_msec() >= _next_memory_probe:
+		_next_memory_probe = Time.get_ticks_msec() + MEMORY_PROBE_INTERVAL_MS
+		if _memory_events.systemMemoryLow():
+			trim_memory(true)
+			if not _entry_models.has(id) and not _wanted.has(id): return
 	_staging = _make(id)
 	_staging.layout = regions[id].layout
 	_staging_tier = CampusData.tier
@@ -382,6 +409,9 @@ func _accept_model(model: Node3D) -> void:
 
 
 func _exit_tree() -> void:
+	if _memory_events != null:
+		_memory_events.disconnect("memory_trim_requested", _consume_android_trim)
+		_memory_events = null
 	if _worker == null: return
 	while _worker.is_alive():
 		RenderingServer.force_sync()
