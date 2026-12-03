@@ -383,6 +383,7 @@ func _test_paper_rules() -> void:
 	check(d.take_events().any(func(x: Dictionary) -> bool: return x["kind"] == "kill" and x["source"] == "paper_sender"), "4 s later the paper sender comes")
 	var ok := PaperPlaneModule.new(rooms)
 	ok.reset()
+	ok.roll(2)
 	ok.set_context(dctx)
 	ok.start("danger")
 	for _i in 25:
@@ -401,8 +402,12 @@ func _test_paper_rules() -> void:
 	check(accepted.take_events().any(func(item: Dictionary) -> bool: return item["kind"] == "kill"), "leaving after picking up the dangerous letter still carries the consequence")
 	ok.fold()
 	check(ok.phase() == "aim", "folded, it has to be aimed")
-	var w: Dictionary = dspot["w"]
+	var w := ok.window_of(de)
 	var to: Vector2 = w["p"] - Vector2(float(dctx["x"]), float(dctx["y"]))
+	dctx["ang"] = atan2(to.y, to.x) + PI
+	ok.set_context(dctx)
+	ok.use_here()
+	check(ok.phase() == "aim", "the paper stays folded when facing away from its delivery window")
 	dctx["ang"] = atan2(to.y, to.x)
 	ok.set_context(dctx)
 	ok.use_here()

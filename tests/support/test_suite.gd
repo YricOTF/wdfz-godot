@@ -199,7 +199,7 @@ func _paper_spot(kind: String) -> Dictionary:
 				probe.reset()
 				probe.roll(1)
 				probe.set_context(c)
-				if probe.start(kind) and int(probe.s["ev"]["c"]) == int(w["c"]):
+				if probe.start(kind) and probe.window_of(probe.s["ev"]) == w:
 					return {"room": id, "w": w, "stand": st, "look": la, "ctx": c}
 	return {}
 
