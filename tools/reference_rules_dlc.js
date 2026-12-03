@@ -38,5 +38,14 @@
   for(let i=0;i<=140;i++){const t=i*.05,view={};DeathCG.update(stage,t,view);frames.push({t,pitch:view.pitch,lift:view.eyeLift,shade:stage.veilMesh.material.opacity,feet:stage.feet.map(f=>f.visible),ink:{x:stage.ink.position.x,scale:stage.ink.scale.x}});}
   group.removeFromParent();ThreeBackend.disposeGroup(group);
   UI.choice=oldChoice;UI.closeChoice=oldClose;kill=oldKill;gameFact=oldFact;os=oldOS;Lifecycle.scope=oldScope;PlayerStats.changeSan=oldStats;
-  return {reference:'wd-fz/wd-fz.github.io@0bf508a47eac154c2a7047cdb45d314f61c48fdc',content,bundles,seeds,spots,cases,ticks,saves,frames};
+  // Keep native carriers at the sampled Web coordinates when furniture and aisle order change.
+  const nativeContent = clone(content);
+  for (const entry of [...nativeContent.rules, ...nativeContent.evidence]) {
+    if (!['E02', 'E03', 'R09'].includes(entry.id)) continue;
+    const {p} = spots[0].spots.find(spot => spot.item.id === entry.id);
+    const room = INTERIORS[p.room];
+    entry.where.tile = [Math.floor((p.x-room.ox)/room.tw), Math.floor((p.y-room.oy)/room.th)];
+    delete entry.where.k;
+  }
+  return {reference:'wd-fz/wd-fz.github.io@0bf508a47eac154c2a7047cdb45d314f61c48fdc',content:nativeContent,bundles,seeds,spots,cases,ticks,saves,frames};
 }

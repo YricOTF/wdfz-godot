@@ -489,7 +489,7 @@ func set_runtime(state: Dictionary) -> void:
 		_live.text+="\n位置 %.2f, %.2f, %.2f m" % state.pose.position
 		var names: Array=[]
 		for id: String in state.bag: names.append(CampusData.campus()["items"].get(id,{}).get("n",id))
-		_bag_info.text="背包 %d / 8：%s\n快捷栏：%s" % [names.size(),"、".join(names),str(state.hot)]
+		_bag_info.text="背包 %d / %d：%s\n快捷栏：%s" % [state.bag_slots_used,state.bag_capacity,"、".join(names),str(state.hot)]
 	else:
 		_live.text="没有进行中的一局。"
 		_bag_info.text="背包未载入。"

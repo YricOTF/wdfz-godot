@@ -51,9 +51,9 @@ static func card(parent: Control) -> VBoxContainer:
 	return column
 
 
-static func shade(parent: Control, opacity: float) -> void:
+static func shade(parent: Control, opacity: float, tint: Color = SHADE) -> void:
 	var backdrop := ColorRect.new()
 	backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	backdrop.color = Color(SHADE, opacity)
+	backdrop.color = Color(tint, opacity)
 	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	parent.add_child(backdrop)

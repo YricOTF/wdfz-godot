@@ -772,7 +772,14 @@ func _prepare_visual(tier: int, model: Node3D = null) -> Node3D:
 				panel.position = bounds.get_center()
 				model.add_child(panel)
 		CampusMeshCells.apply(model, not resident)
-		if not (resident and scene_id == "out"): CampusBatches.add_occluder(model)
+		if resident and scene_id == "out":
+			# Entering a floor hides only its facade. Keep its occluding walls under
+			# the same parent so its doorway and indoor sightlines open with it.
+			if tier == 0:
+				for facade: Node3D in model.get_meta("facades").values():
+					CampusBatches.add_occluder(facade)
+		else:
+			CampusBatches.add_occluder(model)
 	if scene_id == "out": CampusArchitecture.add_courtyard(model, resident)
 	return model
 
@@ -1420,6 +1427,9 @@ func _build_collision() -> void:
 		for b: Dictionary in layout["walls"] + layout["boxes"]:
 			var rect := _rect_of(b)
 			var kind := String(b.k)
+			if kind == "office":
+				_add_box(body, rect, float(b.y0), float(b.y1), kind)
+				continue
 			if kind == "foot" and layout.get("host") == "teach" and _classroom_furniture(body, rect):
 				continue
 			var parts: Array[Rect2] = [rect]
@@ -1473,6 +1483,9 @@ func _build_collision() -> void:
 			for wall: AABB in space.lift_walls():
 				_add_box(body,Rect2(wall.position.x,wall.position.z,wall.size.x,wall.size.z),wall.position.y,wall.end.y,"lift_shaft")
 		for b: Dictionary in layout["boxes"]:
+			if b.get("id") == "garage":
+				_add_garage_driveway(body, _rect_of(b))
+				continue
 			if resident and b.k=="building" and space.has_building(String(b.get("id",""))): continue
 			var parts: Array[Rect2]=[_rect_of(b)]
 			for cut in cuts:
@@ -1494,6 +1507,18 @@ func _build_collision() -> void:
 		var bd: Dictionary = layout["bound"]
 		var inner := Rect2(Vector2(bd["x0"], bd["z0"]), Vector2(float(bd["x1"]) - float(bd["x0"]), float(bd["z1"]) - float(bd["z0"])))
 		_ring(body, inner, [])
+
+
+## garageRamp in the outdoor model has two low sidewalls, a covered tunnel
+## at the west end, and a waist-high barrier at the east entrance.
+func _add_garage_driveway(body: StaticBody3D, lane: Rect2) -> void:
+	var curb := CampusGeometry.GARAGE_CURB
+	for z: float in [lane.position.y, lane.end.y - curb]:
+		_add_box(body, Rect2(lane.position.x, z, lane.size.x, curb), 0, .9, "wall")
+	_add_box(body, Rect2(lane.position, Vector2(curb, lane.size.y)), 0, 2.4, "wall")
+	_add_box(body, Rect2(lane.position + Vector2(.2, curb), Vector2(2.4, lane.size.y - 2 * curb)), 0, 2.6, "wall")
+	_add_box(body, Rect2(lane.position + Vector2(1.2, -.2), Vector2(3.6, lane.size.y + .4)), 2.68, 2.92, "wall")
+	_add_box(body, CampusGeometry.garage_barrier(lane), .80, .90, "garage_gate")
 
 
 func ground_visible(eye: Vector3, at: Vector3) -> bool:

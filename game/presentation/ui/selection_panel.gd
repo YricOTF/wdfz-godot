@@ -27,9 +27,9 @@ var _role: Label
 var _effect: Label
 var _limit: Label
 var _art: TextureRect
-var _list: GridContainer
+var _list: VBoxContainer
 var _layout: HBoxContainer
-var _effects: BoxContainer
+var _effects: VBoxContainer
 var _portrait: HBoxContainer
 var _preview := -1
 var _submitted := false
@@ -38,21 +38,22 @@ var _return_focus: WeakRef
 
 func _ready() -> void:
 	name = "SelectionPanel"
+	theme = NightMenuTheme.shared()
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	UISkin.shade(self, 0.78)
+	UISkin.shade(self, 0.64, NightMenuTheme.SHADE)
 	shell = PanelContainer.new()
-	shell.add_theme_stylebox_override("panel", UISkin.cinematic_panel(16))
+	shell.add_theme_stylebox_override("panel", NightMenuTheme.board(18))
 	add_child(shell)
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 12)
 	shell.add_child(box)
 	var header := HBoxContainer.new()
 	box.add_child(header)
-	_title = _label("选择天赋", UISkin.INK)
+	_title = _label("选择天赋", NightMenuTheme.CHALK)
 	_title.theme_type_variation = "HeadingLabel"
 	_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(_title)
-	_mode = _label("", UISkin.ACCENT)
+	_mode = _label("", Color("efb8a3"))
 	_mode.autowrap_mode = TextServer.AUTOWRAP_OFF
 	_mode.theme_type_variation = "HudPill"
 	_mode.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -67,16 +68,17 @@ func _ready() -> void:
 	list_scroll.name = "CardsScroll"
 	list_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	list_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	list_scroll.size_flags_stretch_ratio = 1.04
+	list_scroll.size_flags_stretch_ratio = 0.62
 	_layout.add_child(list_scroll)
-	_list = GridContainer.new()
-	_list.columns = 2
+	_list = VBoxContainer.new()
 	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_list.add_theme_constant_override("h_separation", 8)
-	_list.add_theme_constant_override("v_separation", 8)
+	_list.add_theme_constant_override("separation", 3)
 	list_scroll.add_child(_list)
 	var detail := PanelContainer.new()
-	detail.add_theme_stylebox_override("panel", UISkin.cinematic_panel(10))
+	var sheet := NightMenuTheme.paper(14)
+	sheet.content_margin_left = 24
+	detail.add_theme_stylebox_override("panel", sheet)
+	detail.draw.connect(_rule_sheet.bind(detail))
 	detail.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_layout.add_child(detail)
 	detail_scroll = TouchScroll.new()
@@ -85,53 +87,33 @@ func _ready() -> void:
 	detail.add_child(detail_scroll)
 	var content := VBoxContainer.new()
 	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	content.add_theme_constant_override("separation", 12)
+	content.add_theme_constant_override("separation", 9)
 	detail_scroll.add_child(content)
-	var backdrop := PanelContainer.new()
-	var portrait_style := UISkin.cinematic_panel(8)
-	portrait_style.bg_color = Color("0c151e")
-	portrait_style.shadow_size = 0
-	backdrop.add_theme_stylebox_override("panel", portrait_style)
-	content.add_child(backdrop)
-	var spotlight := Gradient.new()
-	spotlight.colors = PackedColorArray([Color("375c6d"), Color("0d182100")])
-	var light := GradientTexture2D.new()
-	light.gradient = spotlight
-	light.fill = GradientTexture2D.FILL_RADIAL
-	light.fill_from = Vector2(0.28, 0.48)
-	light.fill_to = Vector2(0.83, 1.0)
-	light.width = 192
-	light.height = 128
-	var glow := UIArt.view(light, Vector2.ZERO)
-	glow.stretch_mode = TextureRect.STRETCH_SCALE
-	backdrop.add_child(glow)
 	_portrait = HBoxContainer.new()
 	_portrait.add_theme_constant_override("separation", 16)
-	backdrop.add_child(_portrait)
-	_art = UIArt.view(UIArt.surface("locked"), Vector2(174, 166))
+	content.add_child(_portrait)
+	_art = UIArt.view(UIArt.surface("locked"), Vector2(104, 102))
 	_portrait.add_child(_art)
 	var words := VBoxContainer.new()
 	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	words.alignment = BoxContainer.ALIGNMENT_CENTER
 	_portrait.add_child(words)
-	_name = _label("选择天赋以查看详情", UISkin.INK)
+	_name = _label("选择天赋以查看详情", NightMenuTheme.INK)
 	_name.theme_type_variation = "HeadingLabel"
 	words.add_child(_name)
-	_role = _label("", UISkin.MUTED)
+	_role = _label("", NightMenuTheme.PENCIL)
 	words.add_child(_role)
-	_effects = BoxContainer.new()
-	_effects.add_theme_constant_override("separation", 8)
+	content.add_child(HSeparator.new())
+	_effects = VBoxContainer.new()
+	_effects.add_theme_constant_override("separation", 6)
 	content.add_child(_effects)
-	var effect_card := UISkin.card(_effects)
-	(effect_card.get_parent() as Control).size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	effect_card.add_child(_label("天赋效果", UISkin.ACCENT))
-	_effect = _label("", UISkin.INK)
-	effect_card.add_child(_effect)
-	var limit_card := UISkin.card(_effects)
-	(limit_card.get_parent() as Control).size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	limit_card.add_child(_label("使用限制", UISkin.DANGER))
-	_limit = _label("", UISkin.MUTED)
-	limit_card.add_child(_limit)
+	_effects.add_child(_label("天赋效果", NightMenuTheme.RED_INK))
+	_effect = _label("", NightMenuTheme.INK)
+	_effects.add_child(_effect)
+	_effects.add_child(HSeparator.new())
+	_effects.add_child(_label("使用限制", NightMenuTheme.RED_INK))
+	_limit = _label("", NightMenuTheme.PENCIL)
+	_effects.add_child(_limit)
 	box.add_child(HSeparator.new())
 	var footer := HBoxContainer.new()
 	footer.add_theme_constant_override("separation", 12)
@@ -154,7 +136,7 @@ func _ready() -> void:
 		character_confirmed = true
 		cast_button.text = "角色 · " + String(StudentCast.PEOPLE[id]["name"])
 		_update_confirm())
-	_summary = _label("", UISkin.MUTED)
+	_summary = _label("", NightMenuTheme.MUTED)
 	_summary.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_summary.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	footer.add_child(_summary)
@@ -196,12 +178,13 @@ func open(title: String, mode: String, entries: Array) -> void:
 		card.tooltip_text = "%d · %s" % [i+1, entry["role"]]
 		card.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		card.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		card.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+		card.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		card.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		card.icon = entry.get("art")
 		card.expand_icon = true
-		card.add_theme_constant_override("icon_max_width", 72)
-		card.custom_minimum_size.y = 124
+		card.add_theme_constant_override("icon_max_width", 49)
+		card.add_theme_constant_override("h_separation", 16)
+		card.custom_minimum_size.y = 68
 		card.toggle_mode = true
 		card.theme_type_variation = "CommandButton"
 		card.mouse_entered.connect(_preview_card.bind(i))
@@ -321,16 +304,23 @@ func _input(event: InputEvent) -> void:
 
 func _fit() -> void:
 	var view := get_viewport_rect().size
-	var width := minf(1120, view.x - 24)
+	var width := minf(1080, view.x - 32)
 	var font_scale := get_theme_default_font_size() / 16.0
-	_list.columns = 1 if width < 670 else 2
 	var compact := width < 820 or font_scale > 1.2
-	_art.custom_minimum_size = Vector2(114, 106) if compact else Vector2(174, 166)
-	_effects.vertical = width < 760
+	_art.custom_minimum_size = Vector2(76, 80) if compact else Vector2(104, 102)
 	_title.add_theme_font_size_override("font_size", roundi(26.0 * sqrt(font_scale)))
 	_name.add_theme_font_size_override("font_size", roundi(25.0 * sqrt(font_scale)))
 	shell.position = Vector2((view.x-width)*.5, 12)
 	shell.size = Vector2(width, view.y-24)
+
+
+func _rule_sheet(page: PanelContainer) -> void:
+	var edge := page.size
+	for y in range(22, floori(edge.y), 24):
+		page.draw_line(Vector2(0, y), Vector2(edge.x, y), Color("5a614015"), 1)
+	page.draw_line(Vector2(16, 3), Vector2(16, edge.y), Color("913d3540"), 1)
+	for height: float in [0.26, 0.74]:
+		page.draw_circle(Vector2(8, edge.y * height), 3, NightMenuTheme.BOARD, true, -1, true)
 
 
 func _label(text: String, color: Color) -> Label:

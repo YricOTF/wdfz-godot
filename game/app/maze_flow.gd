@@ -60,7 +60,7 @@ func step(dt: float) -> void:
 		return
 	var player := app.player
 	var pose := player.capture_pose()
-	app.maze().step(dt, {"feet": player.position, "dead": false, "moving": player.moving,
+	app.maze().step(dt, {"reaction_window_mul": app.wuda_kid().reaction_window_mul(), "feet": player.position, "dead": false, "moving": player.moving,
 		"airborne": not player.is_on_floor(), "pitch": pose["pitch"], "ang": CampusGeometry.ang_from_yaw(float(pose["yaw"])), "eye": player.camera.position.y})
 	for event: Dictionary in app.maze().take_events():
 		if app._dead():
@@ -72,7 +72,7 @@ func step(dt: float) -> void:
 				if app.school().san <= 0.0:
 					app.kill(String(event["text"]), String(event["fx"]), String(event["source"]))
 					if not app._dead() and app.school().san <= 0.0:
-						app.school().change_san(1.0, 0.0)
+						app.school().san = 1.0
 			"notice":
 				app.ui.show_notice(event["text"])
 			"sound":

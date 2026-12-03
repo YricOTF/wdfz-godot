@@ -82,7 +82,7 @@ func _ready() -> void:
 	_title.text = "里世界"
 	_title.theme_type_variation = "HeadingLabel"
 	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_title.add_theme_color_override("font_color", Color(0.92, 0.86, 0.8))
+	NightMenuTheme.printed_title(_title)
 	_title.add_theme_color_override("font_shadow_color", Color(0.45, 0.02, 0.02, 0.6))
 	_title.add_theme_constant_override("shadow_offset_x", 0)
 	_title.add_theme_constant_override("shadow_offset_y", 0)
@@ -92,7 +92,7 @@ func _ready() -> void:
 	_school.name = "BootSchool"
 	_school.text = "武汉大学附属中学"
 	_school.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_school.add_theme_color_override("font_color", Color(0.62, 0.56, 0.52))
+	_school.add_theme_color_override("font_color", NightMenuTheme.MUTED)
 	_column.add_child(_school)
 	for label: Label in [_title, _school]:
 		var m := ShaderMaterial.new()

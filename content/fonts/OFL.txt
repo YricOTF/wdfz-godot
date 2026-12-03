@@ -1,6 +1,9 @@
 Noto Sans CJK SC · Copyright 2014–2021 Adobe (http://www.adobe.com/).
 Source: https://github.com/notofonts/noto-cjk/tree/Sans2.004
 
+Menu title subset · Noto Serif CJK SC Bold · © 2017–2024 Adobe (http://www.adobe.com/).
+Source: https://github.com/notofonts/noto-cjk/tree/Serif2.003
+
 This Font Software is licensed under the SIL Open Font License,
 Version 1.1.
 

@@ -107,6 +107,7 @@ func spots() -> Array:
 		var room: Dictionary=rooms.get(where["room"],{})
 		if room.is_empty(): continue
 		var pos: Dictionary={}
+		var tile_height := .03 if where.get("ch") == "." else (.62 if where.get("ch") == "b" else .8)
 		if where.has("win"):
 			var windows:=_windows.windows(where["room"])
 			if not windows.is_empty():
@@ -116,13 +117,13 @@ func spots() -> Array:
 			var tile: Array = where["tile"]
 			var point := CampusGeometry.tile_center(room, int(tile[0]), int(tile[1]))
 			if CampusGeometry.tile_at(room, point) == where["ch"]:
-				pos = {"room": where["room"], "x": point.x, "y": point.y, "h": .03}
+				pos = {"room": where["room"], "x": point.x, "y": point.y, "h": tile_height}
 		else:
 			var n:=0
 			for row in int(room["rows"]):
 				for col in int(room["cols"]):
 					if String(room["grid"][row]).substr(col,1)!=where["ch"]: continue
-					if n==int(where["k"]): pos={"room":where["room"],"x":room["ox"]+(col+.5)*room["tw"],"y":room["oy"]+(row+.5)*room["th"],"h":.03 if where["ch"]=="." else (.62 if where["ch"]=="b" else .8)}
+					if n==int(where["k"]): pos={"room":where["room"],"x":room["ox"]+(col+.5)*room["tw"],"y":room["oy"]+(row+.5)*room["th"],"h":tile_height}
 					n+=1
 		if not pos.is_empty(): out.append({"item":entry,"p":pos})
 	_spots[bundle]=out

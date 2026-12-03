@@ -64,9 +64,9 @@ func catch_player(has_knife: bool, message: String) -> bool:
 	return true
 
 
-func tick(dt: float, dead: bool) -> void:
+func tick(dt: float, dead: bool, response_mul: float = 1.0) -> void:
 	if not captured() or dt<=0 or dead: return
-	cap["t"]=float(cap["t"])+dt
+	cap["t"]=float(cap["t"]) + dt / response_mul
 	if float(cap["t"])>WINDOW+1e-9:
 		var message: String=cap["msg"]
 		cap={}

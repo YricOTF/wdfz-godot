@@ -47,6 +47,49 @@ func _test_school_rules() -> void:
 	school.step(0.01, {"world_id": "out", "w": Vector2(1000, 1000), "moving": false, "running": false, "calendar": false})
 	check(not school.tired, "stamina 30 lets the player run again")
 	check(is_equal_approx(SchoolModule.stamina_max_for(50.0), 70.0), "stamina maximum is 40 + 0.6 × SAN")
+	var difficulty := StoryModule.new()
+	var kid := WudaKidModule.new(difficulty)
+	var rates := SchoolModule.new(CampusData.rooms(), CampusData.layout("out"), CampusData.campus(), kid)
+	for mode: String in ["off", "easy", "hard"]:
+		difficulty.diff = "easy" if mode == "easy" else "hard"
+		kid.start(mode != "off", 0.9, false)
+		var loss: float = {"off": 1.0, "easy": 0.85, "hard": 0.8}[mode]
+		var gain: float = {"off": 1.0, "easy": 1.15, "hard": 1.2}[mode]
+		var leave: float = {"off": 180.0, "easy": 200.25, "hard": 207.0}[mode]
+		rates.reset()
+		rates.tsec = 530.0 # Free period, before any inspection or pressure escalation.
+		rates.stam = 40.0
+		rates.san = 50.0
+		rates.step(1.0, {"world_id": "garage1", "running": true, "moving": true, "calendar": false})
+		check(is_equal_approx(rates.stam, 40.0 - 8.0 * loss) and is_equal_approx(rates.san, 50.0 - 0.55 * loss),
+			"running and danger apply the actor's loss rate once (%s)" % mode)
+		var after_run := rates.stam
+		var after_danger := rates.san
+		rates.step(1.0, {"world_id": "out", "calendar": false, "pill_san": 1.0})
+		check(is_equal_approx(rates.stam - after_run, 12.0 * gain) and is_equal_approx(rates.san - after_danger, 1.8 * gain),
+			"rest, passive recovery and an active pill use the actor's recovery rate (%s)" % mode)
+		var before_shock := rates.san
+		var before_snack := rates.stam
+		rates.change_san(-10.0)
+		rates.change_stamina(4.0)
+		check(is_equal_approx(rates.san, before_shock - 10.0 * loss) and is_equal_approx(rates.stam, before_snack + 4.0 * gain),
+			"instant scares and supplies apply the actor's rates once (%s)" % mode)
+		rates.add_violation(10.0)
+		rates.change_assimilation(5.0)
+		rates.step(1.0, {"world_id": "out", "calendar": false})
+		check(is_equal_approx(rates.viol, 10.0 * loss - 3.2 * gain) and is_equal_approx(rates.tt, 5.0 * loss - 0.6 * gain),
+			"violation and assimilation use the actor's accumulation and natural decay rates (%s)" % mode)
+		check(rates.use_leave() and is_equal_approx(rates.leave_until - rates.game_clock(), leave),
+			"the slip grants the personal duration at time of use (%s)" % mode)
+		rates.reset()
+		rates.tsec = 770.0
+		var check_item := {"day": 1, "slot": 0}
+		rates.start_inspection(check_item, "out", Vector2.ZERO, func(_p: Vector2) -> bool: return true)
+		rates.tsec += 0.4
+		rates.start_seated("teach1")
+		rates.step(8.0, {"world_id": "teach1", "w": own, "calendar": false, "pitch": 1.2})
+		check(rates.inspection["settled"].get("1:0") == ("present" if mode == "hard" else "absent"),
+			"returning 0.4 game minutes after the bell is inside only the hard gift extension (%s)" % mode)
 	var later := SchoolModule.new(CampusData.rooms(), CampusData.layout("out"), CampusData.campus())
 	later.reset()
 	later.tsec = 1340.0
@@ -223,7 +266,9 @@ func _test_body_rules() -> void:
 		b.tick(0.1)
 	var ev := b.take_events()
 	check(ev.any(func(e: Dictionary) -> bool: return e["kind"] == "kill" and e["source"] == "campus_fall"), "the roof is a fatal fall")
-	var l := BodyModule.new(rooms)
+	var inventory := InventoryModule.new(rooms, CampusData.campus())
+	inventory.add("medkit")
+	var l := BodyModule.new(rooms, inventory)
 	l.reset()
 	l.set_context(_bodyctx("link1", mid, PI))
 	l.vault()
@@ -245,7 +290,33 @@ func _test_body_rules() -> void:
 	for _i in 41:
 		l.tick(0.1)
 	ev = l.take_events()
-	check(l.injury == 25.0 and ev.any(func(e: Dictionary) -> bool: return e["kind"] == "remove"), "a medkit heals 40")
+	check(l.injury == 25.0 and not inventory.has("medkit"), "a medkit heals 40 and consumes one kit on completion")
+	var difficulty := StoryModule.new()
+	var kid := WudaKidModule.new(difficulty)
+	kid.start(true, 1.0, false)
+	var patient := BodyModule.new(rooms, inventory, kid)
+	for mode: String in ["easy", "hard"]:
+		difficulty.diff = mode
+		patient.reset()
+		var duration := 3.4 if mode == "easy" else 3.2
+		var speed := 1.0375 if mode == "easy" else 1.05
+		var incurred := 71.0 if mode == "easy" else 68.0
+		check(is_equal_approx(patient.speed_mul(), speed), "healthy movement uses the actor's difficulty (%s)" % mode)
+		patient.hurt(80.0, "test")
+		check(is_equal_approx(patient.injury, incurred) and is_equal_approx(patient.stamina_cap_drop(), incurred * (0.34 if mode == "easy" else 0.32)),
+			"damage and injured stamina capacity use the actor's difficulty (%s)" % mode)
+		inventory.add("medkit")
+		patient.use_medkit()
+		patient.tick(duration - 0.01)
+		check(patient.treat != null and inventory.has("medkit"), "the kit remains until the personal duration elapses (%s)" % mode)
+		patient.tick(0.02)
+		check(patient.treat == null and not inventory.has("medkit") and is_equal_approx(patient.injury, incurred - (46.0 if mode == "easy" else 48.0)),
+			"bandaging completes once and heals the personal amount (%s)" % mode)
+	var detached := BodyModule.new(rooms)
+	detached.injury = 60
+	detached.treat = {"t": 3.9}
+	detached.tick(0.2)
+	check(detached.treat == null and detached.injury == 60 and not detached.use_medkit(), "a restored treatment without an inventory cannot pay for healing")
 	l.injury = 10.0
 	for _i in 25:
 		l.tick(1.0)

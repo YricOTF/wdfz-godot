@@ -16,7 +16,13 @@ const SEATED_EYE := 1.12
 const NEAR_ROOM := 24.0
 const NEAR_BUILDING := 70.0
 const NORMALS := {"n": Vector2(0, -1), "s": Vector2(0, 1), "w": Vector2(-1, 0), "e": Vector2(1, 0)}
+const GARAGE_CURB := 0.30
 const SOLID_CH := "#S"
+
+
+## The exported driveway's east barrier sits 40 cm inside the end of the ramp.
+static func garage_barrier(lane: Rect2) -> Rect2:
+	return Rect2(lane.end.x - .42, lane.position.y + .8, .04, lane.size.y - 1.6)
 
 
 static func gate_center(campus: Dictionary, key: String) -> Vector2:

@@ -42,7 +42,7 @@ func use(id: String, source: String = "bag") -> bool:
 
 
 func step(dt: float) -> void:
-	app.knife().tick(dt,app._dead())
+	app.knife().tick(dt, app._dead(), app.wuda_kid().reaction_window_mul())
 	if captured():
 		app.player.enabled=false
 		app.player.clear_input()

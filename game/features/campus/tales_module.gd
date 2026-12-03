@@ -222,7 +222,7 @@ func tick(dt: float) -> void:
 	var t := tier_of(float(_c.get("san", 100.0)))
 	raise = minf(1.0, raise + dt * 0.9) if t >= 3 and see else maxf(0.0, raise - dt * 2.0)
 	if t >= 3 and raise >= 0.95 and see:
-		stare += dt
+		stare += dt / float(_c.get("reaction_window_mul", 1.0))
 		if stare >= float(MIRROR["stare_die"]):
 			stare = 0.0
 			_emit("kill", {"msg": "镜子里那个，先动的手。", "fx": "mirror", "source": "mirror"})

@@ -77,6 +77,10 @@ func _check_baked_exteriors() -> void:
 			continue
 		var facades: Dictionary = model.get_meta("facades", {})
 		_check(facades.has("teach1") and facades.has("lab1") and model.has_node(CampusShell.ROOFLINE), "exterior lost storey visibility groups: %d" % tier)
+		if tier == 0 and facades.has("teach1"):
+			var facade: Node3D = facades["teach1"]
+			var walls := facade.get_node_or_null("OpaqueWallOccluder") as OccluderInstance3D
+			_check(walls != null and walls.occluder != null and not walls.occluder.get_indices().is_empty(), "low-detail school lost its per-floor occlusion when packed")
 		var instances := 0
 		var ok := true
 		for node: MultiMeshInstance3D in model.find_children("*", "MultiMeshInstance3D", true, false):

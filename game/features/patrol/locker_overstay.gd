@@ -25,7 +25,7 @@ func reset() -> void:
 
 
 ## Returns "" or the beat that happens now: "knock", "breath", "push".
-func tick(dt: float, hiding: bool, threat: bool) -> String:
+func tick(dt: float, hiding: bool, threat: bool, grace_mul: float = 1.0) -> String:
 	if not hiding:
 		reset()
 		return ""
@@ -38,7 +38,7 @@ func tick(dt: float, hiding: bool, threat: bool) -> String:
 	if stage == 1 and t >= BREATH:
 		stage = 2
 		return "breath"
-	if stage == 2 and t >= PUSH:
+	if stage == 2 and t >= PUSH * grace_mul:
 		stage = 3
 		return "push"
 	return ""

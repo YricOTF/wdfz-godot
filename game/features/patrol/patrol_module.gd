@@ -196,7 +196,7 @@ func lock_range() -> float:
 
 
 func chase_speed() -> float:
-	return maxf(nav.chase, CHASE_MIN) * float(ALERT[alert_level()]["speed"])
+	return maxf(nav.chase, CHASE_MIN) * float(ALERT[alert_level()]["speed"]) * float(_c.get("chase_speed_mul", 1.0))
 
 
 func take_events() -> Array:

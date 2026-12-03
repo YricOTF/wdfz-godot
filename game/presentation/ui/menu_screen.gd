@@ -16,6 +16,7 @@ var _grids: Array[GridContainer] = []
 
 func setup(content: VBoxContainer) -> void:
 	name = "PauseLayout"
+	theme = NightMenuTheme.shared()
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_layout = BoxContainer.new()
@@ -39,23 +40,23 @@ func setup(content: VBoxContainer) -> void:
 	_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_title.theme_type_variation = "HeadingLabel"
 	var rule := ColorRect.new()
-	rule.color = Color(UISkin.ACCENT, 0.8)
+	rule.color = NightMenuTheme.VERMILION
 	rule.custom_minimum_size = Vector2(40, 2)
 	rule.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hero.add_child(rule)
 	_run_status = Label.new()
 	_run_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_run_status.add_theme_color_override("font_color", UISkin.ACCENT)
+	_run_status.add_theme_color_override("font_color", NightMenuTheme.CHALK)
 	_run_status.hide()
 	_hero.add_child(_run_status)
 	description = content.get_node("Description") as Label
 	description.reparent(_hero, false)
 	description.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	description.add_theme_color_override("font_color", UISkin.MUTED)
+	description.add_theme_color_override("font_color", NightMenuTheme.MUTED)
 	_card = PanelContainer.new()
-	_card.add_theme_stylebox_override("panel", UISkin.cinematic_panel(18))
+	_card.add_theme_stylebox_override("panel", NightMenuTheme.board(18))
 	_layout.add_child(_card)
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 10)
@@ -79,7 +80,7 @@ func setup(content: VBoxContainer) -> void:
 	box.add_child(HSeparator.new())
 	var back := _move(content, box, "BackToMenu", "close")
 	back.theme_type_variation = "QuietButton"
-	back.add_theme_color_override("font_color", UISkin.DANGER)
+	back.add_theme_color_override("font_color", Color("edb39b"))
 	get_viewport().size_changed.connect(refit)
 	theme_changed.connect(func() -> void: refit.call_deferred())
 	_commands.minimum_size_changed.connect(func() -> void: refit.call_deferred())

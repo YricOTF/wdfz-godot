@@ -149,6 +149,9 @@ func personal(a: CooperativeActor, dt: float) -> void:
 			a.event("wake", {"text": "预知梦 · 我回到了自己的座位，队友仍在继续行动。"})
 		return
 	if a.fate().ended != "": return
+	if sim.room.members[a.id]["connected"]:
+		var line := (a.feature(&"story.wuda_kid") as WudaKidModule).tick(dt)
+		if not line.is_empty(): a.event("notice", {"text": line})
 	var ctx := prepare(a)
 	if a.vehicle: return
 	var paper := a.school().seat_card
@@ -161,11 +164,11 @@ func personal(a: CooperativeActor, dt: float) -> void:
 			ctx = prepare(a)
 	var approaching := a.watcher().approach()
 	var threat := bool(a.watcher().pat["locked"]) or a.watcher().local_threat() or (not approaching.is_empty() and float(approaching["distance"]) < 220.0)
-	var locker_beat := a.locker.tick(dt, bool(a.watcher().hide["on"]), threat)
+	var locker_beat := a.locker.tick(dt, bool(a.watcher().hide["on"]), threat, a.wuda_kid().factor(0.10))
 	if not locker_beat.is_empty():
 		a.event("locker", {"beat": locker_beat})
 		if locker_beat == "push":
-			a.school().san = maxf(minf(a.school().san, 1.0), a.school().san - LockerOverstay.SAN_COST)
+			a.school().change_san(-LockerOverstay.SAN_COST, minf(a.school().san, 1.0))
 			apply_result(a, a.watcher().hide_out())
 	ctx["calendar"] = false
 	ctx["snack"] = a.bag().snack_active()
@@ -185,14 +188,14 @@ func personal(a: CooperativeActor, dt: float) -> void:
 	if not a.activities.game.is_empty() and (ctx["busy"] or a.school().inspection_pending() or a.terminal or (a.activities.game == "plane" and not phone.available())):
 		a.activities.close()
 		a.event("notice", {"text": "我收起了游戏，先应付眼前的事。"})
-	var game_gain := a.activities.tick(dt, float(a.school().pressure()["rest"]))
-	if game_gain > 0: a.school().change_san(game_gain)
+	var game_gain := a.activities.tick(dt, float(a.school().pressure()["rest"]), a.wuda_kid().action_cooldown_mul())
+	if game_gain > 0: a.school().change_san(game_gain, -INF, 100.0)
 	drain(a, "phone")
 	var day := a.feature(&"school.days") as DayModule
 	day.tick_day(a.school().day, a.school().tsec)
 	drain(a, "day")
 	var body := a.feature(&"body.injury") as BodyModule
-	if body.treat != null and (not a.bag().has("medkit") or body.treat.get("uid", "") != sim.inventory.owners.get(a.id, {}).get("medkit", "")):
+	if body.treat != null and (not a.bag().has("medkit") or body.treat.get("uid", "") != sim.inventory.current_uid(a.id, "medkit")):
 		body.treat = null
 		a.event("notice", {"text": "急救包已经不在身边，包扎已取消。"})
 	body.tick(dt)
@@ -204,7 +207,7 @@ func personal(a: CooperativeActor, dt: float) -> void:
 	if mates.state.get("blocking", false) and mates.state.get("door") is Dictionary:
 		var door: Dictionary = mates.state["door"]
 		sim.campus().force_close("%s:%d:%d" % [a.location(), int(door["c"]), int(door["r"])])
-	if a.school().san > 1: a.school().san = maxf(1, a.school().san - mates.pressure(a.location(), a.school().viol) * dt)
+	if a.school().san > 1: a.school().change_san(-mates.pressure(a.location(), a.school().viol) * dt, 1.0)
 	var exploration := a.feature(&"campus.exploration") as ExplorationModule
 	if exploration != null:
 		exploration.set_context({"scene": a.location(), "x": ctx["x"], "y": ctx["y"], "door_open": func(c: int, r: int) -> bool: return sim.campus().is_open("%s:%d:%d" % [a.location(), c, r])})
@@ -263,6 +266,8 @@ func command(a: CooperativeActor, data: Dictionary) -> Dictionary:
 	var action := String(data.get("action", ""))
 	if a.vehicle: return {"ok": false, "error": "车辆正在行驶。"}
 	var ctx := prepare(a)
+	if action in ["give", "drop", "item"] and data.has("uid") and (data["uid"] == "" or sim.inventory.current_uid(a.id, String(data.get("item", ""))) != data["uid"]):
+		return {"ok": false, "error": "物品已经变动，请重新选择。"}
 	if action in ["cancel", "terminal", "mic"] and data.get("operation_id", "") != operation_id(a): return {"ok": false, "error": "操作窗口已变化，请使用当前窗口。"}
 	if (a.feature(&"story.knife") as KnifeModule).captured() and action not in ["item", "hot", "cancel"]: return {"ok": false, "error": "我被抓住了，只能摸向背包。"}
 	if not a.choice.is_empty() and action not in ["choice", "cancel"]: return {"ok": false, "error": "请先完成当前选择。"}
@@ -300,7 +305,7 @@ func command(a: CooperativeActor, data: Dictionary) -> Dictionary:
 			if not a.activities.command(data): return {"ok": false, "error": "小游戏已结束。"}
 		"game_close":
 			if data.get("game_id") != a.activities.id or a.activities.id.is_empty(): return {"ok": false, "error": "小游戏已结束。"}
-			if a.activities.game == "snake": a.school().change_san(a.activities.snake.gain(float(a.school().pressure()["rest"])))
+			if a.activities.game == "snake": a.school().change_san(a.activities.snake.gain(float(a.school().pressure()["rest"])), -INF, 100.0)
 			a.activities.close()
 		"camera_flash":
 			var phone := a.feature(&"phone.network") as PhoneModule
@@ -318,7 +323,6 @@ func command(a: CooperativeActor, data: Dictionary) -> Dictionary:
 			if not stories.item(a, String(data.get("item", "")), String(data.get("source", "bag"))): apply_result(a, a.bag().use(String(data.get("item", "")), a.school().tsec))
 		"drop":
 			var item := String(data.get("item", ""))
-			if data.has("uid") and sim.inventory.owners.get(a.id, {}).get(item) != data["uid"]: return {"ok": false, "error": "物品已经变动，请重新选择。"}
 			if a.bag().is_bound(item): return {"ok": false, "error": "科技党的随身手机无法丢弃。"}
 			if CooperativePhysics.private_world(a.location()) or a.location() in ElevatorModule.RIDE_ROOMS or a.vehicle:
 				return {"ok": false, "error": "先回到校园，再放下物品。"}
@@ -345,7 +349,7 @@ func command(a: CooperativeActor, data: Dictionary) -> Dictionary:
 			if not sim.physics.can_exchange(a, other): return {"ok": false, "error": "请走到队友身边（2 米内），并打开中间的门。"}
 			var item := String(data.get("item", ""))
 			if a.bag().is_bound(item): return {"ok": false, "error": "科技党的随身手机无法交给队友。"}
-			if not sim.inventory.transfer(a, other, item, sim.physics.can_exchange): return {"ok": false, "error": "交付失败：请确认物品仍在背包，对方有空位且没有同类物品。"}
+			if not sim.inventory.transfer(a, other, item, sim.physics.can_exchange): return {"ok": false, "error": "交付失败：请确认仍持有该物品，且队友背包可以接收。"}
 			a.event("notice", {"text": "已将「%s」交给 %s。" % [a.bag().item_name(item), sim.room.members[other.id]["name"]]})
 			other.event("notice", {"text": "%s 交给你「%s」。" % [sim.room.members[a.id]["name"], other.bag().item_name(item)]})
 		"hot":
@@ -562,7 +566,7 @@ func apply_result(a: CooperativeActor, result: Dictionary) -> void:
 	if result.has("medkit"):
 		sim.inventory.reconcile(a)
 		var body := a.feature(&"body.injury") as BodyModule
-		if a.bag().has("medkit") and body.use_medkit() and body.treat != null: body.treat["uid"] = sim.inventory.owners[a.id]["medkit"]
+		if a.bag().has("medkit") and body.use_medkit() and body.treat != null: body.treat["uid"] = sim.inventory.current_uid(a.id, "medkit")
 		drain(a, "body")
 	if result.has("car"):
 		var garage := a.feature(&"garage.world") as GarageModule
@@ -578,7 +582,7 @@ func apply_result(a: CooperativeActor, result: Dictionary) -> void:
 	if result.has("coin"):
 		if (a.feature(&"garage.world") as GarageModule).throw_coin(): a.bag().remove("coin")
 		drain(a, "garage")
-	if result.has("san"): a.school().change_san(float(result["san"]), 0.0)
+	if result.has("san"): a.school().san = maxf(0.0, a.school().san + float(result["san"]))
 	if result.has("maze_enter"): stories.enter_maze(a)
 
 
@@ -670,8 +674,8 @@ func apply_event(a: CooperativeActor, source: String, e: Dictionary) -> void:
 			var amount := float(e.get("amount", 0.0))
 			if e["kind"] == "hurt": amount = -amount
 			if e["kind"] == "rest_gain": amount = snappedf(float(e["base"]) * float(a.school().pressure()["rest"]), 0.1)
-			a.school().san = clampf(a.school().san + amount, float(e.get("min", 0.0)), float(e.get("max", 100.0)))
-		"stamina": a.school().stam = minf(a.school().stamina_max(), a.school().stam + float(e["amount"]))
+			a.school().change_san(amount, float(e.get("min", 0.0)), float(e.get("max", 100.0)))
+		"stamina": a.school().change_stamina(float(e["amount"]))
 		"violation": a.school().add_violation(float(e["amount"]))
 		"remove_item", "remove": a.bag().remove(String(e["id"]))
 		"give":

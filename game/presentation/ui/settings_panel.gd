@@ -10,9 +10,9 @@ signal binding_changed(action: String, slot: int, key: int)
 signal binding_cleared(action: String, slot: int)
 signal bindings_reset(action: String)
 
-const INK := UISkin.INK
-const MUTED := UISkin.MUTED
-const ACCENT := UISkin.ACCENT
+const INK := NightMenuTheme.CHALK
+const MUTED := NightMenuTheme.MUTED
+const ACCENT := Color("e1b69a")
 const PAGES := [
 	["画面", []],
 	["声音", [
@@ -34,7 +34,7 @@ const PAGES := [
 	]],
 	["数据", []],
 ]
-const QUALITY_NOTES := ["480p 像素预算，最多两盏局部灯，无实时阴影。", "600p 像素预算，最多三盏局部灯，无实时阴影。", "720p 像素预算，保留太阳与手电阴影，最多四盏局部灯。", "900p 像素预算，较精细的模型与 2× 抗锯齿。", "1080p 像素预算与 2× 抗锯齿；不额外叠加光影特效。", "自定义：独立调整清晰度、模型与必要的光影；帧率单独保存。"]
+const QUALITY_NOTES := ["桌面 360p，移动端 480p。双线性放大，最多两盏局部灯，无实时阴影。", "600p 像素预算，最多三盏局部灯，无实时阴影。", "720p 像素预算，保留太阳与手电阴影，最多四盏局部灯。", "900p 像素预算，较精细的模型与 2× 抗锯齿。", "1080p 像素预算与 2× 抗锯齿；不额外叠加光影特效。", "自定义：独立调整清晰度、模型与必要的光影；帧率单独保存。"]
 const PRESET_ROW := ["quality","画质预设","可从预设开始，再逐项调整。保留帧率上限、垂直同步与舒适设置。",[["流畅",0],["均衡",1],["精细",2],["高清",3],["极清",4],["自定义",5]]]
 const GRAPHICS_SECTIONS := [
 	["显示",[
@@ -43,10 +43,10 @@ const GRAPHICS_SECTIONS := [
 		["bright","亮度","调整游戏画面的整体明暗。",[50,150,5]],
 		["full_screen","全屏显示","在窗口与全屏之间切换。",[]],
 		["auto_land","横屏自动旋转","开启时可左右翻转；关闭后固定横屏。",[]],
-		["menu_orbit","主菜单实景环绕","显示缓慢转动的校园全景图。关闭后显示雨夜封面。",[]],
+		["menu_orbit","主菜单实景环绕","显示缓慢转动的校园全景图。关闭后显示夜间教学楼走廊。",[]],
 	]],
 	["细节",[
-		["render_budget","3D 像素预算","限制场景渲染像素总数；宽屏会相应降低高度。界面文字始终清晰。原生分辨率负载更高。",[["480p",0],["600p",1],["720p",2],["900p",3],["1080p",4],["原生",5]]],
+		["render_budget","3D 像素预算","限制场景渲染像素总数；宽屏会相应降低高度。界面文字始终清晰。原生分辨率负载更高。",[["360p",6],["480p",0],["600p",1],["720p",2],["900p",3],["1080p",4],["原生",5]]],
 		["render_scale","3D 渲染比例","在像素预算内进一步降低场景分辨率；不影响界面。",[50,100,5]],
 		["upscaler","低分辨率放大","场景低于屏幕分辨率时使用。",[["双线性",0],["FSR 1",1]]],
 		["model_detail","模型细节","独立选择建筑与陈设细节，切换时需要重新准备场景。",[["低",0],["标准",1],["精细",2],["高",3]]],
@@ -109,11 +109,11 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	theme = preload("res://content/ui/theme.tres").duplicate()
-	UISkin.shade(self, 0.70)
+	theme = NightMenuTheme.shared().duplicate()
+	UISkin.shade(self, 0.70, NightMenuTheme.SHADE)
 	shell = PanelContainer.new()
 	shell.name = "SettingsCard"
-	shell.add_theme_stylebox_override("panel", UISkin.cinematic_panel(16))
+	shell.add_theme_stylebox_override("panel", NightMenuTheme.board(16))
 	shell.minimum_size_changed.connect(func() -> void: fit.call_deferred())
 	add_child(shell)
 	var outer := VBoxContainer.new()

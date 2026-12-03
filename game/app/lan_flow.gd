@@ -135,7 +135,7 @@ func _ready() -> void:
 	remote.connected.connect(func(target: String, code: String) -> void:
 		panel.remote_status("远程通道已连接。", code, true)
 		if target != "":
-			var error := network.join(target, panel.nickname.text, _remote_token)
+			var error := network.join(target, panel.nickname.text, _remote_token, app.settings.wuda_armed)
 			if error != "":
 				remote.stop()
 				panel.feedback(error))
@@ -223,7 +223,7 @@ func _host(room_name: String, nick: String, port: int, restore: bool) -> void:
 		return
 	_display_addresses = ""
 	network.direct_lan = not _remote_mode
-	var error := network.host(room_name, nick, port, restore)
+	var error := network.host(room_name, nick, port, restore, app.settings.wuda_armed)
 	if error == "" and _remote_mode:
 		panel.set_busy(true)
 		error = remote.begin(true, nick, "", port)
@@ -258,7 +258,7 @@ func _join(target: String, nick: String) -> void:
 			panel.set_busy(false)
 			panel.show_connection_error(error)
 	else:
-		var error := network.join(target, nick)
+		var error := network.join(target, nick, "", app.settings.wuda_armed)
 		if error != "":
 			panel.set_busy(false)
 			panel.show_connection_error(error)
@@ -332,7 +332,7 @@ func reconnect() -> void:
 	network.direct_lan = true
 	panel.set_remote(false)
 	panel.set_busy(true)
-	var error := network.join(String(_last_connection["address"]), String(_last_connection["name"]), String(_last_connection["token"]))
+	var error := network.join(String(_last_connection["address"]), String(_last_connection["name"]), String(_last_connection["token"]), app.settings.wuda_armed)
 	if error != "":
 		panel.set_busy(false)
 		panel.show_connection_error(error)
@@ -405,6 +405,8 @@ func _enter_ready_room() -> void:
 func send(action: String, fields: Dictionary = {}) -> void:
 	if not playing() or _lost: return
 	fields["scene"] = _scene
+	if action in ["item", "give"] and not fields.has("uid"):
+		fields["uid"] = current.get("items", {}).get(fields.get("item", ""), "")
 	if action in ["cancel", "terminal", "mic"] and not fields.has("operation_id"): fields["operation_id"] = current.get("operation_id", "")
 	if action in ["choice", "cancel"] and not fields.has("choice_id"): fields["choice_id"] = _shown_choice
 	network.command(action, fields)
@@ -1072,11 +1074,12 @@ func _present(dt: float) -> void:
 	app.ui.show_stamina(school.stam, school.stamina_max(), school.tired)
 	app.ui.show_sprint_available(app.player.can_sprint)
 	app.ui.show_runtime(app.session.clock.active_seconds)
-	var work: Dictionary = current.get("car_job", {})
-	app.ui.show_search(float(work.get("t", 0)) / maxf(.001, float(work.get("dur", 1))) if not work.is_empty() else float(current.get("search", {}).get("t", 0)) / InventoryModule.SEARCH_SECONDS)
+	var subject: Dictionary = current.get("observed", current) if _spectating else current
+	var work: Dictionary = subject.get("car_job", {})
+	app.ui.show_search(float(work.get("t", 0)) / maxf(.001, float(work.get("dur", 1))) if not work.is_empty() else float(subject.get("search", {}).get("t", 0)) / app.items().search_seconds())
 	app.ui.show_hiding(app.player.hiding)
 	app.player.camera.get_node("Torch").visible = app.items().torch_on
-	var hot_names := [app.items().item_name(String(app.items().hot[0])) if app.items().hot[0] != null else "空", app.items().item_name(String(app.items().hot[1])) if app.items().hot[1] != null else "空"]
+	var hot_names := app.items().hot_names()
 	app.ui.show_hot("1 · %s    2 · %s" % hot_names, app.items().hot, hot_names)
 	if app.phone_open():
 		if not app.phone().available(): app._close_phone(true)

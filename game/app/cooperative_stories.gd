@@ -113,7 +113,7 @@ func enter_maze(a: CooperativeActor) -> void:
 	a.event("notice", {"text": "门外只剩白色的墙。队友仍在校园里。"})
 
 func tick(a: CooperativeActor, dt: float) -> void:
-	(a.feature(&"story.knife") as KnifeModule).tick(dt, a.fate().over())
+	(a.feature(&"story.knife") as KnifeModule).tick(dt, a.fate().over(), a.wuda_kid().reaction_window_mul())
 	flush(a, "knife")
 	if a.fate().over(): return
 	if a.location() == InceptionModule.ROOM:
@@ -123,7 +123,7 @@ func tick(a: CooperativeActor, dt: float) -> void:
 	if a.location() == MazeModule.ROOM:
 		var p: Array = a.pose["position"]
 		var maze := a.feature(&"campus.maze") as MazeModule
-		maze.step(dt, {"feet": Vector3(p[0], p[1], p[2]), "moving": a.moving, "airborne": not sim.physics.bodies[a.id].is_on_floor(), "pitch": a.pose["pitch"], "ang": CampusGeometry.ang_from_yaw(a.pose["yaw"]), "eye": 1.65})
+		maze.step(dt, {"reaction_window_mul": a.wuda_kid().reaction_window_mul(), "feet": Vector3(p[0], p[1], p[2]), "moving": a.moving, "airborne": not sim.physics.bodies[a.id].is_on_floor(), "pitch": a.pose["pitch"], "ang": CampusGeometry.ang_from_yaw(a.pose["yaw"]), "eye": 1.65})
 		flush(a, "maze")
 		return
 	for source: String in ["paper", "gaze", "tales", "rules"]:
@@ -152,9 +152,10 @@ func flush(a: CooperativeActor, source: String) -> void:
 			"wake":
 				_return_from_dream(a, e["from"])
 				if e["settle"]:
-					a.school().change_san(snappedf(52.0 * float(a.school().pressure()["rest"]), .1))
+					a.school().change_san(snappedf(26.0 * float(a.school().pressure()["rest"]), 0.1) * 2.0, -INF, 100.0)
+					a.school().change_stamina(25.0)
 					a.school().add_violation(15)
-					a.rest_cool["sleep"] = a.school().game_clock() + 200
+					a.rest_cool["sleep"] = a.school().game_clock() + float(FacilitiesModule.SAN_ACTS["sleep"]["cd"]) * a.wuda_kid().action_cooldown_mul()
 					a.event("notice", {"text": "我在宿舍醒来。队友没有离开，校园时间仍在继续。"})
 			"ending":
 				a.hidden_history[String(e["id"])] = true
@@ -178,11 +179,11 @@ func flush(a: CooperativeActor, source: String) -> void:
 			"give":
 				(a.feature(&"story.paper_plane") as PaperPlaneModule).gave(a.bag().add(e["id"]))
 				flush(a, "paper")
-			"read": game._choice(a, "paper", {"text": e["text"], "labels": ["折好投回", "扔掉"], "timeout": PaperPlaneModule.READ})
+			"read": game._choice(a, "paper", {"text": e["text"], "labels": ["折好投回", "扔掉"], "timeout": e["timeout"]})
 			"pull": a.event("gaze_pull", {"yaw": e["yaw"], "pitch": e["pitch"]})
 			"san_zero": a.school().san = 0
 			"viol": a.school().add_violation(float(e["amount"]))
-			"tt": a.school().tt = minf(float(e["cap"]), a.school().tt + float(e["amount"]))
+			"tt": a.school().change_assimilation(float(e["amount"]), float(e["cap"]))
 			"hold": a.school().tt_hold_until = float(e["until"])
 			"advance":
 				# Personal experiences do not jump everybody's clock; the shared calendar keeps running.

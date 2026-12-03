@@ -23,13 +23,14 @@ var debug_run := false
 var _results: Dictionary = {}
 
 
-func add_member(id: String, nickname: String, is_host: bool = false) -> String:
+func add_member(id: String, nickname: String, is_host: bool = false, wuda_armed: bool = false) -> String:
 	if phase != "lobby": return "游戏已开始，仅原成员可以重连。"
 	if id.is_empty() or members.has(id): return "成员身份重复。"
 	if members.size() >= capacity: return "房间已满。"
 	var display_name := nickname.strip_edges().left(24)
 	if display_name.is_empty(): display_name = "同学"
 	members[id] = {"name": display_name, "ready": false, "talent": "none", "character": "", "state": "lobby", "connected": true, "remaining": RESERVATION_SECONDS}
+	if wuda_armed: members[id]["wuda_armed"] = true
 	if is_host: host_id = id
 	return ""
 
@@ -204,4 +205,6 @@ func remember(id: String, sequence: int, result: Dictionary) -> void:
 
 
 func public_state() -> Dictionary:
-	return {"revision": revision, "epoch": epoch, "phase": phase, "members": members.duplicate(true), "host": host_id, "title": title, "minimum_loaded": minimum_loaded, "capacity": capacity, "difficulty": difficulty, "rules_dlc": rules_dlc, "tick": tick, "paused": paused_left, "ending": ending, "debug": debug_run}
+	var public_members := members.duplicate(true)
+	for member: Dictionary in public_members.values(): member.erase("wuda_armed")
+	return {"revision": revision, "epoch": epoch, "phase": phase, "members": public_members, "host": host_id, "title": title, "minimum_loaded": minimum_loaded, "capacity": capacity, "difficulty": difficulty, "rules_dlc": rules_dlc, "tick": tick, "paused": paused_left, "ending": ending, "debug": debug_run}

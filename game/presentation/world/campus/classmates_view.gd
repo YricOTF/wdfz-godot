@@ -3,6 +3,8 @@ extends Node3D
 ## classroom.js ncBuild/ncUpdate and broadcast-view.js classmateScene.
 ## Presentation state only: no occupancy, violations, random draws or save writes.
 var figures: Array[Dictionary] = []
+var students_by_class: Dictionary[String, Array] = {}
+var _absent_by_class: Dictionary[String, Node3D] = {}
 var room: Dictionary
 var normal := false
 var teacher: Node3D
@@ -64,8 +66,22 @@ func _add(home: Vector2, is_teacher: bool, classroom: String) -> void:
 	add_child(figure)
 	var data := {"node":figure,"home":home,"ty":PI/2,"teacher":is_teacher,"standing":1.0 if is_teacher else 0.0,"stood":false,"stare_stood":false,"broadcast":false,"path":null,"index":0,"kind":"","actor":null,"civilian":null,"seat":figures.size()}
 	figures.append(data)
+	if not is_teacher:
+		if not students_by_class.has(classroom): students_by_class[classroom] = []
+		students_by_class[classroom].append(figure)
 	_pose(data,"teacher" if is_teacher else "sit")
 	if is_teacher: teacher = figure
+
+
+## Bell departures temporarily own visibility. On return the same absence applies again.
+func show_absence(classroom: String, gone: int) -> void:
+	var pupils := students_by_class[classroom]
+	var next: Node3D = pupils[gone % pupils.size()] if gone > 0 else null
+	var previous: Node3D = _absent_by_class.get(classroom)
+	if previous != next:
+		if previous != null: previous.show()
+		_absent_by_class[classroom] = next
+	if next != null and next.visible: next.hide()
 
 
 ## One folded slip on the actual desktop, facing the student. No per-frame mesh updates.

@@ -9,12 +9,12 @@ extends RefCounted
 ## grain 1/0 · mouse, touch 25–250 look sensitivity % · text 85–150 % · touch_size 85–125 % ·
 ## quality 0–4 presets / 5 custom; GraphicsProfile expands independent parameters.
 ## fps_limit 0 unlimited / 20–360. VSync is independent. menu_orbit 1/0 selects the baked campus panorama
-## or the rainy campus cover. auto_land rotates between landscape sides only.
+## or the after-hours corridor cover. auto_land rotates between landscape sides only.
 ## Desktop defaults to windowed. Android and iOS use fullscreen.
 ## The Web "graphics mode" (WebGL / WebGPU) is replaced by Godot's renderer. Touch layout is
 ## stored separately from numeric settings and from gameplay saves.
 
-const VERSION := 4
+const VERSION := 5
 const DEFAULTS := {"vol": 70, "amb": 1, "sub": 1, "distortion": 2, "reduce_flash": 0, "bright": 100, "grain": 1,
 	"mouse": 100, "touch": 100, "text": 100, "touch_size": 100, "quality": 2, "auto_land": 1, "full_screen": 0, "shake": 1,
 	"fps_limit":60, "vsync":1, "render_scale":100, "render_budget":2, "model_detail":2, "lighting_detail":2,
@@ -24,7 +24,7 @@ const DEFAULTS := {"vol": 70, "amb": 1, "sub": 1, "distortion": 2, "reduce_flash
 const LIMITS := {"vol": [0,100], "bright": [50,150], "mouse": [25,250], "touch": [25,250], "text": [85,150], "touch_size": [85,125],
 	"fps_limit":[0,360], "render_scale":[50,100], "grain_strength":[0,100]}
 const CHOICES := {"amb":2, "sub":3, "distortion":3, "reduce_flash":2, "grain":2, "quality":6, "auto_land":2, "full_screen":2, "shake":2,
-	"vsync":2, "render_budget":6, "model_detail":4, "lighting_detail":5, "particle_detail":5, "upscaler":2,
+	"vsync":2, "render_budget":7, "model_detail":4, "lighting_detail":5, "particle_detail":5, "upscaler":2,
 	"msaa":2, "fxaa":2, "lod_detail":3, "sun_shadows":2, "sun_shadow_detail":2,
 	"shadow_resolution":3, "shadow_filter":2, "torch_shadows":2, "post_detail":2, "menu_orbit":2}
 const QUALITY_LABELS := ["流畅", "均衡", "精细", "高清", "极清", "自定义"]
@@ -61,13 +61,13 @@ func _enforce_platform() -> void:
 
 
 ## Clamp or default every entry; unknown keys are dropped.
-static func normalize(raw: Dictionary) -> Dictionary:
+static func normalize(raw: Dictionary, platform_name: String = OS.get_name()) -> Dictionary:
 	var out := DEFAULTS.duplicate()
 	var tier: Variant=raw.get("quality",2)
 	if not (tier is int or tier is float) or not is_finite(float(tier)): tier=2
 	tier=int(round(float(tier)))
 	if tier<0 or tier>GraphicsProfile.CUSTOM: tier=2
-	out.merge(GraphicsProfile.preset(tier if tier<GraphicsProfile.CUSTOM else 2),true)
+	out.merge(GraphicsProfile.preset(tier if tier<GraphicsProfile.CUSTOM else 2, platform_name),true)
 	for k: String in DEFAULTS:
 		if not raw.has(k) or not (raw[k] is int or raw[k] is float):
 			continue
@@ -79,7 +79,7 @@ static func normalize(raw: Dictionary) -> Dictionary:
 			out[k] = v if v >= 0 and v < int(CHOICES[k]) else out[k]
 	if out.fps_limit>0: out.fps_limit=maxi(20,out.fps_limit)
 	if int(out.quality)<GraphicsProfile.CUSTOM:
-		var preset:=GraphicsProfile.preset(out.quality)
+		var preset:=GraphicsProfile.preset(out.quality, platform_name)
 		for key: String in preset:
 			if out[key]!=preset[key]: out.quality=GraphicsProfile.CUSTOM; break
 	return out
@@ -103,20 +103,21 @@ func load_file(touch_device: bool = false) -> bool:
 	var version: Variant = parsed.get("version", 0) if parsed is Dictionary else 0
 	if not (version is int or version is float) or not is_finite(float(version)): version = 0
 	var raw: Dictionary = parsed.get("values", {}) if parsed is Dictionary and parsed.get("values") is Dictionary else {}
-	if int(version) < 4:
+	if int(version) < VERSION:
 		raw = raw.duplicate()
 		# An old preset adopts its replacement budget; custom profiles retain supported
 		# choices, clamped below. Retired effects are dropped by normalize().
 		var tier: Variant = raw.get("quality", 2)
 		if (tier is int or tier is float) and is_finite(float(tier)) and int(tier) in range(5):
-			raw.merge(GraphicsProfile.preset(int(tier)), true)
+			raw.merge(GraphicsProfile.preset(int(tier), platform), true)
+	if int(version) < 4:
 		for key: String in ["msaa", "model_detail", "lod_detail", "sun_shadow_detail", "shadow_resolution", "shadow_filter"]:
 			if raw.get(key) is int or raw.get(key) is float:
 				if is_finite(float(raw[key])): raw[key] = clampi(int(raw[key]), 0, int(CHOICES[key]) - 1)
 		# Version 3 defaulted to unlimited, which drives 120/144 Hz phones continuously.
 		# Apply the new 60 FPS default once; version 4 still accepts an explicit unlimited choice.
 		if raw.get("fps_limit", 0) == 0: raw["fps_limit"] = 60
-	values = normalize(raw)
+	values = normalize(raw, platform)
 	_enforce_platform()
 	touch_layout = TouchLayout.normalize(parsed.get("touch_layout", {}) if parsed is Dictionary else {})
 	bindings = KeyBindings.normalize(parsed.get("bindings", {}) if parsed is Dictionary else {})
@@ -142,11 +143,11 @@ func get_int(key: String) -> int:
 func set_value(key: String, value: float) -> int:
 	if not DEFAULTS.has(key):
 		return 0
-	var next := normalize({key: value})
+	var next := normalize({key: value}, platform)
 	var changed: bool=values[key]!=next[key]
 	values[key] = next[key]
 	if key=="quality" and values.quality<GraphicsProfile.CUSTOM:
-		values.merge(GraphicsProfile.preset(values.quality),true)
+		values.merge(GraphicsProfile.preset(values.quality, platform),true)
 	elif changed and GraphicsProfile.PRESETS.has(key): values.quality=GraphicsProfile.CUSTOM
 	_enforce_platform()
 	return int(values[key])

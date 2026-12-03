@@ -64,6 +64,10 @@ func fate() -> StoryModule:
 	return feature(&"story.death") as StoryModule
 
 
+func wuda_kid() -> WudaKidModule:
+	return feature(&"story.wuda_kid") as WudaKidModule
+
+
 func entrance_exam() -> EntranceExam:
 	return feature(&"school.entrance_exam") as EntranceExam
 

@@ -174,7 +174,7 @@ func snapshot() -> Dictionary:
 	if app.session!=null:
 		var school:=app.school()
 		state.merge({"room":app.session.world_id,"day":school.day,"time":SchoolClock.fmt_clock(school.tsec),"minutes":school.tsec,"san":school.san,"stam":school.stam,"cap":school.stamina_max(),"viol":school.viol,"tt":school.tt,
-			"pose":app.player.capture_pose(),"bag":app.items().bag.duplicate(),"hot":app.items().hot.duplicate(),"anomaly":app.anomaly().active_id(),"inspection":school.inspection_active(),"queued":school.inspection["queue"].size(),"patrol":app.patrol().pat["behavior"],"trusted":app.runscore().trusted})
+			"pose":app.player.capture_pose(),"bag":app.items().bag.duplicate(),"bag_slots_used":app.items().slot_count(),"bag_capacity":app.items().capacity(),"hot":app.items().hot.duplicate(),"anomaly":app.anomaly().active_id(),"inspection":school.inspection_active(),"queued":school.inspection["queue"].size(),"patrol":app.patrol().pat["behavior"],"trusted":app.runscore().trusted})
 	return state
 
 func refresh() -> void:
@@ -352,7 +352,7 @@ func _command(id: String, args: Dictionary = {}) -> String:
 		"item_add","item_remove","hot1","hot2":
 			var key:=String(args.get("id",""))
 			if not app.items()._items().has(key): return report("请选择有效物品。")
-			if id=="item_add" and (app.items().has(key) or app.items().bag.size()>=app.items().capacity()): return report("已持有，或背包已满。")
+			if id=="item_add" and not app.items().can_add(key): return report("该物品已达携带上限，或背包已满。")
 			if id!="item_add" and not app.items().has(key): return report("背包中没有该物品。")
 			dirty()
 			match id:

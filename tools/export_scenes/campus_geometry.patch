@@ -155,6 +155,14 @@ index ee812ac..7fecdc8 100644
        }
      }
    }
+@@ -128,6 +128,7 @@ function buildRoomRecipe(R,K,view){
+       var ch=R.grid[y][x]; if(ch===undefined||ch==='.'||ch==='#') continue;
+       var cx=CX(x), cz=CZ(y);
++      if(R.host==='admin'&&window.NativeOffices.render(c,x,y)) continue;
+       if(ch==='=') { roomDoor(c,x,y,cx,cz); continue; }
+       if(ch==='O') { roomExit(c,x,y,cx,cz); continue; }
+       if(ch==='S') { roomStairs(c,x,y,cx,cz); continue; }
+       K.cap=[];
 @@ -157,16 +163,20 @@ function roomDoor(c,x,y,cx,cz){
    var K=c.K, R=c.R;
    var l=R.grid[y][x-1], r=R.grid[y][x+1];
@@ -318,7 +326,7 @@ diff --git a/game3d/js/map.js b/game3d/js/map.js
 index 950f52c..d6a5fe5 100644
 --- a/game3d/js/map.js
 +++ b/game3d/js/map.js
-@@ -272,19 +272,12 @@ function buildInteriorData(){
+@@ -272,19 +272,13 @@ function buildInteriorData(){
    mkFloor('trash1','垃圾房','trash',-1,trashFloor());
    mkFloor('link1','连廊①','c1',2,linkFloor());
    mkFloor('link2','连廊②','c2',2,linkFloor());
@@ -338,6 +346,7 @@ index 950f52c..d6a5fe5 100644
    if(typeof $imports.placeLockers==='function') (0,$imports.placeLockers)();          /* 储物柜和校长办公室：patrol.js */
 +  window.NativeCampus.entryApproaches(INTERIORS);
    GameModules.emit('interiors');                                /* 模块在这里加 / 改房间（例如 void-maze 改写 lift_dream） */
++  window.NativeOffices.arrange(INTERIORS);
  }
 
 @@ -315,6 +308,7 @@ var OBJ=[

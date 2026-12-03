@@ -8,7 +8,7 @@ signal load_failed
 ## from the real scene by tools/capture/capture_menu_panorama.gd (assets/ui/menu_panorama.jpg); at run time
 ## nothing 3D is loaded or drawn, only this one textured rectangle.
 ##
-## 主菜单实景环绕 (menu_orbit) selects this view. The rainy campus cover is used when it is off.
+## 主菜单实景环绕 (menu_orbit) selects this view. The after-hours corridor cover is used when it is off.
 
 const PANORAMA := "res://assets/ui/menu_panorama.jpg"
 const CLOCK := 1080.0                   # 18:00 in minutes: the time the panorama was baked at

@@ -237,7 +237,7 @@ func days() -> DayModule:
 	return session.modules.get_module(&"school.days") as DayModule if session != null else null
 
 
-## Per-second SAN drains of today (the anniversary halves them).
+## Calendar-only modifier, also composed with the room-specific talent in SchoolModule.
 func _drain_mul() -> float:
 	return days().drain_mul(school().day, school().tsec) if days() != null and school() != null else 1.0
 
@@ -706,10 +706,8 @@ func start_new_game(difficulty: String = "easy", talent_id: String = "none", cha
 			bag0.add("phone")
 			bag0.take_notices()
 	var kid := candidate.modules.get_module(&"story.wuda_kid") as WudaKidModule
-	if kid.start(settings.wuda_armed,float(wuda_roll.call()) if not settings.wuda_armed and speedrun.run.is_empty() else 1.0,not speedrun.run.is_empty()):
-		var bag0 := candidate.modules.get_module(&"items.bag") as InventoryModule
-		if bag0.add("torch") and bag0.hot[0]==null: bag0.set_hot(0,"torch")
-		bag0.take_notices()
+	var kid_roll := float(wuda_roll.call()) if not settings.wuda_armed and speedrun.run.is_empty() else 1.0
+	kid.start(settings.wuda_armed, kid_roll, not speedrun.run.is_empty(), candidate.modules.get_module(&"items.bag") as InventoryModule)
 	var cars := candidate.modules.get_module(&"garage.world") as GarageModule
 	if cars != null:
 		cars.set_seed(int(Time.get_ticks_usec() % 2147483647))
@@ -949,11 +947,13 @@ func _restore_loaded_world() -> void:
 	if bag != null and bag.is_bound("phone") and not bag.has("phone"):
 		var found := bag.ground.find_custom(func(entry: Dictionary) -> bool: return entry["id"] == "phone")
 		if found >= 0: bag.ground.remove_at(found)
+		var previous := bag.counts.duplicate()
 		var displaced := bag.restore_bound_phone()
 		if not displaced.is_empty():
 			var world := session.world_id if _ground_allowed() else initial_world
 			var at: Array = (player.capture_pose() if world == session.world_id else campus().default_spawn(world))["position"]
-			bag.place_on_ground(displaced, world, Vector3(at[0], at[1], at[2]))
+			var quantity := int(previous.get(displaced, 1)) - bag.count(displaced)
+			bag.place_on_ground(displaced, world, Vector3(at[0], at[1], at[2]), quantity)
 	if atmos() != null and phone() != null:
 		atmos().set_seed(phone().run_seed)
 	if runscore() != null:
@@ -1285,7 +1285,7 @@ func _campus_step(delta: float) -> void:
 		if router.stream.automatic() and not router.warm(String(crossing["world"])):
 			router.prepare(String(crossing["world"]))
 		else:
-			travel(crossing["world"], crossing["pose"], true)
+			travel(crossing["world"], crossing["pose"], crossing.get("seamless", true))
 	_refresh_interaction_prompt(delta)
 
 
@@ -1366,7 +1366,7 @@ func _lift_crowd_step(delta: float) -> void:
 	var room: Variant = campus().room(session.world_id)
 	var w := CampusGeometry.to_world(room,float(p[0]),float(p[2]))
 	var here := not crowd.state.is_empty() and session.world_id == String(crowd.state["host"])+str(int(crowd.state["floor"]))
-	crowd.tick(delta,lift.lifts,lift.ride,here and lift.in_cabin(session.world_id,w),session.world_id)
+	crowd.tick(delta, lift.lifts, lift.ride, here and lift.in_cabin(session.world_id, w), session.world_id, wuda_kid().reaction_window_mul())
 	_lift_crowd_events()
 	if not is_instance_valid(_lift_crowd_fx):
 		_lift_crowd_fx = LiftCrowdFx.new()
@@ -1568,7 +1568,6 @@ func _apply_result(result: Dictionary) -> void:
 	if result.has("leave") and school() != null:
 		if school().use_leave() and items() != null:
 			items().remove("leave")
-			ui.show_notice("请假 %d 分钟 · 不用待在规定的地方，巡察者也不管你" % int(SchoolModule.LEAVE_MIN))
 		for line: String in school().take_notices():
 			ui.show_notice(line)
 		return
@@ -1602,7 +1601,7 @@ func _apply_result(result: Dictionary) -> void:
 			ui.show_notice(sat["notice"])
 		return
 	if result.has("san") and school() != null:
-		school().change_san(float(result["san"]), 0.0)
+		school().san = maxf(0.0, school().san + float(result["san"]))
 	if result.has("maze_enter"):
 		maze_flow.begin_entry()
 		return
@@ -1655,7 +1654,7 @@ func _school_step(delta: float, rules: CampusModule, advance_calendar: bool = tr
 		ui.show_search(bag.search_progress())
 		player.speed_multiplier = (1.5 if snack else 1.0) * (body().speed_mul() if body() != null else 1.0) * (2.6 if debug_flow.fast else 1.0)
 		player.camera.get_node("Torch").visible = bag.torch_on
-		var hot_names := [bag.item_name(String(bag.hot[0])) if bag.hot[0] != null else "空", bag.item_name(String(bag.hot[1])) if bag.hot[1] != null else "空"]
+		var hot_names := bag.hot_names()
 		ui.show_hot("1 · %s    2 · %s" % hot_names, bag.hot, hot_names)
 		_ground_step(bag)
 	var pose := player.capture_pose()
@@ -1867,7 +1866,7 @@ func _bag_entries() -> Array:
 	var owned: Dictionary = lan.current.get("items", {}) if is_instance_valid(lan) and lan.playing() else {}
 	for id: String in bag.bag:
 		out.append({"id": id, "name": bag.item_name(id) + (" · 撑开着" if id == "brolly" and bag.brolly_up else "") + (" · 开着" if id == "torch" and bag.torch_on else ""),
-			"short": bag.item_name(id), "text": bag.item_text(id), "hot": bag.hot.find(id), "bound": bag.is_bound(id), "uid": owned.get(id, "")})
+			"short": bag.item_name(id), "count": bag.count(id), "text": bag.item_text(id), "hot": bag.hot.find(id), "bound": bag.is_bound(id), "uid": owned.get(id, "")})
 	return out
 
 
@@ -2145,7 +2144,7 @@ func _locker_overstay_step(delta: float, watcher: PatrolModule, day_rules: Schoo
 		locker_overstay.reset()
 		return
 	var threat: bool = bool(watcher.pat["locked"]) or watcher.local_threat() or bool(watcher.pat["near"]) or watcher.local_chase()
-	match locker_overstay.tick(delta, bool(watcher.hide["on"]), threat):
+	match locker_overstay.tick(delta, bool(watcher.hide["on"]), threat, wuda_kid().factor(0.10)):
 		"knock":
 			audio.play("dread.knock", {"k": 0.7, "pan": 0.2})
 			ui.show_notice("我：……铁皮在响。不是外面，是柜子里面。")
@@ -2153,7 +2152,7 @@ func _locker_overstay_step(delta: float, watcher: PatrolModule, day_rules: Schoo
 			audio.play("threat.breath", {"k": 0.7})
 			ui.show_notice("我：耳朵后面有呼吸声。这个柜子里不止我一个。")
 		"push":
-			day_rules.san = maxf(day_rules.san - LockerOverstay.SAN_COST, minf(day_rules.san, 1.0))
+			day_rules.change_san(-LockerOverstay.SAN_COST, minf(day_rules.san, 1.0))
 			_hide_out()
 			ui.show_notice("我：有人对着我的后颈呼了一口气。我撞开柜门跌了出来——柜子里什么也没有。")
 
@@ -2559,6 +2558,9 @@ func _audio_step(delta: float, watcher: PatrolModule, day_rules: SchoolModule, r
 
 func _facility_context() -> Dictionary:
 	var ctx := _facility_context_base()
+	var kid := wuda_kid()
+	ctx["action_cooldown_mul"] = kid.action_cooldown_mul()
+	ctx["operation_duration_mul"] = kid.factor(-0.15)
 	ctx["rollcall_claim"] = school().seat_card.outstanding()
 	ctx["hotwire"] = talent() != null and talent().has("drive")
 	var cars := garage()
@@ -2629,13 +2631,13 @@ func _apply_facility_events() -> void:
 			"notice", "toast":
 				ui.show_notice(String(e["text"]))
 			"san":
-				school().san = clampf(school().san + float(e["amount"]), float(e.get("min", -INF)), float(e.get("max", INF)))
+				school().change_san(float(e["amount"]), float(e.get("min", -INF)), float(e.get("max", INF)))
 			"rest_gain":
-				school().san=minf(100,school().san+snappedf(float(e["base"])*float(school().pressure()["rest"]),.1))
+				school().change_san(snappedf(float(e["base"]) * float(school().pressure()["rest"]), 0.1), -INF, 100.0)
 			"advance":
 				school().advance_game_time(float(e["minutes"]))
 			"stamina":
-				school().stam = minf(school().stamina_max(), school().stam + float(e["amount"]))
+				school().change_stamina(float(e["amount"]))
 			"skip":
 				ui.show_notice("…%d 分钟过去了 · %s" % [int(e["minutes"]), e["name"]])
 			"fact":
@@ -3166,7 +3168,7 @@ func _invest_context() -> Dictionary:
 		"paper_trial": school().seat_card.trial_done(),
 		"radio_goal": broadcast().notebook_goal(bag.has, school().day) if broadcast() != null and bag != null else "",
 		"exchange_goal": exchange().notebook_goal() if exchange() != null else "",
-		"has_coin": bag != null and bag.has("coin"), "has_pill": bag != null and bag.has("pill"), "bag_full": bag != null and bag.bag.size() >= 8,
+		"has_coin": bag != null and bag.has("coin"), "can_take_pill": bag != null and bag.can_add("pill"),
 		"car": talent().car(has_key) if talent() != null else {"ok": has_key, "via": "key" if has_key else ""}, "car_tried": cars.car_tried.size() if cars != null else 0,
 		"car_used": cars != null and cars.car_used, "hacked": rt != null and rt.hacked, "data": rt != null and rt.data_synced,
 		"face_done": int(rt.face_quiz.get("done", -1)) if rt != null and not rt.face_quiz.is_empty() else -1,
@@ -3634,14 +3636,14 @@ func _phone_copy() -> String:
 	var copy := ""
 	match net.page:
 		"home":
-			copy = "工具查看时不能移动，世界仍在运行。收起手机后，后台任务继续。原教室无渗透时，从空电充满：普通约 5 分钟，科技党约 10 分钟。机房接线只抵普通基础耗电；科技党仍每分钟净掉 10 点。"
+			copy = "工具查看时不能移动，世界仍在运行。收起手机后，后台任务继续。原教室的充电速度比机房接线快，运行无线任务会增加耗电。"
 		"wireless":
 			if w["status"] == "complete":
 				copy = "无线接入完成。定位与门禁同步已解锁；不再暴露新位置，已发出的情报不会撤回。"
 			elif w["status"] == "idle":
-				copy = "接入学校无线网络需要 180—600 运行秒，执行期间耗电翻倍。"
+				copy = "接入学校无线网络通常需要几分钟，执行期间耗电翻倍。"
 			else:
-				copy = ("已暂停" if w["status"] == "paused" else "正在接入") + " · %d%% · 剩余 %d 秒" % [floori(float(w["elapsed"]) / float(w["target"]) * 100.0), ceili(float(w["target"]) - float(w["elapsed"]))]
+				copy = ("已暂停" if w["status"] == "paused" else "正在接入") + " · %d%% · 剩余 %d 秒" % [floori(float(w["elapsed"]) / float(w["target"]) * 100.0), ceili(net.wireless_remaining())]
 			if w["status"] != "complete":
 				copy += "\n\n破解每累计 15 运行秒暴露一次当时的位置，巡察者会来搜查；坐下、假条和外出登记不能豁免。"
 				if w["status"] == "running":
@@ -3649,7 +3651,7 @@ func _phone_copy() -> String:
 				if w["status"] == "paused":
 					copy += "\n暴露计时已暂停，已发出的位置信息不会撤回。"
 			if talent() != null and talent().has("tech") and w["status"] != "complete":
-				copy += " 科技党执行渗透时，即使在原教室也会净掉电。"
+				copy += " 科技党的手机耗电翻倍。"
 		"location":
 			copy = "巡察查询：" + (patrol().location_label() if patrol() != null and bool(d["network"]) else "尚未接入学校网络")
 		"sync":
@@ -3661,7 +3663,7 @@ func _phone_copy() -> String:
 			elif dl["status"] == "idle":
 				copy = "无线接入完成后，自动安装容器。"
 			else:
-				copy = ("安装已暂停 " if dl["status"] == "paused" else "容器安装 ") + "%d%% · 剩余 %d 秒" % [floori(float(dl["elapsed"]) / 60.0 * 100.0), ceili(60.0 - float(dl["elapsed"]))]
+				copy = ("安装已暂停 " if dl["status"] == "paused" else "容器安装 ") + "%d%% · 剩余 %d 秒" % [floori(float(dl["elapsed"]) / 60.0 * 100.0), ceili(net.task_remaining("download"))]
 			if net.termination["status"] == "accepted":
 				copy += "\n服务器停机剩余 %d 运行秒。" % ceili(float(net.termination["remaining"]))
 	return copy
@@ -3700,10 +3702,10 @@ func _phone_paint() -> void:
 
 func _phone_shell_step(delta: float) -> void:
 	var net := phone()
-	var ends := net.plane.tick(delta, float(school().pressure()["rest"]), func() -> float: return _phone_random.randf())
+	var ends := net.plane.tick(delta, float(school().pressure()["rest"]), _phone_random.randf, wuda_kid().action_cooldown_mul())
 	for e: Dictionary in ends:
 		if float(e["gain"]) > 0.0:
-			school().san = minf(100.0, school().san + float(e["gain"]))
+			school().change_san(float(e["gain"]), -INF, 100.0)
 			ui.show_notice("纸飞机 · 得分 %d" % int(e["score"]))
 		audio.play("ui.click")
 	if not phone_open():
@@ -3764,7 +3766,7 @@ func _stop_snake(cancelled: bool = false) -> void:
 		return
 	fact({"kind": "snake", "score": score})
 	if gain > 0.0:
-		school().san = minf(100.0, school().san + gain)
+		school().change_san(gain, -INF, 100.0)
 		ui.show_notice("游戏结束 · 得分 %d" % score)
 	if session != null and session.running and not get_tree().paused and not story().dead:
 		player.enabled = true
@@ -4063,7 +4065,7 @@ func _classmates_step(delta: float) -> void:
 		campus().force_close(CampusGeometry.door_key(room, int(d["c"]), int(d["r"])))
 	var drain := mates.pressure(session.world_id, day_rules.viol)
 	if drain > 0.0 and not story().dead and day_rules.san > 1.0:
-		day_rules.san = maxf(1.0, day_rules.san - drain * delta)
+		day_rules.change_san(-drain * delta, 1.0)
 	_show_classmates(mates, room, w, delta)
 
 
@@ -4106,22 +4108,16 @@ func _show_classmates(mates: ClassmatesModule, room: Variant, me: Vector2, dt: f
 		var kk := tt/tm if tt<tm else (1.0 if tt<tm+th else maxf(0,1-(tt-tm-th)/tm))
 		turn = kk*kk*(3-2*kk)
 		turning = String(mood.stare["cls"])
-	var by_class := {}
-	for data: Dictionary in _mates_nodes.figures:
-		if data["teacher"]: continue
-		var f: Node3D = data["node"]
-		var cls: String = f.get_meta("cls")
-		if cls == turning and school().viol < 35 and not stare:
-			var player_pos := CampusGeometry.to_scene(room,me)
-			var want := atan2(f.position.x-player_pos.x,f.position.z-player_pos.y)
-			f.rotation.y = PI/2+wrapf(want-PI/2,-PI,PI)*turn*.85
-		var list: Array = by_class.get(cls,[])
-		list.append(f)
-		by_class[cls] = list
-	for cls: String in by_class:
-		var gone := int(mood.seats.get("%d:%s" % [school().day,cls],0)) if mood != null and not _atmos_busy and school().viol<35 else 0
-		var list: Array = by_class[cls]
-		for i in list.size(): (list[i] as Node3D).visible = not (gone>0 and i==gone%list.size())
+	var rules := school()
+	var groups := _mates_nodes.students_by_class
+	if groups.has(turning) and rules.viol < 35 and not stare:
+		var player_pos := CampusGeometry.to_scene(room, me)
+		for student: Node3D in groups[turning]:
+			var want := atan2(student.position.x - player_pos.x, student.position.z - player_pos.y)
+			student.rotation.y = PI/2 + wrapf(want - PI/2, -PI, PI) * turn * .85
+	for cls: String in groups:
+		var gone := int(mood.seats.get("%d:%s" % [rules.day, cls], 0)) if mood != null and not _atmos_busy and rules.viol < 35 else 0
+		_mates_nodes.show_absence(cls, gone)
 
 
 # ---- chalk marks and the last life (game/features/campus/marks_module.gd) ----
@@ -4289,7 +4285,7 @@ func _paper_context() -> Dictionary:
 	var w := CampusGeometry.to_world(room, float(p[0]), float(p[2]))
 	var weird := anomaly()
 	return {"scene": session.world_id, "x": w.x, "y": w.y, "ang": CampusGeometry.ang_from_yaw(float(pose["yaw"])), "now": session.clock.active_seconds,
-		"dead": story().dead, "can_stand": _can_stand.bind(room, float(p[1])),
+		"reaction_window_mul": wuda_kid().reaction_window_mul(), "dead": story().dead, "can_stand": _can_stand.bind(room, float(p[1])),
 		"busy": (weird != null and weird.is_active()) or phone_open() or player.hiding or school().seated or school().inspection_pending() or school().inspection_upcoming()
 			or (patrol() != null and patrol().local_chase()) or (gaze() != null and not gaze().current().is_empty()),
 		"steer": _paper_steer()}
@@ -4366,7 +4362,8 @@ func _show_plane(plane: PaperPlaneModule) -> void:
 	ui.set_paper_flight(flying)
 	_set_paper_input(_paper_owns_input())
 	_plane_nodes.show_event(e,campus().room(session.world_id),window,player.camera)
-	if e["phase"]=="read" and ui.choice_open(): ui.show_paper_time(PaperPlaneModule.READ-float(e["t"]))
+	if e["phase"] == "read" and ui.choice_open():
+		ui.show_paper_time(plane.read_window() - float(e["t"]), plane.read_window())
 
 
 func _apply_paper_events() -> void:
@@ -4405,7 +4402,7 @@ func _apply_paper_events() -> void:
 				player.clear_input()
 				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 				ui.show_choice("纸上的字：\n" + String(e["text"]), ["折好投回（E）", "扔掉"], false)
-				ui.show_paper_time(PaperPlaneModule.READ)
+				ui.show_paper_time(float(e["timeout"]), float(e["timeout"]))
 			"kill":
 				kill(String(e["msg"]), String(e["fx"]), String(e["source"]))
 				return
@@ -4423,7 +4420,7 @@ func _gaze_context() -> Dictionary:
 	var w := CampusGeometry.to_world(room, float(p[0]), float(p[2]))
 	var weird := anomaly()
 	return {"scene": session.world_id, "x": w.x, "y": w.y, "ang": CampusGeometry.ang_from_yaw(float(pose["yaw"])), "pitch": float(pose["pitch"]), "eye": 1.65,
-		"now": session.clock.active_seconds, "san": school().san, "drain_mul": _drain_mul(), "dead": story().dead,
+		"now": session.clock.active_seconds, "san": school().san, "reaction_window_mul": wuda_kid().reaction_window_mul(), "drain_mul": _drain_mul(), "vital_drain_mul": school().vital_drain_mul(), "dead": story().dead,
 		"busy": (weird != null and weird.is_active()) or player.hiding or school().inspection_pending() or school().inspection_upcoming() or (patrol() != null and patrol().local_chase())
 			or (paper() != null and paper().calm(session.clock.active_seconds))}
 
@@ -4488,7 +4485,7 @@ func _apply_gaze_events() -> void:
 				pose["pitch"] = clampf(float(pose["pitch"]) + float(e["pitch"]), -1.4, 1.4)
 				player.place(pose)
 			"san":
-				school().san = maxf(0.0, school().san + float(e["amount"]))
+				school().change_san(float(e["amount"]), 0.0)
 			"san_zero":
 				school().san = 0.0
 			"kill":
@@ -4506,7 +4503,7 @@ func _tales_context() -> Dictionary:
 	var w := CampusGeometry.to_world(room, float(p[0]), float(p[2]))
 	return {"scene": session.world_id, "x": w.x, "y": w.y, "ang": CampusGeometry.ang_from_yaw(float(pose["yaw"])), "tsec": school().tsec,
 		"pitch": pose["pitch"], "eye_y": player.scene_camera_transform().origin.y, "line_clear": _line_clear.bind(room),
-		"can_look": player.enabled and not phone_open() and not ui.choice_open(),
+		"reaction_window_mul": wuda_kid().reaction_window_mul(), "can_look": player.enabled and not phone_open() and not ui.choice_open(),
 		"clock": school().game_clock(), "san": school().san, "tt": school().tt, "dead": story().dead, "day": school().day,
 		"special": days().today(school().day, school().tsec) if days() != null else "none", "on_leave": school().on_leave(),
 		"seed": phone().run_seed if phone() != null else ""}
@@ -4540,17 +4537,17 @@ func _apply_tales_events() -> void:
 			"advance":
 				school().advance_game_time(float(e["minutes"]))
 			"san":
-				school().san = clampf(school().san + float(e["amount"]), float(e.get("min", -INF)), float(e.get("max", 100.0)))
+				school().change_san(float(e["amount"]), float(e.get("min", -INF)), float(e.get("max", 100.0)))
 			"viol":
 				school().add_violation(float(e["amount"]))
 			"saved":
 				save_game()
 			"tt":
-				school().tt = minf(float(e["cap"]), school().tt + float(e["amount"]))
+				school().change_assimilation(float(e["amount"]), float(e["cap"]))
 			"hold":
 				school().tt_hold_until = float(e["until"])
 			"stamina":
-				school().stam = minf(school().stamina_max(), school().stam + float(e["amount"]))
+				school().change_stamina(float(e["amount"]))
 			"fact":
 				fact({"kind": "midnightMeal", "n": int(e["n"])})
 				save_game()
@@ -4639,7 +4636,7 @@ func _apply_day_events() -> void:
 			"notice":
 				ui.show_notice(String(e["text"]))
 			"san":
-				school().san = minf(float(e.get("max", 100.0)), school().san + float(e["amount"]))
+				school().change_san(float(e["amount"]), -INF, float(e.get("max", 100.0)))
 			"save":
 				save_game()
 			"fact":
@@ -4741,7 +4738,7 @@ func _apply_exchange_events() -> void:
 			"notice":
 				ui.show_notice(String(e["text"]))
 			"san":
-				school().san = maxf(school().san + float(e["amount"]), float(e.get("min", -INF)))
+				school().change_san(float(e["amount"]), float(e.get("min", -INF)))
 			"permit":
 				school().leave_until = maxf(school().leave_until, float(e["until"]))
 			"fact":
@@ -4817,7 +4814,7 @@ func _apply_body_events() -> void:
 			"hurt_fx":
 				ui.flash_hurt(0.5)
 			"stamina":
-				school().stam = maxf(0.0, school().stam + float(e["amount"]))
+				school().change_stamina(float(e["amount"]))
 			"fact":
 				if e["what"] == "landed":
 					fact({"kind": "vault", "what": "landed"})
@@ -4827,9 +4824,6 @@ func _apply_body_events() -> void:
 				if _add_item(String(e["id"])):
 					limbs.gave_medkit(String(e["day"]))
 					_apply_body_events()
-			"remove":
-				if items() != null:
-					items().remove(String(e["id"]))
 			"land":
 				_land_outside(String(e["room"]), int(e["side"]))
 				player.enabled = true
@@ -5097,6 +5091,7 @@ func _broadcast_context() -> Dictionary:
 	var gn: Dictionary = gates.get("n", {"x": 514, "y": 95})
 	var scare := dread()
 	ctx.merge({"dread_ok": scare != null and not bool(_dread_context()["busy"]) and scare.allow(1),
+		"operation_duration_mul": wuda_kid().factor(-0.15),
 		"day": school().day, "diff": story().diff, "dead": story().dead, "hiding": player.hiding, "night": SchoolClock.is_night(school().tsec),
 		"anomaly_active": weird != null and weird.is_active(), "anomaly_id": weird.active_id() if weird != null else "",
 		"inspection_pending": school().inspection_pending(), "inspection_quiet": school().inspection_pending(),
@@ -5212,7 +5207,7 @@ func _apply_broadcast_events() -> void:
 			"notice", "toast":
 				ui.show_notice(String(e["text"]))
 			"san":
-				school().san = maxf(school().san + float(e["amount"]), float(e.get("min", -INF)))
+				school().change_san(float(e["amount"]), float(e.get("min", -INF)))
 			"save":
 				if not story().dead:
 					save_game(true)
@@ -5271,6 +5266,7 @@ func _garage_context() -> Dictionary:
 	var bag := items()
 	return {"scene": session.world_id, "x": w.x, "y": w.y, "ang": CampusGeometry.ang_from_yaw(float(pose["yaw"])),
 		"pitch": pose["pitch"], "eye_y": player.scene_camera_transform().origin.y, "run": player.sprinting,
+		"operation_duration_mul": wuda_kid().factor(-0.15),
 		"torch": bag != null and bag.torch_on, "has_key": bag != null and bag.has("key"), "hotwire": talent() != null and talent().has("drive"), "dead": story().dead, "enter_cool": _enter_cool,
 		"busy": (weird != null and weird.is_active()) or (school() != null and school().inspection_pending()),
 		"can_stand": _can_stand.bind(room, float(p[1])), "drain_mul": _drain_mul()}
@@ -5327,7 +5323,7 @@ func _apply_garage_events() -> void:
 			"notice", "toast":
 				ui.show_notice(String(e["text"]))
 			"san":
-				school().san = maxf(school().san + float(e["amount"]), float(e.get("min", -INF)))
+				school().change_san(float(e["amount"]), float(e.get("min", -INF)))
 			"step":
 				var room: Variant = campus().room(session.world_id)
 				var s := CampusGeometry.to_scene(room, Vector2(float(e["x"]), float(e["y"])))
@@ -5507,8 +5503,7 @@ func _apply_route_events(route: RoutesModule) -> void:
 			"toast":
 				ui.show_notice(String(e["text"]))
 			"san":
-				var after := school().san + float(e["amount"])
-				school().san = maxf(after, float(e.get("min", -INF)))
+				school().change_san(float(e["amount"]), float(e.get("min", -INF)))
 			"choice", "paper_gate":
 				_choice_count += 1
 				var mine := _choice_count
@@ -5664,7 +5659,7 @@ func _anomaly_context(room: Variant, pose: Dictionary) -> Dictionary:
 		"seated": day_rules.seated, "night": SchoolClock.is_night(day_rules.tsec), "need_where": SchoolClock.need_where(day_rules.tsec), "tile": tile,
 		"on_field": day_rules.on_field(session.world_id, w), "in_classroom": day_rules.in_classroom_here(session.world_id, w),
 		"game_clock": day_rules.game_clock(), "pressure_anomaly": float(day_rules.pressure()["anomaly"]), "bag": bag.bag if bag != null else [],
-		"item_names": item_names, "dead": story() != null and story().dead, "hiding": watcher != null and bool(watcher.hide["on"]),
+		"reaction_window_mul": wuda_kid().reaction_window_mul(), "item_names": item_names, "dead": story() != null and story().dead, "hiding": watcher != null and bool(watcher.hide["on"]),
 		"patrol_chase": watcher != null and watcher.local_chase(), "choice_open": ui.choice_open(), "brolly": items() != null and items().brolly_up,
 		"inspection_quiet": day_rules.inspection_pending() or day_rules.inspection_upcoming() or float(day_rules.inspection.get("calm", 0.0)) > 0.0,
 		"reading_counterfoil": day_rules.seat_card.reading(session.world_id, day_rules.active_seconds),
@@ -5771,12 +5766,7 @@ func _anomaly_step(delta: float, day_rules: SchoolModule, room: Variant, pose: D
 				audio.play("foley.colaHit", {"k": 0.4 if e.get("quiet", false) else 0.8})
 				ui.show_notice(String(e["msg"]))
 			"san":
-				var after := day_rules.san + float(e["amount"])
-				if e.has("max"):
-					after = minf(after, float(e["max"]))
-				if e.has("min"):
-					after = maxf(after, float(e["min"]))
-				day_rules.san = after
+				day_rules.change_san(float(e["amount"]), float(e.get("min", -INF)), float(e.get("max", INF)))
 			"violation":
 				day_rules.add_violation(float(e["amount"]))
 			"remove_item":

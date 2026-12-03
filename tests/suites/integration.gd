@@ -120,6 +120,7 @@ func _test_stair_walk(app: GameApp) -> void:
 	await _until_world(app, "teach2")
 	check(app.session.world_id == "teach2", "climbing one flight pair and walking out reaches teach2 (now %s, y=%.2f)" % [app.session.world_id, app.player.position.y])
 	check(absf(app.player.position.y) < 0.2, "teach2 floor is at the scene's own ground level")
+	await _test_garage_driveway(app)
 	print("CASE: integration._test_spiral_walk")
 	await _test_spiral_walk(app)
 	print("CASE: integration._test_elevator_walk")
@@ -1003,7 +1004,7 @@ func _test_settings_app(app: GameApp) -> void:
 	check(not app.player.view_motion.shake_enabled, "the shake setting reaches the player camera")
 	check(cw.lighting.reduce_flash and absf(cw.lighting.brightness - 1.2) < 0.0001, "reduce flash and brightness reach the lighting")
 	var rendered_size := Vector2(app.get_window().size) * app.get_viewport().scaling_3d_scale
-	check(rendered_size.x * rendered_size.y <= 409601.0 and app.get_viewport().scaling_3d_scale <= 1.0, "the 流畅 tier respects its 480p pixel budget at the actual window size")
+	check(rendered_size.x * rendered_size.y <= (409601.0 if OS.get_name() in ["Android","iOS"] else 230401.0) and app.get_viewport().scaling_3d_scale <= 1.0, "the 流畅 tier respects the platform pixel budget at the actual window size")
 	app.ui.setting_changed.emit("distortion", 0)
 	app.school().san = 10.0
 	await _frames(30)
@@ -1183,3 +1184,37 @@ func _test_cut_lifecycle(app: GameApp) -> void:
 			check(not paused and (app.ui.ending_panel == null or not app.ui.ending_panel.visible),
 				"an abandoned scene cannot reopen its card or pause the next run")
 	app.return_to_menu()
+
+func _test_garage_driveway(app: GameApp) -> void:
+	var lane := app.campus()._garage_lane
+	var middle := lane.get_center().y
+	app.travel("out", {"position": [lane.end.x + 1.3, .05, middle], "yaw": PI * .5, "pitch": 0.0}, false)
+	await _frames(2)
+	var geometry := preload("res://tests/suites/geometry.gd").new(_runner)
+	var physics := root.world_3d.direct_space_state
+	var outside := app._campus_world()
+	for side: float in [-1, 1]:
+		var curb := Vector3(lane.end.x - 1.0, .5, middle + side * (lane.size.y * .5 - .15))
+		var across := Vector3.BACK * side * .5
+		var ray := PhysicsRayQueryParameters3D.create(curb + across, curb - across, 1)
+		check(not physics.intersect_ray(ray).is_empty() and geometry._mesh_hit(outside, curb + across, curb - across),
+			"the driveway curb on side %s has a visible face and a matching collision" % side)
+		var beside := {"position": [curb.x, .05, curb.z + across.z], "yaw": PI * .5, "pitch": 0.0}
+		check(app.campus().crossing("out", beside).is_empty() and not app.campus().interact_at("out", beside).has("travel"),
+			"standing beyond the curb cannot trigger entry across the wall")
+	app.router.prepare("garage1")
+	Input.action_press("move_forward")
+	for tick in 240:
+		await physics_frame
+		if app.session.world_id == "garage1": break
+	Input.action_release("move_forward")
+	check(app.session.world_id == "garage1" and app.player.position.distance_to(Vector3(28.5, 0, -.5)) < .6, "walk up to the visible driveway gate and arrive inside the underground garage")
+	if app.session.world_id != "garage1": return
+	app.player.rotation.y = -PI * .5
+	Input.action_press("move_forward")
+	for tick in 120:
+		await physics_frame
+		if app.session.world_id == "out": break
+	Input.action_release("move_forward")
+	check(app.session.world_id == "out" and app.player.position.x > lane.end.x and absf(app.player.position.z - middle) < .1 and absf(app.player.rotation.y + PI * .5) < .03,
+		"walking out of the basement's east exit returns to the driveway facing the street")

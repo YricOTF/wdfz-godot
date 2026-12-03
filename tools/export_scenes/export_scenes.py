@@ -145,7 +145,9 @@ def export(a, overlay):
                               args=['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'])
         ctx = b.new_context(viewport={'width': 640, 'height': 480})
         placement = (HERE / 'campus_placement.json').read_text()
-        ctx.add_init_script(f'window.NATIVE_CAMPUS_LAYOUT = {placement};\n' + (HERE / 'architecture.js').read_text())
+        ctx.add_init_script('\n'.join([f'window.NATIVE_CAMPUS_LAYOUT = {placement};',
+                                      (HERE / 'architecture.js').read_text(),
+                                      (HERE / 'admin_offices.js').read_text()]))
         ctx.add_init_script("localStorage.setItem('wdfz_pro','1');localStorage.setItem('zw3d_set',JSON.stringify({q:%d,amb:0,vol:0,renderer:'webgl',rv:1}));" % a.quality)
         pg = ctx.new_page()
         errs = []

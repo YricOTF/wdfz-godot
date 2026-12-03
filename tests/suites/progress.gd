@@ -140,6 +140,7 @@ func _test_score_rules() -> void:
 	check(nm["mult"] == 1.2 and nm["sum"] == 300 + 100 - 30 - 30 + 100 and nm["total"] == roundi(440 * 1.2), "the nightmare multiplies by 1.2; a low SAN low costs 30, a very low one 30 more")
 	check(ScoreRules.total([{"cat": "保命与惊醒", "text": "x", "pts": -900}], {"diff": "easy"})["total"] == 0, "the total never goes below 0")
 	check(ScoreRules.PAR["cyber"] == 1680 and ScoreRules.PAR["car"] == 1080 and ScoreRules.GRADES.size() == 9 and ScoreRules.CATS.size() == 8, "par times and the eight categories")
+	_test_personal_score()
 	# The track codec.
 	var track: Array = [[0, 0, 100, 50, 3], [5, 0, 101, 52, 4], [12, 1, 400, -20, 63], [40, 1, 400, -20, 0]]
 	var text := RunTrack.encode(track)
@@ -223,6 +224,29 @@ func _test_score_rules() -> void:
 	check(not unlawful["rated"] and unlawful["score"]["items"][0]["cat"] != "结局", "an ending that is not legit gets no ending points and no record")
 	var dl := sc.death_line({"san": 40.0, "explore": e1, "diff": "easy"})
 	check(dl.has("total") and dl["explore"] == int(e1["pct"]) and not dl["debug"], "a death gives one line: the score and the exploration")
+
+
+func _test_personal_score() -> void:
+	for difficulty: String in ["easy", "hard"]:
+		var story := StoryModule.new()
+		story.diff = difficulty
+		var kid := WudaKidModule.new(story)
+		kid.start(true, 1.0, false)
+		var score := RunScoreModule.new({}, {}, {}, {}, kid)
+		score.fact({"kind": "lesson", "correct": true})
+		var resumed := RunScoreModule.new({}, {}, {}, {}, kid)
+		resumed.restore(score.capture())
+		resumed.fact({"kind": "lesson", "correct": true})
+		resumed.fact({"kind": "wake"})
+		var context := {"diff": difficulty, "san": 80.0, "active": 1080.0, "explore": {"pct": 40}}
+		var result := resumed.finish({"id": "car"}, context)
+		# Raw sum is 390. The absolute value of all point changes is 550.
+		var expected := 431 if difficulty == "easy" else 445
+		check(result.score.sum == expected and result.timeScore == 400 and result.explore.pct == 40, "small awards and penalties keep their fractional credit through a save")
+		var detail := 0
+		for row: Dictionary in result.score.items:
+			detail += row.pts * row.n
+		check(detail == expected and not result.gate, "the displayed entries match the total and waking still closes the SSS gate")
 
 
 func _test_run_records() -> void:

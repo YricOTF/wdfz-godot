@@ -20,6 +20,7 @@ var room: CooperativeRoom
 var simulation: CooperativeSimulation
 var local_id := ""
 var reconnect_token := ""
+var _local_wuda_armed := false
 var nickname := "同学"
 var address := ""
 var room_name := "好友的校园"
@@ -94,7 +95,7 @@ func active() -> bool:
 	return room != null or transport.peer != null
 
 
-func host(name: String, who: String, requested_port: int, resume: bool = false) -> String:
+func host(name: String, who: String, requested_port: int, resume: bool = false, wuda_armed: bool = false) -> String:
 	var stop_error := stop()
 	if not stop_error.is_empty(): return stop_error
 	_clock = Time.get_ticks_msec() / 1000.0
@@ -111,7 +112,7 @@ func host(name: String, who: String, requested_port: int, resume: bool = false) 
 	room.title = room_name if not room_name.is_empty() else "好友的校园"
 	local_id = "p-" + LanProtocol.token().left(12)
 	reconnect_token = LanProtocol.token()
-	room.add_member(local_id, nickname, true)
+	room.add_member(local_id, nickname, true, wuda_armed)
 	room.ready(local_id, true, "none")
 	credentials = {reconnect_token.sha256_text(): local_id}
 	if resume:
@@ -153,7 +154,7 @@ func host(name: String, who: String, requested_port: int, resume: bool = false) 
 	return ""
 
 
-func join(target: String, who: String, token: String = "") -> String:
+func join(target: String, who: String, token: String = "", wuda_armed: bool = false) -> String:
 	var stop_error := stop()
 	if not stop_error.is_empty(): return stop_error
 	_clock = Time.get_ticks_msec() / 1000.0
@@ -162,6 +163,7 @@ func join(target: String, who: String, token: String = "") -> String:
 	address = target.strip_edges()
 	nickname = who.strip_edges().left(24)
 	reconnect_token = token
+	_local_wuda_armed = wuda_armed
 	var error := _prepare_route(String(parsed["ip"]))
 	if not error.is_empty(): return error
 	error = transport.join(parsed["ip"], int(parsed["port"]))
@@ -217,7 +219,7 @@ func _hello() -> void:
 		connection_stage = "handshake"
 		_trace_event("sending room handshake")
 		connection_changed.emit("已连接到房主，正在校验版本……")
-	transport.send_control(1, {"kind": "hello", "protocol": LanProtocol.VERSION, "rules": LanProtocol.RULES, "content": _fingerprint, "name": nickname, "token": reconnect_token})
+	transport.send_control(1, {"kind": "hello", "protocol": LanProtocol.VERSION, "rules": LanProtocol.RULES, "content": _fingerprint, "name": nickname, "token": reconnect_token, "wuda_armed": _local_wuda_armed})
 	if _hello_deadline > 0.0: _hello_again_at = Time.get_ticks_msec() / 1000.0 + 1.0
 
 
@@ -241,7 +243,7 @@ func start() -> String:
 	transport.flush()
 	simulation = CooperativeSimulation.new()
 	add_child(simulation)
-	simulation.setup(room, int(Time.get_ticks_usec() % 2147483647))
+	simulation.setup(room, int(Time.get_ticks_usec() % 2147483647), _resume.is_empty())
 	if not _resume.is_empty():
 		simulation.restore(_resume)
 		_resume.clear()
@@ -410,7 +412,7 @@ func _accept(peer_id: int, data: Dictionary) -> void:
 	_trace_event("room handshake received")
 	var error := ""
 	if data.get("protocol") != LanProtocol.VERSION or data.get("rules") != LanProtocol.RULES or data.get("content") != _fingerprint: error = "游戏版本或玩法资源不兼容，请使用相同版本。"
-	if not data.get("token", "") is String or not data.get("name", "") is String:
+	if not data.get("token", "") is String or not data.get("name", "") is String or not data.get("wuda_armed", false) is bool:
 		transport.send_control(peer_id, {"kind": "reject", "text": "成员资料格式无效。"})
 		return
 	var token := String(data.get("token", "")).left(128)
@@ -435,7 +437,7 @@ func _accept(peer_id: int, data: Dictionary) -> void:
 		if not _resume.is_empty(): error = "这个存档只接受原成员重连。"
 		else:
 			id = "p-" + LanProtocol.token().left(12)
-			error = room.add_member(id, String(data.get("name", "同学")))
+			error = room.add_member(id, String(data.get("name", "同学")), false, data.get("wuda_armed", false))
 			if error.is_empty():
 				token = LanProtocol.token()
 				credentials[token.sha256_text()] = id

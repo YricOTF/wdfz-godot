@@ -98,6 +98,43 @@ func test_campus_fittings() -> void:
 		check(not faces.intersect_segment(Vector3(0,4.3,4.5),Vector3(0,3.4,4.5)).is_empty(), "the pitched roof spans the deck")
 	bridge.free()
 
+func test_admin_offices() -> void:
+	for floor_number in range(1, 6):
+		var room := CampusData.layout("admin%d" % floor_number)
+		var grid := "".join(room.grid)
+		check(grid.count("d") >= 6 and grid.count("d") < 20 and grid.count("R") >= 4,
+			"%s has searchable office desks and file shelves" % room.id)
+		check(room.boxes.any(func(b: Dictionary) -> bool: return b.k == "office" and is_equal_approx(float(b.y1), .774)),
+			"%s has desk-height furniture collision" % room.id)
+		# The shared north-wall workstation is separate. Staff screens sit on a .75 m
+		# desktop; document trays and meeting boards have higher bases.
+		var staff_screens: Array = room.boxes.filter(func(b: Dictionary) -> bool:
+			return b.k == "office" and is_equal_approx(float(b.y0), .75) and float(b.y1) > 1.0)
+		check(staff_screens.size() == (0 if floor_number == 1 else 1),
+			"%s keeps the planned number of staff-room computers" % room.id)
+	var registry := CampusData.layout("admin3")
+	var at := CampusGeometry.to_scene(registry, CampusGeometry.tile_center(registry, 30, 3))
+	var lending := CampusGeometry.to_scene(registry, CampusGeometry.tile_center(registry, 8, 2))
+	var samples := {"torn page": Vector3(at.x+.22, .80, at.y+.30), "lending card": Vector3(lending.x, .816, lending.y)}
+	for tier in [0, 3]:
+		var model := CampusData.instantiate_model("admin3", tier)
+		for name: String in samples:
+			var above: Vector3 = samples[name]
+			var has_top := false
+			for mesh: MeshInstance3D in model.find_children("admin3_m*", "MeshInstance3D", true, false):
+				if not mesh.get_aabb().grow(.04).has_point(above): continue
+				if not mesh.mesh.generate_triangle_mesh().intersect_segment(above, above - Vector3.UP*.03).is_empty():
+					has_top = true
+					break
+			check(has_top, "%s has a supporting surface in model tier %d" % [name, tier])
+		model.free()
+	check(String(CampusData.layout("admin1").grid[2])[46] == "f" and String(CampusData.layout("admin5").grid[2])[6] == "f",
+		"the two archive interactions keep their file cabinets")
+	check(String(CampusData.layout("admin2").grid[3])[5] == "K" and String(registry.grid[20])[27] == "D",
+		"the radio console and data terminal remain in their marked locations")
+	check("".join(CampusData.layout("lab3").grid).count("n") > 20, "the laboratory retains its computer rows")
+
+
 
 func test_connections() -> void:
 	for door: Dictionary in CampusData.campus()["campus_doors"]["doors"]:

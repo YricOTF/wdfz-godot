@@ -285,12 +285,14 @@ func _resize() -> void:
 	_fit_documents.call_deferred()
 
 
+var _sheet_shade: ColorRect
+var _sheet_return_focus: WeakRef
 var menu_screen: SideMenu
 var pause_screen: MenuScreen
 
 
 var menu_preview: MenuPreview
-var menu_rain: MenuRain
+var cover_dust: CorridorDust
 var boot_splash: BootSplash
 var menu_wake: MenuWake
 ## Only the launched app plays the menu's entrance (like the boot animation); embedded apps in tests and
@@ -308,16 +310,22 @@ func _build_side_menu() -> SideMenu:
 	# The panorama obscures the still picture as it comes into view.
 	var photo := menu.get_node("MenuPhoto")
 	menu.move_child(menu_preview, photo.get_index() + 1)
-	menu_rain = MenuRain.new()
-	menu_rain.name = "CoverRain"
-	menu.add_child(menu_rain)
-	menu.move_child(menu_rain, menu_preview.get_index() + 1)
+	cover_dust = CorridorDust.new()
+	cover_dust.name = "CorridorDust"
+	menu.add_child(cover_dust)
+	menu.move_child(cover_dust, menu_preview.get_index() + 1)
 	var side := SideMenu.new()
 	menu.add_child(side)
 	side.setup(content)
+	_sheet_shade = ColorRect.new()
+	_sheet_shade.name = "MenuSheetShade"
+	_sheet_shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_sheet_shade.color = Color(NightMenuTheme.SHADE, 0.64)
+	_sheet_shade.hide()
+	menu.add_child(_sheet_shade)
 	menu_preview.load_failed.connect(func() -> void:
 		side.set_backdrop_orbit(false)
-		menu_rain.visible = not reduce_motion
+		cover_dust.visible = not reduce_motion
 		show_notice("校园实景读取失败，可点右下角重试。"))
 	side.quit_requested.connect(func() -> void: quit_requested.emit())
 	side.entry_report_copied.connect(func() -> void: show_notice("入校诊断已复制。"))
@@ -325,6 +333,37 @@ func _build_side_menu() -> SideMenu:
 	menu.get_node("Margin").hide()
 	menu.get_node("Margin").queue_free()
 	return side
+
+
+## Short menu dialogs share the corridor. Hide the controls underneath until the last sheet closes.
+func _add_menu_sheet(sheet: Control) -> void:
+	$Root.add_child(sheet)
+	sheet.visibility_changed.connect(_sync_menu_sheets)
+	_sync_menu_sheets()
+
+
+func _sync_menu_sheets() -> void:
+	if not is_instance_valid(pause_screen) or not is_instance_valid(_sheet_shade) or not is_inside_tree(): return
+	var covered := false
+	if menu.visible or pause_panel.visible:
+		covered = choice_panel.visible and choice_panel.theme != null
+		for sheet: Variant in [ach_panel, _import_panel, records_panel, results_panel]:
+			if is_instance_valid(sheet) and sheet.is_visible_in_tree():
+				covered = true
+				break
+	if _sheet_shade.visible == covered: return
+	var focus := get_viewport().gui_get_focus_owner()
+	if covered and focus != null and (menu_screen.is_ancestor_of(focus) or pause_screen.is_ancestor_of(focus)):
+		_sheet_return_focus = weakref(focus)
+	menu_screen.visible = not covered
+	pause_screen.visible = not covered
+	_sheet_shade.visible = covered
+	if not covered and _sheet_return_focus != null:
+		var previous := _sheet_return_focus.get_ref() as Control
+		_sheet_return_focus = null
+		var current := get_viewport().gui_get_focus_owner()
+		if is_instance_valid(previous) and previous.is_visible_in_tree() and (current == null or not current.is_visible_in_tree()):
+			previous.grab_focus()
 
 
 func _build_pause_screen() -> MenuScreen:
@@ -343,7 +382,7 @@ func set_menu_presentation(reduced: bool, orbit: bool) -> void:
 	menu_preview.still = reduced
 	menu_preview.set_orbit(orbit)
 	menu_screen.set_backdrop_orbit(menu_preview.orbit)
-	menu_rain.visible = not reduced and not menu_preview.orbit
+	cover_dust.visible = not reduced and not menu_preview.orbit
 	if reduced and is_instance_valid(menu_wake): menu_wake.finish()
 	if is_instance_valid(settings_panel): settings_panel.set_reduce_motion(reduced)
 	if is_instance_valid(selection_panel): selection_panel.set_reduce_motion(reduced)
@@ -491,7 +530,7 @@ func _build_choice() -> void:
 	_choice_cancel.pressed.connect(choice_selected.emit.bind(-1))
 	box.add_child(_choice_cancel)
 	choice_panel.add_child(box)
-	$Root.add_child(choice_panel)
+	_add_menu_sheet(choice_panel)
 	lift_close_button = Button.new()
 	lift_close_button.name = "LiftClose"
 	lift_close_button.text = "关门 · V"
@@ -729,7 +768,8 @@ var _bag_body: BoxContainer
 var _bag_actions: GridContainer
 var _bag_entries: Array = []
 var _bag_selected := ""
-var _bag_capacity := 8
+var _bag_selected_stack := 0
+var _bag_capacity := InventoryModule.DEFAULT_CAPACITY
 var _bag_group := ButtonGroup.new()
 
 
@@ -921,10 +961,10 @@ func _build_bag() -> void:
 		slot.add_child(anchor)
 
 
-func _bag_slot(e: Dictionary, size: float) -> Button:
+func _bag_slot(e: Dictionary, size: float, stack_index: int) -> Button:
 	var id := String(e["id"])
 	var slot := Button.new()
-	slot.name = "Slot_" + id
+	slot.name = _slot_name(id, stack_index)
 	slot.toggle_mode = true
 	slot.button_group = _bag_group
 	slot.custom_minimum_size = Vector2(size, size)
@@ -933,7 +973,7 @@ func _bag_slot(e: Dictionary, size: float) -> Button:
 	slot.add_theme_stylebox_override("hover", _slot_style(UISkin.CARD.lightened(0.05), Color(UISkin.ACCENT, 0.55), 1))
 	slot.add_theme_stylebox_override("pressed", _slot_style(UISkin.CARD.lightened(0.08), UISkin.ACCENT, 2))
 	slot.add_theme_stylebox_override("hover_pressed", _slot_style(UISkin.CARD.lightened(0.1), UISkin.ACCENT, 2))
-	slot.button_pressed = id == _bag_selected
+	slot.button_pressed = id == _bag_selected and stack_index == _bag_selected_stack
 	var art := UIArt.view(UIArt.item(id), Vector2.ZERO)
 	art.name = "ItemArt_" + id
 	art.tooltip_text = String(e["name"])
@@ -957,6 +997,21 @@ func _bag_slot(e: Dictionary, size: float) -> Button:
 	label.offset_right = -4
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	slot.add_child(label)
+	var total := int(e.get("count", 1))
+	var quantity := mini(InventoryModule.MAX_STACK, total - stack_index * InventoryModule.MAX_STACK)
+	if total > 1:
+		var amount := Label.new()
+		amount.name = "SlotQuantity"
+		amount.text = "×%d" % quantity
+		amount.add_theme_font_size_override("font_size", 13)
+		amount.add_theme_constant_override("outline_size", 4)
+		amount.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		amount.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		slot.add_child(amount)
+		amount.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+		amount.offset_right = -4
+		amount.offset_left = -40
+		amount.offset_top = 2
 	var hot := int(e.get("hot", -1))
 	if hot >= 0:
 		var badge := Label.new()
@@ -975,10 +1030,14 @@ func _bag_slot(e: Dictionary, size: float) -> Button:
 		badge.position = Vector2(4, 4)
 		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		slot.add_child(badge)
-	slot.pressed.connect(select_bag_item.bind(id))
+	slot.pressed.connect(select_bag_item.bind(id, stack_index))
 	slot.focus_entered.connect(func() -> void:
-		if _bag_selected != id: select_bag_item(id))
+		if _bag_selected != id or _bag_selected_stack != stack_index: select_bag_item(id, stack_index))
 	return slot
+
+
+func _slot_name(id: String, stack_index: int) -> String:
+	return "Slot_" + id + ("_%d" % stack_index if stack_index > 0 else "")
 
 
 func _empty_slot(index: int, size: float) -> Panel:
@@ -997,7 +1056,7 @@ func _slot_size() -> float:
 	return clampf((width * 0.38 - 8.0 * (BAG_COLUMNS - 1)) / BAG_COLUMNS, 60.0, 86.0)
 
 
-## entries: [{id, name, text, hot (-1, 0 or 1)}]; capacity is the bag size (empty slots are drawn).
+## One entry per occupied slot, with its quantity and optional hotkey.
 func show_bag(entries: Array, capacity: int = -1) -> void:
 	var next_capacity := capacity if capacity > 0 else _bag_capacity
 	if bag_open() and entries == _bag_entries and next_capacity == _bag_capacity: return
@@ -1011,6 +1070,9 @@ func show_bag(entries: Array, capacity: int = -1) -> void:
 	var ids: Array = entries.map(func(e: Dictionary) -> String: return String(e["id"]))
 	if not ids.has(_bag_selected):
 		_bag_selected = String(ids[0]) if not ids.is_empty() else ""
+		_bag_selected_stack = 0
+	var selected_count := int(_bag_entry(_bag_selected).get("count", 1))
+	_bag_selected_stack = mini(_bag_selected_stack, ceili(float(selected_count) / InventoryModule.MAX_STACK) - 1)
 	_bag_scroll.stop_motion()
 	for child in _bag_list.get_children():
 		_bag_list.remove_child(child)
@@ -1018,11 +1080,14 @@ func show_bag(entries: Array, capacity: int = -1) -> void:
 	_bag_group = ButtonGroup.new()
 	var size := _slot_size()
 	for e: Dictionary in entries:
-		_bag_list.add_child(_bag_slot(e, size))
-	for i in range(entries.size(), maxi(_bag_capacity, entries.size())):
+		var stacks := ceili(float(e.get("count", 1)) / InventoryModule.MAX_STACK)
+		for index in stacks:
+			_bag_list.add_child(_bag_slot(e, size, index))
+	var used_slots := _bag_list.get_child_count()
+	for i in range(used_slots, _bag_capacity):
 		_bag_list.add_child(_empty_slot(i, size))
-	_bag_count.text = "%d / %d" % [entries.size(), maxi(_bag_capacity, entries.size())]
-	_bag_count.add_theme_color_override("font_color", UISkin.WARM if entries.size() >= _bag_capacity else UISkin.INK)
+	_bag_count.text = "%d / %d" % [used_slots, _bag_capacity]
+	_bag_count.add_theme_color_override("font_color", UISkin.WARM if used_slots >= _bag_capacity else UISkin.INK)
 	_show_bag_detail()
 	var was_open := bag_panel.visible
 	bag_panel.visible = true
@@ -1038,17 +1103,18 @@ func show_bag(entries: Array, capacity: int = -1) -> void:
 
 func _focus_bag_slot(id: String) -> void:
 	if not bag_open() or _bag_selected != id or not _bag_pending_drop.is_empty(): return
-	var slot := _bag_list.get_node_or_null("Slot_" + id) as Button
+	var slot := _bag_list.get_node_or_null(_slot_name(id, _bag_selected_stack)) as Button
 	if slot != null: slot.grab_focus()
 
 
-func select_bag_item(id: String) -> void:
+func select_bag_item(id: String, stack_index: int = 0) -> void:
 	if id != _bag_selected:
 		_cancel_drop()
 	_bag_selected = id
+	_bag_selected_stack = stack_index
 	for child in _bag_list.get_children():
 		if child is Button:
-			(child as Button).set_pressed_no_signal(child.name == "Slot_" + id)
+			(child as Button).set_pressed_no_signal(child.name == _slot_name(id, stack_index))
 	_show_bag_detail()
 
 
@@ -1093,6 +1159,8 @@ func _show_bag_detail() -> void:
 	var name_label := Label.new()
 	name_label.name = "BagDetailName"
 	name_label.text = String(entry["name"])
+	var quantity := int(entry.get("count", 1))
+	if quantity > 1: name_label.text += " ×%d" % quantity
 	name_label.theme_type_variation = "HeadingLabel"
 	name_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	name_label.custom_minimum_size.x = 140
@@ -1139,7 +1207,7 @@ func _show_bag_detail() -> void:
 			var shown := String(entry["short"]) if entry.has("short") else String(entry["name"])
 			b.pressed.connect(func() -> void:
 				_bag_pending_drop = id
-				_bag_drop_label.text = "丢弃「%s」？它会留在脚边的地上。" % shown
+				_bag_drop_label.text = ("丢弃 1 件「%s」？它会留在脚边的地上。" if quantity > 1 else "丢弃「%s」？它会留在脚边的地上。") % shown
 				_bag_drop_row.show()
 				_fit_bag.call_deferred())
 		else:
@@ -1448,14 +1516,14 @@ func show_list(head: String, rows: Array) -> void:
 		ach_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
 		ach_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
 		ach_panel.custom_minimum_size = Vector2(560, 0)
-		var back := UISkin.panel(16)
-		ach_panel.add_theme_stylebox_override("panel", back)
+		ach_panel.theme = NightMenuTheme.shared()
+		ach_panel.add_theme_stylebox_override("panel", NightMenuTheme.board(16))
 		var box := VBoxContainer.new()
 		box.add_theme_constant_override("separation", 8)
 		_ach_head = Label.new()
 		_ach_head.theme_type_variation = "HeadingLabel"
 		_ach_head.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		_ach_head.add_theme_color_override("font_color",UISkin.ACCENT)
+		_ach_head.add_theme_color_override("font_color", NightMenuTheme.CHALK)
 		box.add_child(_ach_head)
 		var scroll := TouchScroll.new()
 		scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -1468,11 +1536,13 @@ func show_list(head: String, rows: Array) -> void:
 		box.add_child(scroll)
 		var close := Button.new()
 		close.text = "关闭"
+		close.theme_type_variation = "QuietButton"
+		close.custom_minimum_size.y = 44
 		close.pressed.connect(func() -> void: ach_panel.visible = false)
 		box.add_child(close)
 		ach_panel.add_child(box)
 		UIArt.decorate(ach_panel)
-		$Root.add_child(ach_panel)
+		_add_menu_sheet(ach_panel)
 	if is_instance_valid(_ach_tabs): _ach_tabs.hide()
 	(_ach_list.get_parent() as TouchScroll).stop_motion()
 	if is_instance_valid(_list_extra):
@@ -1577,7 +1647,7 @@ func _center_list() -> void:
 
 ## The text opening runs while the game is paused. Each page can be advanced early.
 const OPENING_PAGE := 3.4
-## Rainy campus cover art. MenuPreview can replace it with the baked campus panorama.
+## After-hours corridor cover. MenuPreview can replace it with the baked campus panorama.
 func _build_menu_photo() -> void:
 	var pic := UIArt.view(preload("res://assets/ui/menu_key_art.jpg"), Vector2.ZERO)
 	pic.name = "MenuPhoto"
@@ -1633,13 +1703,13 @@ func show_import() -> void:
 		_import_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 		_import_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
 		_import_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
-		var back := UISkin.panel(14)
-		_import_panel.add_theme_stylebox_override("panel", back)
+		_import_panel.theme = NightMenuTheme.shared()
+		_import_panel.add_theme_stylebox_override("panel", NightMenuTheme.board(14))
 		var box := VBoxContainer.new()
 		box.add_theme_constant_override("separation", 8)
 		var head := Label.new()
 		head.text = "导入旧版存档"
-		head.modulate = Color(1.0, 0.9, 0.55)
+		head.theme_type_variation = "HeadingLabel"
 		box.add_child(head)
 		_import_scroll = TouchScroll.new()
 		_import_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -1666,6 +1736,7 @@ func show_import() -> void:
 		var go := Button.new()
 		go.name = "ImportGo"
 		go.text = "导入并开始"
+		go.theme_type_variation = "PrimaryButton"
 		go.custom_minimum_size.y = 44
 		go.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		go.pressed.connect(func() -> void: legacy_import_requested.emit(_import_text.text))
@@ -1678,7 +1749,7 @@ func show_import() -> void:
 		row.add_child(close)
 		box.add_child(row)
 		_import_panel.add_child(box)
-		$Root.add_child(_import_panel)
+		_add_menu_sheet(_import_panel)
 	_import_msg.text = ""
 	_import_panel.visible = true
 	_import_scroll.scroll_vertical = 0
@@ -2291,7 +2362,7 @@ var _ending_art: TextureRect
 func set_wuda_armed(armed: bool, tell: bool = false) -> void:
 	%SchoolName.modulate=Color("#cdbb86") if armed else Color.WHITE
 	if tell:
-		%Description.text="……你想起来了：你家就住在珞珈山下。" if armed else "……还是当个普通的转学生吧。"
+		menu_screen.show_memory("……你想起来了：你家就住在珞珈山下。" if armed else "……还是当个普通的转学生吧。")
 
 
 func set_ending_wake(shown: bool) -> void:
@@ -2392,7 +2463,7 @@ var records_panel: RecordsPanel
 func ensure_records(store: RunRecords, rooms: Dictionary) -> RecordsPanel:
 	if records_panel == null:
 		records_panel = RecordsPanel.new(store, rooms)
-		$Root.add_child(records_panel)
+		_add_menu_sheet(records_panel)
 	records_panel.records = store
 	return records_panel
 
@@ -2406,7 +2477,7 @@ func show_results(m: Dictionary, opts: Dictionary = {}) -> void:
 	if results_panel == null:
 		results_panel = ResultsPanel.new()
 		results_panel.sound.connect(func(b: String) -> void: grade_sound.emit(b))
-		$Root.add_child(results_panel)
+		_add_menu_sheet(results_panel)
 	results_panel.open(m, opts)
 
 
@@ -2498,6 +2569,7 @@ func show_choice(text: String, labels: Array, cancellable: bool = true, illustra
 	if notes_open(): notes_panel.hide()
 	if is_instance_valid(map_panel): map_panel.hide()
 	if is_instance_valid(selection_panel): selection_panel.hide()
+	choice_panel.theme = NightMenuTheme.shared() if _mode in ["menu", "pause"] else null
 	_choice_scroll.stop_motion()
 	_paper_read = false
 	if is_instance_valid(_paper_progress): _paper_progress.hide()
@@ -2526,6 +2598,8 @@ func show_choice(text: String, labels: Array, cancellable: bool = true, illustra
 	_choice_cancel.visible = cancellable
 	_choice_scroll.scroll_vertical = 0
 	choice_panel.visible = true
+	if choice_panel.theme != null and _choice_box.get_child_count() > 0:
+		(_choice_box.get_child(0) as Button).grab_focus()
 	_choice_refit = false
 	_fit_choice()
 
@@ -2739,7 +2813,7 @@ func paper_directions() -> Dictionary:
 	return _paper_pad.value() if is_instance_valid(_paper_pad) and _paper_pad.is_visible_in_tree() else {}
 
 
-func show_paper_time(seconds: float) -> void:
+func show_paper_time(seconds: float, total_seconds: float = PaperPlaneModule.READ) -> void:
 	_paper_read = true
 	if is_instance_valid(_choice_timer_label): _choice_timer_label.hide()
 	if not is_instance_valid(_paper_progress):
@@ -2747,7 +2821,7 @@ func show_paper_time(seconds: float) -> void:
 		_paper_progress.show_percentage = false
 		_paper_progress.custom_minimum_size.y = 12
 		_choice_text.get_parent().add_child(_paper_progress)
-	_paper_progress.max_value = PaperPlaneModule.READ
+	_paper_progress.max_value = total_seconds
 	_paper_progress.value = maxf(seconds,0)
 	_paper_progress.show()
 
@@ -2799,6 +2873,7 @@ func set_mode(mode: String) -> void:
 		hide_terminal()
 	menu.visible = mode == "menu"
 	pause_panel.visible = mode == "pause"
+	_sync_menu_sheets()
 	_refresh_play_controls()
 	clear_touch()
 	if is_instance_valid(menu_preview):

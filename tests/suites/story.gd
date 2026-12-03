@@ -383,6 +383,7 @@ func _test_paper_rules() -> void:
 	check(d.take_events().any(func(x: Dictionary) -> bool: return x["kind"] == "kill" and x["source"] == "paper_sender"), "4 s later the paper sender comes")
 	var ok := PaperPlaneModule.new(rooms)
 	ok.reset()
+	ok.roll(2)
 	ok.set_context(dctx)
 	ok.start("danger")
 	for _i in 25:
@@ -401,8 +402,12 @@ func _test_paper_rules() -> void:
 	check(accepted.take_events().any(func(item: Dictionary) -> bool: return item["kind"] == "kill"), "leaving after picking up the dangerous letter still carries the consequence")
 	ok.fold()
 	check(ok.phase() == "aim", "folded, it has to be aimed")
-	var w: Dictionary = dspot["w"]
+	var w := ok.window_of(de)
 	var to: Vector2 = w["p"] - Vector2(float(dctx["x"]), float(dctx["y"]))
+	dctx["ang"] = atan2(to.y, to.x) + PI
+	ok.set_context(dctx)
+	ok.use_here()
+	check(ok.phase() == "aim", "the paper stays folded when facing away from its delivery window")
 	dctx["ang"] = atan2(to.y, to.x)
 	ok.set_context(dctx)
 	ok.use_here()
@@ -460,7 +465,7 @@ func _test_investigation_rules() -> void:
 	# Supply box: only at its place, only after the note, once.
 	var site := String(inv.supply["site"])
 	var other := "canteen1" if site == "guard1" else "guard1"
-	inv.set_context({"day": 1, "place": "x", "has_coin": true, "has_pill": false, "bag_full": false})
+	inv.set_context({"day": 1, "place": "x", "has_coin": true, "can_take_pill": true})
 	check(not inv.supply_offer(other) and inv.supply_offer(site) and _of_kind(inv.take_events(), "choice").size() == 1, "the supply offer appears only at its own place")
 	inv.choose(1)
 	var took := inv.take_events()
@@ -468,7 +473,7 @@ func _test_investigation_rules() -> void:
 	check(not inv.supply_offer(site), "the box is empty afterwards")
 	var full := InvestigationModule.new()
 	full.reset()
-	full.set_context({"day": 1, "bag_full": true})
+	full.set_context({"day": 1, "can_take_pill": false})
 	full.record("notice", "n", "事实")
 	full.supply_offer(String(full.supply_site()["site"]))
 	full.take_events()

@@ -1,15 +1,9 @@
 name: LAN cooperation
+run-name: 'PR #${{ github.event.number }}'
 
 on:
-  push:
-    branches: [main, 'plan/lan-*', 'feat/remote-*']
   pull_request:
-  workflow_dispatch:
-    inputs:
-      soak:
-        description: Run the 30-minute four-process impaired-network diagnostic fixture
-        type: boolean
-        default: false
+    types: [opened, reopened, ready_for_review, synchronize, converted_to_draft]
 
 permissions:
   contents: read
@@ -21,10 +15,15 @@ concurrency:
 jobs:
   authority:
     name: LAN authority and ENet
+    if: github.event.pull_request.draft == false
+    outputs:
+      tree: ${{ steps.source.outputs.tree }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+      - id: source
+        run: echo "tree=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
       - uses: ./.github/actions/setup-godot
       - run: python tools/lan_manifest.py --check
       - run: python tools/test_android_network.py
@@ -56,6 +55,7 @@ jobs:
 
   interface:
     name: LAN interface (${{ matrix.renderer }}, ${{ matrix.display }})
+    if: github.event.pull_request.draft == false
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
@@ -103,6 +103,10 @@ jobs:
       LP_NUM_THREADS: '4'
     steps:
       - uses: actions/checkout@v4
+      - name: Verify source tree ${{ needs.authority.outputs.tree }}
+        env:
+          TESTED_TREE: ${{ needs.authority.outputs.tree }}
+        run: test "$(git rev-parse 'HEAD^{tree}')" = "$TESTED_TREE"
       - uses: ./.github/actions/setup-godot
         with:
           templates: 'true'
@@ -130,7 +134,7 @@ jobs:
 
   soak:
     name: LAN 30-minute diagnostic soak
-    if: github.event_name == 'workflow_dispatch' && inputs.soak
+    if: contains(github.event.pull_request.labels.*.name, 'lan-soak')
     needs: authority
     runs-on: ubuntu-24.04
     timeout-minutes: 45

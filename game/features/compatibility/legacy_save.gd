@@ -48,9 +48,13 @@ static func plan(d: Variant, known_rooms: Dictionary, known_items: Dictionary, t
 		out[k] = clampf(float(v) if _num(v) else 0.0, float(LIMITS[k][0]), float(LIMITS[k][1]))
 	var bag: Array = []
 	var raw: Variant = s.get("bag", [])
+	var mods: Variant = s.get("mods")
+	var kid: Variant = mods.get("wuda-kid") if mods is Dictionary else null
+	var flag: Variant = kid.get("on", false) if kid is Dictionary else false
+	var capacity := InventoryModule.DEFAULT_CAPACITY + int(bool(flag) if flag is bool or _num(flag) else false)
 	if raw is Array:
 		for id: Variant in raw:
-			if id is String and known_items.has(id) and bag.size() < 8:
+			if id is String and known_items.has(id) and bag.size() < capacity:
 				bag.append(id)
 			else:
 				(out["dropped"] as Array).append(str(id))

@@ -10,6 +10,7 @@ var reserved := false
 var checks := 0
 var failures := 0
 var last_authority := Vector3.ZERO
+var held_field_snapshot: Dictionary = {}
 
 
 func _initialize() -> void:
@@ -58,6 +59,9 @@ func run() -> void:
 	network = app.lan.network
 	network.room_changed.connect(room_changed)
 	network.motion_received.connect(motion)
+	if not hosting:
+		network.snapshot_received.disconnect(app.lan._snapshot)
+		network.snapshot_received.connect(_hold_field_snapshot)
 	network.snapshot_received.connect(func(data: Dictionary) -> void: preload("res://tests/support/exam_participant.gd").advance(network, data, app))
 	var reason := network.host("walking","host",port) if hosting else network.join("127.0.0.1:%d" % port,"guest-1")
 	check(reason.is_empty(),"real ENet connection starts")
@@ -91,6 +95,8 @@ func run() -> void:
 			for actor: CooperativeActor in network.simulation.actors.values():
 				actor.bag().add("phone")
 				actor.bag().add("pen")
+				actor.bag().add("pill")
+				actor.bag().add("pill")
 				actor.bag().take_notices()
 				network.simulation.travel(actor,"out",{"position":[76.,.05,74.],"yaw":0.,"pitch":0.})
 		while app.session.world_id != "out" and Time.get_ticks_msec()<deadline: await physics_frame
@@ -223,36 +229,97 @@ func walk() -> void:
 	await _drive_with_touch()
 
 
+# A resident doorway can be presented by motion before the next reliable inventory.
+# Hold the first outdoor baselines until the guest opens the bag in that interval.
+func _hold_field_snapshot(data: Dictionary) -> void:
+	if data["session"]["world_id"] == "out":
+		held_field_snapshot = data
+	else:
+		app.lan._snapshot(data)
+
+
+func _wait_for_guest(condition: Callable, label: String) -> bool:
+	var deadline := Time.get_ticks_msec() + 15000
+	while not condition.call() and app.lan.playing() and Time.get_ticks_msec() < deadline:
+		await process_frame
+	var reached := bool(condition.call())
+	check(reached, label)
+	if not reached:
+		print("GUEST STATE: ", {"snapshot": app.lan.current.get("snapshot"), "world": app.session.world_id,
+			"scene": app.lan.current.get("scene"), "items": app.lan.current.get("items"), "bag_open": app.ui.bag_open()})
+	return reached
+
+
+func _press_bag_button(button_name: String) -> bool:
+	var button := app.ui.bag_panel.find_child(button_name, true, false) as Button
+	var available := button != null and button.is_visible_in_tree() and not button.disabled
+	check(available, "the guest can press %s in the open bag" % button_name)
+	if available: button.pressed.emit()
+	return available
+
+
 func _check_local_windows() -> void:
 	app.ui.set_touch_enabled(true)
 	app._open_bag()
-	await process_frame
-	app.ui.select_bag_item("pen")
-	var drop := app.ui.bag_panel.find_child("Drop_pen", true, false) as Button
-	check(drop != null, "the guest can select an item from the real replicated inventory")
-	if drop != null:
-		drop.pressed.emit()
-		var snapshot := network._last_snapshot
-		await create_timer(1.1).timeout
-		check(network._last_snapshot > snapshot and app.ui._bag_drop_row.visible,
-			"the pending discard survives repeated authoritative inventory updates")
-		app.lan.send("hot", {"index": 0, "item": "phone"})
-		var until := Time.get_ticks_msec() + 4000
-		while app.items().hot[0] != "phone" and Time.get_ticks_msec() < until: await physics_frame
-		check(app.items().hot[0] == "phone" and app.ui._bag_pending_drop == "pen", "changing a different item preserves the current discard")
-		(app.ui.bag_panel.find_child("BagConfirmDrop", true, false) as Button).pressed.emit()
-		until = Time.get_ticks_msec() + 4000
-		while app.items().has("pen") and Time.get_ticks_msec() < until: await physics_frame
-		check(not app.items().has("pen") and app.ui.bag_open(), "confirming the discard removes that item through the host and keeps the bag open")
-	app._use_item("phone")
-	var deadline := Time.get_ticks_msec() + 5000
-	while not app.phone_open() and Time.get_ticks_msec() < deadline: await physics_frame
-	check(app.phone_open(), "the server response opens the phone")
-	if not app.phone_open(): return
+	check(app.ui.bag_open() and app.lan.current["session"]["world_id"] == "teach1"
+		and app.ui.bag_panel.find_child("Slot_pill", true, false) == null,
+		"the guest opens the bag outdoors before the reliable inventory arrives")
+	await _wait_for_guest(func() -> bool: return not held_field_snapshot.is_empty(), "the reliable outdoor baseline arrives over ENet")
+	network.snapshot_received.disconnect(_hold_field_snapshot)
+	network.snapshot_received.connect(app.lan._snapshot)
+	if not held_field_snapshot.is_empty():
+		app.lan._snapshot(held_field_snapshot)
+		held_field_snapshot = {}
+
+	var has_inventory := func() -> bool:
+		var items: Dictionary = app.lan.current["items"]
+		return app.lan.current["session"]["world_id"] == "out" and items.has_all(["pen", "phone", "pill"]) and app.items().count("pill") == 2
+	if not await _wait_for_guest(has_inventory, "the guest receives the outdoor items with their individual UIDs"):
+		app._close_bag()
+		return
+	var pill_slot := app.ui.bag_panel.find_child("Slot_pill", true, false) as Button
+	var amount := pill_slot.get_node_or_null("SlotQuantity") as Label if pill_slot != null else null
+	check(app.ui.bag_open() and amount != null and amount.is_visible_in_tree() and amount.text == "×2"
+		and app.ui.bag_panel.find_child("Slot_pill_1", true, false) == null,
+		"the already open bag refreshes with one visible two-pill stack")
+	if not _press_bag_button("Slot_pen") or not _press_bag_button("Drop_pen"):
+		app._close_bag()
+		return
+	var snapshot: int = app.lan.current["snapshot"]
+	await _wait_for_guest(func() -> bool: return int(app.lan.current["snapshot"]) > snapshot, "a fresh baseline reaches the open discard confirmation")
+	check(app.ui._bag_drop_row.is_visible_in_tree() and app.ui.bag_selected() == "pen",
+		"the selected pen and its discard confirmation survive the refresh")
+	app.lan.send("hot", {"index": 0, "item": "phone"})
+	await _wait_for_guest(func() -> bool: return app.items().hot[0] == "phone", "the host updates a different item's hotkey")
+	check(app.ui._bag_pending_drop == "pen", "changing a different item preserves the current discard")
+	if not _press_bag_button("BagConfirmDrop"):
+		app._close_bag()
+		return
+	await _wait_for_guest(func() -> bool: return not app.items().has("pen"), "confirming the discard removes that item through the host")
+	check(app.ui.bag_open(), "confirming the discard keeps the bag open")
+
+	var first_pill: String = app.lan.current["items"].get("pill", "")
+	if not _press_bag_button("Slot_pill") or not _press_bag_button("Drop_pill") or not _press_bag_button("BagConfirmDrop"):
+		app._close_bag()
+		return
+	var dropped_one := func() -> bool:
+		var next_pill: String = app.lan.current["items"].get("pill", "")
+		var ground: Array = app.lan.current["session"]["modules"]["items.bag"]["data"]["ground"]
+		var pills := ground.filter(func(e: Dictionary) -> bool: return e.get("id") == "pill")
+		return not first_pill.is_empty() and not next_pill.is_empty() and next_pill != first_pill and app.items().count("pill") == 1 \
+			and pills.size() == 1 and pills[0].get("uid") == first_pill
+	await _wait_for_guest(dropped_one, "confirming a stacked discard over ENet drops one UID and exposes the next pill")
+	pill_slot = app.ui.bag_panel.find_child("Slot_pill", true, false) as Button
+	check(app.ui.bag_selected() == "pill" and pill_slot != null and pill_slot.button_pressed and not pill_slot.has_node("SlotQuantity"),
+		"the selected stack stays visible and shows one remaining pill")
+	if not _press_bag_button("Slot_phone") or not _press_bag_button("Item_phone_-1"):
+		app._close_bag()
+		return
+	if not await _wait_for_guest(app.phone_open, "using the visible phone opens it through the host"): return
 	app._phone_select("wireless")
-	var snapshot := network._last_snapshot
-	await create_timer(.6).timeout
-	check(network._last_snapshot > snapshot and app.phone_open() and app.phone().page == "wireless", "snapshot refresh keeps the phone and its current page open")
+	snapshot = int(app.lan.current["snapshot"])
+	await _wait_for_guest(func() -> bool: return int(app.lan.current["snapshot"]) > snapshot, "a fresh baseline reaches the open phone")
+	check(app.phone_open() and app.phone().page == "wireless", "snapshot refresh keeps the phone and its current page open")
 	var state := app.anomaly().an.duplicate(true)
 	app.anomaly().an["active"] = true
 	app.lan._present(0.0)

@@ -31,10 +31,21 @@ var events: Array = []
 
 var _c: Dictionary = {}
 var _rooms: Dictionary = {}
+var _inventory: InventoryModule
+var _kid: WudaKidModule
 
 
-func _init(rooms: Dictionary = {}) -> void:
+func _init(rooms: Dictionary = {}, inventory: InventoryModule = null, kid: WudaKidModule = null) -> void:
 	_rooms = rooms
+	_inventory = inventory
+	_kid = kid
+	if _inventory != null: _inventory.item_depleted.connect(_item_depleted)
+
+
+func _item_depleted(id: String) -> void:
+	if treat != null and id == "medkit":
+		treat = null
+		_say("急救包已经不在身边，包扎已取消。")
 
 
 func module_id() -> StringName:
@@ -90,12 +101,17 @@ func _say(text: String) -> void:
 	_emit("notice", {"text": text})
 
 
+func _perk_factor(delta: float) -> float:
+	return _kid.factor(delta) if _kid != null else 1.0
+
+
 func speed_mul() -> float:
+	var movement := _perk_factor(0.05)
 	if injury >= 60.0:
-		return 0.8
+		return 0.8 * movement
 	if injury >= 25.0:
-		return 0.9
-	return 1.0
+		return 0.9 * movement
+	return movement
 
 
 func can_run() -> bool:
@@ -103,7 +119,7 @@ func can_run() -> bool:
 
 
 func stamina_cap_drop() -> float:
-	return injury * STAM_PER
+	return injury * STAM_PER * _perk_factor(-0.2)
 
 
 func busy() -> bool:
@@ -111,10 +127,11 @@ func busy() -> bool:
 
 
 func hurt(n: float, why: String) -> void:
-	injury = clampf(injury + n, 0.0, 100.0)
+	var amount := n * _perk_factor(-0.15) if n > 0.0 else n
+	injury = clampf(injury + amount, 0.0, 100.0)
 	rest_t = 0.0
 	_emit("hurt_fx")
-	_emit("fact", {"what": "injury", "amount": n, "total": injury, "source": why})
+	_emit("fact", {"what": "injury", "amount": amount, "total": injury, "source": why})
 	if injury >= 100.0:
 		_emit("kill", {"msg": "我摔得太重，爬不起来了。", "fx": "campus_fall", "source": "campus_fall"})
 
@@ -168,7 +185,8 @@ func vault() -> bool:
 	if injury >= NO_RUN:
 		_say("我：腿使不上劲，翻不过去。")
 		return false
-	if float(_c.get("stam", 100.0)) < VAULT_COST:
+	# The stamina event carries the base cost; SchoolModule applies the same factor on settlement.
+	if float(_c.get("stam", 100.0)) < VAULT_COST * _perk_factor(-0.2):
 		_say("我：喘不过气来，先歇一下。")
 		return false
 	_emit("stamina", {"amount": -VAULT_COST})
@@ -185,14 +203,19 @@ func eye_drop() -> float:
 	return minf(8.0 if fall["kind"] == "roof" else 3.2, t * t * 4.9)
 
 
+func treatment_seconds() -> float:
+	return MEDKIT_TIME * _perk_factor(-0.2)
+
+
 func use_medkit() -> bool:
+	if _inventory == null or not _inventory.has("medkit"): return false
 	if injury <= 0.0:
 		_say("我：我没有受伤。")
 		return false
 	if treat != null:
 		return true
 	treat = {"t": 0.0}
-	_say("我：我蹲下来包扎。（4 秒，别动）")
+	_say("我：我蹲下来包扎。（%s 秒，别动）" % String.num(treatment_seconds(), 1).trim_suffix(".0"))
 	return true
 
 
@@ -256,16 +279,16 @@ func tick(dt: float) -> void:
 			_say("我：包扎到一半被打断了。")
 			return
 		treat["t"] = float(treat["t"]) + dt
-		if float(treat["t"]) >= MEDKIT_TIME:
+		if float(treat["t"]) >= treatment_seconds():
 			treat = null
+			if _inventory == null or not _inventory.remove("medkit"): return
 			var before := injury
-			injury = maxf(0.0, injury - MEDKIT)
-			_emit("remove", {"id": "medkit"})
+			injury = maxf(0.0, injury - MEDKIT * _perk_factor(0.2))
 			_emit("fact", {"what": "treated", "from": before, "to": injury})
 			_say("我：包扎好了。" + ("还疼，但能走了。" if injury >= 25.0 else "好多了。"))
 		return
 	if injury > 0.0 and injury < 25.0:
 		var safe := not bool(_c.get("moving", false)) and not bool(_c.get("locked", false)) and not bool(_c.get("anomaly", false))
 		rest_t = rest_t + dt if safe else 0.0
-		if rest_t >= REST_AFTER:
+		if rest_t >= REST_AFTER * _perk_factor(-0.2):
 			injury = maxf(0.0, injury - REST_RATE * dt)

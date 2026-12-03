@@ -24,6 +24,11 @@ var events: Array = []
 
 var _rng := RandomNumberGenerator.new()
 var _c: Dictionary = {}
+var _kid: WudaKidModule
+
+
+func _init(kid: WudaKidModule = null) -> void:
+	_kid = kid
 
 
 func module_id() -> StringName:
@@ -88,6 +93,8 @@ func restore(data: Dictionary) -> void:
 			var target := 60.0 if k == "download" else clampf(float(q.get("target", 0.0)), 0.0, 600.0)
 			if k == "download" or target >= 180.0:
 				d[k] = {"status": q["status"], "target": target, "elapsed": clampf(float(q.get("elapsed", 0.0)), 0.0, target)}
+				if k == "wireless" and q.has("run_seconds"):
+					d[k]["run_seconds"] = clampf(float(q["run_seconds"]), 0.0, float(d[k]["elapsed"]))
 				if d[k]["status"] == "complete" and float(d[k]["elapsed"]) < target:
 					d[k]["status"] = "paused"
 	d["network"] = bool(src.get("network", false)) and d["wireless"]["status"] == "complete"
@@ -178,6 +185,19 @@ func toggle_wireless() -> void:
 	_emit("save")
 
 
+func _factor(change: float) -> float:
+	return _kid.factor(change) if _kid != null else 1.0
+
+
+func task_remaining(task: String) -> float:
+	var state: Dictionary = device[task]
+	return maxf(0.0, float(state["target"]) - float(state["elapsed"])) * _factor(-.25 if task == "wireless" else -.15)
+
+
+func wireless_remaining() -> float:
+	return task_remaining("wireless")
+
+
 func toggle_download() -> void:
 	if not available() or not bool(device["network"]):
 		return
@@ -194,7 +214,10 @@ func tick(dt: float, advance_shared: bool = true) -> void:
 	acquire()
 	var held := bool(_c.get("held", false))
 	var computer := held and connected_computer()
-	for e: String in PhoneEnergy.advance(device, dt, {"held": held, "tech": bool(_c.get("tech", false)), "classroom": held and bool(_c.get("classroom", false)), "computer": computer}):
+	var energy := {"held": held, "tech": bool(_c.get("tech", false)), "classroom": held and bool(_c.get("classroom", false)), "computer": computer,
+		"wireless_speed": 1.0 / _factor(-.25), "download_speed": 1.0 / _factor(-.15),
+		"drain_factor": _factor(-.15), "charge_factor": _factor(.15)}
+	for e: String in PhoneEnergy.advance(device, dt, energy):
 		match e:
 			"wirelessSignal":
 				_emit("reveal")

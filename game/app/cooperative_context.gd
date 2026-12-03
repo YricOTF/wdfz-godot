@@ -17,6 +17,7 @@ static func base(a: CooperativeActor) -> Dictionary:
 	var meal := false
 	for m: Array in CampusData.campus().get("meals", []):
 		if s.tsec >= float(m[0]) and s.tsec < float(m[1]): meal = true
+	var kid := a.wuda_kid()
 	var ctx := {"cooperative": true, "rest_cool": a.rest_cool, "scene": a.location(), "world_id": a.location(), "x": w.x, "y": w.y, "w": w, "height": float(a.pose["position"][1]),
 		"ang": CampusGeometry.ang_from_yaw(float(a.pose["yaw"])), "pitch": float(a.pose["pitch"]), "tsec": s.tsec, "day": s.day,
 		"clock": clock, "game_clock": clock, "dead": a.fate().dead, "diff": a.fate().diff,
@@ -31,6 +32,7 @@ static func base(a: CooperativeActor) -> Dictionary:
 		"inspection_quiet": inspection_pending or inspection_upcoming or float(s.inspection.get("calm", 0)) > 0,
 		"reading_counterfoil": s.seat_card.reading(a.location(), s.active_seconds),
 		"gate_n_map": CampusData.campus().get("gates", {}).get("n", {"x": 514, "y": 95}), "bound_x1": 830.0,
+		"reaction_window_mul": kid.reaction_window_mul(), "action_cooldown_mul": kid.action_cooldown_mul(), "operation_duration_mul": kid.factor(-0.15),
 		"closed": [], "drain_mul": 1.0, "has_key": a.bag().has("key"), "torch": a.bag().torch_on, "hotwire": a.talent().has("drive"),
 		"enter_cool": a.enter_cool, "tile": CampusGeometry.tile_at(room, w) if room != null else "",
 		"on_field": s.on_field(a.location(), w), "in_classroom": in_classroom, "in_lift": a.location() in ElevatorModule.RIDE_ROOMS,
@@ -50,6 +52,7 @@ static func base(a: CooperativeActor) -> Dictionary:
 	var north: Dictionary = ctx["gate_n_map"]
 	ctx["gate_n"] = Vector2(float(north["x"]) * 2, float(north["y"]) * 2)
 	var days := a.feature(&"school.days") as DayModule
+	ctx["vital_drain_mul"] = s.vital_drain_mul()
 	ctx["drain_mul"] = days.drain_mul(s.day, s.tsec)
 	ctx["closed"] = DayModule.CLOSED.duplicate() if days.today(s.day, s.tsec) == "occupied" else []
 	ctx["piano_closed"] = days.closed("piano", s.day, s.tsec)
@@ -66,7 +69,8 @@ static func patrol(a: CooperativeActor, common: Dictionary = {}) -> Dictionary:
 	if room != null and not CampusData.rules().is_stairwell(a.location()) and a.location() != "bell1": height = 0.0
 	c.merge({"fy": height, "at_seat": s.at_my_seat(a.location(), c["w"]), "excused": s.permit(), "on_leave": s.on_leave(), "playing": not a.fate().over(),
 		"inspection_room": String(cur.get("room", "")), "calm": float(s.inspection.get("calm", 0)), "calm_room": String(s.inspection.get("calm_room", "")),
-		"has_seal": a.bag().has("seal"), "active_seconds": s.active_seconds, "car_chase": false}, true)
+		"has_seal": a.bag().has("seal"), "active_seconds": s.active_seconds, "car_chase": false,
+		"chase_speed_mul": a.wuda_kid().factor(-0.08)}, true)
 	return c
 
 
@@ -82,7 +86,7 @@ static func investigation(a: CooperativeActor, common: Dictionary = {}, reading:
 		c["exchange_goal"] = (a.feature(&"story.exchange") as ExchangeModule).notebook_goal()
 	for floor_id: int in FacilitiesModule.BLUEPRINT_FLOORS:
 		if not f.portal["blueprints"].has(floor_id): left.append(floor_id)
-	c.merge({"place": a.school().place_name(a.location(), float(a.pose["position"][1])), "has_phone": a.bag().has("phone"), "has_coin": a.bag().has("coin"), "has_pill": a.bag().has("pill"), "bag_full": a.bag().bag.size() >= a.bag().capacity(),
+	c.merge({"place": a.school().place_name(a.location(), float(a.pose["position"][1])), "has_phone": a.bag().has("phone"), "has_coin": a.bag().has("coin"), "can_take_pill": a.bag().can_add("pill"),
 		"reader": a.own_seat,
 		"paper_goal": a.school().seat_card.gate_goal(),
 		"paper_debt": a.school().seat_card.outstanding(),

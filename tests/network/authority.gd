@@ -50,6 +50,7 @@ func place(a: CooperativeActor, world: String, at: Vector2) -> void:
 
 
 func run() -> void:
+	await starting_gifts()
 	await fresh()
 	transactions()
 	transport_ordering()
@@ -57,9 +58,13 @@ func run() -> void:
 	await fresh()
 	personal_rest()
 	await fresh()
+	stack_transactions()
+	await fresh()
 	persistence()
 	await fresh()
 	patrol_responsibility()
+	await fresh()
+	patrol_last_target()
 	await fresh()
 	anomaly_continuity()
 	await fresh()
@@ -80,6 +85,42 @@ func run() -> void:
 	await process_frame
 	print("LAN AUTHORITY: %d checks, %d failures" % [checks, failures])
 	quit(1 if failures else 0)
+
+
+func starting_gifts() -> void:
+	var room := CooperativeRoom.new()
+	room.add_member("a", "host", true, true)
+	room.add_member("b", "guest")
+	room.add_member("c", "guest")
+	for id: String in room.members: room.ready(id, true, "tech")
+	room.begin("gift-fixture")
+	for id: String in room.members: room.loaded(id)
+	sim = CooperativeSimulation.new()
+	root.add_child(sim)
+	# With this seed the second member wins the natural chance and the third misses.
+	sim.setup(room, 23)
+	var host := sim.actor("a")
+	var guest := sim.actor("b")
+	var other := sim.actor("c")
+	check((host.feature(&"story.wuda_kid") as WudaKidModule).via == "menu" and (guest.feature(&"story.wuda_kid") as WudaKidModule).via == "chance" and not other.bag().has("torch"), "each player's menu unlock or natural roll grants only their own flashlight")
+	for actor: CooperativeActor in [host, guest]:
+		check(actor.bag().hot[0] == "torch" and actor.bag().has("phone") and actor.talent().id == "tech", "the light is equipped alongside the selected talent and its equipment")
+	var guest_uid := String(sim.state_for("b").items.torch)
+	check(not guest_uid.is_empty() and guest_uid != sim.state_for("a").items.torch, "the authority assigns distinct usable flashlights")
+	sim.gameplay.personal(guest, 3)
+	room.disconnect_member("b")
+	sim.gameplay.personal(guest, 6)
+	room.reconnect("b")
+	var gift := guest.feature(&"story.wuda_kid") as WudaKidModule
+	check(not gift.told and is_equal_approx(gift.t, 3), "the personal reminder waits for connected play")
+	sim.gameplay.personal(guest, 3)
+	sim.gameplay.personal(guest, 6)
+	check(gift.told and guest.events.filter(func(e: Dictionary) -> bool: return e.get("text") == WudaKidModule.LINE).size() == 1 and not host.events.any(func(e: Dictionary) -> bool: return e.get("text") == WudaKidModule.LINE), "the six-second reminder appears once and only to its owner")
+	check(sim.inventory.drop(guest, "torch"), "the owner can drop their starting flashlight")
+	var checkpoint := sim.capture()
+	check(CooperativeValidation.validate(checkpoint).is_empty(), "the gifted team's checkpoint is valid")
+	sim.restore(checkpoint)
+	check(not guest.bag().has("torch") and gift.told and sim.inventory.ground.any(func(e: Dictionary) -> bool: return e.uid == guest_uid), "restoring keeps the same dropped instance and does not repeat the grant or reminder")
 
 
 func transactions() -> void:
@@ -117,6 +158,94 @@ func transactions() -> void:
 	sim.inventory.reconcile(a)
 	check(sim.inventory.ground.size() == InventoryModule.GROUND_MAX and sim.inventory.stash.size() == held.size() - 1, "protected overflow returns when a slot opens")
 	check(CooperativeValidation.validate(sim.capture()).is_empty(), "overflow ownership save validates")
+
+
+func stack_transactions() -> void:
+	var a := sim.actor("a")
+	var b := sim.actor("b")
+	b.pose = a.pose.duplicate(true)
+	a.bag().add("key")
+	sim.inventory.reconcile(a)
+	var legacy := sim.capture()
+	for person: Dictionary in legacy.actors.values():
+		person.session.modules["items.bag"].data.erase("counts")
+	var key_uid: String = sim.inventory.owners[a.id]["key"]
+	check(CooperativeValidation.validate(legacy).is_empty(), "old cooperative saves without counts retain their single-instance format")
+	sim.restore(legacy)
+	check(a.bag().count("key") == 1 and sim.inventory.current_uid(a.id, "key") == key_uid, "restoring an old save preserves the key and its original UID")
+	for i in 3: a.bag().add("pill")
+	b.bag().add("pill")
+	sim.inventory.reconcile(a)
+	sim.inventory.reconcile(b)
+	var initial: Array = sim.inventory.owners[a.id]["pill"].duplicate()
+	var other := sim.inventory.current_uid(b.id, "pill")
+	check(initial.size() == 3 and sim.state_for(a.id)["items"]["pill"] == initial[0], "a stack exposes one selectable UID while retaining three distinct units")
+	var packet := {"epoch": sim.room.epoch, "scene": a.scene_version, "seq": 20, "action": "give", "item": "pill", "uid": initial[0], "to": b.id}
+	check(sim.command(a.id, packet).get("ok", false) and sim.command(a.id, packet).get("ok", false), "repeating an acknowledged stacked transfer returns its receipt")
+	check(a.bag().count("pill") == 2 and b.bag().count("pill") == 2 and sim.inventory.owners[b.id]["pill"] == [other, initial[0]], "giving into an existing stack moves exactly the advertised unit")
+	check(not command(a, "give", {"item": "pill", "uid": initial[0], "to": b.id}).get("ok", false) and not command(a, "drop", {"item": "pill", "uid": initial[0]}).get("ok", false), "a new command with an already moved UID cannot give or drop the next unit")
+	var data := sim.capture()
+	check(CooperativeValidation.validate(data).is_empty(), "a checkpoint with stacked UID arrays passes validation")
+	var corrupt := data.duplicate(true)
+	corrupt["items"]["owners"][b.id]["pill"][1] = initial[1]
+	check(not CooperativeValidation.validate(corrupt).is_empty(), "a duplicate UID across two stacks is rejected")
+	corrupt = data.duplicate(true)
+	corrupt["items"]["owners"][a.id]["pill"].pop_back()
+	check(not CooperativeValidation.validate(corrupt).is_empty(), "a missing unit in the UID list is rejected")
+	sim.restore(data)
+	check(sim.inventory.current_uid(a.id, "pill") == initial[1] and a.bag().count("pill") == 2, "restoring a stack preserves the next usable UID")
+	a.bag().set_hot(0,"pill")
+	check(command(a, "item", {"item": "pill", "uid": initial[1]}).get("ok", false) and a.bag().hot[0] == "pill", "using one unit preserves a nonempty quick slot")
+	check(not command(a, "item", {"item": "pill", "uid": initial[1]}).get("ok", false) and a.bag().count("pill") == 1, "consumed UID cannot use a second unit")
+	check(sim.inventory.drop(a, "pill") and a.bag().hot[0] == null and sim.inventory.ground.back()["uid"] == initial[2], "dropping the last unit clears its quick slot and keeps its ground UID")
+	check(sim.inventory.pickup(b, initial[2], func(_a, _entry): return true) and sim.inventory.owners[b.id]["pill"] == [other, initial[0], initial[2]], "pickup merges the exact dropped unit into a teammate's stack")
+	for i in InventoryModule.MAX_STACK: b.bag().add("coin")
+	a.bag().add("coin")
+	sim.inventory.reconcile(a)
+	sim.inventory.reconcile(b)
+	check(sim.inventory.transfer(a, b, "coin") and b.bag().count("coin") == InventoryModule.MAX_STACK + 1, "a gift starts the next stack when the first is full")
+	while b.bag().count("coin") < InventoryModule.MAX_STACK * 2:
+		if not b.bag().add("coin"): break
+	for item: String in ["card", "watch", "hw", "pen", "torch", "compass", "map", "usb"]:
+		if b.bag().slot_count() == b.bag().capacity(): break
+		b.bag().add(item)
+	a.bag().add("coin")
+	sim.inventory.reconcile(a)
+	sim.inventory.reconcile(b)
+	var spare := sim.inventory.current_uid(a.id, "coin")
+	check(not sim.inventory.transfer(a, b, "coin") and sim.inventory.current_uid(a.id, "coin") == spare, "a full stack refuses a gift without losing the sender's coin")
+	sim.inventory.drop(a, "coin")
+	check(not sim.inventory.pickup(b, spare, func(_a, _entry): return true) and sim.inventory.ground.back()["uid"] == spare, "a full stack leaves a refused pickup on the ground")
+
+	var coin_uids: Array = sim.inventory.owners[b.id]["coin"].duplicate()
+	while sim.inventory.ground.size() < InventoryModule.GROUND_MAX:
+		sim.inventory.serial += 1
+		sim.inventory.ground.append({"uid": "item-%d" % sim.inventory.serial, "id": "coin", "world": "teach1", "x": 0., "y": .05, "z": 0.})
+	sim.inventory.recover(b)
+	data = sim.capture()
+	var recovered := sim.inventory.stash.filter(func(e: Dictionary): return e.id == "coin").map(func(e: Dictionary): return e.uid)
+	check(recovered == coin_uids and not b.bag().has("coin") and CooperativeValidation.validate(data).is_empty(), "full-ground recovery protects the entire stack of distinct coins in a loadable checkpoint")
+	for where: String in ["ground", "stash"]:
+		corrupt = data.duplicate(true)
+		corrupt["items"][where][0]["quantity"] = 2
+		check(not CooperativeValidation.validate(corrupt).is_empty(), "a single %s UID cannot represent multiple items" % where)
+	sim.restore(data)
+	check(sim.inventory.stash.size() == data["items"]["stash"].size(), "pending stacked recovery survives host restart")
+	# A pre-binding checkpoint can contain eight occupied slots and no single unit to displace.
+	var seven_stacks := InventoryModule.MAX_STACK * 7
+	a.bag().bag = ["coin"]
+	a.bag().counts = {"coin": seven_stacks + 2}
+	a.bag().hot = [null, null]
+	a.talent().pick("tech")
+	sim.room.members[a.id]["talent"] = "tech"
+	sim.inventory.reconcile(a)
+	var displaced: Array = sim.inventory.owners[a.id]["coin"].slice(0, 2)
+	var before := sim.capture()
+	check(CooperativeValidation.validate(before).is_empty(), "eight occupied stacks survive validation before a bound phone is restored")
+	sim.restore(before)
+	check(a.bag().has("phone") and a.bag().count("coin") == seven_stacks and a.bag().slot_count() == 8
+		and sim.inventory.stash.slice(-2).map(func(e: Dictionary): return e.uid) == displaced
+		and CooperativeValidation.validate(sim.capture()).is_empty(), "restoring the bound phone displaces both exact coin UIDs from the eighth slot")
 
 
 func personal_rest() -> void:
@@ -231,6 +360,51 @@ func patrol_responsibility() -> void:
 	sim.patrol.lockers[a.id] = {"teach1:1:1": {"scene": "teach1", "c": 1, "r": 1, "ttl": 3.0}}
 	sim.patrol.synchronize(sim.actors)
 	check(b.watcher().pat["lockerMemory"].is_empty(), "another member's locker evidence is private to its target")
+
+
+func patrol_last_target() -> void:
+	var holder := sim.actor("a")
+	var ordinary := sim.actor("b")
+	holder.wuda_kid().on = true
+	ordinary.wuda_kid().on = false
+	var patrol := sim.patrol
+	var here := patrol.main.position()
+	var contexts := {}
+	for a: CooperativeActor in [holder, ordinary]:
+		place(a, here["scene"], Vector2(here["x"], here["y"]))
+		contexts[a.id] = CooperativeContext.patrol(a)
+		contexts[a.id].merge({"need_where": "教室", "night": false, "on_leave": false, "excused": false, "calm": 0.0, "inspection_room": "", "viol": 0.0}, true)
+		a.watcher().set_context(contexts[a.id])
+	patrol.permanent[holder.id] = "missed-inspection"
+	patrol.report(holder)
+	patrol.sense(holder, {"kind": "sprint", "point": here, "remaining": 12.0})
+	patrol.step(0.0, sim.actors, contexts, sim.room.members)
+	check(patrol.target == ordinary.id and patrol.reports.is_empty(), "even nose to nose, a cited holder's sightings and personal evidence yield to an ordinary teammate")
+	var normal_speed := patrol.main.chase_speed()
+	sim.room.disconnect_member(ordinary.id)
+	patrol.step(0.0, sim.actors, contexts, sim.room.members)
+	check(patrol.target == holder.id and is_equal_approx(patrol.main.chase_speed(), normal_speed * 0.94), "last connected holder becomes a normal target, with a six percent easy chase slowdown")
+	holder.fate().diff = "hard"
+	contexts[holder.id]["chase_speed_mul"] = CooperativeContext.patrol(holder)["chase_speed_mul"]
+	patrol.step(0.0, sim.actors, contexts, sim.room.members)
+	check(is_equal_approx(patrol.main.chase_speed(), normal_speed * 0.92), "hard pursuit and lift interception use the eight percent slower speed")
+	patrol.main.pat.merge({"locked": true, "lock": 1.0, "near": true, "warning": 0.0, "safety": 0.0, "afterBlink": 0.0}, true)
+	var caught := patrol.step(0.01, sim.actors, contexts, sim.room.members)
+	check(caught.any(func(e: Dictionary) -> bool: return e.kind == "kill" and e.member == holder.id), "a last surviving holder can still be caught at close range")
+	sim.room.reconnect(ordinary.id)
+	patrol.main.pat["doorRush"] = {"host": "teach", "floor": 1, "scene": "teach1", "x": 0.0, "y": 0.0, "eta": 2.5}
+	patrol.main.pat["wirelessSignal"] = {"point": here, "remaining": 3.0, "locker": null}
+	patrol.main.use_sense({"kind": "san", "point": here, "remaining": 15.0})
+	# A connected ordinary player in a car or a private world has no patrol context.
+	var hidden := {holder.id: contexts[holder.id]}
+	var released := patrol.step(0.01, sim.actors, hidden, sim.room.members)
+	check(patrol.target.is_empty() and not patrol.main.pat["locked"] and patrol.main.pat["doorRush"] == null and patrol.main.pat["wirelessSignal"] == null and patrol.main.pat["sense"] == null and not released.any(func(e: Dictionary) -> bool: return e.kind == "kill"), "a rejoining out-of-reach teammate interrupts the holder's chase and lift interception before contact")
+	contexts[ordinary.id].merge({"seated": true, "at_seat": true}, true)
+	patrol.step(0.0, sim.actors, contexts, sim.room.members)
+	check(patrol.target.is_empty(), "a seated ordinary teammate protects the holder without revealing themselves")
+	ordinary.wuda_kid().on = true
+	patrol.step(0.0, sim.actors, contexts, sim.room.members)
+	check(patrol.target == holder.id, "when everyone has the gift, ordinary patrol evidence still selects a target")
 
 
 func mobility() -> void:
@@ -474,9 +648,9 @@ func lobby_reconnect() -> void:
 	net.credentials[token.sha256_text()] = "b"
 	net._peer_left(2)
 	check(not net.room.members.has("b") and not net.credentials.has(token.sha256_text()), "leaving fresh lobby releases obsolete identity and credential together")
-	var hello := {"protocol": LanProtocol.VERSION, "rules": LanProtocol.RULES, "content": net._fingerprint, "name": "guest", "token": token}
+	var hello := {"wuda_armed": true, "protocol": LanProtocol.VERSION, "rules": LanProtocol.RULES, "content": net._fingerprint, "name": "guest", "token": token}
 	net._accept(3, hello)
-	check(net.connections.has(3) and net.room.members.size() == 2, "invitation rejoin with an obsolete lobby token can create a new seat")
+	check(net.connections.has(3) and net.room.members.size() == 2 and net.room.members[net.connections[3]].get("wuda_armed", false), "invitation rejoin with an obsolete lobby token can create a new seat")
 	net.room = CooperativeRoom.new()
 	net.room.add_member("a", "host", true)
 	net.room.add_member("b", "saved guest")
@@ -486,7 +660,7 @@ func lobby_reconnect() -> void:
 	net._peer_left(4)
 	check(net.room.members.has("b") and not net.room.members["b"]["connected"], "restored lobby preserves a disconnected saved student")
 	net._accept(5, hello)
-	check(net.connections.get(5) == "b" and net.room.members["b"]["connected"], "restored lobby accepts the same credential after another disconnect")
+	check(net.connections.get(5) == "b" and net.room.members["b"]["connected"] and not net.room.members["b"].get("wuda_armed", false), "restored lobby accepts the same credential after another disconnect")
 	net.queue_free()
 
 

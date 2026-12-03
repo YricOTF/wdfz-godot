@@ -31,7 +31,7 @@ func test_storage() -> void:
 	check(GameSettings.normalize({"fps_limit":0}).fps_limit==0,"zero remains an unlimited frame cap")
 	var touch:=GameSettings.new(path+"-fresh","Android")
 	touch.load_file(true)
-	check(touch.graphics()==GraphicsProfile.preset(0) and touch.get_int("full_screen")==1,"fresh touch profiles expand 流畅 and retain Android fullscreen")
+	check(touch.graphics()==GraphicsProfile.preset(0,"Android") and touch.get_int("full_screen")==1,"fresh touch profiles expand 流畅 and retain Android fullscreen")
 
 	FileAccess.open(path,FileAccess.WRITE).store_string(JSON.stringify({"version":3,"values":{"quality":4,"msaa":3,"fps_limit":0,"shadow_resolution":3,"glow":1,"volumetric_fog":1}}))
 	loaded.load_file()
@@ -46,10 +46,35 @@ func test_storage() -> void:
 		"legacy custom values are capped while explicit FPS and controls are preserved")
 
 
+func test_low_preset_migration() -> void:
+	var path := _test_path.get_base_dir() + "/low-v4-settings.json"
+	var previous := GraphicsProfile.preset(0).merged({"quality":0, "render_budget":0, "upscaler":1, "fps_limit":0, "vsync":0}, true)
+	for platform_name in ["Windows", "Android", "iOS"]:
+		FileAccess.open(path, FileAccess.WRITE).store_string(JSON.stringify({"version":4, "values":previous}))
+		var settings := GameSettings.new(path, platform_name)
+		settings.load_file()
+		var desktop: bool = platform_name == "Windows"
+		var pixels := RenderQuality.resolution(Vector2i(1280, 720), settings.graphics())
+		check(settings.get_int("quality") == 0 and pixels.size == (Vector2i(640,360) if desktop else Vector2i(853,480))
+			and settings.get_int("upscaler") == 0 and settings.get_int("fps_limit") == 0 and settings.get_int("vsync") == 0,
+			"%s migrates the low preset without changing explicit frame pacing" % platform_name)
+		settings.save_file()
+		settings.load_file()
+		check(settings.get_int("quality") == 0, "the new low preset stays selected after saving on %s" % platform_name)
+	previous.quality = GraphicsProfile.CUSTOM
+	FileAccess.open(path, FileAccess.WRITE).store_string(JSON.stringify({"version":4, "values":previous}))
+	var custom := GameSettings.new(path, "Windows")
+	custom.load_file()
+	check(custom.get_int("quality") == GraphicsProfile.CUSTOM and custom.get_int("render_budget") == 0 and custom.get_int("upscaler") == 1,
+		"a saved custom 480p FSR profile keeps both choices")
+
+
 func test_render_controls() -> void:
 	var vp:=SubViewport.new()
 	root.add_child(vp)
 	var options:=GraphicsProfile.preset(0)
+	options.render_budget=5
+	options.upscaler=1
 	options.render_scale=85
 	options.msaa=1
 	options.shadow_resolution=1

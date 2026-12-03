@@ -3,6 +3,7 @@ extends FeatureModule
 ## Personal classroom paper. The host owns the clock and the answer sheet in co-op.
 const PER_SUBJECT := 5
 const COUNT := 30
+const LEGACY_KID_PASS := 27
 const SECONDS := 600
 const PERMUTATIONS := 24
 static var _subjects: Array = []
@@ -10,9 +11,23 @@ static var _subjects: Array = []
 # An absent module in a legacy save means the student already woke up.
 var phase := "done"
 var score := -1
+var _talents_awarded := false
 var paper: Array = []
 var answers: Array = []
 var deadline := 0.0
+var _kid: WudaKidModule
+
+
+func _init(kid: WudaKidModule = null) -> void:
+	_kid = kid
+
+
+func qualifies_for_talents() -> bool:
+	return _talents_awarded
+
+
+func time_limit() -> float:
+	return SECONDS * _kid.factor(.10) if _kid != null else float(SECONDS)
 
 
 func module_id() -> StringName:
@@ -22,6 +37,7 @@ func module_id() -> StringName:
 func reset() -> void:
 	phase = "done"
 	score = -1
+	_talents_awarded = false
 	paper = []
 	answers = []
 	deadline = 0
@@ -58,7 +74,7 @@ func start(now: float, rng: RandomNumberGenerator) -> void:
 			var row := int(pool.pop_at(draw))
 			paper.append(row * PERMUTATIONS + rng.randi_range(0, PERMUTATIONS - 1))
 			answers.append(-1)
-	if deadline == 0.0: deadline = now + SECONDS
+	if deadline == 0.0: deadline = now + time_limit()
 	phase = "writing"
 
 
@@ -94,6 +110,8 @@ func submit() -> bool:
 	score = 0
 	for i in COUNT:
 		if int(answers[i]) == option_order(i).find(0): score += 1
+	var threshold := roundi(COUNT * _kid.factor(-.10)) if _kid != null else COUNT
+	_talents_awarded = score >= threshold
 	phase = "graded"
 	paper.clear()
 	answers.clear()
@@ -110,6 +128,7 @@ func wake() -> void:
 func capture() -> Dictionary:
 	if phase != "writing":
 		var state := {"phase": phase, "score": score}
+		if score >= 0: state["talents_awarded"] = _talents_awarded
 		if deadline > 0.0: state["deadline"] = deadline
 		return state
 	return {"phase": phase, "score": -1, "paper": paper.duplicate(), "answers": answers.duplicate(), "deadline": deadline}
@@ -120,6 +139,10 @@ func validate(data: Dictionary) -> String:
 		return "考试状态无效"
 	if data.phase == "graded" and int(data.score) < 0: return "考试成绩无效"
 	if data.phase in ["writing", "waiting"] and int(data.score) != -1: return "试卷尚未评分"
+	if data.has("talents_awarded"):
+		if not data.talents_awarded is bool or int(data.score) < 0: return "考试奖励状态无效"
+		if (data.talents_awarded and int(data.score) < LEGACY_KID_PASS) or (not data.talents_awarded and int(data.score) == COUNT):
+			return "考试奖励与成绩不符"
 	if data.phase != "writing":
 		return "" if SaveSchema.number_in(data.get("deadline", 0), 0, 1e12) else "考试截止时间无效"
 	if not SaveSchema.number_in(data.get("deadline"), 1, 1e12): return "考试截止时间无效"
@@ -136,9 +159,20 @@ func validate(data: Dictionary) -> String:
 	return ""
 
 
+func validate_snapshot(modules: Dictionary) -> String:
+	var grade: Dictionary = modules.get("school.entrance_exam", {}).get("data", {})
+	if grade.get("talents_awarded", false) and int(grade.score) < COUNT and not modules.get("story.wuda_kid", {}).get("data", {}).get("on", false):
+		return "考试奖励与学生状态不符"
+	return ""
+
+
 func restore(data: Dictionary) -> void:
 	phase = data.phase
 	score = int(data.score)
+	# Previous settled papers used one threshold for both difficulties. Preserve that
+	# verdict when upgrading a save. Papers still being written are graded at submit().
+	var old_threshold := LEGACY_KID_PASS if _kid != null and _kid.on else COUNT
+	_talents_awarded = bool(data.get("talents_awarded", score >= old_threshold))
 	deadline = float(data.get("deadline", 0))
 	paper = data.get("paper", []).duplicate()
 	answers = data.get("answers", []).duplicate()

@@ -55,7 +55,7 @@ func flap() -> bool:
 
 ## Advance a frame. Returns events: [{"kind": "end", "gain": float}] when the round ended.
 ## rest_mul: the campus pressure's rest factor; rnd: a presentation random in [0, 1).
-func tick(dt: float, rest_mul: float, rnd: Callable) -> Array:
+func tick(dt: float, rest_mul: float, rnd: Callable, cooldown_mul: float = 1.0) -> Array:
 	var out: Array = []
 	if cool > 0.0:
 		cool = maxf(0.0, cool - dt)
@@ -72,22 +72,22 @@ func tick(dt: float, rest_mul: float, rnd: Callable) -> Array:
 			p["pass"] = true
 			score += 1
 		if float(p["x"]) < 52.0 and float(p["x"]) + 26.0 > 28.0 and (y - 7.0 < float(p["gy"]) or y + 7.0 > float(p["gy"]) + GAP):
-			out.append(_end(rest_mul))
+			out.append(_end(rest_mul, cooldown_mul))
 			return out
 	if not pipes.is_empty() and float(pipes[0]["x"]) < -30.0:
 		pipes.remove_at(0)
 	if y > H - 8.0 or y < 6.0:
-		out.append(_end(rest_mul))
+		out.append(_end(rest_mul, cooldown_mul))
 	return out
 
 
-func _end(rest_mul: float) -> Dictionary:
+func _end(rest_mul: float, cooldown_mul: float = 1.0) -> Dictionary:
 	st = "over"
 	var hot := cool > 0.0
 	var g := 0.0
 	if cool <= 0.0 and score > 0:
 		g = snappedf(minf(MAX_GAIN, float(score)) * rest_mul, 0.1)
-		cool = COOL
+		cool = COOL * cooldown_mul
 	gain = g
 	msg = "手指放松下来，远处声音又清楚了" if g > 0.0 else ("手机发烫了，静不下心" if hot and score > 0 else ("这一局结束了。" if score > 0 else ""))
 	return {"kind": "end", "gain": g, "score": score}

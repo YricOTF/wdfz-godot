@@ -213,7 +213,7 @@ func tick(dt: float) -> void:
 		return
 	if float(e["pull"]) <= 0.0:
 		e["contact"] = float(e["contact"]) + dt if float(g["ang"]) < CONE else 0.0
-		if float(e["contact"]) >= HOLD:
+		if float(e["contact"]) >= HOLD * float(_c.get("reaction_window_mul", 1.0)):
 			e["pull"] = 0.001
 			e["pulled"] = true
 			_emit("fact", {"what": "contact"})
@@ -231,9 +231,9 @@ func tick(dt: float) -> void:
 	var k := minf(1.0, PULL * dt)
 	var dy := wrapf(float(g["yaw"]) - float(_c.get("ang", 0.0)), -PI, PI)
 	_emit("pull", {"yaw": clampf(dy, -k, k), "pitch": clampf(float(g["pitch"]) - float(_c.get("pitch", 0.0)), -k * 0.6, k * 0.6)})
-	var rate := DRAIN_HARD if float(e["pull"]) > HARD_AFTER else DRAIN
+	var rate := DRAIN_HARD if float(e["pull"]) > HARD_AFTER * float(_c.get("reaction_window_mul", 1.0)) else DRAIN
 	var loss := rate * dt * float(_c.get("drain_mul", 1.0))
-	if float(_c.get("san", 100.0)) - loss <= 0.0:
+	if float(_c.get("san", 100.0)) - loss * float(_c.get("vital_drain_mul", 1.0)) <= 0.0:
 		_emit("san_zero")
 		_emit("kill", {"msg": "窗里那双眼睛一直没有眨。我也是。", "fx": "gaze", "source": "window_gaze"})
 		return

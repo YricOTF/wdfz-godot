@@ -298,6 +298,8 @@ func team_experience_checks() -> void:
 	panel.transfer.select(1)
 	panel.inventory([{ "id": "coin", "name": "硬币" }, { "id": "key", "name": "钥匙" }, { "id": "pill", "name": "药片" }])
 	check(panel.transfer.get_item_metadata(panel.transfer.selected) == "pill", "inventory update preserves the selected item instead of changing the gift")
+	panel.inventory([{ "id": "key", "name": "钥匙" }, { "id": "pill", "name": "药片", "count": 3 }])
+	check(panel.transfer.get_item_text(panel.transfer.selected) == "药片 ×3" and panel.transfer.get_item_metadata(panel.transfer.selected) == "pill", "the gift menu displays the quantity and keeps the item selected")
 	panel.show_team({"b": {"place": "教学楼一楼", "distance": 1.2, "can_give": false}})
 	check(panel._gift_buttons.b.disabled and panel._gift_buttons.b.text.contains("开门"), "team menu explains obstructed handoff")
 	panel.show_team({"b": {"place": "教学楼一楼", "distance": 1.2, "can_give": true}})

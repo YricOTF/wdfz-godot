@@ -1,5 +1,5 @@
 extends SceneTree
-## 开机动画和主菜单：开场分镜、雨夜封面、其他玩法、超宽屏与校园实景。
+## 开机动画和主菜单：开场分镜、走廊封面、其他玩法、超宽屏与校园实景。
 ## xvfb-run -a godot --windowed --path . --rendering-driver vulkan --script res://tools/capture/capture_side_menu.gd
 ## 2026-11-14: the boot animation was redesigned (tube light, wall clock to 18:00); its frames are pinned.
 ## 2026-11-13: the re-baked panorama behind the open menu, the menu's waking entrance and the loading screen.

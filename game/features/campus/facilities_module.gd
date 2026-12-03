@@ -260,7 +260,7 @@ func rest(key: String) -> void:
 		time=slice["time"]
 		day=slice["day"]
 		remaining=slice["remaining"]
-	cooldowns[key] = SchoolClock.continuous(day,time)+float(a["cd"])
+	cooldowns[key] = SchoolClock.continuous(day,time) + float(a["cd"]) * float(_c.get("action_cooldown_mul", 1.0))
 	_emit("fact", {"key": key})
 	_emit("stamina", {"amount": 25.0})
 	if minutes > 0.0: _emit("skip", {"minutes": minutes, "name": String(a["n"])})
@@ -347,7 +347,8 @@ func _facility(room: Dictionary, ch: String) -> void:
 	if ch == "K" and _collect_blueprint(room):
 		return
 	var key := "fac" + ch
-	if act_cool.has(key) and _clock() < float(act_cool[key]):
+	var personal_reduction := float(FAC_CD[ch]) * (1.0 - float(_c.get("action_cooldown_mul", 1.0)))
+	if act_cool.has(key) and _clock() < float(act_cool[key]) - personal_reduction:
 		_say("我：刚弄过。等一会儿。")
 		return
 	var rolled := false
@@ -366,7 +367,7 @@ func _facility(room: Dictionary, ch: String) -> void:
 			else:
 				_san(5.0)
 				_say("我：摆停在正中，一动不动。它没有给出危险预警。")
-			_emit("advance", {"minutes": 3.0})
+			_emit("advance", {"minutes": 3.0 * float(_c.get("operation_duration_mul", 1.0))})
 		"C":
 			rolled = true
 			var v2 := _roll(100)
@@ -387,7 +388,7 @@ func _facility(room: Dictionary, ch: String) -> void:
 				_san(-5.0)
 				_say("我：配平没配好，整台机器在桌上跳。")
 				_toast("机器猛烈震动")
-			_emit("advance", {"minutes": 5.0})
+			_emit("advance", {"minutes": 5.0 * float(_c.get("operation_duration_mul", 1.0))})
 		"N":
 			rolled = true
 			if not bool(flags.get("lens", false)):
@@ -576,13 +577,16 @@ func _vending() -> void:
 		if roll < 0:
 			got = v[0]
 			break
-	if got != null and _has(String(got)):
+	if got != null and _has(String(got)) and not InventoryModule.stackable(String(got)):
 		got = null
 	if got == null:
 		_say("我：硬币吞进去了。机器里咔哒响了一声，什么也没掉下来。玻璃后面，有一排东西转过来对着我。")
 		return
-	_say("我：咔哒一声，掉下来一样东西——「%s」。" % _name(String(got)))
-	_add(String(got))
+	if _add(String(got)):
+		_say("我：咔哒一声，掉下来一样东西——「%s」。" % _name(String(got)))
+	else:
+		_add("coin")
+		_say("我：装不下。硬币从退币口滚了出来。")
 
 
 # ---- items that read the map ----
