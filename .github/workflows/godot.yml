@@ -1,10 +1,9 @@
 name: Godot CI
+run-name: 'PR #${{ github.event.number }}'
 
 on:
-  push:
-    branches: [main]
   pull_request:
-  workflow_dispatch:
+    types: [opened, reopened, ready_for_review, synchronize, converted_to_draft]
 
 permissions:
   contents: read
@@ -16,10 +15,15 @@ concurrency:
 jobs:
   structure:
     name: Structure and tooling
+    if: github.event.pull_request.draft == false
+    outputs:
+      tree: ${{ steps.source.outputs.tree }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
+      - id: source
+        run: echo "tree=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -84,13 +88,17 @@ jobs:
 
   desktop-build:
     name: Desktop builds
-    needs: regression
+    needs: [structure, regression]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
       LP_NUM_THREADS: '4'
     steps:
       - uses: actions/checkout@v4
+      - name: Verify source tree ${{ needs.structure.outputs.tree }}
+        env:
+          TESTED_TREE: ${{ needs.structure.outputs.tree }}
+        run: test "$(git rev-parse 'HEAD^{tree}')" = "$TESTED_TREE"
       - uses: ./.github/actions/setup-godot
         with:
           templates: 'true'

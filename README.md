@@ -80,7 +80,7 @@ main 已将[生成插画](assets/ui/illustrations/README.md)接入物品、天�
 python tools/check.py
 ```
 
-若引擎不在 PATH，设置 `GODOT_BIN` 为 Godot 可执行文件的路径。检查会核对版本、规则层边界、执行真实 Godot 导入和无窗口回归；脚本报错即使 Godot 返回 0，也判为失败。有 Vulkan 显示环境时加 `--windowed` 同时检查窗口输入；加 `--renderer mobile` 可验证 Android 使用的渲染路径。GitHub Actions 分别执行结构检查、无窗口回归、Vulkan Forward+ 与 Mobile 窗口回归，并在通过后导出桌面验证包。日志和结果均作为 Artifacts 保存。
+若引擎不在 PATH，设置 `GODOT_BIN` 为 Godot 可执行文件的路径。检查会核对版本、规则层边界、执行真实 Godot 导入和无窗口回归；脚本报错即使 Godot 返回 0，也判为失败。有 Vulkan 显示环境时加 `--windowed` 同时检查窗口输入；加 `--renderer mobile` 可验证 Android 使用的渲染路径。PR 准备合并并转为 Ready for review 时，GitHub Actions 执行结构检查、无窗口回归、Vulkan Forward+ 与 Mobile 窗口回归，并在通过后导出桌面验证包。日志和结果均作为 Artifacts 保存。
 
 有显示环境时可生成实际渲染预览：
 

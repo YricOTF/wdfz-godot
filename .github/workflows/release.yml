@@ -14,7 +14,7 @@ on:
         default: true
         type: boolean
       wait_for_regression:
-        description: Wait for full regression before publishing (push CI runs independently)
+        description: Verify the merged PR’s pre-merge regression results before publishing
         required: true
         default: true
         type: boolean
@@ -30,16 +30,19 @@ concurrency:
 jobs:
   regression:
     name: Verify release source and optionally wait for CI
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
-      - name: Verify tooling and release version
+      - name: Verify release version
         env:
           RELEASE_TAG: ${{ inputs.tag }}
         run: |
-          python tools/check.py --static-only
           python - <<'PYCODE'
           import os, sys
           sys.path.insert(0, 'tools')
@@ -47,7 +50,7 @@ jobs:
           if os.environ['RELEASE_TAG'] != 'v' + RELEASE_VERSION:
               raise SystemExit('Tag must match the release version')
           PYCODE
-      - name: Wait for single-player, cooperation and Vulkan CI on the exact commit
+      - name: Check pre-merge single-player, cooperation and Vulkan CI on the release tree
         if: inputs.wait_for_regression
         env:
           GH_TOKEN: ${{ github.token }}
@@ -90,7 +93,6 @@ jobs:
     name: Verify and sign release APK
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
-    # Allow the full import and regression budgets before APK export and signing.
     timeout-minutes: 95
     steps:
       - uses: actions/checkout@v4
@@ -117,14 +119,6 @@ jobs:
           if os.environ['RELEASE_TAG'] != 'v' + RELEASE_VERSION:
               raise SystemExit('Tag must match the APK release version')
           PY
-      - name: Import and run complete headless regression
-        if: inputs.wait_for_regression
-        # Font metrics are part of the UI regression, even with a headless display.
-        # Keep this environment consistent with Godot CI.
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends fonts-noto-cjk
-          python tools/check.py
       - name: Decode release keystore
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -163,7 +157,6 @@ jobs:
         with:
           name: reports-android-release-${{ github.sha }}
           path: |
-            build/reports/headless/
             build/reports/android-release/summary.json
             build/reports/android-release/manifest*.log
             build/reports/android-release/signature.log
