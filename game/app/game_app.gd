@@ -623,13 +623,17 @@ func _prepare_school_entry(world_id: String, entry_pose: Variant, generation: in
 	school.nearby_visuals = true
 	var visual_ids := PackedStringArray()
 	var at := Vector3.ZERO
+	var entry_neighbours := PackedStringArray()
 	var connected := school.space.contains(world_id)
 	if connected:
 		var pose := CampusData.rules().start_pose() if world_id == initial_world else CampusData.rules().default_spawn(world_id)
 		var location: Variant = entry_pose.get("position") if entry_pose is Dictionary else pose["position"]
 		if not location is Array or location.size() != 3 or not location.all(func(v: Variant) -> bool: return SaveSchema.number_in(v, -10000, 10000)):
 			location = pose["position"]
-		at = school.space.frame(world_id) * Vector3(location[0], location[1], location[2])
+		var local := Vector3(location[0], location[1], location[2])
+		at = school.space.frame(world_id) * local
+		if school.mobile_streaming:
+			entry_neighbours = CampusConnections.nearby(world_id, local, CampusResident.INDOOR_VIEW_DISTANCE)
 		# Start the spawn model while the main thread installs the remaining colliders.
 		# Use the same resident queue so cancellation and tier changes still apply.
 		school.prepare(world_id, false)
@@ -638,7 +642,8 @@ func _prepare_school_entry(world_id: String, entry_pose: Variant, generation: in
 	for i in ids.size():
 		var id := ids[i]
 		if not school.regions.has(id): school.prepare(id, false)
-		if CampusResident.permanent_model(id) or (connected and school.near_view(id, at, world_id, 5.0)):
+		var near_spawn := entry_neighbours.has(id) if school.mobile_streaming else connected and school.near_view(id, at, world_id, 5.0)
+		if id == world_id or CampusResident.permanent_model(id) or near_spawn:
 			visual_ids.append(id)
 		if Time.get_ticks_usec() - slice_started >= ENTRY_PHYSICS_BUDGET_USEC:
 			ui.set_loading(0.05 + 0.40 * float(i + 1) / ids.size(), "准备校园碰撞  %d/%d" % [i + 1, ids.size()])
@@ -671,15 +676,7 @@ func cancel_loading() -> void:
 ## direct callers keep calling load_game.
 func _continue_with_loading() -> void:
 	if _starting: return
-	if session != null or (is_instance_valid(lan) and lan.active()):
-		load_game()
-		return
-	var result := saves.read()
-	if result.has("error"):
-		_load_save_result(result)
-		return
-	var saved: Dictionary = result["data"]
-	_load_then(String(saved.get("world_id", "")), _load_save_result.bind(result), saved.get("player"), false, EntranceExam.pending_in(saved))
+	_load_save_result({}, session == null)
 
 
 func start_new_game(difficulty: String = "easy", talent_id: String = "none", character_id: String = StudentCast.DEFAULT) -> bool:
@@ -905,7 +902,7 @@ func load_game() -> void:
 	_load_save_result({})
 
 
-func _load_save_result(result: Dictionary) -> void:
+func _load_save_result(result: Dictionary, with_loading: bool = false) -> void:
 	if is_instance_valid(lan) and lan.active():
 		ui.show_notice("合作存档由房主在大厅恢复。")
 		return
@@ -921,7 +918,14 @@ func _load_save_result(result: Dictionary) -> void:
 	if not error.is_empty():
 		ui.show_notice(error)
 		return
-	error = router.switch_to(data["world_id"])
+	if with_loading:
+		_load_then(data["world_id"], _restore_save.bind(candidate, data), data["player"], false, EntranceExam.pending_in(data))
+	else:
+		_restore_save(candidate, data)
+
+
+func _restore_save(candidate: GameSession, data: Dictionary) -> void:
+	var error := router.switch_to(data["world_id"])
 	if not error.is_empty():
 		ui.show_notice(error)
 		return

@@ -176,6 +176,8 @@ func start_world() -> String:
 
 
 func default_spawn(room_id: String) -> Dictionary:
+	if room_id == "out":
+		return {"position": [120.0, 0.05, 222.0], "yaw": 0.0, "pitch": 0.0}
 	var s: Dictionary = _rooms[room_id]["spawn"]
 	var ang: Variant = s.get("ang")
 	return _pose(Vector2(s["scene_x"], s["scene_z"]), PI * 0.5 if ang == null else float(ang))

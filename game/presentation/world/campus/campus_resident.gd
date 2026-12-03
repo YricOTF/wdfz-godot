@@ -7,6 +7,7 @@ const PORTAL_VIEW_HEIGHT := 1.5
 const MODEL_RETRY_MS := 10000
 const EVICTION_INTERVAL_MS := 400
 const DETAIL_LIMIT := 12
+const MOBILE_DETAIL_LIMIT := 4
 
 var regions: Dictionary = {}
 var space: CampusSpace
@@ -14,6 +15,8 @@ var configure: Callable
 var active := ""
 var builds := 0
 var nearby_visuals := OS.get_name() == "Android"
+var mobile_streaming := OS.get_name() == "Android"
+var _low_memory := false
 var _portals: Array[Dictionary] = []
 var _visible_neighbours := PackedStringArray()
 var _preview_lights: Dictionary = {}
@@ -172,9 +175,19 @@ func update_view(at: Vector3) -> void:
 	if not nearby_visuals: return
 	_wanted = PackedStringArray([active])
 	if not _lift_landing.is_empty(): _wanted.append(_lift_landing)
-	var local := space.frame(active).affine_inverse() * at
-	_wanted.append_array(CampusConnections.nearby(active, local))
 	_wanted.append_array(_visible_neighbours)
+	if not _low_memory:
+		var local := space.frame(active).affine_inverse() * at
+		_wanted.append_array(CampusConnections.nearby(active, local))
+
+
+func _notification(what: int) -> void:
+	if what != NOTIFICATION_OS_MEMORY_WARNING or not mobile_streaming: return
+	_low_memory = true
+	if not active.is_empty(): update_view(_view_at)
+	for id: String in regions:
+		if permanent_model(id) or _wanted.has(id) or _entry_models.has(id): continue
+		(regions[id] as CampusWorld).discard_resident_model()
 
 
 func _threshold_shelter(at: Vector3, thresholds: Array[Dictionary], sides: Dictionary) -> float:
@@ -216,7 +229,8 @@ func _release_distant_model() -> bool:
 			candidate = world
 			farthest = distance
 	if candidate == null: return false
-	if count <= DETAIL_LIMIT and near_view(candidate.scene_id, _view_at, active, 22.0): return false
+	var limit := MOBILE_DETAIL_LIMIT if mobile_streaming else DETAIL_LIMIT
+	if not _low_memory and count <= limit and near_view(candidate.scene_id, _view_at, active, 22.0): return false
 	# Releasing a model also frees GPU resources. Limit it to one outside the crossing.
 	candidate.discard_resident_model()
 	return true
@@ -283,8 +297,8 @@ func _process(_delta: float) -> void:
 		if _worker.is_alive(): return
 		var result: Variant = _worker.wait_to_finish()
 		_worker = null
-		if _staging.scene_id == "out":
-			_accept_model(_restore_exterior(result as PackedScene))
+		if _staging.scene_id == "out" or mobile_streaming:
+			_accept_model(_prepare_loaded_scene(result as PackedScene))
 		else:
 			_accept_model(result as Node3D)
 		# Dispatch the next detached load now. A synchronous exterior still
@@ -309,7 +323,7 @@ func _start_model(id: String) -> void:
 	var task := _staging._prepare_visual.bind(_staging_tier)
 	if id == "out":
 		var path := CampusWorld.BakedExterior.PATH % _staging_tier
-		if _entry_models.is_empty():
+		if _entry_models.is_empty() and not mobile_streaming:
 			_accept_model(_staging._prepare_visual(_staging_tier))
 			return
 		# Source checkouts have no baked exterior. Reading the full imported mesh
@@ -319,25 +333,28 @@ func _start_model(id: String) -> void:
 			task = CampusData.load_scene.bind("out", _staging_tier)
 		else:
 			task = ResourceLoader.load.bind(path, "PackedScene")
+	elif mobile_streaming:
+		# On Android the worker reads imported resources only. Instances, shared
+		# materials and mesh buffers belong to the main rendering thread.
+		task = CampusData.load_scene.bind(id, _staging_tier)
 	elif DisplayServer.get_name() == "headless":
 		_accept_model(_staging._prepare_visual(_staging_tier))
 		return
 	_worker = Thread.new()
 	if _worker.start(task, Thread.PRIORITY_LOW) != OK:
 		_worker = null
-		_accept_model(_staging._prepare_visual(_staging_tier) if id == "out" else null)
+		_accept_model(_staging._prepare_visual(_staging_tier))
 
 
-func _restore_exterior(scene: PackedScene) -> Node3D:
-	if _staging_tier != CampusData.tier or not _entry_models.has("out") or regions.out.geometry_ready:
+func _prepare_loaded_scene(scene: PackedScene) -> Node3D:
+	var id := _staging.scene_id
+	if _staging_tier != CampusData.tier or regions[id].geometry_ready or (not _entry_models.has(id) and not _wanted.has(id)):
 		return null
-	if _reading_raw_exterior and scene != null:
-		var source := scene.instantiate() as Node3D
-		if source != null: return _staging._prepare_visual(_staging_tier, source)
-	if not _reading_raw_exterior:
+	if id == "out" and not _reading_raw_exterior:
 		var baked := CampusWorld.BakedExterior.restore(scene)
 		if baked != null: return baked
-	var raw := CampusData.instantiate_model("out", _staging_tier)
+		scene = CampusData.load_scene(id, _staging_tier)
+	var raw := CampusData.instantiate_loaded_model(scene, id, _staging_tier)
 	return _staging._prepare_visual(_staging_tier, raw) if raw != null else null
 
 
@@ -351,7 +368,7 @@ func _accept_model(model: Node3D) -> void:
 		return # An entry ticket stays pending until its current detail tier is ready.
 	if entry: _entry_models.erase(id)
 	if model == null:
-		_retry_after[id] = Time.get_ticks_msec() + MODEL_RETRY_MS
+		if entry or _wanted.has(id): _retry_after[id] = Time.get_ticks_msec() + MODEL_RETRY_MS
 		return
 	var world: CampusWorld = regions[id]
 	if world.geometry_ready or (not entry and not _wanted.has(id)):

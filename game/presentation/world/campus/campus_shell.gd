@@ -10,7 +10,10 @@ const FOOTPRINT_CELL := 32.0
 
 static func partition(model: Node3D, space: CampusSpace) -> Dictionary:
 	for opening in space.garage_openings():
-		_carve_ground(model, opening)
+		# The exported kiosk has a solid front across the upper landing. Clear
+		# the same doorway and flights as the paving, up to the doorway header.
+		carve_box(model, AABB(Vector3(opening.position.x, -0.6, opening.position.y),
+			Vector3(opening.size.x, 0.6 + StairLining.CLEAR_HEIGHT, opening.size.y)))
 	for opening: AABB in space.bridge_volumes() + space.bridge_openings(): carve_box(model, opening)
 	var groups := {}
 	var footprints: Array[Dictionary] = []
@@ -293,10 +296,6 @@ static func _transform(node: Node3D, root: Node3D) -> Transform3D:
 		if parent is Node3D: xf = parent.transform * xf
 		parent = parent.get_parent()
 	return xf
-
-
-static func _carve_ground(model: Node3D, rect: Rect2) -> void:
-	carve_box(model,AABB(Vector3(rect.position.x, -0.6, rect.position.y), Vector3(rect.size.x, 0.8, rect.size.y)))
 
 
 static func carve_box(model: Node3D, hole: AABB) -> void:
