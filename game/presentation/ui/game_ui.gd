@@ -729,6 +729,7 @@ var _bag_body: BoxContainer
 var _bag_actions: GridContainer
 var _bag_entries: Array = []
 var _bag_selected := ""
+var _bag_selected_stack := 0
 var _bag_capacity := 8
 var _bag_group := ButtonGroup.new()
 
@@ -921,10 +922,10 @@ func _build_bag() -> void:
 		slot.add_child(anchor)
 
 
-func _bag_slot(e: Dictionary, size: float) -> Button:
+func _bag_slot(e: Dictionary, size: float, stack_index: int) -> Button:
 	var id := String(e["id"])
 	var slot := Button.new()
-	slot.name = "Slot_" + id
+	slot.name = _slot_name(id, stack_index)
 	slot.toggle_mode = true
 	slot.button_group = _bag_group
 	slot.custom_minimum_size = Vector2(size, size)
@@ -933,7 +934,7 @@ func _bag_slot(e: Dictionary, size: float) -> Button:
 	slot.add_theme_stylebox_override("hover", _slot_style(UISkin.CARD.lightened(0.05), Color(UISkin.ACCENT, 0.55), 1))
 	slot.add_theme_stylebox_override("pressed", _slot_style(UISkin.CARD.lightened(0.08), UISkin.ACCENT, 2))
 	slot.add_theme_stylebox_override("hover_pressed", _slot_style(UISkin.CARD.lightened(0.1), UISkin.ACCENT, 2))
-	slot.button_pressed = id == _bag_selected
+	slot.button_pressed = id == _bag_selected and stack_index == _bag_selected_stack
 	var art := UIArt.view(UIArt.item(id), Vector2.ZERO)
 	art.name = "ItemArt_" + id
 	art.tooltip_text = String(e["name"])
@@ -957,6 +958,21 @@ func _bag_slot(e: Dictionary, size: float) -> Button:
 	label.offset_right = -4
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	slot.add_child(label)
+	var total := int(e.get("count", 1))
+	var quantity := mini(InventoryModule.MAX_STACK, total - stack_index * InventoryModule.MAX_STACK)
+	if total > 1:
+		var amount := Label.new()
+		amount.name = "SlotQuantity"
+		amount.text = "×%d" % quantity
+		amount.add_theme_font_size_override("font_size", 13)
+		amount.add_theme_constant_override("outline_size", 4)
+		amount.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		amount.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		slot.add_child(amount)
+		amount.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+		amount.offset_right = -4
+		amount.offset_left = -40
+		amount.offset_top = 2
 	var hot := int(e.get("hot", -1))
 	if hot >= 0:
 		var badge := Label.new()
@@ -975,10 +991,14 @@ func _bag_slot(e: Dictionary, size: float) -> Button:
 		badge.position = Vector2(4, 4)
 		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		slot.add_child(badge)
-	slot.pressed.connect(select_bag_item.bind(id))
+	slot.pressed.connect(select_bag_item.bind(id, stack_index))
 	slot.focus_entered.connect(func() -> void:
-		if _bag_selected != id: select_bag_item(id))
+		if _bag_selected != id or _bag_selected_stack != stack_index: select_bag_item(id, stack_index))
 	return slot
+
+
+func _slot_name(id: String, stack_index: int) -> String:
+	return "Slot_" + id + ("_%d" % stack_index if stack_index > 0 else "")
 
 
 func _empty_slot(index: int, size: float) -> Panel:
@@ -997,7 +1017,7 @@ func _slot_size() -> float:
 	return clampf((width * 0.38 - 8.0 * (BAG_COLUMNS - 1)) / BAG_COLUMNS, 60.0, 86.0)
 
 
-## entries: [{id, name, text, hot (-1, 0 or 1)}]; capacity is the bag size (empty slots are drawn).
+## One entry per occupied slot, with its quantity and optional hotkey.
 func show_bag(entries: Array, capacity: int = -1) -> void:
 	var next_capacity := capacity if capacity > 0 else _bag_capacity
 	if bag_open() and entries == _bag_entries and next_capacity == _bag_capacity: return
@@ -1011,6 +1031,9 @@ func show_bag(entries: Array, capacity: int = -1) -> void:
 	var ids: Array = entries.map(func(e: Dictionary) -> String: return String(e["id"]))
 	if not ids.has(_bag_selected):
 		_bag_selected = String(ids[0]) if not ids.is_empty() else ""
+		_bag_selected_stack = 0
+	var selected_count := int(_bag_entry(_bag_selected).get("count", 1))
+	_bag_selected_stack = mini(_bag_selected_stack, ceili(float(selected_count) / InventoryModule.MAX_STACK) - 1)
 	_bag_scroll.stop_motion()
 	for child in _bag_list.get_children():
 		_bag_list.remove_child(child)
@@ -1018,11 +1041,14 @@ func show_bag(entries: Array, capacity: int = -1) -> void:
 	_bag_group = ButtonGroup.new()
 	var size := _slot_size()
 	for e: Dictionary in entries:
-		_bag_list.add_child(_bag_slot(e, size))
-	for i in range(entries.size(), maxi(_bag_capacity, entries.size())):
+		var stacks := ceili(float(e.get("count", 1)) / InventoryModule.MAX_STACK)
+		for index in stacks:
+			_bag_list.add_child(_bag_slot(e, size, index))
+	var used_slots := _bag_list.get_child_count()
+	for i in range(used_slots, _bag_capacity):
 		_bag_list.add_child(_empty_slot(i, size))
-	_bag_count.text = "%d / %d" % [entries.size(), maxi(_bag_capacity, entries.size())]
-	_bag_count.add_theme_color_override("font_color", UISkin.WARM if entries.size() >= _bag_capacity else UISkin.INK)
+	_bag_count.text = "%d / %d" % [used_slots, _bag_capacity]
+	_bag_count.add_theme_color_override("font_color", UISkin.WARM if used_slots >= _bag_capacity else UISkin.INK)
 	_show_bag_detail()
 	var was_open := bag_panel.visible
 	bag_panel.visible = true
@@ -1038,17 +1064,18 @@ func show_bag(entries: Array, capacity: int = -1) -> void:
 
 func _focus_bag_slot(id: String) -> void:
 	if not bag_open() or _bag_selected != id or not _bag_pending_drop.is_empty(): return
-	var slot := _bag_list.get_node_or_null("Slot_" + id) as Button
+	var slot := _bag_list.get_node_or_null(_slot_name(id, _bag_selected_stack)) as Button
 	if slot != null: slot.grab_focus()
 
 
-func select_bag_item(id: String) -> void:
+func select_bag_item(id: String, stack_index: int = 0) -> void:
 	if id != _bag_selected:
 		_cancel_drop()
 	_bag_selected = id
+	_bag_selected_stack = stack_index
 	for child in _bag_list.get_children():
 		if child is Button:
-			(child as Button).set_pressed_no_signal(child.name == "Slot_" + id)
+			(child as Button).set_pressed_no_signal(child.name == _slot_name(id, stack_index))
 	_show_bag_detail()
 
 
@@ -1093,6 +1120,8 @@ func _show_bag_detail() -> void:
 	var name_label := Label.new()
 	name_label.name = "BagDetailName"
 	name_label.text = String(entry["name"])
+	var quantity := int(entry.get("count", 1))
+	if quantity > 1: name_label.text += " ×%d" % quantity
 	name_label.theme_type_variation = "HeadingLabel"
 	name_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	name_label.custom_minimum_size.x = 140
@@ -1139,7 +1168,7 @@ func _show_bag_detail() -> void:
 			var shown := String(entry["short"]) if entry.has("short") else String(entry["name"])
 			b.pressed.connect(func() -> void:
 				_bag_pending_drop = id
-				_bag_drop_label.text = "丢弃「%s」？它会留在脚边的地上。" % shown
+				_bag_drop_label.text = ("丢弃 1 件「%s」？它会留在脚边的地上。" if quantity > 1 else "丢弃「%s」？它会留在脚边的地上。") % shown
 				_bag_drop_row.show()
 				_fit_bag.call_deferred())
 		else:

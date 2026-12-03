@@ -706,10 +706,8 @@ func start_new_game(difficulty: String = "easy", talent_id: String = "none", cha
 			bag0.add("phone")
 			bag0.take_notices()
 	var kid := candidate.modules.get_module(&"story.wuda_kid") as WudaKidModule
-	if kid.start(settings.wuda_armed,float(wuda_roll.call()) if not settings.wuda_armed and speedrun.run.is_empty() else 1.0,not speedrun.run.is_empty()):
-		var bag0 := candidate.modules.get_module(&"items.bag") as InventoryModule
-		if bag0.add("torch") and bag0.hot[0]==null: bag0.set_hot(0,"torch")
-		bag0.take_notices()
+	var kid_roll := float(wuda_roll.call()) if not settings.wuda_armed and speedrun.run.is_empty() else 1.0
+	kid.start(settings.wuda_armed, kid_roll, not speedrun.run.is_empty(), candidate.modules.get_module(&"items.bag") as InventoryModule)
 	var cars := candidate.modules.get_module(&"garage.world") as GarageModule
 	if cars != null:
 		cars.set_seed(int(Time.get_ticks_usec() % 2147483647))
@@ -949,11 +947,13 @@ func _restore_loaded_world() -> void:
 	if bag != null and bag.is_bound("phone") and not bag.has("phone"):
 		var found := bag.ground.find_custom(func(entry: Dictionary) -> bool: return entry["id"] == "phone")
 		if found >= 0: bag.ground.remove_at(found)
+		var previous := bag.counts.duplicate()
 		var displaced := bag.restore_bound_phone()
 		if not displaced.is_empty():
 			var world := session.world_id if _ground_allowed() else initial_world
 			var at: Array = (player.capture_pose() if world == session.world_id else campus().default_spawn(world))["position"]
-			bag.place_on_ground(displaced, world, Vector3(at[0], at[1], at[2]))
+			var quantity := int(previous.get(displaced, 1)) - bag.count(displaced)
+			bag.place_on_ground(displaced, world, Vector3(at[0], at[1], at[2]), quantity)
 	if atmos() != null and phone() != null:
 		atmos().set_seed(phone().run_seed)
 	if runscore() != null:
@@ -1285,7 +1285,7 @@ func _campus_step(delta: float) -> void:
 		if router.stream.automatic() and not router.warm(String(crossing["world"])):
 			router.prepare(String(crossing["world"]))
 		else:
-			travel(crossing["world"], crossing["pose"], true)
+			travel(crossing["world"], crossing["pose"], crossing.get("seamless", true))
 	_refresh_interaction_prompt(delta)
 
 
@@ -1655,7 +1655,7 @@ func _school_step(delta: float, rules: CampusModule, advance_calendar: bool = tr
 		ui.show_search(bag.search_progress())
 		player.speed_multiplier = (1.5 if snack else 1.0) * (body().speed_mul() if body() != null else 1.0) * (2.6 if debug_flow.fast else 1.0)
 		player.camera.get_node("Torch").visible = bag.torch_on
-		var hot_names := [bag.item_name(String(bag.hot[0])) if bag.hot[0] != null else "空", bag.item_name(String(bag.hot[1])) if bag.hot[1] != null else "空"]
+		var hot_names := bag.hot_names()
 		ui.show_hot("1 · %s    2 · %s" % hot_names, bag.hot, hot_names)
 		_ground_step(bag)
 	var pose := player.capture_pose()
@@ -1867,7 +1867,7 @@ func _bag_entries() -> Array:
 	var owned: Dictionary = lan.current.get("items", {}) if is_instance_valid(lan) and lan.playing() else {}
 	for id: String in bag.bag:
 		out.append({"id": id, "name": bag.item_name(id) + (" · 撑开着" if id == "brolly" and bag.brolly_up else "") + (" · 开着" if id == "torch" and bag.torch_on else ""),
-			"short": bag.item_name(id), "text": bag.item_text(id), "hot": bag.hot.find(id), "bound": bag.is_bound(id), "uid": owned.get(id, "")})
+			"short": bag.item_name(id), "count": bag.count(id), "text": bag.item_text(id), "hot": bag.hot.find(id), "bound": bag.is_bound(id), "uid": owned.get(id, "")})
 	return out
 
 
@@ -3166,7 +3166,7 @@ func _invest_context() -> Dictionary:
 		"paper_trial": school().seat_card.trial_done(),
 		"radio_goal": broadcast().notebook_goal(bag.has, school().day) if broadcast() != null and bag != null else "",
 		"exchange_goal": exchange().notebook_goal() if exchange() != null else "",
-		"has_coin": bag != null and bag.has("coin"), "has_pill": bag != null and bag.has("pill"), "bag_full": bag != null and bag.bag.size() >= 8,
+		"has_coin": bag != null and bag.has("coin"), "can_take_pill": bag != null and bag.can_add("pill"),
 		"car": talent().car(has_key) if talent() != null else {"ok": has_key, "via": "key" if has_key else ""}, "car_tried": cars.car_tried.size() if cars != null else 0,
 		"car_used": cars != null and cars.car_used, "hacked": rt != null and rt.hacked, "data": rt != null and rt.data_synced,
 		"face_done": int(rt.face_quiz.get("done", -1)) if rt != null and not rt.face_quiz.is_empty() else -1,
@@ -4106,22 +4106,16 @@ func _show_classmates(mates: ClassmatesModule, room: Variant, me: Vector2, dt: f
 		var kk := tt/tm if tt<tm else (1.0 if tt<tm+th else maxf(0,1-(tt-tm-th)/tm))
 		turn = kk*kk*(3-2*kk)
 		turning = String(mood.stare["cls"])
-	var by_class := {}
-	for data: Dictionary in _mates_nodes.figures:
-		if data["teacher"]: continue
-		var f: Node3D = data["node"]
-		var cls: String = f.get_meta("cls")
-		if cls == turning and school().viol < 35 and not stare:
-			var player_pos := CampusGeometry.to_scene(room,me)
-			var want := atan2(f.position.x-player_pos.x,f.position.z-player_pos.y)
-			f.rotation.y = PI/2+wrapf(want-PI/2,-PI,PI)*turn*.85
-		var list: Array = by_class.get(cls,[])
-		list.append(f)
-		by_class[cls] = list
-	for cls: String in by_class:
-		var gone := int(mood.seats.get("%d:%s" % [school().day,cls],0)) if mood != null and not _atmos_busy and school().viol<35 else 0
-		var list: Array = by_class[cls]
-		for i in list.size(): (list[i] as Node3D).visible = not (gone>0 and i==gone%list.size())
+	var rules := school()
+	var groups := _mates_nodes.students_by_class
+	if groups.has(turning) and rules.viol < 35 and not stare:
+		var player_pos := CampusGeometry.to_scene(room, me)
+		for student: Node3D in groups[turning]:
+			var want := atan2(student.position.x - player_pos.x, student.position.z - player_pos.y)
+			student.rotation.y = PI/2 + wrapf(want - PI/2, -PI, PI) * turn * .85
+	for cls: String in groups:
+		var gone := int(mood.seats.get("%d:%s" % [rules.day, cls], 0)) if mood != null and not _atmos_busy and rules.viol < 35 else 0
+		_mates_nodes.show_absence(cls, gone)
 
 
 # ---- chalk marks and the last life (game/features/campus/marks_module.gd) ----

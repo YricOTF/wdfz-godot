@@ -21,14 +21,19 @@ var timings: Dictionary = {}
 var spectators: Dictionary = {}
 
 
-func setup(state: CooperativeRoom, seed_value: int) -> void:
+func setup(state: CooperativeRoom, seed_value: int, new_game: bool = true) -> void:
 	room = state
 	physics.name = "Physics"
 	add_child(physics)
 	room.assign_characters()
+	var gift_rng := RandomNumberGenerator.new()
+	gift_rng.seed = seed_value
 	var slot := 0
 	for id: String in room.members:
 		var a := CooperativeFactory.actor(id, slot, room.difficulty, String(room.members[id]["talent"]), seed_value, shared)
+		if new_game:
+			var kid := a.feature(&"story.wuda_kid") as WudaKidModule
+			kid.start(room.members[id].get("wuda_armed", false), gift_rng.randf(), false, a.bag())
 		a.session.character_id = String(room.members[id]["character"])
 		actors[id] = a
 		a.school().sanity_lost.connect(_report_sanity.bind(id))
@@ -264,7 +269,7 @@ func _step(dt: float) -> void:
 			for death: Dictionary in a.school().take_deaths(): gameplay.kill(a, String(death["msg"]), String(death["fx"]), String(death["source"]))
 		if not a.fate().over() and not a.vehicle and a.choice.is_empty():
 			var crossed := campus().crossing(a.location(), a.pose)
-			if not crossed.is_empty(): travel(a, String(crossed["world"]), crossed["pose"], true)
+			if not crossed.is_empty(): travel(a, String(crossed["world"]), crossed["pose"], crossed.get("seamless", true))
 		for text: String in a.bag().take_notices(): a.event("notice", {"text": text})
 		for text: String in a.school().take_notices(): a.event("notice", {"text": text})
 	active.append(String(patrol.main.pat["room"]))
@@ -419,7 +424,9 @@ func state_for(id: String) -> Dictionary:
 	var data := a.capture()
 	data["room"] = room.public_state()
 	data["item_revision"] = inventory.revision
-	data["items"] = inventory.owners.get(id, {}).duplicate()
+	data["items"] = {}
+	for item: String in inventory.owners.get(id, {}):
+		data["items"][item] = inventory.current_uid(id, item)
 	data["patrol_target"] = patrol.target if room.debug_run else ""
 	data["cyber_unlocked"] = gameplay.cyber_unlocked
 	data["driver"] = gameplay.driver

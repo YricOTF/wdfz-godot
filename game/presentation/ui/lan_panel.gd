@@ -589,13 +589,15 @@ func _open_cast() -> void:
 
 func inventory(entries: Array) -> void:
 	entries = entries.filter(func(entry: Dictionary) -> bool: return not bool(entry.get("bound", false)))
-	var wanted := JSON.stringify(entries.map(func(e: Dictionary) -> Array: return [e["id"], e.get("name", e["id"])]))
+	var wanted := JSON.stringify(entries.map(func(e: Dictionary) -> Array: return [e["id"], e.get("name", e["id"]), e.get("count", 1)]))
 	if wanted == String(transfer.get_meta("items", "")): return
 	var selected: Variant = transfer.get_item_metadata(transfer.selected) if transfer.selected >= 0 else null
 	transfer.set_meta("items", wanted)
 	transfer.clear()
 	for entry: Dictionary in entries:
-		transfer.add_item(String(entry.get("name", entry["id"])))
+		var title := String(entry.get("name", entry["id"]))
+		if int(entry.get("count", 1)) > 1: title += " ×%d" % int(entry["count"])
+		transfer.add_item(title)
 		transfer.set_item_metadata(transfer.item_count - 1, entry["id"])
 		if selected == entry["id"]: transfer.select(transfer.item_count - 1)
 	if entries.is_empty(): transfer.add_item("背包里暂无可交付物品")

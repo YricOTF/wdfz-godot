@@ -82,7 +82,7 @@ static func investigation(a: CooperativeActor, common: Dictionary = {}, reading:
 		c["exchange_goal"] = (a.feature(&"story.exchange") as ExchangeModule).notebook_goal()
 	for floor_id: int in FacilitiesModule.BLUEPRINT_FLOORS:
 		if not f.portal["blueprints"].has(floor_id): left.append(floor_id)
-	c.merge({"place": a.school().place_name(a.location(), float(a.pose["position"][1])), "has_phone": a.bag().has("phone"), "has_coin": a.bag().has("coin"), "has_pill": a.bag().has("pill"), "bag_full": a.bag().bag.size() >= a.bag().capacity(),
+	c.merge({"place": a.school().place_name(a.location(), float(a.pose["position"][1])), "has_phone": a.bag().has("phone"), "has_coin": a.bag().has("coin"), "can_take_pill": a.bag().can_add("pill"),
 		"reader": a.own_seat,
 		"paper_goal": a.school().seat_card.gate_goal(),
 		"paper_debt": a.school().seat_card.outstanding(),

@@ -576,13 +576,16 @@ func _vending() -> void:
 		if roll < 0:
 			got = v[0]
 			break
-	if got != null and _has(String(got)):
+	if got != null and _has(String(got)) and not InventoryModule.stackable(String(got)):
 		got = null
 	if got == null:
 		_say("我：硬币吞进去了。机器里咔哒响了一声，什么也没掉下来。玻璃后面，有一排东西转过来对着我。")
 		return
-	_say("我：咔哒一声，掉下来一样东西——「%s」。" % _name(String(got)))
-	_add(String(got))
+	if _add(String(got)):
+		_say("我：咔哒一声，掉下来一样东西——「%s」。" % _name(String(got)))
+	else:
+		_add("coin")
+		_say("我：装不下。硬币从退币口滚了出来。")
 
 
 # ---- items that read the map ----

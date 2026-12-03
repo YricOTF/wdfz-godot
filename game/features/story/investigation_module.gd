@@ -100,7 +100,7 @@ func restore(data: Dictionary) -> void:
 	supply = (data.get("supply", {}) as Dictionary).duplicate()
 
 
-## ctx: day, place, has_key, has_phone, has_coin, has_pill, bag_full, car {ok, via}, car_tried, car_used,
+## ctx: day, place, has_key, has_phone, has_coin, can_take_pill, car {ok, via}, car_tried, car_used,
 ## hacked, data, face_done (or -1), spot_comp, spot_data, portal {diary, sketch, open, count, floors_left, need},
 ## cyber {initialized, network, download, term}, desk_ok (idle, in teach1, near the own seat).
 func set_context(ctx: Dictionary) -> void:
@@ -217,7 +217,7 @@ func _take(pay: bool) -> void:
 	if supply.get("taken", false):
 		_emit("say", {"text": "箱里的补给已经被领走了。"})
 		return
-	if bool(_c.get("bag_full", false)) or bool(_c.get("has_pill", false)):
+	if not bool(_c.get("can_take_pill", true)):
 		_emit("say", {"text": "我：先腾个位置。药片会留在箱里。"})
 		return
 	if pay and not bool(_c.get("has_coin", false)):

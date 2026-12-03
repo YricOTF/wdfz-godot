@@ -215,7 +215,7 @@
       return {x0:Math.min(a[0], b[0]), x1:Math.max(a[0], b[0]), z0:Math.min(a[1], b[1]), z1:Math.max(a[1], b[1])};
     });
     bake('out', outside.boxes.concat(shafts), {x:0, y:0});
-    for (const id of ['admin2','lab2','teach2']) {
+    for (const id of ['admin1','admin2','admin3','admin4','admin5','lab2','teach2']) {
       var room = window.__wdfzLayout('room', id);
       bake(id, room.walls.concat(room.boxes), {x:room.cx, y:room.cy});
     }
@@ -368,7 +368,7 @@
       boxes.push(box(b.x0, b.z0, b.x1, b.z1, 'foot'));
     }); });
     [['stairExtra', 'stairExtra'], ['propExtra', 'prop']].forEach(function(p){
-      (R[p[0]] || []).forEach(function(b){ boxes.push(box(b.x0, b.z0, b.x1, b.z1, p[1])); });
+      (R[p[0]] || []).forEach(function(b){ boxes.push(b.y1 === undefined ? box(b.x0, b.z0, b.x1, b.z1, p[1]) : box(b.x0, b.z0, b.x1, b.z1, 'office', {y0:b.y0, y1:b.y1})); });
     });
     var spawn = defaultSpawn(R), start = null;
     if(id === window.ClassroomLayout.ownSeat.room) start = seatStart(R);

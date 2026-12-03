@@ -460,7 +460,7 @@ func _test_investigation_rules() -> void:
 	# Supply box: only at its place, only after the note, once.
 	var site := String(inv.supply["site"])
 	var other := "canteen1" if site == "guard1" else "guard1"
-	inv.set_context({"day": 1, "place": "x", "has_coin": true, "has_pill": false, "bag_full": false})
+	inv.set_context({"day": 1, "place": "x", "has_coin": true, "can_take_pill": true})
 	check(not inv.supply_offer(other) and inv.supply_offer(site) and _of_kind(inv.take_events(), "choice").size() == 1, "the supply offer appears only at its own place")
 	inv.choose(1)
 	var took := inv.take_events()
@@ -468,7 +468,7 @@ func _test_investigation_rules() -> void:
 	check(not inv.supply_offer(site), "the box is empty afterwards")
 	var full := InvestigationModule.new()
 	full.reset()
-	full.set_context({"day": 1, "bag_full": true})
+	full.set_context({"day": 1, "can_take_pill": false})
 	full.record("notice", "n", "事实")
 	full.supply_offer(String(full.supply_site()["site"]))
 	full.take_events()

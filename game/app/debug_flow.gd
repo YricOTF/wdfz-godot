@@ -352,7 +352,7 @@ func _command(id: String, args: Dictionary = {}) -> String:
 		"item_add","item_remove","hot1","hot2":
 			var key:=String(args.get("id",""))
 			if not app.items()._items().has(key): return report("请选择有效物品。")
-			if id=="item_add" and (app.items().has(key) or app.items().bag.size()>=app.items().capacity()): return report("已持有，或背包已满。")
+			if id=="item_add" and not app.items().can_add(key): return report("该物品已达携带上限，或背包已满。")
 			if id!="item_add" and not app.items().has(key): return report("背包中没有该物品。")
 			dirty()
 			match id:

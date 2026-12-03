@@ -60,6 +60,64 @@ func test_rules() -> void:
 	check(full.ground.size() == InventoryModule.GROUND_MAX and is_equal_approx(float(full.ground[-1]["x"]), InventoryModule.GROUND_MAX + 2), "the ground list is bounded and keeps the newest")
 	full.reset()
 	check(full.ground.is_empty(), "a new run starts with nothing on the ground")
+	_test_stacks()
+
+
+func _test_stacks() -> void:
+	var bag := _bag()
+	for id: String in InventoryModule.STACKABLE:
+		bag.add(id)
+	for id: String in InventoryModule.STACKABLE:
+		check(bag.add(id) and bag.count(id) == 2, "a second %s fits in its occupied slot in a full bag" % id)
+	check(bag.slot_count() == 8 and not bag.add("key") and not bag.add("phone"), "new item types still need a free slot")
+	bag.set_hot(0, "pill")
+	bag.use_hot(0, 0)
+	check(bag.count("pill") == 1 and bag.hot[0] == "pill" and bag.pill_t > 0, "using one dose retains its hotkey and applies its effect")
+	bag.use_hot(0, 0)
+	check(bag.count("pill") == 0 and bag.hot[0] == null, "the last dose frees the slot and hotkey")
+	bag.add("torch")
+	bag.pending_loot["teach1:0:0"] = "coin"
+	bag.do_search("teach1", 0, 0)
+	check(bag.count("coin") == 3 and bag.desk_used.has("teach1:0:0"), "a full bag can take a coin saved in a drawer")
+	while bag.count("coin") < InventoryModule.MAX_STACK: bag.add("coin")
+	bag.place_on_ground("coin", "teach1", Vector3.ZERO)
+	check(bag.pick_up(0).is_empty() and bag.ground.size() == 1, "a capped stack leaves the coin on the ground")
+	bag.remove("coin")
+	check(bag.pick_up(0) == "coin" and bag.count("coin") == InventoryModule.MAX_STACK, "one ground instance refills exactly one space in a stack")
+	var data: Dictionary = JSON.parse_string(JSON.stringify(bag.capture()))
+	check(bag.validate(data).is_empty(), "stacked counts round-trip through JSON")
+	var restored := _bag()
+	restored.restore(data)
+	check(restored.count("coin") == InventoryModule.MAX_STACK and restored.bag.size() == 8, "the restored stack occupies one slot")
+	bag.remove("torch")
+	check(bag.add("coin") and bag.count("coin") == 100 and bag.slot_count() == 8 and bag.bag.size() == 7, "the hundredth coin opens a second stack in a free slot")
+	check(bag.drop("coin") and bag.count("coin") == 99 and bag.slot_count() == 7, "dropping the last unit in the second stack frees its slot")
+	for invalid: Variant in [0, 1.5, InventoryModule.MAX_STACK + 1, "3"]:
+		data.counts.coin = invalid
+		check(not bag.validate(data).is_empty(), "invalid stack counts are rejected")
+	data.erase("counts")
+	restored.restore(data)
+	check(restored.count("coin") == 1 and restored.count("snack") == 1, "saves without quantities load as individual items")
+	data.counts = {"torch": 2}
+	check(not bag.validate(data).is_empty(), "a forged equipment stack is rejected")
+	data.erase("counts")
+	data.bag = ["pill", "torch", "pill"]
+	check(bag.validate(data).is_empty(), "older Web inventories can contain repeated consumable IDs")
+	restored.restore(data)
+	check(restored.bag == ["pill", "torch"] and restored.count("pill") == 2, "old duplicate doses are combined without losing a unit")
+	var purse := _bag()
+	for id: String in InventoryModule.STACKABLE: purse.add(id)
+	purse.add("coin")
+	purse.add("coin")
+	var vendor := FacilitiesModule.new()
+	vendor.set_context({"has": purse.has, "add": purse.add, "remove": purse.remove})
+	vendor.set_seed(0) # The first roll dispenses a snack.
+	vendor._vending()
+	check(purse.count("snack") == 2 and purse.count("coin") == 2, "vending one more snack charges exactly one coin even in a full bag")
+	while purse.count("snack") < InventoryModule.MAX_STACK: purse.add("snack")
+	vendor.set_seed(0)
+	vendor._vending()
+	check(purse.count("snack") == InventoryModule.MAX_STACK and purse.count("coin") == 2, "vending refunds the coin when the prize needs an unavailable ninth slot")
 
 
 func _app() -> GameApp:
@@ -135,6 +193,8 @@ func test_app() -> void:
 	await _frames(3)
 	check(app._ground_target == 0 and world.ground_items.focus() == 0, "the item in front is targeted")
 	check(String(app.ui.get_node("%Prompt").text).contains("拾取「手电筒」"), "the prompt offers to pick it up")
+	for i in 3: bag.add("pill")
+	bag.set_hot(1, "pill")
 	app.save_game(true)
 	app.load_game()
 	app.set_physics_process(true)
@@ -146,6 +206,17 @@ func test_app() -> void:
 	await _tap(app.ui.get_node("%TouchInteract"))
 	await _frames(3)
 	check(bag.has("torch") and bag.ground.is_empty() and world.ground_items.count() == 0, "touch interaction picks the saved item back up once and clears the floor")
+	app._open_bag()
+	var pill_slot := app.ui.bag_panel.find_child("Slot_pill", true, false) as Button
+	await _tap(pill_slot)
+	check(pill_slot.get_node("SlotQuantity").text == "×3" and bag.hot_names()[1].ends_with("×3"), "the bag and hotbar show the saved dose count")
+	await _tap(app.ui.bag_panel.find_child("Drop_pill", true, false))
+	await _tap(app.ui.bag_panel.find_child("BagConfirmDrop", true, false))
+	check(bag.count("pill") == 2 and bag.hot[1] == "pill" and bag.ground.size() == 1, "touch drops just one dose and preserves the hotkey")
+	await _tap(app.ui.bag_panel.find_child("BagClose", true, false))
+	await _frames(3)
+	await _tap(app.ui.get_node("%TouchInteract"))
+	check(bag.count("pill") == 3 and bag.ground.is_empty(), "touch retrieves one dose into the same stack")
 	check(String(app.ui.get_node("%Prompt").text).find("拾取") < 0, "the pick prompt goes with the item")
 	# Another scene does not show it; coming back does.
 	app._drop_item("torch")
@@ -227,6 +298,14 @@ func test_bag_ui() -> void:
 	ui.show_bag(entries.slice(1), 8)
 	await _frames(2)
 	check(ui.bag_selected() == "phone", "the selection survives a refresh while the item is still there")
+	ui.show_bag([{"id":"coin", "name":"硬币", "text":"", "count":100}], 8)
+	await _frames(2)
+	var extra := grid.get_node("Slot_coin_1") as Button
+	check(grid.get_node("Slot_coin/SlotQuantity").text == "×99" and extra.get_node("SlotQuantity").text == "×1" and ui._bag_count.text == "2 / 8",
+		"the grid presents a hundred coins as one full stack and a second slot")
+	await _tap(extra)
+	check(extra.button_pressed and ui.bag_selected() == "coin" and ui.bag_panel.find_child("BagDetailName", true, false).text == "硬币 ×100",
+		"the surplus stack is selectable and shares the total coin supply")
 	ui.show_bag([], 8)
 	await _frames(2)
 	check(ui.bag_panel.find_child("BagEmpty", true, false) != null and (ui.bag_panel.find_child("BagCount", true, false) as Label).text == "0 / 8", "an empty bag says so")

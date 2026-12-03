@@ -38,12 +38,15 @@ func restore(data: Dictionary) -> void:
 	via=data["via"]
 
 
-func start(armed: bool, roll: float, speedrun: bool) -> bool:
+func start(armed: bool, roll: float, speedrun: bool, bag: InventoryModule = null) -> bool:
 	if speedrun: return false
 	via="menu" if armed else ("chance" if roll<CHANCE else "")
 	on=via!=""
 	told=false
 	t=0
+	if on and bag != null:
+		if bag.add("torch") and bag.hot[0] == null: bag.set_hot(0, "torch")
+		bag.take_notices()
 	return on
 
 

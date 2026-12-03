@@ -35,7 +35,7 @@ func test_lighting_tiers() -> void:
 			RenderQuality.apply(vp, q, mobile, options)
 			check(vp.msaa_3d <= Viewport.MSAA_2X and vp.positional_shadow_atlas_size <= 2048 and vp.mesh_lod_threshold >= 1.0,
 				"tier %d cannot grow MSAA, shadows or LOD past the work budget" % q)
-			check(vp.scaling_3d_scale <= 0.75 and (vp.scaling_3d_mode == Viewport.SCALING_3D_MODE_BILINEAR if mobile else vp.scaling_3d_mode == Viewport.SCALING_3D_MODE_FSR),
+			check(vp.scaling_3d_scale <= 0.75 and (vp.scaling_3d_mode == Viewport.SCALING_3D_MODE_BILINEAR if mobile or q == 0 else vp.scaling_3d_mode == Viewport.SCALING_3D_MODE_FSR),
 				"high resolution screens obey the pixel budget on both renderers")
 	RenderQuality.apply(vp, 4, true, {"msaa":3,"shadow_resolution":3,"shadow_filter":5,"lod_detail":3})
 	check(vp.msaa_3d == Viewport.MSAA_2X and vp.positional_shadow_atlas_size == 2048, "old direct rendering options are capped too")
@@ -48,7 +48,7 @@ func test_pixel_budget() -> void:
 		for q in 5:
 			var result := RenderQuality.resolution(size, GraphicsProfile.preset(q))
 			var drawn: Vector2i = result.size
-			var edge := int(RenderQuality.HEIGHTS[q])
+			var edge := int(RenderQuality.HEIGHTS[GraphicsProfile.preset(q).render_budget])
 			check(drawn.x * drawn.y <= ceil(edge * edge * 16.0 / 9.0) and drawn.x <= size.x and drawn.y <= size.y,
 				"%s tier %d stays inside its pixel budget and never supersamples" % [size,q])
 			check(absf(float(drawn.x) / drawn.y - float(size.x) / size.y) < .01, "pixel budgeting preserves the display aspect ratio")

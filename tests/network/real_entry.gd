@@ -2,6 +2,7 @@ extends "res://tests/network/consistency.gd"
 ## Controlled locations/items, but every route is entered by interact/choice/item commands.
 func run() -> void:
 	await fresh()
+	await garage_gate_walk()
 	await car_entry()
 	await fresh()
 	whitelist_entry()
@@ -20,6 +21,25 @@ func run() -> void:
 
 func gather(world: String, at: Vector2) -> void:
 	for a: CooperativeActor in sim.active_actors(): point(a, world, at)
+
+func garage_gate_walk() -> void:
+	var guest := sim.actor("c")
+	var lane := sim.campus()._garage_lane
+	sim.travel(guest, "out", {"position": [lane.end.x + 1.3, .05, lane.get_center().y], "yaw": PI * .5, "pitch": 0.0})
+	var seq := 0
+	for from_world: String in ["out", "garage1"]:
+		var yaw := PI * .5 if from_world == "out" else -PI * .5
+		for frame in 100:
+			if guest.location() != from_world: break
+			seq += 1
+			sim.input(guest.id, {"epoch": sim.room.epoch, "scene": guest.scene_version, "seq": seq, "x": 0., "y": -1., "yaw": yaw, "pitch": 0., "run": false})
+			await physics_frame
+			sim.tick(1.0 / 60.0)
+		var p: Array = guest.pose.position
+		if from_world == "out":
+			check(guest.location() == "garage1" and absf(p[0] - 28.5) < .2, "guest walks through the driveway gate to the basement arrival pose")
+		else:
+			check(guest.location() == "out" and p[0] > lane.end.x and absf(p[2] - lane.get_center().y) < .2, "guest returns to the outdoor driveway after walking out")
 
 func car_entry() -> void:
 	var a := sim.actor("a")

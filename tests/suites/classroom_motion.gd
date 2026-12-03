@@ -154,6 +154,25 @@ func test_app() -> void:
 	app._classmates_step(0)
 	check(is_instance_valid(app._mates_nodes.teacher),"own classroom keeps the original teacher")
 	var view := app._mates_nodes
+	var own_class := "teach1:3"
+	var pupils := view.figures.filter(func(d: Dictionary) -> bool: return (d.node as Node3D).get_meta("cls") == own_class)
+	var absences := app.atmos().seats
+	var class_key := "%d:%s" % [app.school().day, own_class]
+	absences[class_key] = 2
+	app._classmates_step(0)
+	check(not pupils[2].node.visible and pupils[1].node.visible, "the missing pupil follows the original seating order")
+	absences[class_key] = 1
+	app._classmates_step(0)
+	check(pupils[2].node.visible and not pupils[1].node.visible, "moving the empty seat restores its previous occupant")
+	var old_phase: String = app.broadcast().b.phase
+	app.broadcast().b.phase = "bell"
+	app._classmates_step(0)
+	app.broadcast().b.phase = old_phase
+	app._classmates_step(0)
+	check(not pupils[1].node.visible and pupils[2].node.visible, "the bell returns classmates to the same occupied and missing seats")
+	absences.erase(class_key)
+	app._classmates_step(0)
+	check(pupils[1].node.visible, "clearing an absence shows the pupil again")
 	app.school().viol = 75
 	for _i in 90: app._classmates_step(1.0/60)
 	check(view.figures[0]["kind"]=="person","real rule state drives standing figures")

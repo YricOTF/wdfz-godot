@@ -149,6 +149,9 @@ func personal(a: CooperativeActor, dt: float) -> void:
 			a.event("wake", {"text": "预知梦 · 我回到了自己的座位，队友仍在继续行动。"})
 		return
 	if a.fate().ended != "": return
+	if sim.room.members[a.id]["connected"]:
+		var line := (a.feature(&"story.wuda_kid") as WudaKidModule).tick(dt)
+		if not line.is_empty(): a.event("notice", {"text": line})
 	var ctx := prepare(a)
 	if a.vehicle: return
 	var paper := a.school().seat_card
@@ -192,7 +195,7 @@ func personal(a: CooperativeActor, dt: float) -> void:
 	day.tick_day(a.school().day, a.school().tsec)
 	drain(a, "day")
 	var body := a.feature(&"body.injury") as BodyModule
-	if body.treat != null and (not a.bag().has("medkit") or body.treat.get("uid", "") != sim.inventory.owners.get(a.id, {}).get("medkit", "")):
+	if body.treat != null and (not a.bag().has("medkit") or body.treat.get("uid", "") != sim.inventory.current_uid(a.id, "medkit")):
 		body.treat = null
 		a.event("notice", {"text": "急救包已经不在身边，包扎已取消。"})
 	body.tick(dt)
@@ -263,6 +266,8 @@ func command(a: CooperativeActor, data: Dictionary) -> Dictionary:
 	var action := String(data.get("action", ""))
 	if a.vehicle: return {"ok": false, "error": "车辆正在行驶。"}
 	var ctx := prepare(a)
+	if action in ["give", "drop", "item"] and data.has("uid") and (data["uid"] == "" or sim.inventory.current_uid(a.id, String(data.get("item", ""))) != data["uid"]):
+		return {"ok": false, "error": "物品已经变动，请重新选择。"}
 	if action in ["cancel", "terminal", "mic"] and data.get("operation_id", "") != operation_id(a): return {"ok": false, "error": "操作窗口已变化，请使用当前窗口。"}
 	if (a.feature(&"story.knife") as KnifeModule).captured() and action not in ["item", "hot", "cancel"]: return {"ok": false, "error": "我被抓住了，只能摸向背包。"}
 	if not a.choice.is_empty() and action not in ["choice", "cancel"]: return {"ok": false, "error": "请先完成当前选择。"}
@@ -318,7 +323,6 @@ func command(a: CooperativeActor, data: Dictionary) -> Dictionary:
 			if not stories.item(a, String(data.get("item", "")), String(data.get("source", "bag"))): apply_result(a, a.bag().use(String(data.get("item", "")), a.school().tsec))
 		"drop":
 			var item := String(data.get("item", ""))
-			if data.has("uid") and sim.inventory.owners.get(a.id, {}).get(item) != data["uid"]: return {"ok": false, "error": "物品已经变动，请重新选择。"}
 			if a.bag().is_bound(item): return {"ok": false, "error": "科技党的随身手机无法丢弃。"}
 			if CooperativePhysics.private_world(a.location()) or a.location() in ElevatorModule.RIDE_ROOMS or a.vehicle:
 				return {"ok": false, "error": "先回到校园，再放下物品。"}
@@ -345,7 +349,7 @@ func command(a: CooperativeActor, data: Dictionary) -> Dictionary:
 			if not sim.physics.can_exchange(a, other): return {"ok": false, "error": "请走到队友身边（2 米内），并打开中间的门。"}
 			var item := String(data.get("item", ""))
 			if a.bag().is_bound(item): return {"ok": false, "error": "科技党的随身手机无法交给队友。"}
-			if not sim.inventory.transfer(a, other, item, sim.physics.can_exchange): return {"ok": false, "error": "交付失败：请确认物品仍在背包，对方有空位且没有同类物品。"}
+			if not sim.inventory.transfer(a, other, item, sim.physics.can_exchange): return {"ok": false, "error": "交付失败：请确认仍持有该物品，且队友背包可以接收。"}
 			a.event("notice", {"text": "已将「%s」交给 %s。" % [a.bag().item_name(item), sim.room.members[other.id]["name"]]})
 			other.event("notice", {"text": "%s 交给你「%s」。" % [sim.room.members[a.id]["name"], other.bag().item_name(item)]})
 		"hot":
@@ -562,7 +566,7 @@ func apply_result(a: CooperativeActor, result: Dictionary) -> void:
 	if result.has("medkit"):
 		sim.inventory.reconcile(a)
 		var body := a.feature(&"body.injury") as BodyModule
-		if a.bag().has("medkit") and body.use_medkit() and body.treat != null: body.treat["uid"] = sim.inventory.owners[a.id]["medkit"]
+		if a.bag().has("medkit") and body.use_medkit() and body.treat != null: body.treat["uid"] = sim.inventory.current_uid(a.id, "medkit")
 		drain(a, "body")
 	if result.has("car"):
 		var garage := a.feature(&"garage.world") as GarageModule

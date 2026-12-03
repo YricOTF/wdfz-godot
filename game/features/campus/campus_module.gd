@@ -32,6 +32,7 @@ var _open_doors: Dictionary = {}
 var _line := 0
 var _walk_stair_rooms := {}
 var _entry_actions := {}
+var _garage_lane := Rect2()
 var _observations := {}
 ## Plate and tried state for the 'V' hint (the garage module).
 var car_hint: Callable
@@ -52,6 +53,10 @@ func _init(rooms: Dictionary = {}, outside: Dictionary = {}, campus: Dictionary 
 	_rooms = rooms
 	_outside = outside
 	_campus = campus
+	for box: Dictionary in outside.get("boxes", []):
+		if box.get("id") == "garage":
+			_garage_lane = Rect2(box.x0, box.z0, float(box.x1) - float(box.x0), float(box.z1) - float(box.z0))
+			break
 	for stair: Dictionary in _stair_layout():
 		for id: String in stair["rooms"]:
 			_walk_stair_rooms[id] = true
@@ -253,7 +258,11 @@ func _portal_crossing(world_id: String, pose: Dictionary, ang: float) -> Diction
 		var h := int(a["level"]) * float(sp["rise"])
 		return {"world": sp["id"], "pose": _pose(q2, ang - CampusPortals.stair_turn(a["port"]["n"]), pitch, h + 0.05), "seamless": true}
 	if world_id == "out":
+		if _at_garage_gate(p, 0.0):
+			return {"world": "garage1", "pose": default_spawn("garage1"), "seamless": false}
 		return {}
+	if world_id == "garage1" and _garage_lane.has_area() and CampusGeometry.tile_at(room_data2, me) == "O":
+		return _garage_driveway_exit(ang, pitch)
 	for v: Dictionary in CampusPortals.link_ports(_campus.get("campus_link", {}), _rooms, world_id):
 		var me_port: Dictionary = v["self"]
 		var lq := CampusGeometry.door_local(me_port, me)
@@ -263,6 +272,24 @@ func _portal_crossing(world_id: String, pose: Dictionary, ang: float) -> Diction
 			var peer_room: Dictionary = _rooms[v["peer"]["room"]]
 			return {"world": v["peer"]["room"], "pose": _pose(CampusGeometry.to_scene(peer_room, dest), ang + float(t["phi"]), pitch), "seamless": true}
 	return {}
+
+
+func _garage_driveway_exit(ang: float, pitch: float) -> Dictionary:
+	var street := Vector2(_garage_lane.end.x + .9, _garage_lane.get_center().y)
+	return {"world": "out", "pose": _pose(street, ang, pitch), "seamless": false}
+
+
+func _at_garage_gate(p: Array, reach: float) -> bool:
+	if not _garage_lane.has_area() or not _rooms.has("garage1") or absf(p[1]) >= .4: return false
+	var gate := CampusGeometry.garage_barrier(_garage_lane)
+	var from_curb := minf(float(p[2]) - _garage_lane.position.y, _garage_lane.end.y - float(p[2]))
+	return float(p[0]) >= gate.position.x and float(p[0]) <= _garage_lane.end.x + reach and from_curb >= CampusGeometry.GARAGE_CURB + CampusGeometry.PRAD * CampusGeometry.U2M
+
+
+func _outdoor_entry(me: Vector2, p: Array) -> Dictionary:
+	var near := CampusGeometry.near_building(_outside, me, _entry_actions)
+	if not near.is_empty() and near.obj.id == "garage" and not _at_garage_gate(p, 3.0): return {}
+	return near
 
 
 ## Seamless door crossing after a movement step (campus-link/doors.js cross()).
@@ -396,7 +423,7 @@ func _ordinary_hint(world_id: String, pose: Dictionary, cooperative: bool) -> St
 	var p: Array = pose["position"]
 	if world_id == "out":
 		var here_w := CampusGeometry.to_world(null, float(p[0]), float(p[2]))
-		var nb := CampusGeometry.near_building(_outside, here_w, _entry_actions)
+		var nb := _outdoor_entry(here_w, p)
 		if nb.is_empty():
 			var act := String(rest_out.call(here_w)) if rest_out.is_valid() else ""
 			if act != "":
@@ -460,7 +487,7 @@ func interact_at(world_id: String, pose: Dictionary) -> Dictionary:
 	var ang := CampusGeometry.ang_from_yaw(float(pose["yaw"]))
 	if world_id == "out":
 		var me := CampusGeometry.to_world(null, float(p[0]), float(p[2]))
-		var nb := CampusGeometry.near_building(_outside, me, _entry_actions)
+		var nb := _outdoor_entry(me, p)
 		if nb.is_empty():
 			var act := String(rest_out.call(me)) if rest_out.is_valid() else ""
 			if act != "":
@@ -483,6 +510,8 @@ func interact_at(world_id: String, pose: Dictionary) -> Dictionary:
 		"=":
 			return _toggle_door(r, hit, me_in)
 		"O":
+			if world_id == "garage1" and _garage_lane.has_area():
+				return {"notice": "武大附中 · 校园", "travel": _garage_driveway_exit(ang, float(pose["pitch"]))}
 			var floor_value: Variant = r.get("floor")
 			if floor_value != null and int(floor_value) > 1:
 				return {"notice": "我：这是%d楼。这边的窗子封死了。" % int(floor_value)}

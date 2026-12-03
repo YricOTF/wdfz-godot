@@ -34,6 +34,7 @@ var requested_character := false
 var restore_test := false
 var old_epoch := ""
 var saved_key := ""
+var saved_torch := ""
 var saved_guest := ""
 var saved_calendar := 0.0
 var screenshot_dir := ""
@@ -80,6 +81,7 @@ func run() -> void:
 		# This is an interface/transport check on software Vulkan, not a GPU
 		# benchmark. Use the real lowest preset in this process's isolated data.
 		var settings := GameSettings.new()
+		settings.wuda_armed = role == "guest-1"
 		settings.set_value("quality", 0)
 		settings.set_value("fps_limit", 60)
 		settings.set_value("vsync", 0)
@@ -188,7 +190,7 @@ func run() -> void:
 			await _tap(button)
 		check(network.transport.peer != null, "real touch create/join opens the ENet socket")
 	else:
-		var error := network.host("test", "host", port) if role == "host" else network.join("127.0.0.1:%d" % port, role)
+		var error := network.host("test", "host", port) if role == "host" else network.join("127.0.0.1:%d" % port, role, "", role == "guest-1")
 		check(error.is_empty(), "socket setup: " + error)
 		if error != "": finish()
 
@@ -302,6 +304,8 @@ func _host_scenario() -> void:
 		check(sim.actors.size() == count, "one authoritative actor per process")
 		for member_id: String in sim.room.members:
 			if sim.room.members[member_id].name == "guest-1":
+				var student := sim.actor(member_id)
+				check((student.feature(&"story.wuda_kid") as WudaKidModule).via == "menu" and student.bag().has("torch") and student.bag().hot[0] == "torch", "the guest's personal menu unlock crosses ENet and equips their starting flashlight")
 				check(sim.actor(member_id).session.character_id == "xu", "guest's confirmed lobby student reaches the authority")
 				if ui_mode:
 					var model: Node3D = app.lan.avatars.peers.get(member_id)
@@ -419,12 +423,14 @@ func _restore_host() -> void:
 	# JSON sorts dictionary keys; an original member is never an array slot.
 	if saved_guest.is_empty():
 		for id: String in sim.actors:
-			if id != network.local_id: saved_guest = id; break
+			if sim.room.members[id]["name"] == "guest-1": saved_guest = id; break
 	var guest := sim.actor(saved_guest)
 	if stage == 0 and elapsed > 3.0:
 		guest.bag().add("key")
 		sim.inventory.reconcile(guest)
 		saved_key = sim.inventory.owners[guest.id]["key"]
+		saved_torch = String(sim.inventory.owners[guest.id].get("torch", ""))
+		check(not saved_torch.is_empty() and sim.inventory.drop(guest, "torch"), "guest drops their gifted flashlight before saving")
 		(sim.shared[&"story.routes"] as RoutesModule).hacked = true
 		sim.travel(guest, "lab3", sim.spawn("lab3"))
 		stage = 1
@@ -437,6 +443,7 @@ func _restore_host() -> void:
 		stage = 2
 	elif stage == 3 and elapsed > 11.0:
 		check(network.room.epoch != old_epoch, "restored room discards the old session epoch")
+		check(not guest.bag().has("torch") and sim.inventory.ground.any(func(item: Dictionary) -> bool: return item.uid == saved_torch), "host restart and authenticated reconnect preserve the dropped flashlight without granting a replacement")
 		check(guest.location() == "lab3" and sim.inventory.owners[guest.id].get("key") == saved_key, "saved world and unique item ownership survive host restart: %s / %s" % [guest.location(), sim.inventory.owners[guest.id].get("key")])
 		check((sim.shared[&"story.routes"] as RoutesModule).hacked and sim.calendar.seconds >= saved_calendar, "restored room keeps shared progress and time")
 		check(network.connections.size() == count, "all original members authenticate after host restart")

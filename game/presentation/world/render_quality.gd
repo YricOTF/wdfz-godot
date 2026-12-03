@@ -2,7 +2,7 @@ class_name RenderQuality
 extends RefCounted
 ## A fixed work budget on every renderer. UI keeps native resolution; the 3D
 ## buffer is bounded by both short edge and pixel count on ultrawide phones.
-const HEIGHTS := [480, 600, 720, 900, 1080, 0] # last: explicit native resolution
+const HEIGHTS := [480, 600, 720, 900, 1080, 0, 360] # Saved option IDs. Index 5 requests native resolution.
 const LOD_THRESHOLD := [4.0, 2.0, 1.0]
 
 

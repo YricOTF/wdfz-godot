@@ -9,6 +9,8 @@ extends FeatureModule
 ## umbrella shield, portal materials) answer honestly that they are not ported yet.
 
 const STATE_VERSION := 1
+const STACKABLE := ["pill", "snack", "coin", "leave", "medkit", "elixir", "seal", "battery"]
+const MAX_STACK := 99
 const SEARCH_SECONDS := 0.8
 const SEARCH_REACH := 5.0
 const ITEM_READ := ["card", "notebook", "hw", "usb", "key", "roomkey", "metronome", "goggles", "coat", "battery", "chalk", "pen"]
@@ -26,6 +28,8 @@ var _rooms: Dictionary = {}
 var _campus: Dictionary = {}
 var _talents: TalentModule
 var bag: Array = []
+## The bag lists item types in display order. A missing quantity means one item.
+var counts: Dictionary = {}
 var hot: Array = [null, null]
 var torch_on := false
 var brolly_up := false          # USE.brollyShield: persisted with the bag, new runs start closed.
@@ -58,6 +62,7 @@ func state_version() -> int:
 
 func reset() -> void:
 	bag = []
+	counts = {}
 	hot = [null, null]
 	torch_on = false
 	brolly_up = false
@@ -78,7 +83,7 @@ func set_seed(value: int) -> void:
 
 
 func capture() -> Dictionary:
-	return {"bag": bag.duplicate(), "hot": hot.duplicate(), "torch": torch_on, "brolly": brolly_up, "pill_t": pill_t, "snack_t": snack_t,
+	return {"bag": bag.duplicate(), "counts": counts.duplicate(), "hot": hot.duplicate(), "torch": torch_on, "brolly": brolly_up, "pill_t": pill_t, "snack_t": snack_t,
 		"desk_used": desk_used.duplicate(), "pending_loot": pending_loot.duplicate(), "key_miss": key_miss,
 		"hw_taken": hw_taken, "ground": ground.duplicate(true), "rng_seed": str(_rng.seed), "rng_state": str(_rng.state)}
 
@@ -91,6 +96,13 @@ func validate(data: Dictionary) -> String:
 	for id: Variant in b:
 		if not id is String or not items.has(id):
 			return "背包里有未知物品：%s" % id
+	var quantities: Variant = data.get("counts", {})
+	if not quantities is Dictionary:
+		return "背包数量无效"
+	for id: Variant in quantities:
+		if not id is String or not stackable(id) or b.count(id) != 1 or not SaveSchema.is_integer(quantities[id], 2, MAX_STACK * capacity()):
+			return "背包数量无效"
+	if _slots_used(b, quantities) > capacity(): return "背包格数超出容量"
 	var h: Variant = data.get("hot")
 	if not h is Array or h.size() != 2:
 		return "快捷栏无效"
@@ -107,12 +119,14 @@ func validate(data: Dictionary) -> String:
 
 
 ## Older saves have no ground list; a present one must name known items in finite places.
-static func _validate_ground(list: Variant, items: Dictionary) -> String:
-	if not list is Array or (list as Array).size() > GROUND_MAX:
+static func _validate_ground(list: Variant, items: Dictionary, max_size: int = GROUND_MAX) -> String:
+	if not list is Array or (list as Array).size() > max_size:
 		return "地上的物品无效"
 	for entry: Variant in list:
 		if not entry is Dictionary or not items.has(entry.get("id")) or not entry.get("world") is String or String(entry["world"]).is_empty():
 			return "地上的物品无效"
+		if entry.has("quantity") and (not stackable(entry["id"]) or not SaveSchema.is_integer(entry["quantity"], 2, MAX_STACK)):
+			return "地面物品数量无效"
 		for axis: String in ["x", "y", "z"]:
 			if not SaveSchema.number_in(entry.get(axis), -100000, 100000):
 				return "地上的物品位置无效"
@@ -120,7 +134,11 @@ static func _validate_ground(list: Variant, items: Dictionary) -> String:
 
 
 func restore(data: Dictionary) -> void:
-	bag = data["bag"].duplicate()
+	bag = []
+	counts = data.get("counts", {}).duplicate()
+	for id: String in data["bag"]:
+		if stackable(id) and has(id): counts[id] = count(id) + 1
+		else: bag.append(id)
 	hot = data["hot"].duplicate()
 	torch_on = bool(data.get("torch", false)) and bag.has("torch")
 	brolly_up = bool(data.get("brolly", false)) and bag.has("brolly")
@@ -133,6 +151,7 @@ func restore(data: Dictionary) -> void:
 	ground = []
 	for entry: Dictionary in data.get("ground", []):
 		ground.append({"id": String(entry["id"]), "world": String(entry["world"]), "x": float(entry["x"]), "y": float(entry["y"]), "z": float(entry["z"])})
+		if entry.has("quantity"): ground.back()["quantity"] = int(entry["quantity"])
 	_rng.seed = int(String(data.get("rng_seed", "0")))
 	_rng.state = int(String(data["rng_state"]))
 	_job = {}
@@ -168,6 +187,31 @@ func has(id: String) -> bool:
 	return bag.has(id)
 
 
+static func stackable(id: String) -> bool:
+	return id in STACKABLE
+
+
+func count(id: String) -> int:
+	return int(counts.get(id, 1)) if has(id) else 0
+
+
+static func _slots_used(ids: Array, quantities: Dictionary) -> int:
+	var slots := ids.size()
+	for amount: Variant in quantities.values():
+		slots += ceili(float(amount) / MAX_STACK) - 1
+	return slots
+
+
+func slot_count() -> int:
+	return _slots_used(bag, counts)
+
+
+func can_add(id: String) -> bool:
+	if has(id):
+		return stackable(id) and (count(id) % MAX_STACK != 0 or slot_count() < capacity())
+	return _items().has(id) and slot_count() < capacity()
+
+
 func is_bound(id: String) -> bool:
 	return id == "phone" and _talents != null and _talents.has("tech")
 
@@ -177,21 +221,29 @@ func is_bound(id: String) -> bool:
 func restore_bound_phone() -> String:
 	if not is_bound("phone") or has("phone"): return ""
 	var displaced := ""
-	if bag.size() >= capacity():
-		displaced = String(bag.back())
-		remove(displaced)
+	if slot_count() >= capacity():
+		# Empty the smallest last stack, preferring the last item for old single-item bags.
+		var smallest := MAX_STACK + 1
+		for index in range(bag.size() - 1, -1, -1):
+			var partial := (count(bag[index]) - 1) % MAX_STACK + 1
+			if partial < smallest:
+				displaced = bag[index]
+				smallest = partial
+		for unit in smallest: remove(displaced)
 	bag.append("phone")
 	return displaced
 
 
 ## InventoryRules.add + items.js inventoryAdd messages.
 func add(id: String) -> bool:
-	if id.is_empty() or not _items().has(id) or has(id):
+	if not _items().has(id):
 		return false
-	if bag.size() >= capacity():
-		_say("我：装不下了。")
+	if not can_add(id):
+		if not has(id): _say("我：装不下了。")
+		elif stackable(id): _say("我：这一叠满了。要再拿「%s」，还需要一格。" % item_name(id))
 		return false
-	bag.append(id)
+	if has(id): counts[id] = count(id) + 1
+	else: bag.append(id)
 	_say("我：拿到了「%s」。" % item_name(id))
 	return true
 
@@ -200,6 +252,11 @@ func remove(id: String) -> bool:
 	var i := bag.find(id)
 	if i < 0 or is_bound(id):
 		return false
+	var quantity := count(id)
+	if quantity > 1:
+		if quantity == 2: counts.erase(id)
+		else: counts[id] = quantity - 1
+		return true
 	bag.remove_at(i)
 	for k in 2:
 		if hot[k] == id:
@@ -222,10 +279,11 @@ func drop(id: String) -> bool:
 
 
 ## Leave a dropped item at a scene position. The oldest one is lost when the ground list is full.
-func place_on_ground(id: String, world: String, at: Vector3) -> void:
+func place_on_ground(id: String, world: String, at: Vector3, quantity: int = 1) -> void:
 	if not _items().has(id) or world.is_empty():
 		return
 	ground.append({"id": id, "world": world, "x": at.x, "y": at.y, "z": at.z})
+	if quantity > 1: ground.back()["quantity"] = quantity
 	while ground.size() > GROUND_MAX:
 		ground.remove_at(0)
 
@@ -267,12 +325,15 @@ func pick_up(index: int) -> String:
 	if index < 0 or index >= ground.size():
 		return ""
 	var id := String(ground[index]["id"])
-	if has(id):
+	if has(id) and not stackable(id):
 		_say("我：我已经带着一份「%s」了，这个先留在地上。" % item_name(id))
 		return ""
 	if not add(id):
 		return ""
-	ground.remove_at(index)
+	var quantity := int(ground[index].get("quantity", 1))
+	if quantity <= 1: ground.remove_at(index)
+	elif quantity == 2: ground[index].erase("quantity")
+	else: ground[index]["quantity"] = quantity - 1
 	return id
 
 
@@ -281,6 +342,17 @@ func set_hot(index: int, id: Variant) -> bool:
 		return false
 	hot[index] = id
 	return true
+
+
+func hot_names() -> Array[String]:
+	var names: Array[String] = []
+	for id: Variant in hot:
+		if id == null:
+			names.append("空")
+		else:
+			var quantity := count(id)
+			names.append(item_name(id) + (" ×%d" % quantity if quantity > 1 else ""))
+	return names
 
 
 ## Watch item or talent (Talent.capability('clock')); talents are not ported.
@@ -407,25 +479,25 @@ func _roll(table: Array, roll: float) -> String:
 
 
 func _loot(key: String, id: String) -> void:
-	if has(id):
-		pending_loot[key] = id
-		desk_used.erase(key)
-		_say("我：这里有「%s」。我已经带着一份，先把它留在这里。" % item_name(id))
-		return
 	if add(id):
 		desk_used[key] = true
 		pending_loot.erase(key)
+	else:
+		pending_loot[key] = id
+		desk_used.erase(key)
+		if has(id) and not stackable(id):
+			_say("我：这里有「%s」。我已经带着一份，先把它留在这里。" % item_name(id))
 
 
 func do_search(room_id: String, c: int, r: int) -> void:
 	var key := "%s:%d:%d" % [room_id, c, r]
 	if desk_used.has(key):
 		return
-	if bag.size() >= capacity():
-		_say("我：装不下了。先腾出一个空位再翻。")
-		return
 	if pending_loot.has(key):
 		_loot(key, String(pending_loot[key]))
+		return
+	if slot_count() >= capacity() and not bag.any(can_add):
+		_say("我：装不下了。先腾出一个空位再翻。")
 		return
 	desk_used[key] = true
 	var room: Dictionary = _rooms.get(room_id, {})
@@ -440,7 +512,7 @@ func do_search(room_id: String, c: int, r: int) -> void:
 			key_miss = 0
 			var kk := String(miss[int(floor(_rng.randf() * miss.size()))])
 			_say("我：抽屉最里面压着一串车钥匙，牌号刻在环上。" if kk == "key" else "我：抽屉里有一把铜钥匙，塑料标签上写着「机房」。")
-			add(kk)
+			_loot(key, kk)
 			return
 		if not miss.is_empty() and principal:
 			key_miss += 1
@@ -448,16 +520,16 @@ func do_search(room_id: String, c: int, r: int) -> void:
 			var pr := _rng.randf()
 			if pr < 0.12 and not has("atlas"):
 				_say("我：抽屉里卷着一大张图纸，是整个学校每一层的平面图。")
-				add("atlas")
+				_loot(key, "atlas")
 				return
-			if pr < 0.18 and not has("elixir"):
+			if pr < 0.18:
 				_say("我：一个空药盒里只剩一粒药丸，盒子上的字被刮掉了。")
-				add("elixir")
+				_loot(key, "elixir")
 				return
 	var grid: Array = room.get("grid", [])
 	if room_id == "lab3" and r < grid.size() and String(grid[r]).substr(c, 1) == "R" and not has("usb"):
 		_say("我：货架最上层有个文件盒，里面躺着一个 U 盘。标签上写着「门禁」。")
-		add("usb")
+		_loot(key, "usb")
 		return
 	if room.get("host") == "lab":
 		var table: Variant = _campus.get("lab_loot", {}).get(str(int(room.get("floor", 0))))

@@ -91,6 +91,8 @@ func run() -> void:
 			for actor: CooperativeActor in network.simulation.actors.values():
 				actor.bag().add("phone")
 				actor.bag().add("pen")
+				actor.bag().add("pill")
+				actor.bag().add("pill")
 				actor.bag().take_notices()
 				network.simulation.travel(actor,"out",{"position":[76.,.05,74.],"yaw":0.,"pitch":0.})
 		while app.session.world_id != "out" and Time.get_ticks_msec()<deadline: await physics_frame
@@ -244,6 +246,18 @@ func _check_local_windows() -> void:
 		until = Time.get_ticks_msec() + 4000
 		while app.items().has("pen") and Time.get_ticks_msec() < until: await physics_frame
 		check(not app.items().has("pen") and app.ui.bag_open(), "confirming the discard removes that item through the host and keeps the bag open")
+	var first_pill: String = app.lan.current["items"].get("pill", "")
+	check(app.items().count("pill") == 2 and not first_pill.is_empty(), "the guest sees two pills in one replicated slot")
+	app.ui.select_bag_item("pill")
+	var drop_one := app.ui.bag_panel.find_child("Drop_pill", true, false) as Button
+	if drop_one != null:
+		drop_one.pressed.emit()
+		(app.ui.bag_panel.find_child("BagConfirmDrop", true, false) as Button).pressed.emit()
+	var stack_until := Time.get_ticks_msec() + 4000
+	while app.items().count("pill") == 2 and Time.get_ticks_msec() < stack_until: await physics_frame
+	check(app.items().count("pill") == 1 and app.lan.current["items"].get("pill", "") != first_pill
+		and app.lan.current["session"]["modules"]["items.bag"]["data"]["ground"].any(func(e: Dictionary): return e.get("uid") == first_pill),
+		"confirming a stacked discard over ENet drops one UID and exposes the next pill")
 	app._use_item("phone")
 	var deadline := Time.get_ticks_msec() + 5000
 	while not app.phone_open() and Time.get_ticks_msec() < deadline: await physics_frame
