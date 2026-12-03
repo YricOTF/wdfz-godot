@@ -22,7 +22,18 @@ window.NativeOffices = (() => {
     ['principal', 'reception', 'meeting', 'records', 'staff', 'meeting'],
   ];
   const columns = [1, 10, 18, 26, 34, 42];
-  const tiles = {desk:'d', lending:'d', computer:'d', filing:'d', files:'R', cabinet:'f', meeting:'o', bench:'o'};
+  // Service areas sit off the aisle between the south door and the work desks.
+  const serviceAreas = {
+    clinic: [['waiting', 2, 13, 1], ['forms', 2, 7, 1]],
+    reception: [['waiting', 5, 12, 3], ['forms', 1, 7, 1]],
+    staff: [['mail', 1, 12, 1], ['forms', 5, 10, 3]],
+    paperwork: [['mail', 1, 12, 1], ['forms', 5, 10, 3]],
+    meeting: [['flipchart', 3, 2], ['forms', 5, 13, 3]],
+    records: [['forms', 4, 6, 3], ['archive', 1, 13, 1]],
+    registry: [['waiting', 5, 13, 3], ['mail', 1, 3, 1]],
+  };
+  const tiles = {desk:'d', lending:'d', computer:'d', filing:'d', files:'R', cabinet:'f',
+    meeting:'o', bench:'o', waiting:'o', forms:'d', mail:'R', archive:'R', flipchart:'o'};
   function arrange(rooms) {
     for (let f = 1; f <= floors.length; f++) {
       const room = rooms['admin' + f];
@@ -38,6 +49,9 @@ window.NativeOffices = (() => {
       floors[f-1].forEach((plan, index) => {
         if (!plan) return; // The broadcast studio has equipment and doors of its own.
         for (const [kind, dx, y, turn] of plans[plan]) place(kind, columns[index] + dx, y, turn);
+        if (f < 5) {
+          for (const [kind, dx, y, turn] of serviceAreas[plan]) place(kind, columns[index] + dx, y, turn);
+        }
       });
       // The displayed archive notice is attached to this cabinet in the academic office.
       if (f === 1) place('cabinet', 46, 2);
@@ -74,6 +88,75 @@ window.NativeOffices = (() => {
       solid(0, 0, width, depth, .774);
     }
     switch (kind) {
+      case 'waiting':
+        // Two visitors' chairs and a low table of leaflets share a clear approach.
+        for (const sx of [-.68, -.02]) {
+          K.box('wood', sx, .39, 0, .57, .07, .54, 0x7c6957, 1);
+          K.box('fabric', sx, .46, 0, .54, .09, .50, 0x748878, 1);
+          K.box('fabric', sx, .73, -.23, .55, .46, .08, 0x6c8074, 1);
+          for (const lx of [-.22,.22]) for (const lz of [-.20,.20])
+            K.box('wood', sx+lx, .19, lz, .05, .38, .05, 0x7c6957, 1);
+          solid(sx, 0, .57, .54, .505);
+          solid(sx, -.23, .55, .08, .96, .505);
+        }
+        K.box('wood', .69, .46, 0, .64, .05, .47, 0xaa926f, 1);
+        for (const s of [-1,1]) K.box('wood', .69+.24*s, .22, 0, .045, .44, .36, 0x877259, 1);
+        papers(.69,.485,0);
+        solid(.69, 0, .64, .47, .485);
+        break;
+      case 'forms':
+        // A standing counter. The two in/out trays are open towards the room.
+        K.box('wood', 0, .88, 0, 1.62, .06, .65, 0xaa9377, 1);
+        for (const s of [-1,1]) K.box('wood', .72*s, .43, 0, .06, .86, .57, 0x80725e, 1);
+        solid(0, 0, 1.62, .65, .91);
+        for (const h of [.93,1.04]) {
+          K.box('metal', -.45,h,0,.44,.018,.32,0x555f61,1);
+          for (const s of [-1,1]) K.box('metal', -.45+.21*s,h+.05,0,.015,.10,.32,0x707a79,1);
+          papers(-.45,h+.009,0);
+        }
+        solid(-.45, 0, .44, .32, 1.14, .91);
+        papers(.18,.91,.02);
+        K.box('plastic', .58,.931,-.05,.16,.042,.12,0x854a42,1);
+        break;
+      case 'mail':
+        // Upright mail sorter: individual cells have an open front, a label and filed papers.
+        K.box('wood', 0,.76,-.19,1.28,1.52,.04,0x79654f,1);
+        for (const sx of [-.62,-.21,.21,.62]) K.box('wood',sx,.76,0,.032,1.52,.40,0x9a8467,1);
+        for (const h of [.06,.40,.77,1.14,1.50]) K.box('wood',0,h,0,1.28,.035,.40,0xad9775,1);
+        for (const [sx,h] of [[-.41,.40],[0,.40],[.41,.77],[-.41,1.14]]) {
+          K.box('paper',sx,h+.05,.015,.32,.065,.29,0xd9c9a4,1);
+          K.box('metal',sx,h-.015,.21,.14,.045,.015,0xc4bba1,1);
+        }
+        solid(0,0,1.28,.40,1.52);
+        break;
+      case 'archive':
+        for (const sx of [-.76,.76]) for (const sz of [-.26,.26])
+          K.box('metal',sx,.80,sz,.04,1.60,.04,0x646f6d,1);
+        for (const h of [.13,.63,1.13,1.58]) K.box('metal',0,h,0,1.56,.035,.56,0x74807b,1);
+        for (const h of [.15,.65,1.15]) for (const sx of [-.44,0,.44]) {
+          K.box('paper',sx,h+.15,0,.40,.30,.44,0xaf9171,1);
+          K.box('paper',sx,h+.31,0,.42,.035,.46,0xc0a07d,1);
+          K.box('paper',sx,h+.18,.226,.17,.070,.010,0xe5ddc2,1);
+        }
+        solid(0,0,1.56,.56,1.60);
+        break;
+      case 'flipchart':
+        // Freestanding meeting easel. The schedule faces the long conference table.
+        for (const sx of [-.46,.46]) {
+          K.box('metal',sx,.86,0,.043,1.66,.043,0x596460,1);
+          K.box('metal',sx,.05,0,.085,.07,.51,0x596460,1);
+          solid(sx,0,.085,.51,.085);
+          solid(sx,0,.043,.043,.86,.085);
+        }
+        K.box('metal',0,1.31,0,1.17,.90,.056,0x586961,1);
+        K.box('paper',0,1.31,.035,1.10,.83,.018,0xe4dfc7,1);
+        for (const h of [1.05,1.19,1.33,1.47]) K.box('paper',0,h,.048,.90,.009,.008,0xa4a29a,1);
+        for (const sx of [-.22,.17]) K.box('paper',sx,1.28,.048,.008,.57,.009,0x9b9f96,1);
+        for (const [sx,h,w] of [[-.29,1.54,.21],[.05,1.40,.24],[.30,1.25,.15]]) {
+          K.box('paper',sx,h,.056,w,.022,.007,0x98675a,1);
+        }
+        solid(0,0,1.17,.085,1.76,.86);
+        break;
       case 'computer':
         K.asset('desk_office', 0, 0, 0, 0);
         solid(0, 0, 1.15, .86, .75);

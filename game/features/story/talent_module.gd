@@ -1,7 +1,7 @@
 class_name TalentModule
 extends FeatureModule
 ## Talents, based on the Web version (reference wd-fz.github.io@0bf508a, talents.js).
-## Players pick one talent for a run. A perfect entrance exam activates every talent
+## Players pick one talent for a run. The entrance exam can activate every talent
 ## for that student, with each one-shot effect tracking its own charge.
 
 const STATE_VERSION := 1
@@ -32,7 +32,7 @@ func _init(exam: EntranceExam = null) -> void:
 
 
 func all_active() -> bool:
-	return _exam != null and _exam.score == EntranceExam.COUNT
+	return _exam != null and _exam.qualifies_for_talents()
 
 
 func module_id() -> StringName:

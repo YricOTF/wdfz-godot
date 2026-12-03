@@ -14,7 +14,9 @@ static func fresh() -> Dictionary:
 
 ## Seconds until the next exposure of the cracking (every 15 run-seconds).
 static func next_signal_in(w: Dictionary) -> float:
-	return (floor((float(w["elapsed"]) + EPS) / WIRELESS_SIGNAL_SECONDS) + 1.0) * WIRELESS_SIGNAL_SECONDS - float(w["elapsed"])
+	# Older phones performed exactly one unit of work per running second.
+	var seconds := float(w.get("run_seconds", w["elapsed"]))
+	return (floor((seconds + EPS) / WIRELESS_SIGNAL_SECONDS) + 1.0) * WIRELESS_SIGNAL_SECONDS - seconds
 
 
 ## Net charge per second. c: held, classroom, computer, tech.
@@ -42,26 +44,30 @@ static func advance(d: Dictionary, seconds: float, c: Dictionary) -> Array:
 				task = d["download"]
 		var r := rate(d, c)
 		var span := left
-		var signal_at := -1.0
+		var wireless: bool = tasks and d["wireless"]["status"] == "running"
+		var speed := float(c.get("wireless_speed", 1.0)) if wireless else 1.0
+		var signal_in := -1.0
 		if task != null:
-			span = minf(span, maxf(0.0, float(task["target"]) - float(task["elapsed"])))
-		if task != null and task == d["wireless"]:
-			signal_at = (floor((float(task["elapsed"]) + EPS) / WIRELESS_SIGNAL_SECONDS) + 1.0) * WIRELESS_SIGNAL_SECONDS
-			span = minf(span, signal_at - float(task["elapsed"]))
+			span = minf(span, maxf(0.0, float(task["target"]) - float(task["elapsed"])) / speed)
+		if wireless:
+			signal_in = next_signal_in(task)
+			span = minf(span, signal_in)
 		if r < 0.0 and float(d["battery"]) > 0.0:
 			span = minf(span, float(d["battery"]) / -r)
 		if r > 0.0 and not bool(d["powered"]) and float(d["battery"]) < 5.0:
 			span = minf(span, (5.0 - float(d["battery"])) / r)
+		if wireless:
+			task["run_seconds"] = float(task.get("run_seconds", task["elapsed"])) + span
 		if task != null:
-			task["elapsed"] = minf(float(task["target"]), float(task["elapsed"]) + span)
+			task["elapsed"] = minf(float(task["target"]), float(task["elapsed"]) + span * speed)
 		d["battery"] = clampf(float(d["battery"]) + r * span, 0.0, 100.0)
 		left -= span
-		if signal_at >= 0.0 and float(task["elapsed"]) >= signal_at - EPS:
+		if wireless and span >= signal_in - EPS:
 			events.append("wirelessSignal")
 		if task != null and float(task["elapsed"]) >= float(task["target"]) - EPS:
 			task["elapsed"] = float(task["target"])
 			task["status"] = "complete"
-			if task == d["wireless"]:
+			if wireless:
 				d["network"] = true
 				d["download"]["status"] = "running"
 				events.append("connected")

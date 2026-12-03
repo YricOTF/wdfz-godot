@@ -237,9 +237,13 @@ func days() -> DayModule:
 	return session.modules.get_module(&"school.days") as DayModule if session != null else null
 
 
-## Per-second SAN drains of today (the anniversary halves them).
-func _drain_mul() -> float:
+## Calendar-only modifier, also composed with the room-specific talent in SchoolModule.
+func _day_drain_mul() -> float:
 	return days().drain_mul(school().day, school().tsec) if days() != null and school() != null else 1.0
+
+
+func _drain_mul() -> float:
+	return _day_drain_mul() * school().vital_drain_mul() if school() != null else 1.0
 
 
 func exchange() -> ExchangeModule:
@@ -833,7 +837,7 @@ func _install_session(candidate: GameSession, pose: Dictionary) -> void:
 	var gift_now := talent()
 	if gift_now != null:
 		if school() != null:
-			school().danger_mul = func(kind: String) -> float: return gift_now.danger_mul(kind) * _drain_mul()
+			school().danger_mul = func(kind: String) -> float: return gift_now.danger_mul(kind) * _day_drain_mul()
 		if routes() != null:
 			routes().face_remedy = gift_now.face_remedy
 		campus().rest_out = facilities().rest_out
@@ -3639,9 +3643,9 @@ func _phone_copy() -> String:
 			if w["status"] == "complete":
 				copy = "无线接入完成。定位与门禁同步已解锁；不再暴露新位置，已发出的情报不会撤回。"
 			elif w["status"] == "idle":
-				copy = "接入学校无线网络需要 180—600 运行秒，执行期间耗电翻倍。"
+				copy = "接入学校无线网络通常需要几分钟，执行期间耗电翻倍。"
 			else:
-				copy = ("已暂停" if w["status"] == "paused" else "正在接入") + " · %d%% · 剩余 %d 秒" % [floori(float(w["elapsed"]) / float(w["target"]) * 100.0), ceili(float(w["target"]) - float(w["elapsed"]))]
+				copy = ("已暂停" if w["status"] == "paused" else "正在接入") + " · %d%% · 剩余 %d 秒" % [floori(float(w["elapsed"]) / float(w["target"]) * 100.0), ceili(net.wireless_remaining())]
 			if w["status"] != "complete":
 				copy += "\n\n破解每累计 15 运行秒暴露一次当时的位置，巡察者会来搜查；坐下、假条和外出登记不能豁免。"
 				if w["status"] == "running":
@@ -4063,7 +4067,7 @@ func _classmates_step(delta: float) -> void:
 		campus().force_close(CampusGeometry.door_key(room, int(d["c"]), int(d["r"])))
 	var drain := mates.pressure(session.world_id, day_rules.viol)
 	if drain > 0.0 and not story().dead and day_rules.san > 1.0:
-		day_rules.san = maxf(1.0, day_rules.san - drain * delta)
+		day_rules.san = maxf(1.0, day_rules.san - drain * day_rules.vital_drain_mul() * delta)
 	_show_classmates(mates, room, w, delta)
 
 
@@ -4500,7 +4504,7 @@ func _tales_context() -> Dictionary:
 	var w := CampusGeometry.to_world(room, float(p[0]), float(p[2]))
 	return {"scene": session.world_id, "x": w.x, "y": w.y, "ang": CampusGeometry.ang_from_yaw(float(pose["yaw"])), "tsec": school().tsec,
 		"pitch": pose["pitch"], "eye_y": player.scene_camera_transform().origin.y, "line_clear": _line_clear.bind(room),
-		"can_look": player.enabled and not phone_open() and not ui.choice_open(),
+		"can_look": player.enabled and not phone_open() and not ui.choice_open(), "vital_drain_mul": school().vital_drain_mul(),
 		"clock": school().game_clock(), "san": school().san, "tt": school().tt, "dead": story().dead, "day": school().day,
 		"special": days().today(school().day, school().tsec) if days() != null else "none", "on_leave": school().on_leave(),
 		"seed": phone().run_seed if phone() != null else ""}

@@ -44,6 +44,15 @@ func test_paper() -> void:
 	partial.answers.fill(-1)
 	partial.submit()
 	check(partial.score == 0 and not TalentModule.new(partial).all_active(), "blank paper gets zero")
+	var kid := WudaKidModule.new()
+	kid.start(true, 1.0, false)
+	var personal := EntranceExam.new(kid)
+	for marks in [26, 27, 29, 30]:
+		var grade := {"phase": "done", "score": marks}
+		partial.restore(grade)
+		personal.restore(grade)
+		check(TalentModule.new(personal).all_active() == (marks >= 27) and TalentModule.new(partial).all_active() == (marks == 30),
+			"the same saved mark uses the student's own reward threshold")
 	var ach := AchievementsModule.new()
 	ach.reset()
 	check(not ach.entries().any(func(entry: Dictionary) -> bool: return entry.id == "h.perfect_paper"), "full marks stay hidden before discovery")
@@ -112,7 +121,7 @@ func test_live() -> void:
 func test_cooperation() -> void:
 	var room := CooperativeRoom.new()
 	room.add_member("a", "甲", true)
-	room.add_member("b", "乙")
+	room.add_member("b", "乙", false, true)
 	room.ready("a", true, "ear")
 	room.ready("b", true, "night")
 	room.begin("exam-test")
@@ -138,6 +147,7 @@ func test_cooperation() -> void:
 	check(not cmd.call(a, "interact").ok and sim.exam_pending(), "neither peer can explore during the exam")
 	var a_paper := a.entrance_exam()
 	for i in EntranceExam.COUNT: cmd.call(a, "exam_answer", {"index": i, "option": a_paper.option_order(i).find(0)})
+	for i in 27: cmd.call(b, "exam_answer", {"index": i, "option": b.entrance_exam().option_order(i).find(0)})
 	var checkpoint := sim.capture()
 	check(CooperativeValidation.validate(checkpoint).is_empty(), "checkpoint with two independent papers is valid")
 	cmd.call(a, "exam_submit", {"score": 0})
@@ -147,7 +157,8 @@ func test_cooperation() -> void:
 	check(not b.talent().all_active() and not b.bag().has("phone"), "one student's perfect paper cannot reward another")
 	b.entrance_exam().deadline = Time.get_unix_time_from_system() - 1
 	sim.tick(.25)
-	check(b.entrance_exam().phase == "graded" and b.entrance_exam().score == 0, "server auto-submits even when the peer sends no input")
+	check(b.entrance_exam().phase == "graded" and b.entrance_exam().score == 27 and b.talent().all_active() and b.bag().has("phone"),
+		"the host auto-submits a guest's partial paper, keeps the raw score and awards its earned talents")
 	cmd.call(b, "exam_wake")
 	sim.tick(.25)
 	check(not sim.exam_pending() and sim.calendar.tsec > clock, "both students waking releases the shared calendar")

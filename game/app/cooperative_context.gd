@@ -50,7 +50,8 @@ static func base(a: CooperativeActor) -> Dictionary:
 	var north: Dictionary = ctx["gate_n_map"]
 	ctx["gate_n"] = Vector2(float(north["x"]) * 2, float(north["y"]) * 2)
 	var days := a.feature(&"school.days") as DayModule
-	ctx["drain_mul"] = days.drain_mul(s.day, s.tsec)
+	ctx["vital_drain_mul"] = s.vital_drain_mul()
+	ctx["drain_mul"] = s.vital_drain_mul() * days.drain_mul(s.day, s.tsec)
 	ctx["closed"] = DayModule.CLOSED.duplicate() if days.today(s.day, s.tsec) == "occupied" else []
 	ctx["piano_closed"] = days.closed("piano", s.day, s.tsec)
 	ctx["dread_ok"] = false

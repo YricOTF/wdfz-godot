@@ -207,7 +207,7 @@ func personal(a: CooperativeActor, dt: float) -> void:
 	if mates.state.get("blocking", false) and mates.state.get("door") is Dictionary:
 		var door: Dictionary = mates.state["door"]
 		sim.campus().force_close("%s:%d:%d" % [a.location(), int(door["c"]), int(door["r"])])
-	if a.school().san > 1: a.school().san = maxf(1, a.school().san - mates.pressure(a.location(), a.school().viol) * dt)
+	if a.school().san > 1: a.school().san = maxf(1, a.school().san - mates.pressure(a.location(), a.school().viol) * a.school().vital_drain_mul() * dt)
 	var exploration := a.feature(&"campus.exploration") as ExplorationModule
 	if exploration != null:
 		exploration.set_context({"scene": a.location(), "x": ctx["x"], "y": ctx["y"], "door_open": func(c: int, r: int) -> bool: return sim.campus().is_open("%s:%d:%d" % [a.location(), c, r])})

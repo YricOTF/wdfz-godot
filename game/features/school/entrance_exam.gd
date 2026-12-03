@@ -3,6 +3,7 @@ extends FeatureModule
 ## Personal classroom paper. The host owns the clock and the answer sheet in co-op.
 const PER_SUBJECT := 5
 const COUNT := 30
+const WUDA_TALENT_SCORE := 27
 const SECONDS := 600
 const PERMUTATIONS := 24
 static var _subjects: Array = []
@@ -13,6 +14,15 @@ var score := -1
 var paper: Array = []
 var answers: Array = []
 var deadline := 0.0
+var _kid: WudaKidModule
+
+
+func _init(kid: WudaKidModule = null) -> void:
+	_kid = kid
+
+
+func qualifies_for_talents() -> bool:
+	return score >= (WUDA_TALENT_SCORE if _kid != null and _kid.on else COUNT)
 
 
 func module_id() -> StringName:

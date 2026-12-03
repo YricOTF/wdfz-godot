@@ -123,7 +123,7 @@ func tick(a: CooperativeActor, dt: float) -> void:
 	if a.location() == MazeModule.ROOM:
 		var p: Array = a.pose["position"]
 		var maze := a.feature(&"campus.maze") as MazeModule
-		maze.step(dt, {"feet": Vector3(p[0], p[1], p[2]), "moving": a.moving, "airborne": not sim.physics.bodies[a.id].is_on_floor(), "pitch": a.pose["pitch"], "ang": CampusGeometry.ang_from_yaw(a.pose["yaw"]), "eye": 1.65})
+		maze.step(dt, {"vital_drain_mul": a.school().vital_drain_mul(), "feet": Vector3(p[0], p[1], p[2]), "moving": a.moving, "airborne": not sim.physics.bodies[a.id].is_on_floor(), "pitch": a.pose["pitch"], "ang": CampusGeometry.ang_from_yaw(a.pose["yaw"]), "eye": 1.65})
 		flush(a, "maze")
 		return
 	for source: String in ["paper", "gaze", "tales", "rules"]:

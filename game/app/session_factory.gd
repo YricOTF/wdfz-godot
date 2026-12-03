@@ -8,7 +8,8 @@ static func create() -> GameSession:
 	var campus := CampusData.campus()
 	var outdoor := CampusData.layout("out")
 	var nav := CampusData.patrol_nav()
-	var entrance := EntranceExam.new()
+	var kid := WudaKidModule.new()
+	var entrance := EntranceExam.new(kid)
 	var talents := TalentModule.new(entrance)
 	var inventory := InventoryModule.new(rooms, campus, talents)
 	var names := {}
@@ -20,11 +21,11 @@ static func create() -> GameSession:
 		ElevatorModule.new(rooms),
 		LiftCrowdModule.new(),
 		MazeModule.new(CampusData.maze_geometry(), CampusData.maze_data()),
-		SchoolModule.new(rooms, outdoor, campus),
+		SchoolModule.new(rooms, outdoor, campus, kid),
 		inventory,
 		StoryModule.new(),
 		KnifeModule.new(),
-		WudaKidModule.new(),
+		kid,
 		InceptionModule.new(rooms),
 		RulesDlcModule.new(CampusData.rules_dlc(),rooms),
 		CampusData.make_patrol(),
@@ -34,7 +35,7 @@ static func create() -> GameSession:
 		GarageModule.new(CampusData.layout("garage1")),
 		FacilitiesModule.new(rooms, outdoor, campus),
 		BroadcastModule.new(rooms, nav),
-		PhoneModule.new(),
+		PhoneModule.new(kid),
 		entrance,
 		talents,
 		FakeNormalModule.new(),

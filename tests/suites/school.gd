@@ -47,6 +47,22 @@ func _test_school_rules() -> void:
 	school.step(0.01, {"world_id": "out", "w": Vector2(1000, 1000), "moving": false, "running": false, "calendar": false})
 	check(not school.tired, "stamina 30 lets the player run again")
 	check(is_equal_approx(SchoolModule.stamina_max_for(50.0), 70.0), "stamina maximum is 40 + 0.6 × SAN")
+	var kid := WudaKidModule.new()
+	var rates := SchoolModule.new(CampusData.rooms(), CampusData.layout("out"), CampusData.campus(), kid)
+	for armed: bool in [false, true]:
+		kid.start(armed, 0.9, false)
+		rates.reset()
+		rates.tsec = 530.0 # Free period, before any inspection or pressure escalation.
+		rates.stam = 40.0
+		rates.san = 50.0
+		rates.step(1.0, {"world_id": "garage1", "running": true, "moving": true, "calendar": false})
+		check(is_equal_approx(rates.stam, 33.6 if armed else 32.0) and is_equal_approx(rates.san, 49.56 if armed else 49.45),
+			"running and danger apply the actor's loss rate once (armed=%s)" % armed)
+		var after_run := rates.stam
+		var after_danger := rates.san
+		rates.step(1.0, {"world_id": "out", "calendar": false, "pill_san": 1.0})
+		check(is_equal_approx(rates.stam - after_run, 14.4 if armed else 12.0) and is_equal_approx(rates.san - after_danger, 2.16 if armed else 1.8),
+			"rest, passive recovery and an active pill use the actor's recovery rate (armed=%s)" % armed)
 	var later := SchoolModule.new(CampusData.rooms(), CampusData.layout("out"), CampusData.campus())
 	later.reset()
 	later.tsec = 1340.0

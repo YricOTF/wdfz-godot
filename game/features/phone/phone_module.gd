@@ -10,6 +10,7 @@ extends FeatureModule
 const STATE_VERSION := 1
 const SURVIVE := 600.0
 const CONNECT_REACH := 26.0
+const KID_WIRELESS_TIME := .75
 
 var run_seed := ""
 var attempt_id := 1
@@ -24,6 +25,11 @@ var events: Array = []
 
 var _rng := RandomNumberGenerator.new()
 var _c: Dictionary = {}
+var _kid: WudaKidModule
+
+
+func _init(kid: WudaKidModule = null) -> void:
+	_kid = kid
 
 
 func module_id() -> StringName:
@@ -88,6 +94,8 @@ func restore(data: Dictionary) -> void:
 			var target := 60.0 if k == "download" else clampf(float(q.get("target", 0.0)), 0.0, 600.0)
 			if k == "download" or target >= 180.0:
 				d[k] = {"status": q["status"], "target": target, "elapsed": clampf(float(q.get("elapsed", 0.0)), 0.0, target)}
+				if k == "wireless" and q.has("run_seconds"):
+					d[k]["run_seconds"] = clampf(float(q["run_seconds"]), 0.0, float(d[k]["elapsed"]))
 				if d[k]["status"] == "complete" and float(d[k]["elapsed"]) < target:
 					d[k]["status"] = "paused"
 	d["network"] = bool(src.get("network", false)) and d["wireless"]["status"] == "complete"
@@ -178,6 +186,15 @@ func toggle_wireless() -> void:
 	_emit("save")
 
 
+func _wireless_speed() -> float:
+	return 1.0 / KID_WIRELESS_TIME if _kid != null and _kid.on else 1.0
+
+
+func wireless_remaining() -> float:
+	var w: Dictionary = device["wireless"]
+	return maxf(0.0, float(w["target"]) - float(w["elapsed"])) / _wireless_speed()
+
+
 func toggle_download() -> void:
 	if not available() or not bool(device["network"]):
 		return
@@ -194,7 +211,7 @@ func tick(dt: float, advance_shared: bool = true) -> void:
 	acquire()
 	var held := bool(_c.get("held", false))
 	var computer := held and connected_computer()
-	for e: String in PhoneEnergy.advance(device, dt, {"held": held, "tech": bool(_c.get("tech", false)), "classroom": held and bool(_c.get("classroom", false)), "computer": computer}):
+	for e: String in PhoneEnergy.advance(device, dt, {"held": held, "tech": bool(_c.get("tech", false)), "classroom": held and bool(_c.get("classroom", false)), "computer": computer, "wireless_speed": _wireless_speed()}):
 		match e:
 			"wirelessSignal":
 				_emit("reveal")

@@ -33,6 +33,7 @@ const INSPECT := {"times": [770.0, 1070.0], "warning_seconds": 60.0, "late_limit
 var _rooms: Dictionary = {}
 var _outside: Dictionary = {}
 var _campus: Dictionary = {}
+var _kid: WudaKidModule
 
 var tsec := START_TSEC
 var day := 1
@@ -68,10 +69,11 @@ var _notices: PackedStringArray = []
 var _seat_cache: Dictionary = {}
 
 
-func _init(rooms: Dictionary = {}, outside: Dictionary = {}, campus: Dictionary = {}) -> void:
+func _init(rooms: Dictionary = {}, outside: Dictionary = {}, campus: Dictionary = {}, kid: WudaKidModule = null) -> void:
 	_rooms = rooms
 	_outside = outside
 	_campus = campus
+	_kid = kid
 
 
 func module_id() -> StringName:
@@ -251,6 +253,14 @@ static func stamina_max_for(value: float) -> float:
 
 func stamina_max() -> float:
 	return stamina_max_for(san)
+
+
+func vital_drain_mul() -> float:
+	return 0.8 if _kid != null and _kid.on else 1.0
+
+
+func vital_recovery_mul() -> float:
+	return 1.2 if _kid != null and _kid.on else 1.0
 
 
 static func sanity_stage(value: float) -> int:
@@ -514,7 +524,7 @@ func step(dt: float, ctx: Dictionary) -> void:
 		return
 	active_seconds += dt
 	_stamina(dt, bool(ctx.get("moving", false)), bool(ctx.get("running", false)), bool(ctx.get("snack", false)), bool(ctx.get("hiding", false)))
-	change_san(float(ctx.get("pill_san", 0.0)))
+	change_san(float(ctx.get("pill_san", 0.0)) * vital_recovery_mul())
 	if bool(ctx.get("calendar", true)):
 		clock_tick(dt)
 	var world_id := String(ctx.get("world_id", ""))
@@ -544,17 +554,13 @@ func _stamina(dt: float, moving: bool, running: bool, snack: bool = false, hidin
 		tired = true
 	elif stam >= float(cfg["back"]):
 		tired = false
-	if hiding:
-		stam = minf(stamina_max(), stam + 11.0 * dt) # updatePlayer: hidden in a locker you recover 11 per second
-		return
-	if snack:
-		if not (running and moving):
-			stam = minf(stamina_max(), stam + float(cfg["rest"]) * dt)
-		return
-	if running and moving and not tired:
-		stam = maxf(0.0, stam - float(cfg["run"]) * dt)
-	else:
-		stam = minf(stamina_max(), stam + float(cfg["rest"]) * dt)
+	if not hiding and running and moving:
+		if snack: return
+		if not tired:
+			stam = maxf(0.0, stam - float(cfg["run"]) * vital_drain_mul() * dt)
+			return
+	var rest_rate := 11.0 if hiding else float(cfg["rest"])
+	stam = minf(stamina_max(), stam + rest_rate * vital_recovery_mul() * dt)
 
 
 func _rule_there(nw: String, world_id: String, w: Vector2) -> bool:
@@ -686,7 +692,7 @@ func _danger_tick(dt: float, world_id: String) -> void:
 		return
 	var talent_mul: Callable = danger_mul
 	var k := float(talent_mul.call(dg)) if talent_mul.is_valid() else 1.0
-	change_san(-float(DANGER_RATE[dg]) * k * float(pressure()["danger"]) * dt, 0.0)
+	change_san(-float(DANGER_RATE[dg]) * k * float(pressure()["danger"]) * vital_drain_mul() * dt, 0.0)
 	if not danger_seen.has(dg):
 		danger_seen[dg] = true
 		_say(String(DANGER_LINE[dg]))
@@ -699,7 +705,7 @@ func _san_tick(dt: float, nw: String, world_id: String, w: Vector2, ctx: Diction
 		return
 	if danger_at(world_id) != "" or inspection_active() or bool(ctx.get("patrol_threat", false)) or bool(ctx.get("hiding", false)) or bool(ctx.get("anomaly_active", false)):
 		return # no daily recovery during an inspection, a patrol threat or while hiding.
-	var gain := dt * float(pressure()["passive"])
+	var gain := dt * float(pressure()["passive"]) * vital_recovery_mul()
 	match nw:
 		"教室":
 			if at_my_seat(world_id, w):
@@ -982,7 +988,7 @@ func _inspection_tick(dt: float, ctx: Dictionary) -> void:
 		c["look"] = float(c["look"]) + dt
 		while float(c["look"]) >= 1.0:
 			c["look"] = float(c["look"]) - 1.0
-			san = maxf(0.0, san - INSPECT["gaze_san"])
+			san = maxf(0.0, san - float(INSPECT["gaze_san"]) * vital_drain_mul())
 	if float(c["t"]) >= INSPECT["duration"]:
 		_inspection_finish(c, world_id, w)
 

@@ -218,7 +218,7 @@ func tick(dt: float) -> void:
 	_checkup_tick()
 	var see := bool(_c.get("can_look", true)) and mirrors(String(_c.get("scene", ""))).any(_looks_at_mirror)
 	if see:
-		_emit("san", {"amount": -float(MIRROR["drain"]) * dt, "min": 0.0})
+		_emit("san", {"amount": -float(MIRROR["drain"]) * float(_c.get("vital_drain_mul", 1.0)) * dt, "min": 0.0})
 	var t := tier_of(float(_c.get("san", 100.0)))
 	raise = minf(1.0, raise + dt * 0.9) if t >= 3 and see else maxf(0.0, raise - dt * 2.0)
 	if t >= 3 and raise >= 0.95 and see:
