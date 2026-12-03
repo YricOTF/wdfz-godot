@@ -18,7 +18,7 @@ window.NativeOffices = (() => {
     ['principal', 'reception', 'meeting', 'records', 'staff', 'meeting'],
   ];
   const columns = [1, 10, 18, 26, 34, 42];
-  const tiles = {desk:'d', computer:'d', files:'R', cabinet:'f', meeting:'o', bench:'o'};
+  const tiles = {desk:'d', lending:'d', computer:'d', files:'R', cabinet:'f', meeting:'o', bench:'o'};
   function arrange(rooms) {
     for (let f = 1; f <= floors.length; f++) {
       const room = rooms['admin' + f];
@@ -37,6 +37,8 @@ window.NativeOffices = (() => {
       });
       // The displayed archive notice is attached to this cabinet in the academic office.
       if (f === 1) place('cabinet', 46, 2);
+      // The lending card is read from the east-wall desk in the third-floor archive.
+      if (f === 3) place('lending', 8, 2, 3);
     }
   }
 
@@ -74,6 +76,7 @@ window.NativeOffices = (() => {
         solid(-.07, -.16, .46, .13, 1.21, .75);
         chair(0, .72);
         break;
+      case 'lending':
       case 'desk':
         table(1.55, .78);
         K.box('wood', -.46, .41, 0, .42, .60, .64, 0x8d745b, 1);
@@ -81,7 +84,8 @@ window.NativeOffices = (() => {
           K.box('wood', -.46, .21+.19*j, .33, .39, .17, .025, 0xa58b6c, 1);
           K.box('metal', -.46, .24+.19*j, .352, .14, .014, .023, 0x454f4e, 1);
         }
-        papers(.15,.774,.10);
+        if (kind === 'lending') K.box('paper', 0, .791, 0, .34, .034, .25, 0x496760, 1);
+        else papers(.15,.774,.10);
         K.box('plastic', -.45,.825,-.15,.27,.10,.18,0x344747,1);
         K.box('plastic', -.45,.878,-.15,.29,.036,.066,0x283431,1);
         chair(.10, .72);

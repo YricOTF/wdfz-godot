@@ -108,16 +108,19 @@ func test_admin_offices() -> void:
 			"%s has desk-height furniture collision" % room.id)
 	var registry := CampusData.layout("admin3")
 	var at := CampusGeometry.to_scene(registry, CampusGeometry.tile_center(registry, 30, 3))
-	var paper_desk := Vector3(at.x+.22, .80, at.y+.30)
+	var lending := CampusGeometry.to_scene(registry, CampusGeometry.tile_center(registry, 8, 2))
+	var samples := {"torn page": Vector3(at.x+.22, .80, at.y+.30), "lending card": Vector3(lending.x, .816, lending.y)}
 	for tier in [0, 3]:
 		var model := CampusData.instantiate_model("admin3", tier)
-		var has_top := false
-		for mesh: MeshInstance3D in model.find_children("admin3_m*", "MeshInstance3D", true, false):
-			if not mesh.get_aabb().grow(.04).has_point(paper_desk): continue
-			if not mesh.mesh.generate_triangle_mesh().intersect_segment(paper_desk, paper_desk - Vector3.UP*.045).is_empty():
-				has_top = true
-				break
-		check(has_top, "the torn-page drawer is attached to an office desk in model tier %d" % tier)
+		for name: String in samples:
+			var above: Vector3 = samples[name]
+			var has_top := false
+			for mesh: MeshInstance3D in model.find_children("admin3_m*", "MeshInstance3D", true, false):
+				if not mesh.get_aabb().grow(.04).has_point(above): continue
+				if not mesh.mesh.generate_triangle_mesh().intersect_segment(above, above - Vector3.UP*.03).is_empty():
+					has_top = true
+					break
+			check(has_top, "%s has a supporting surface in model tier %d" % [name, tier])
 		model.free()
 	check(String(CampusData.layout("admin1").grid[2])[46] == "f" and String(CampusData.layout("admin5").grid[2])[6] == "f",
 		"the two archive interactions keep their file cabinets")

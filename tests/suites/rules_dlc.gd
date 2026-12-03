@@ -36,10 +36,13 @@ func test_reference() -> void:
 		rules.state["bundle"]=sample["bundle"]
 		var expected: Array = sample["spots"].duplicate(true)
 		for spot: Dictionary in expected:
-			if spot.item.id == "E03":
-				# Keep the original coordinates after the classroom layout changed its walkable tile order.
+			if spot.item.id in ["E02", "E03", "R09"]:
+				# The original sample records the physical position independently of furniture order.
+				var room := CampusData.layout(spot.p.room)
+				var col := floori((float(spot.p.x) - float(room.ox)) / float(room.tw))
+				var row := floori((float(spot.p.y) - float(room.oy)) / float(room.th))
 				spot.item.where.erase("k")
-				spot.item.where["tile"] = [36, 16]
+				spot.item.where["tile"] = [col, row]
 		check(same_json(rules.spots(), expected),"all original carrier locations for bundle "+String(sample["bundle"]))
 	for sample: Dictionary in reference["ticks"]:
 		rules.start(true,"0")
@@ -119,6 +122,32 @@ func test_state_boundaries() -> void:
 	bad["nameT"]=-1
 	check(not loaded.validate(bad).is_empty(),"negative timer rejected")
 
+## Approach from a walkable aisle, then use the same interaction and paper prop as a player.
+func read_office_carrier(app: GameApp, id: String, scene: String, tile: Vector2i, offset: float) -> void:
+	var room := CampusData.layout(scene)
+	var point := CampusGeometry.tile_center(room, tile.x, tile.y)
+	app.travel(scene, _campus_pose(room, point + Vector2.DOWN * offset * float(room.th), -PI/2), false)
+	await _frames(2)
+	var flow := app.rules_dlc_flow
+	flow.show_props()
+	var paper := flow._props.get_node_or_null(NodePath(id)) as MeshInstance3D
+	var local := CampusGeometry.to_scene(room, point)
+	var height := .03 if id == "E02" else .8
+	check(paper != null and paper.position.is_equal_approx(Vector3(local.x, height+.012, local.y)),
+		id + " is visible at the original floor or desktop height")
+	var stand := SphereShape3D.new()
+	stand.radius = CampusGeometry.PRAD * CampusGeometry.U2M
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = stand
+	query.collision_mask = 1
+	query.transform.origin = app.player.global_position + Vector3.UP*.72
+	check(root.world_3d.direct_space_state.intersect_shape(query, 1).is_empty(), id + " has a clear standing position")
+	check(flow.near().get("item", {}).get("id") == id, id + " is in reach from the aisle")
+	app._campus_interact()
+	check(flow.module().state.read.has(id) and app.investigation().entries.has("rule_" + id),
+		id + " can be read and recorded using the normal interaction")
+	if app.ui.choice_open(): app._choice_made(1)
+
 func test_app() -> void:
 	var app: GameApp=APP.instantiate()
 	app.saves=SaveStore.new(_test_path.get_base_dir()+"/rules-dlc/slot.json")
@@ -169,6 +198,7 @@ func test_app() -> void:
 	app.set_physics_process(false)
 	app.player.set_physics_process(false)
 	check(flow.module().active() and flow.module().state["bundle"]=="A" and flow.module().state["ticket"].has("1"),"loading follows saved DLC mode and event progress despite menu setting")
+	await read_office_carrier(app, "R09", "admin3", Vector2i(8, 2), 1.20)
 	var result:=app._score_ending("face","《白名单》")
 	check(result["rated"] and result["variant"]==RulesDlcModule.VARIANT and not RunRecords.is_base(result),"trusted rule-mode clears have separate variant, never base rankings")
 	app._toggle_debug()
@@ -188,6 +218,7 @@ func test_app() -> void:
 		app.set_physics_process(false)
 		app.player.set_physics_process(false)
 		check(error=="" and flow.module().active() and flow.module().state["bundle"]==source["bundle"] and flow.module().state["nameT"]==14,"original DLC save restores bundle and unfinished name counter: "+error)
+		if source.bundle == "A": await read_office_carrier(app, "E02", "admin2", Vector2i(6, 4), .6)
 	var disabled: Dictionary=fixture()["saves"][0]["save"].duplicate(true)
 	disabled["rt"]["rulesMode"]={"v":0,"ver":"unsupported"}
 	disabled["mods"]["mod:campus-rules"]["on"]=0
