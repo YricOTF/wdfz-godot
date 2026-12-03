@@ -198,6 +198,7 @@ func _test_phone_rules() -> void:
 	var original := float(borrowed.device.wireless.target)
 	check(is_equal_approx(borrowed.wireless_remaining(), original * .75), "the operator determines the connection time")
 	borrowed.tick(12.0)
+	check(is_equal_approx(float(borrowed.device.battery), 96.6), "wireless work charges the personal drain rate for wall time")
 	var receiver := PhoneModule.new()
 	receiver.restore(borrowed.capture())
 	receiver.set_context(held)
@@ -205,6 +206,13 @@ func _test_phone_rules() -> void:
 	check(is_equal_approx(receiver.wireless_remaining(), original - 19.0)
 		and receiver.take_events().any(func(e: Dictionary) -> bool: return e.kind == "reveal"),
 		"a handed-off phone preserves completed work and signals after 15 actual running seconds")
+	borrowed.set_context({"held": true, "classroom": true})
+	borrowed.tick(borrowed.wireless_remaining())
+	borrowed.device.battery = 20.0
+	check(is_equal_approx(borrowed.task_remaining("download"), 51.0), "container ETA reflects the current operator")
+	borrowed.tick(51.0)
+	check(borrowed.device.download.status == "complete" and is_equal_approx(float(borrowed.device.battery),
+		20.0 + 51.0 * (.5 * 1.15 - .85 / 6.0)), "install and classroom charging finish on their own clocks")
 	net.set_context(held)
 	net.phone_menu()
 	check(net.take_events()[0]["labels"][0] == "无线接入 · 开始破解", "the phone shows its apps")

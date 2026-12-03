@@ -164,11 +164,11 @@ func personal(a: CooperativeActor, dt: float) -> void:
 			ctx = prepare(a)
 	var approaching := a.watcher().approach()
 	var threat := bool(a.watcher().pat["locked"]) or a.watcher().local_threat() or (not approaching.is_empty() and float(approaching["distance"]) < 220.0)
-	var locker_beat := a.locker.tick(dt, bool(a.watcher().hide["on"]), threat)
+	var locker_beat := a.locker.tick(dt, bool(a.watcher().hide["on"]), threat, a.wuda_kid().factor(0.10))
 	if not locker_beat.is_empty():
 		a.event("locker", {"beat": locker_beat})
 		if locker_beat == "push":
-			a.school().san = maxf(minf(a.school().san, 1.0), a.school().san - LockerOverstay.SAN_COST)
+			a.school().change_san(-LockerOverstay.SAN_COST, minf(a.school().san, 1.0))
 			apply_result(a, a.watcher().hide_out())
 	ctx["calendar"] = false
 	ctx["snack"] = a.bag().snack_active()
@@ -188,8 +188,8 @@ func personal(a: CooperativeActor, dt: float) -> void:
 	if not a.activities.game.is_empty() and (ctx["busy"] or a.school().inspection_pending() or a.terminal or (a.activities.game == "plane" and not phone.available())):
 		a.activities.close()
 		a.event("notice", {"text": "我收起了游戏，先应付眼前的事。"})
-	var game_gain := a.activities.tick(dt, float(a.school().pressure()["rest"]))
-	if game_gain > 0: a.school().change_san(game_gain)
+	var game_gain := a.activities.tick(dt, float(a.school().pressure()["rest"]), a.wuda_kid().action_cooldown_mul())
+	if game_gain > 0: a.school().change_san(game_gain, -INF, 100.0)
 	drain(a, "phone")
 	var day := a.feature(&"school.days") as DayModule
 	day.tick_day(a.school().day, a.school().tsec)
@@ -207,7 +207,7 @@ func personal(a: CooperativeActor, dt: float) -> void:
 	if mates.state.get("blocking", false) and mates.state.get("door") is Dictionary:
 		var door: Dictionary = mates.state["door"]
 		sim.campus().force_close("%s:%d:%d" % [a.location(), int(door["c"]), int(door["r"])])
-	if a.school().san > 1: a.school().san = maxf(1, a.school().san - mates.pressure(a.location(), a.school().viol) * a.school().vital_drain_mul() * dt)
+	if a.school().san > 1: a.school().change_san(-mates.pressure(a.location(), a.school().viol) * dt, 1.0)
 	var exploration := a.feature(&"campus.exploration") as ExplorationModule
 	if exploration != null:
 		exploration.set_context({"scene": a.location(), "x": ctx["x"], "y": ctx["y"], "door_open": func(c: int, r: int) -> bool: return sim.campus().is_open("%s:%d:%d" % [a.location(), c, r])})
@@ -305,7 +305,7 @@ func command(a: CooperativeActor, data: Dictionary) -> Dictionary:
 			if not a.activities.command(data): return {"ok": false, "error": "小游戏已结束。"}
 		"game_close":
 			if data.get("game_id") != a.activities.id or a.activities.id.is_empty(): return {"ok": false, "error": "小游戏已结束。"}
-			if a.activities.game == "snake": a.school().change_san(a.activities.snake.gain(float(a.school().pressure()["rest"])))
+			if a.activities.game == "snake": a.school().change_san(a.activities.snake.gain(float(a.school().pressure()["rest"])), -INF, 100.0)
 			a.activities.close()
 		"camera_flash":
 			var phone := a.feature(&"phone.network") as PhoneModule
@@ -582,7 +582,7 @@ func apply_result(a: CooperativeActor, result: Dictionary) -> void:
 	if result.has("coin"):
 		if (a.feature(&"garage.world") as GarageModule).throw_coin(): a.bag().remove("coin")
 		drain(a, "garage")
-	if result.has("san"): a.school().change_san(float(result["san"]), 0.0)
+	if result.has("san"): a.school().san = maxf(0.0, a.school().san + float(result["san"]))
 	if result.has("maze_enter"): stories.enter_maze(a)
 
 
@@ -674,8 +674,8 @@ func apply_event(a: CooperativeActor, source: String, e: Dictionary) -> void:
 			var amount := float(e.get("amount", 0.0))
 			if e["kind"] == "hurt": amount = -amount
 			if e["kind"] == "rest_gain": amount = snappedf(float(e["base"]) * float(a.school().pressure()["rest"]), 0.1)
-			a.school().san = clampf(a.school().san + amount, float(e.get("min", 0.0)), float(e.get("max", 100.0)))
-		"stamina": a.school().stam = minf(a.school().stamina_max(), a.school().stam + float(e["amount"]))
+			a.school().change_san(amount, float(e.get("min", 0.0)), float(e.get("max", 100.0)))
+		"stamina": a.school().change_stamina(float(e["amount"]))
 		"violation": a.school().add_violation(float(e["amount"]))
 		"remove_item", "remove": a.bag().remove(String(e["id"]))
 		"give":

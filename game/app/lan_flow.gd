@@ -1074,8 +1074,9 @@ func _present(dt: float) -> void:
 	app.ui.show_stamina(school.stam, school.stamina_max(), school.tired)
 	app.ui.show_sprint_available(app.player.can_sprint)
 	app.ui.show_runtime(app.session.clock.active_seconds)
-	var work: Dictionary = current.get("car_job", {})
-	app.ui.show_search(float(work.get("t", 0)) / maxf(.001, float(work.get("dur", 1))) if not work.is_empty() else float(current.get("search", {}).get("t", 0)) / InventoryModule.SEARCH_SECONDS)
+	var subject: Dictionary = current.get("observed", current) if _spectating else current
+	var work: Dictionary = subject.get("car_job", {})
+	app.ui.show_search(float(work.get("t", 0)) / maxf(.001, float(work.get("dur", 1))) if not work.is_empty() else float(subject.get("search", {}).get("t", 0)) / app.items().search_seconds())
 	app.ui.show_hiding(app.player.hiding)
 	app.player.camera.get_node("Torch").visible = app.items().torch_on
 	var hot_names := app.items().hot_names()

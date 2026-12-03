@@ -174,7 +174,7 @@ func snapshot() -> Dictionary:
 	if app.session!=null:
 		var school:=app.school()
 		state.merge({"room":app.session.world_id,"day":school.day,"time":SchoolClock.fmt_clock(school.tsec),"minutes":school.tsec,"san":school.san,"stam":school.stam,"cap":school.stamina_max(),"viol":school.viol,"tt":school.tt,
-			"pose":app.player.capture_pose(),"bag":app.items().bag.duplicate(),"hot":app.items().hot.duplicate(),"anomaly":app.anomaly().active_id(),"inspection":school.inspection_active(),"queued":school.inspection["queue"].size(),"patrol":app.patrol().pat["behavior"],"trusted":app.runscore().trusted})
+			"pose":app.player.capture_pose(),"bag":app.items().bag.duplicate(),"bag_slots_used":app.items().slot_count(),"bag_capacity":app.items().capacity(),"hot":app.items().hot.duplicate(),"anomaly":app.anomaly().active_id(),"inspection":school.inspection_active(),"queued":school.inspection["queue"].size(),"patrol":app.patrol().pat["behavior"],"trusted":app.runscore().trusted})
 	return state
 
 func refresh() -> void:

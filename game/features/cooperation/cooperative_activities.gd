@@ -34,11 +34,11 @@ func command(data: Dictionary) -> bool:
 	else: return false
 	return true
 
-func tick(dt: float, rest: float) -> float:
+func tick(dt: float, rest: float, cooldown_mul: float = 1.0) -> float:
 	elapsed += dt
 	var gain := 0.0
 	if game == "plane":
-		for e: Dictionary in plane.tick(dt, rest, rng.randf): gain += float(e["gain"])
+		for e: Dictionary in plane.tick(dt, rest, rng.randf, cooldown_mul): gain += float(e["gain"])
 	else:
 		plane.cool = maxf(0, plane.cool - dt)
 		if game == "snake": snake.tick(dt, Vector2i.ZERO, rng.randf)

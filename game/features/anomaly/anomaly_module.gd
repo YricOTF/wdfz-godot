@@ -133,6 +133,8 @@ func validate(data: Dictionary) -> String:
 	for key: String in ["t", "acc", "next", "preNext"]:
 		if not SaveSchema.number_in(a.get(key), -1e6, 1e6):
 			return "异象计时无效：%s" % key
+	if not SaveSchema.number_in(a["data"].get("fall_mul", 1.0), 1.0, 1.0 + WudaKidModule.REACTION_WINDOW_BONUS):
+		return "异象坠落速度无效"
 	if not a.get("cool") is Dictionary or not data.get("hist") is Array or not data.get("seen") is Dictionary:
 		return "异象记录无效"
 	for id: Variant in data["hist"]:
@@ -731,10 +733,10 @@ func _on(id: String) -> void:
 		"cup":
 			d["wall"] = _cup_wall()
 			d["phase"] = 0
-			d["wob"] = float(CUP_WOB.get(String(_c.get("diff", "easy")), CUP_WOB["normal"]))
+			d["wob"] = float(CUP_WOB.get(String(_c.get("diff", "easy")), CUP_WOB["normal"])) * float(_c.get("reaction_window_mul", 1.0))
 		"cola":
 			d["phase"] = 0
-			d["warn"] = COLA_WARN
+			d["warn"] = COLA_WARN * float(_c.get("reaction_window_mul", 1.0))
 
 
 # ---- damage helpers (anHurt / anKill / sanDrain) ----
@@ -758,7 +760,7 @@ func _kill(msg: String, fx: String = "") -> void:
 
 func _ask(d: Dictionary, text: String, labels: Array, ids: Array) -> void:
 	d["asked"] = true
-	_emit("choice", {"text": text, "labels": labels, "ids": ids, "timeout": 5.0})
+	_emit("choice", {"text": text, "labels": labels, "ids": ids, "timeout": 5.0 * float(_c.get("reaction_window_mul", 1.0))})
 
 
 ## Called by the app with the chosen id of the open choice.
@@ -881,6 +883,8 @@ func _tick_anomaly(dt: float) -> void:
 	var id := String(an["id"])
 	var d: Dictionary = an["data"]
 	var hard := _hard()
+	var response_mul := float(_c.get("reaction_window_mul", 1.0))
+	var exposure_dt := dt / response_mul
 	var t := float(an["t"])
 	var px := float(_c["x"])
 	var py := float(_c["y"])
@@ -899,12 +903,12 @@ func _tick_anomaly(dt: float) -> void:
 					d["cov"] = true
 					_say("我：躲到了檐下。雨声一下子远了，可我还是能听见它在找我。")
 			else:
-				an["acc"] = float(an["acc"]) + dt
+				an["acc"] = float(an["acc"]) + exposure_dt
 				_drain(0.7, dt)
 				d["cov"] = false
 			if float(an["acc"]) > (9.0 if hard else 14.0):
 				_kill("雨灌进了你的肺里。你听见自己在身体里晃，像一只装满水的桶。", "drown")
-			elif float(an["acc"]) > (5.0 if hard else 8.0) and not d.get("warn", false):
+			elif float(an["acc"]) * response_mul > (5.0 if hard else 8.0) and not d.get("warn", false):
 				d["warn"] = true
 				_say("我：喘不上气了。得找个有顶的地方——屋檐、柱廊、车棚，哪里都行。")
 			if t > 26.0:
@@ -914,7 +918,7 @@ func _tick_anomaly(dt: float) -> void:
 			if src.distance_to(me) > 120.0:
 				an["acc"] = maxf(0.0, float(an["acc"]) - dt * 1.4)
 			else:
-				an["acc"] = float(an["acc"]) + dt
+				an["acc"] = float(an["acc"]) + exposure_dt
 				_drain(1.6, dt)
 			if float(an["acc"]) > (4.5 if hard else 6.5):
 				_kill("蛾群把你裹住了。翅膀上的粉落进你的眼睛里，很痒。然后什么都不痒了。", "swarm")
@@ -924,7 +928,7 @@ func _tick_anomaly(dt: float) -> void:
 			_tick_turn(dt, d)
 		"broad":
 			if bool(_c.get("moving", false)) and not bool(_c.get("seated", false)):
-				an["acc"] = float(an["acc"]) + dt
+				an["acc"] = float(an["acc"]) + exposure_dt
 			if float(an["acc"]) > 1.6:
 				_hurt("广播停了一下。然后，它念出了我现在站着的位置——精确到哪一块地砖。", 18.0)
 			elif t > 5.2:
@@ -936,21 +940,21 @@ func _tick_anomaly(dt: float) -> void:
 				_end()
 				return
 			_drain(0.22, dt)
-			if t > 15.0:
+			if t > 15.0 * response_mul:
 				_hurt("第十三下。我数得很清楚——可是我不记得自己是从哪一下开始数的。", 20.0)
 		"exercise":
 			var origin := Vector2(float(d["src"]["x"]), float(d["src"]["y"]))
 			if origin.distance_to(me) > 120.0:
 				an["acc"] = maxf(0.0, float(an["acc"]) - dt * 0.8)
 			else:
-				an["acc"] = float(an["acc"]) + dt
+				an["acc"] = float(an["acc"]) + exposure_dt
 			if float(an["acc"]) > (3.6 if hard else 5.2):
 				_kill("你开始跟着做操。手臂抬起来的时候你才发现，你早就停不下来了。", "follow")
 			if t > 22.0:
 				_end()
 		"bells":
 			if _near_obj("shed") < 110.0:
-				an["acc"] = float(an["acc"]) + dt
+				an["acc"] = float(an["acc"]) + exposure_dt
 			else:
 				an["acc"] = maxf(0.0, float(an["acc"]) - dt * 1.2)
 			if float(an["acc"]) > 2.0:
@@ -982,7 +986,7 @@ func _tick_anomaly(dt: float) -> void:
 			if d.get("done", false):
 				_end()
 				return
-			if t > 18.0:
+			if t > 18.0 * response_mul:
 				_end()
 		"leak":
 			if d.get("hurt", false):
@@ -994,7 +998,7 @@ func _tick_anomaly(dt: float) -> void:
 				if Vector2(float(p["x"]), float(p["y"])).distance_squared_to(me) < 100.0:
 					on = true
 			if on:
-				an["acc"] = float(an["acc"]) + dt
+				an["acc"] = float(an["acc"]) + exposure_dt
 			else:
 				an["acc"] = maxf(0.0, float(an["acc"]) - dt)
 			if float(an["acc"]) > 1.5:
@@ -1005,7 +1009,7 @@ func _tick_anomaly(dt: float) -> void:
 		"rite":
 			var circle := Vector2(float(d["c"]["x"]), float(d["c"]["y"]))
 			if circle.distance_to(me) < 19.0:
-				an["acc"] = float(an["acc"]) + dt
+				an["acc"] = float(an["acc"]) + exposure_dt
 				_drain(2.0, dt)
 				if not d.get("warn", false):
 					d["warn"] = true
@@ -1040,7 +1044,7 @@ func _tick_anomaly(dt: float) -> void:
 					_end()
 				return
 			if not bool(_c.get("moving", false)):
-				an["acc"] = float(an["acc"]) + dt
+				an["acc"] = float(an["acc"]) + exposure_dt
 			else:
 				an["acc"] = maxf(0.0, float(an["acc"]) - dt)
 			if float(an["acc"]) > 1.8:
@@ -1052,7 +1056,7 @@ func _tick_anomaly(dt: float) -> void:
 				_end()
 		"lamps":
 			if not bool(_c.get("moving", false)):
-				an["acc"] = float(an["acc"]) + dt
+				an["acc"] = float(an["acc"]) + exposure_dt
 			else:
 				an["acc"] = maxf(0.0, float(an["acc"]) - dt * 0.8)
 			if float(an["acc"]) > 1.6:
@@ -1064,7 +1068,7 @@ func _tick_anomaly(dt: float) -> void:
 			if not _in_canteen():
 				an["acc"] = maxf(0.0, float(an["acc"]) - dt * 0.5)
 			else:
-				an["acc"] = float(an["acc"]) + dt
+				an["acc"] = float(an["acc"]) + exposure_dt
 			if float(an["acc"]) > FEAST_NORMAL:
 				_emit("advance_time", {"minutes": 20.0})
 				_hurt("我回过神来的时候，嘴里有东西。我不记得自己坐下过。面前的碗是空的，上面那张纸条写着我的名字。", 22.0)
@@ -1076,7 +1080,7 @@ func _tick_anomaly(dt: float) -> void:
 			if to_wall < 150.0 * SC / 2.0:
 				_drain(1.2, dt)
 			if to_wall < 90.0 * SC / 2.0:
-				an["acc"] = float(an["acc"]) + dt
+				an["acc"] = float(an["acc"]) + exposure_dt
 				if not d.get("warn", false):
 					d["warn"] = true
 					_say("我：他停下来了。他在等我再走近一点。")
@@ -1090,7 +1094,7 @@ func _tick_anomaly(dt: float) -> void:
 			if under_cover():
 				an["acc"] = maxf(0.0, float(an["acc"]) - dt * 0.6)
 			else:
-				an["acc"] = float(an["acc"]) + dt
+				an["acc"] = float(an["acc"]) + exposure_dt
 				_drain(0.8, dt)
 			if float(an["acc"]) > 10.0:
 				_hurt("影子追上来了，和我叠在一起。有一瞬间，我分不清是谁先抬的手。", 18.0)
@@ -1220,7 +1224,7 @@ func _tick_twin(dt: float, d: Dictionary, hard: bool) -> void:
 	var dtwin := twin.distance_to(me)
 	var look: bool = CampusGeometry.ang_diff(atan2(twin.y - me.y, twin.x - me.x), float(_c["ang"])) < 0.6
 	if not look and dtwin > 16.0:
-		var speed := (26.0 if hard else 18.0) * dt
+		var speed := (26.0 if hard else 18.0) * dt / float(_c.get("reaction_window_mul", 1.0))
 		twin += (me - twin) / dtwin * speed
 		d["x"] = twin.x
 		d["y"] = twin.y
@@ -1244,12 +1248,13 @@ func _tick_cup(d: Dictionary, hard: bool) -> void:
 	if int(d["phase"]) == 0 and t >= float(d["wob"]):
 		d["phase"] = 1
 		d["tf"] = t
+		d["fall_mul"] = float(_c.get("reaction_window_mul", 1.0))
 		d["lx"] = float(d.get("warn_x", me.x))
 		d["ly"] = float(d.get("warn_y", me.y))
 		if not d.get("said", false):
 			d["said"] = true
 			_say("我：它掉下来了——", true)
-	if int(d["phase"]) == 1 and t - float(d["tf"]) >= fall_time:
+	if int(d["phase"]) == 1 and t - float(d["tf"]) >= fall_time * float(d.get("fall_mul", 1.0)):
 		d["phase"] = 2
 		d["tl"] = t
 		var miss := Vector2(float(d["lx"]), float(d["ly"])).distance_to(me) * U2M
@@ -1278,10 +1283,11 @@ func _tick_cola(d: Dictionary, hard: bool) -> void:
 	if int(d["phase"]) == 0 and t >= float(d["warn"]):
 		d["phase"] = 1
 		d["tf"] = t
+		d["fall_mul"] = float(_c.get("reaction_window_mul", 1.0))
 		d["lx"] = me.x
 		d["ly"] = me.y
 		_say("我：有东西从天上掉下来了——", true)
-	if int(d["phase"]) == 1 and t - float(d["tf"]) >= fall_time:
+	if int(d["phase"]) == 1 and t - float(d["tf"]) >= fall_time * float(d.get("fall_mul", 1.0)):
 		d["phase"] = 2
 		d["tl"] = t
 		var miss := Vector2(float(d["lx"]), float(d["ly"])).distance_to(me) * U2M

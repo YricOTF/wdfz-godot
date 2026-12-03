@@ -176,7 +176,7 @@ func _advance_exams(now: float) -> void:
 		var exam := a.entrance_exam()
 		if exam.phase == "done": continue
 		if exam.deadline == 0.0:
-			exam.deadline = now + (EXAM_WAKE_GRACE if exam.phase == "graded" else EntranceExam.SECONDS)
+			exam.deadline = now + (EXAM_WAKE_GRACE if exam.phase == "graded" else exam.time_limit())
 			checkpoint_requested.emit()
 		if now < exam.deadline: continue
 		if exam.phase == "graded":
@@ -256,7 +256,7 @@ func _step(dt: float) -> void:
 		gameplay.personal(a, dt)
 		if not a.vehicle and not CooperativePhysics.private_world(a.location()): contexts[id] = CooperativeContext.patrol(a)
 	var personal_end := Time.get_ticks_usec()
-	for e: Dictionary in patrol.step(dt, actors, contexts):
+	for e: Dictionary in patrol.step(dt, actors, contexts, room.members):
 		if actors.has(e["member"]): gameplay.apply_event(actors[e["member"]], "patrol", e)
 	var patrol_end := Time.get_ticks_usec()
 	gameplay.shared_tick(dt)
@@ -295,8 +295,7 @@ func travel(a: CooperativeActor, world: String, pose: Dictionary, continuous: bo
 		pose = a.tunnel_return["pose"].duplicate(true)
 		a.tunnel_return.clear()
 	if a.id == patrol.target and CooperativePhysics.private_world(world):
-		patrol.main.clear_chase()
-		patrol.target = ""
+		patrol.release_target()
 	if a.id == patrol.target:
 		patrol.main.set_context(CooperativeContext.patrol(a))
 		patrol.main.left_scene(a.location(), world)
@@ -435,14 +434,15 @@ func state_for(id: String) -> Dictionary:
 	data["team"] = team_for(a)
 	if exam_pending():
 		data["exam_pending"] = true
-		var deadline := a.entrance_exam().deadline
-		data["exam_left"] = clampf(deadline - Time.get_unix_time_from_system(), 0, EntranceExam.SECONDS) if deadline > 0.0 else -1.0
+		var exam := a.entrance_exam()
+		data["exam_left"] = clampf(exam.deadline - Time.get_unix_time_from_system(), 0, exam.time_limit()) if exam.deadline > 0.0 else -1.0
 	var radio: BroadcastModule = shared[&"story.broadcast"]
 	data["radio_live"] = {"held": radio.held, "progress": radio.progress}
 	var observing := observed(id)
 	if observing != "":
 		data["observed"] = actor(observing).capture()
 		data["observed"]["id"] = observing
+		data["observed"]["car_job"] = gameplay.garage_jobs.get(observing, {}).duplicate(true)
 	return data
 
 

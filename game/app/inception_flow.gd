@@ -149,10 +149,10 @@ func _wake(event: Dictionary) -> void:
 	if event["settle"]:
 		var day:=app.school()
 		day.advance_game_time(90)
-		day.san=minf(100,day.san+snappedf(26.0*float(day.pressure()["rest"]),.1)*2)
+		day.change_san(snappedf(26.0 * float(day.pressure()["rest"]), 0.1) * 2.0, -INF, 100.0)
 		day.add_violation(15)
-		day.stam=minf(day.stamina_max(),day.stam+25)
-		app.facilities().act_cool["sleep"]=day.game_clock()+200
+		day.change_stamina(25.0)
+		app.facilities().act_cool["sleep"] = day.game_clock() + float(FacilitiesModule.SAN_ACTS["sleep"]["cd"]) * app.wuda_kid().action_cooldown_mul()
 		app.fact({"kind":"rest","key":"sleep"})
 		app.fact({"kind":"inception","what":"wake","fell":event["fell"]})
 		app.ui.show_notice("我：我猛地坐起来。还是宿舍的床。窗外的天色不对——我睡了很久。")

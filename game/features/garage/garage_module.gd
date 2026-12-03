@@ -175,14 +175,23 @@ func key_label() -> String:
 	return car_name(int(cell[0]), int(cell[1]))
 
 
+func _ignition_seconds() -> float:
+	var base := KEY_SEC if bool(_c.get("has_key", false)) else TalentModule.HOTWIRE_SEC
+	return base * float(_c.get("operation_duration_mul", 1.0))
+
+
 ## investigation.js inspectCar: a choice between trying the key and stepping back.
 func inspect_car(c: int, r: int) -> void:
 	var tried := car_tried.has("%d:%d" % [c, r])
 	_emit("record", {"id": "vehicle:%d:%d" % [c, r], "text": car_name(c, r) + ("：钥匙不匹配。" if tried else "：已看清车牌，尚未验证钥匙。"),
 		"kind": "验证" if tried else "事实", "source": "车库 · 第 %d 排" % (r + 1)})
 	_pending = {"kind": "car", "c": c, "r": r}
+	var action := "试着开门"
+	if bool(_c.get("has_key", false)) or bool(_c.get("hotwire", false)):
+		var method := "试钥匙" if bool(_c.get("has_key", false)) else "搭线启动"
+		action = "%s（原地 %s 秒）" % [method, String.num(_ignition_seconds(), 2)]
 	_emit("choice", {"text": car_name(c, r) + ("，这辆已经试过，钥匙不匹配。" if tried else "。车窗上倒映着身后的车道。"),
-		"labels": ["试钥匙 / 接线（原地 1.6 秒）", "退开观察车道"]})
+		"labels": [action, "退开观察车道"]})
 
 
 func choose(index: int) -> void:
@@ -217,7 +226,7 @@ func use_car(c: int, r: int) -> void:
 		return
 	var me := _here()
 	var wire := via == "hotwire"
-	job = {"cell": cell, "x": me.x, "y": me.y, "t": 0.0, "dur": TalentModule.HOTWIRE_SEC if wire else KEY_SEC, "wire": wire}
+	job = {"cell": cell, "x": me.x, "y": me.y, "t": 0.0, "dur": _ignition_seconds(), "wire": wire}
 	_say("我：我弯下腰去摸方向盘底下的线……这要一会儿。" if wire else "我：我把钥匙插进锁孔，慢慢地拧……")
 
 

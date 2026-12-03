@@ -192,7 +192,7 @@ func use_here() -> bool:
 			return true
 		e["phase"] = "read"
 		e["t"] = 0.0
-		_emit("read", {"text": e["text"]})
+		_emit("read", {"text": e["text"], "timeout": read_window()})
 		_emit("fact", {"what": "picked"})
 		return true
 	if e["phase"] == "aim":
@@ -223,6 +223,10 @@ func gave(ok: bool) -> void:
 	_end("peace")
 
 
+func read_window() -> float:
+	return READ * float(_c.get("reaction_window_mul", 1.0))
+
+
 func fold() -> void:
 	var e: Variant = s["ev"]
 	if e == null or e["phase"] != "read":
@@ -238,7 +242,7 @@ func _launch(w: Dictionary) -> void:
 	var d := _me().distance_to(w["p"]) * U2M
 	e["phase"] = "flight"
 	e["t"] = 0.0
-	e["limit"] = d / SPEED + SLACK
+	e["limit"] = d / SPEED + SLACK * float(_c.get("reaction_window_mul", 1.0))
 	var a := float(_c.get("ang", 0.0))
 	e["f"] = {"x": _me().x + cos(a) * 0.45 / U2M, "y": _me().y + sin(a) * 0.45 / U2M, "h": 1.45, "yaw": a, "pitch": 0.0, "clean": true}
 	_emit("fact", {"what": "launch"})
@@ -328,13 +332,13 @@ func tick(dt: float) -> void:
 			if not here and float(e["t"]) > 1.0:
 				_end("left")
 		"wait":
-			if float(e["t"]) >= WAIT:
+			if float(e["t"]) >= WAIT * float(_c.get("reaction_window_mul", 1.0)):
 				fail("wait")
 		"read":
-			if float(e["t"]) >= READ:
+			if float(e["t"]) >= read_window():
 				fail("read")
 		"aim":
-			if float(e["t"]) >= AIM:
+			if float(e["t"]) >= AIM * float(_c.get("reaction_window_mul", 1.0)):
 				fail("aim")
 		"flight":
 			var w := window_of(e)

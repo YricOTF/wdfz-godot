@@ -8,10 +8,11 @@ static func create() -> GameSession:
 	var campus := CampusData.campus()
 	var outdoor := CampusData.layout("out")
 	var nav := CampusData.patrol_nav()
-	var kid := WudaKidModule.new()
+	var story := StoryModule.new()
+	var kid := WudaKidModule.new(story)
 	var entrance := EntranceExam.new(kid)
 	var talents := TalentModule.new(entrance)
-	var inventory := InventoryModule.new(rooms, campus, talents)
+	var inventory := InventoryModule.new(rooms, campus, talents, kid)
 	var names := {}
 	for id: String in AnomalyModule.DEFS:
 		names[id] = String(AnomalyModule.DEFS[id].get("cn", id))
@@ -23,7 +24,7 @@ static func create() -> GameSession:
 		MazeModule.new(CampusData.maze_geometry(), CampusData.maze_data()),
 		SchoolModule.new(rooms, outdoor, campus, kid),
 		inventory,
-		StoryModule.new(),
+		story,
 		KnifeModule.new(),
 		kid,
 		InceptionModule.new(rooms),
@@ -39,9 +40,9 @@ static func create() -> GameSession:
 		entrance,
 		talents,
 		FakeNormalModule.new(),
-		BodyModule.new(rooms, inventory),
+		BodyModule.new(rooms, inventory, kid),
 		ExchangeModule.new(nav, outdoor, campus),
-		DayModule.new(),
+		DayModule.new(kid),
 		TalesModule.new(rooms, CampusData.patrol_data().get("route", {}).get("nodes", [])),
 		WindowGazeModule.new(rooms),
 		PaperPlaneModule.new(rooms),
@@ -53,7 +54,7 @@ static func create() -> GameSession:
 		InvestigationModule.new(),
 		ExplorationModule.new(rooms),
 		CameraModule.new(),
-		RunScoreModule.new(rooms, outdoor, campus, names),
+		RunScoreModule.new(rooms, outdoor, campus, names, kid),
 	]
 	var session := GameSession.new()
 	for feature in features:

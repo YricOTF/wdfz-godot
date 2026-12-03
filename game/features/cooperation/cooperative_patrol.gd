@@ -42,28 +42,48 @@ func sense(a: CooperativeActor, observation: Dictionary) -> void:
 	while reports.size() > 16: reports.pop_front()
 
 
-func _take_report(alive: Array, contexts: Dictionary, precise_only: bool) -> Dictionary:
+func _take_report(candidates: Array[String], contexts: Dictionary, precise_only: bool) -> Dictionary:
 	# Preserve precise network pings, then use nearby sounds or coarser SAN reports.
 	for kind: String in ([""] if precise_only else ["", "sprint", "san"]):
 		for i in reports.size():
 			var entry: Dictionary = reports[i]
 			var signal_data: Dictionary = entry["signal"]
-			if not entry["member"] in alive or signal_data.get("kind", "") != kind: continue
+			if entry["member"] not in candidates or signal_data.get("kind", "") != kind: continue
 			if kind != "" and bool(contexts[entry["member"]].get("night", false)) and signal_data["point"]["scene"] != "out": continue
 			return reports.pop_at(i)
 	return {}
 
 
-func step(dt: float, actors: Dictionary, contexts: Dictionary) -> Array:
-	var alive: Array = []
+func _priority_group(actors: Dictionary, members: Dictionary) -> Array[String]:
+	var ordinary: Array[String] = []
+	var holders: Array[String] = []
+	for id: String in actors:
+		var a: CooperativeActor = actors[id]
+		var member: Dictionary = members[id]
+		if not member["connected"] or member["state"] != "alive" or a.fate().over(): continue
+		if a.wuda_kid().on:
+			holders.append(id)
+		else:
+			ordinary.append(id)
+	return holders if ordinary.is_empty() else ordinary
+
+
+func step(dt: float, actors: Dictionary, contexts: Dictionary, members: Dictionary) -> Array:
+	# Being beyond the patrol's reach (e.g. in a car) does not remove a living teammate.
+	var group := _priority_group(actors, members)
+	var candidates: Array[String] = []
 	for i in range(reports.size() - 1, -1, -1):
+		if reports[i]["member"] not in group:
+			reports.remove_at(i)
+			continue
 		var queued: Dictionary = reports[i]["signal"]
 		if not queued.has("kind"): continue
 		queued["remaining"] = float(queued["remaining"]) - dt
 		if queued["remaining"] <= 0.0: reports.remove_at(i)
 	synchronize(actors)
-	for id: String in actors:
+	for id: String in group:
 		if not contexts.has(id): continue
+		candidates.append(id)
 		var a: CooperativeActor = actors[id]
 		a.watcher().set_context(contexts[id])
 		var region: Variant = a.watcher().region()
@@ -73,22 +93,20 @@ func step(dt: float, actors: Dictionary, contexts: Dictionary) -> Array:
 				main.set_context(contexts[id])
 				main._enqueue(String(region))
 				for e: Dictionary in main.take_events(): a.event("notice", e)
-		if not a.fate().over():
-			alive.append(id)
-			var noise := a.watcher().sprint_report()
-			if id == target and main.pat["sense"] != null:
-				main.use_sense(noise)
-			else:
-				sense(a, noise)
-	alive.sort()
+		var noise := a.watcher().sprint_report()
+		if id == target and main.pat["sense"] != null:
+			main.use_sense(noise)
+		else:
+			sense(a, noise)
+	candidates.sort()
 	var responsible := permanent.has(target) or main.pat["wirelessSignal"] != null
-	var allowed: bool = target in alive and (responsible or (actors[target].watcher().eligible() and not actors[target].watcher().exempt()))
+	var allowed: bool = target in candidates and (responsible or (actors[target].watcher().eligible() and not actors[target].watcher().exempt()))
 	var maintaining: bool = allowed and (bool(main.pat["locked"]) or float(main.pat["lock"]) > 0.0 or float(main.pat["search"]) > 0.0 or responsible)
 	if not maintaining:
 		var next := ""
 		var next_signal: Variant = null
 		var best := INF
-		for id: String in alive:
+		for id: String in candidates:
 			var a: CooperativeActor = actors[id]
 			var w := a.watcher()
 			var known: bool = permanent.has(id) or (w.eligible() and not w.exempt() and (w.sees() or bool(w.hide["seen"])))
@@ -98,16 +116,15 @@ func step(dt: float, actors: Dictionary, contexts: Dictionary) -> Array:
 				best = rank
 				next = id
 		if next.is_empty():
-			var active_sense: bool = target in alive and main.pat["sense"] != null
-			var report_data := _take_report(alive, contexts, active_sense)
+			var active_sense: bool = target in candidates and main.pat["sense"] != null
+			var report_data := _take_report(candidates, contexts, active_sense)
 			if not report_data.is_empty():
 				next = String(report_data["member"])
 				next_signal = report_data["signal"]
 			elif active_sense:
 				next = target
 		if next != target:
-			main.clear_chase()
-			main.pat["sense"] = null
+			release_target()
 			target = next
 		main.pat["wirelessSignal"] = null
 		if next_signal != null:
@@ -133,6 +150,14 @@ func step(dt: float, actors: Dictionary, contexts: Dictionary) -> Array:
 		e["member"] = target
 		out.append(e)
 	return out
+
+
+func release_target() -> void:
+	main.clear_chase()
+	main.pat["wirelessSignal"] = null
+	main.pat["sense"] = null
+	main.pat["memoryVisit"] = null
+	target = ""
 
 
 func capture() -> Dictionary:

@@ -39,13 +39,16 @@ var _result: Dictionary = {}
 var _death_line: Dictionary = {}
 var _totals: Dictionary = {}
 var _names: Dictionary = {}   # anomaly id → display name
+var _kid: WudaKidModule
+var _point_remainder := 0.5
 
 
-func _init(rooms_in: Dictionary = {}, out: Dictionary = {}, campus: Dictionary = {}, names: Dictionary = {}) -> void:
+func _init(rooms_in: Dictionary = {}, out: Dictionary = {}, campus: Dictionary = {}, names: Dictionary = {}, kid: WudaKidModule = null) -> void:
 	_rooms = rooms_in
 	_out = out
 	_campus = campus
 	_names = names
+	_kid = kid
 
 
 func module_id() -> StringName:
@@ -73,6 +76,7 @@ func reset() -> void:
 	_result = {}
 	_death_line = {}
 	_zone_acc = 0.0
+	_point_remainder = 0.5
 
 
 func begin(run_id: String) -> void:
@@ -81,11 +85,16 @@ func begin(run_id: String) -> void:
 
 
 func capture() -> Dictionary:
-	return {"run": run, "ledger": ledger.duplicate(true), "min_san": min_san, "saved": saved, "wakes": wakes, "locked": locked, "rooms": rooms.duplicate(),
+	var state := {"run": run, "ledger": ledger.duplicate(true), "min_san": min_san, "saved": saved, "wakes": wakes, "locked": locked, "rooms": rooms.duplicate(),
 		"zones": zones.duplicate(), "clues": clues.duplicate(), "legacy": legacy, "trusted": trusted}
+	if _point_remainder != 0.5:
+		state["point_remainder"] = _point_remainder
+	return state
 
 
 func validate(data: Dictionary) -> String:
+	if not SaveSchema.number_in(data.get("point_remainder", 0.5), 0.0, 0.999999):
+		return "积分记录无效"
 	if not (data.get("run") is String) or not (data.get("ledger") is Array) or (data["ledger"] as Array).size() > LEDGER_MAX:
 		return "积分记录无效"
 	for e: Variant in data["ledger"]:
@@ -110,6 +119,7 @@ func restore(data: Dictionary) -> void:
 	clues = (data.get("clues", {}) as Dictionary).duplicate()
 	legacy = int(data.get("legacy", 0))
 	trusted = bool(data.get("trusted", true))
+	_point_remainder = float(data.get("point_remainder", 0.5))
 
 
 func set_context(_ctx: Dictionary) -> void:
@@ -121,10 +131,17 @@ func take_events() -> Array:
 
 
 func _add(cat: String, text: String, pts: int, kind: String = "score") -> void:
+	var bonus := ScoreRules.point_credit(pts, _point_rate(), _point_remainder)
+	pts += floori(bonus)
+	_point_remainder = bonus - floorf(bonus)
 	ledger.append({"cat": cat, "text": text, "pts": pts})
 	if ledger.size() > LEDGER_MAX:
 		ledger.pop_front()
 	_log(kind, text, pts)
+
+
+func _point_rate() -> float:
+	return _kid.factor(0.10) - 1.0 if _kid != null else 0.0
 
 
 func _log(kind: String, text: String, pts: int = 0) -> void:
@@ -315,7 +332,8 @@ func explore(ex: ExplorationModule, extra_clues: Array = []) -> Dictionary:
 
 func _context(ctx: Dictionary, extra: Dictionary) -> Dictionary:
 	var out := {"achievements": ctx.get("achievements", []), "san": ctx.get("san", 100.0), "min_san": minf(min_san, float(ctx.get("san", 100.0))),
-		"explore": ctx.get("explore", {"pct": 0}), "diff": ctx.get("diff", "easy"), "saved": saved > 0, "wakes": wakes}
+		"explore": ctx.get("explore", {"pct": 0}), "diff": ctx.get("diff", "easy"), "saved": saved > 0, "wakes": wakes,
+		"point_rate": _point_rate() if ctx.get("mode", "normal") != "speedrun" else 0.0, "point_remainder": _point_remainder}
 	out.merge(extra, true)
 	return out
 

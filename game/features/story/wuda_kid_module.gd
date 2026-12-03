@@ -1,6 +1,8 @@
 class_name WudaKidModule
 extends FeatureModule
 ## Hidden additive starting gift; never replaces the chosen talent or enters its random pool.
+const REACTION_WINDOW_BONUS := 0.15
+const ACTION_COOLDOWN_CHANGE := -0.10
 const CHANCE := .03
 const TELL_AFTER := 6.0
 const LINE := "我：书包侧袋里有一支手电。……小时候在珞珈山上跑，天一黑就得带着它。"
@@ -8,6 +10,27 @@ var on := false
 var told := false
 var t := 0.0
 var via := ""
+var _story: StoryModule
+
+
+func _init(story: StoryModule = null) -> void:
+	_story = story
+
+
+## Scales a signed change from the ordinary rate using this student's current run.
+func factor(hard_delta: float) -> float:
+	if not on:
+		return 1.0
+	var strength := 0.75 if _story != null and _story.diff == "easy" else 1.0
+	return 1.0 + hard_delta * strength
+
+
+func reaction_window_mul() -> float:
+	return factor(REACTION_WINDOW_BONUS)
+
+
+func action_cooldown_mul() -> float:
+	return factor(ACTION_COOLDOWN_CHANGE)
 
 
 func module_id() -> StringName:
@@ -39,7 +62,9 @@ func restore(data: Dictionary) -> void:
 
 
 func start(armed: bool, roll: float, speedrun: bool, bag: InventoryModule = null) -> bool:
-	if speedrun: return false
+	if speedrun:
+		reset()
+		return false
 	via="menu" if armed else ("chance" if roll<CHANCE else "")
 	on=via!=""
 	told=false

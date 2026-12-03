@@ -79,7 +79,7 @@ static func validate(data: Dictionary) -> String:
 	if not SaveSchema.is_integer(inventory.get("serial"), 0, 2147483647) or not SaveSchema.is_integer(inventory.get("revision"), 0, 2147483647): return "合作物品版本无效。"
 	var item_types: Dictionary = CampusData.campus()["items"]
 	if not InventoryModule._validate_ground(inventory["ground"], item_types).is_empty(): return "合作地面物品无效。"
-	var bag_slots := (candidate.modules.get_module(&"items.bag") as InventoryModule).capacity()
+	var bag_slots := (candidate.modules.get_module(&"items.bag") as InventoryModule).capacity_for(true)
 	var reserve_capacity := CooperativeRoom.MAX_MEMBERS * bag_slots * InventoryModule.MAX_STACK
 	if not InventoryModule._validate_ground(inventory["stash"], item_types, reserve_capacity).is_empty(): return "合作保管物品无效。"
 	for entry: Dictionary in inventory["ground"] + inventory["stash"]:

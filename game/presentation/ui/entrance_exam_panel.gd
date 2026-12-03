@@ -171,7 +171,7 @@ func _paint() -> void:
 	elif _confirming:
 		_prompt.text = "还有 %d 道题未答。交卷后只公布总分，无法再改答案。" % _exam.answers.count(-1)
 	elif _phase == "waiting":
-		_prompt.text = "监考老师把试卷放上课桌。姓名栏右侧少了一小截横线。\n「先写姓名。六科各五题，十分钟。交卷前可以改答案。」"
+		_prompt.text = "监考老师把试卷放上课桌。姓名栏右侧少了一小截横线。\n「先写姓名。六科各五题，注意看时间。交卷前可以改答案。」"
 	elif _phase == "graded":
 		_prompt.text = "得分　%d / %d" % [_exam.score, EntranceExam.COUNT]
 	else:

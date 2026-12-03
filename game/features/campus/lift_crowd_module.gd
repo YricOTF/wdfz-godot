@@ -81,7 +81,7 @@ func depart(ride: Dictionary, lift: Dictionary, host: String) -> bool:
 	return true
 
 ## Called after the elevator's door/boarding step, in the original tick order.
-func tick(dt: float, lifts: Dictionary, ride: Dictionary, in_cabin: bool, scene: String) -> void:
+func tick(dt: float, lifts: Dictionary, ride: Dictionary, in_cabin: bool, scene: String, reaction_window_mul: float = 1.0) -> void:
 	if dt<=0:
 		return
 	run+=dt
@@ -120,7 +120,7 @@ func tick(dt: float, lifts: Dictionary, ride: Dictionary, in_cabin: bool, scene:
 		state["said"]=true
 		_notice("〔身后 · 很近〕很多人在呼吸。")
 	if state["phase"]=="full":
-		state["t"]=float(state["t"])-dt
+		state["t"] = float(state["t"]) - dt / reaction_window_mul
 		if int(lift["dir"])<0:
 			lift["dir"]=1
 		lift["hold"]=maxf(float(lift["hold"]),.5)

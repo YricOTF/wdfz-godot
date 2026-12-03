@@ -61,6 +61,47 @@ func test_rules() -> void:
 	full.reset()
 	check(full.ground.is_empty(), "a new run starts with nothing on the ground")
 	_test_stacks()
+	_test_personal_bag()
+
+
+func _test_personal_bag() -> void:
+	var session := SessionFactory.create()
+	var bag := session.modules.get_module(&"items.bag") as InventoryModule
+	var kid := session.modules.get_module(&"story.wuda_kid") as WudaKidModule
+	var story := session.modules.get_module(&"story.death") as StoryModule
+	session.modules.reset()
+	kid.on = true
+	for id: String in InventoryModule.STACKABLE: bag.add(id)
+	check(bag.add("torch") and bag.slot_count() == 9 and not bag.add("phone"), "the extra slot works through the normal pickup limit")
+	var saved := session.modules.capture()
+	kid.on = false
+	check(session.modules.validate(saved).is_empty(), "a nine-slot save validates against the saved owner's state")
+	saved["story.wuda_kid"]["data"]["on"] = false
+	check(not session.modules.validate(saved).is_empty(), "a nine-slot bag is invalid for an ordinary owner")
+	saved.erase("story.wuda_kid")
+	check(not session.modules.validate(saved).is_empty(), "an older save without the gift still uses its original capacity")
+	saved["items.bag"]["data"]["bag"].erase("torch")
+	check(session.modules.validate(saved).is_empty(), "an ordinary eight-slot legacy inventory remains valid")
+
+	var table := [[0.5, "coin"]]
+	check(bag._roll(table, 0.52).is_empty(), "ordinary drawers preserve the original empty tail")
+	kid.on = true
+	for difficulty: String in ["hard", "easy"]:
+		story.diff = difficulty
+		var duration := 0.64 if difficulty == "hard" else 0.68
+		var loot_chance := 0.575 if difficulty == "hard" else 0.55625
+		var boost := 1.15 if difficulty == "hard" else 1.1125
+		check(bag.capacity() == 9 and is_equal_approx(bag.search_seconds(), duration), "search uses the owner's difficulty while the extra slot stays discrete")
+		bag.start_search("teach1", 0, 0, Vector2.ZERO)
+		bag.search_tick(duration * 0.5, "teach1", Vector2.ZERO)
+		check(is_equal_approx(bag.search_progress(), 0.5), "the ring uses the same duration as search completion")
+		bag.cancel_search()
+		check(bag._roll(table, loot_chance - 0.0001) == "coin" and bag._roll(table, loot_chance + 0.0001).is_empty(), "only the relative empty probability is reduced")
+		bag.use("pill", 0.0)
+		bag.use("snack", 0.0)
+		check(is_equal_approx(bag.pill_t, float(CampusData.campus()["pill"]["sec"]) * boost) and is_equal_approx(bag.snack_t, float(CampusData.campus()["stamina"]["snack_sec"]) * boost), "each dose receives its owner's duration once")
+		bag.add("pill")
+		bag.add("snack")
 
 
 func _test_stacks() -> void:

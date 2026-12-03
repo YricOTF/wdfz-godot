@@ -112,7 +112,7 @@ func step(dt: float, ctx: Dictionary) -> void:
 	if not active or bool(ctx.get("dead", false)) or not is_finite(dt) or dt <= 0.0:
 		return
 	elapsed += dt
-	_emit("san", {"amount": -drain_rate() * float(ctx.get("vital_drain_mul", 1.0)) * dt})
+	_emit("san", {"amount": -drain_rate() * dt})
 	_emit("settle", {"source": "void_lost", "fx": "void", "text": "黑暗里，我已经想不起自己是从哪扇门进来的。"})
 	if not told_long and elapsed > 300.0:
 		told_long = true
@@ -188,7 +188,7 @@ func _step_eggs(dt: float, ctx: Dictionary) -> void:
 			target = Vector2(p.x, p.z) + Vector2(cos(ang), sin(ang)) * distance
 			var floor_y := geometry.ground_at(target.x, target.y, p.y + float(geometry.cfg["step"]))
 			void_gaze = not is_finite(floor_y) or floor_y < p.y - 1.5
-		eggs["stare"] = float(eggs["stare"]) + dt if void_gaze else 0.0
+		eggs["stare"] = float(eggs["stare"]) + dt / float(ctx.get("reaction_window_mul", 1.0)) if void_gaze else 0.0
 		if float(eggs["stare"]) >= float(inv["stare"]):
 			eggs["stare"] = 0.0
 			eggs["invert"] = float(inv["dur"])

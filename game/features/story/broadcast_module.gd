@@ -249,7 +249,8 @@ func reason() -> String:
 
 
 func reading_seconds() -> float:
-	return HARD_SECONDS if String(_c.get("diff", "easy")) == "hard" else NORMAL_SECONDS
+	var base := HARD_SECONDS if String(_c.get("diff", "easy")) == "hard" else NORMAL_SECONDS
+	return base * float(_c.get("operation_duration_mul", 1.0))
 
 
 func stop() -> void:
@@ -351,7 +352,8 @@ func _take_page(index: int) -> void:
 		if not _back_to_stairs():
 			_say("喇叭箱背面的字：「拧螺丝时，背对楼梯口。」")
 			return
-	_emit("job", {"seconds": 2.0 if index == 3 else 1.4, "index": index})
+	var seconds := (2.0 if index == 3 else 1.4) * float(_c.get("operation_duration_mul", 1.0))
+	_emit("job", {"seconds": seconds, "index": index})
 
 
 ## The hold job finished (the app checks the player stayed put).

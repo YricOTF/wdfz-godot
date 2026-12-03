@@ -13,6 +13,7 @@ signal item_depleted(id: String)
 const STATE_VERSION := 1
 const STACKABLE := ["pill", "snack", "coin", "leave", "medkit", "elixir", "seal", "battery"]
 const MAX_STACK := 99
+const DEFAULT_CAPACITY := 8
 const SEARCH_SECONDS := 0.8
 const SEARCH_REACH := 5.0
 const ITEM_READ := ["card", "notebook", "hw", "usb", "key", "roomkey", "metronome", "goggles", "coat", "battery", "chalk", "pen"]
@@ -29,6 +30,7 @@ const EMPTY_LINES := ["我：空的。只有一层灰。", "我：空的。抽�
 var _rooms: Dictionary = {}
 var _campus: Dictionary = {}
 var _talents: TalentModule
+var _kid: WudaKidModule
 var bag: Array = []
 ## The bag lists item types in display order. A missing quantity means one item.
 var counts: Dictionary = {}
@@ -48,10 +50,11 @@ var _rng := RandomNumberGenerator.new()
 var _notices: PackedStringArray = []
 
 
-func _init(rooms: Dictionary = {}, campus: Dictionary = {}, talents: TalentModule = null) -> void:
+func _init(rooms: Dictionary = {}, campus: Dictionary = {}, talents: TalentModule = null, kid: WudaKidModule = null) -> void:
 	_rooms = rooms
 	_campus = campus
 	_talents = talents
+	_kid = kid
 
 
 func module_id() -> StringName:
@@ -92,8 +95,10 @@ func capture() -> Dictionary:
 
 func validate(data: Dictionary) -> String:
 	var items: Dictionary = _items()
+	# The candidate's actual limit is checked after all module payloads have been validated.
+	var limit := capacity_for(_kid != null)
 	var b: Variant = data.get("bag")
-	if not b is Array or b.size() > capacity():
+	if not b is Array or b.size() > limit:
 		return "背包无效"
 	for id: Variant in b:
 		if not id is String or not items.has(id):
@@ -102,9 +107,9 @@ func validate(data: Dictionary) -> String:
 	if not quantities is Dictionary:
 		return "背包数量无效"
 	for id: Variant in quantities:
-		if not id is String or not stackable(id) or b.count(id) != 1 or not SaveSchema.is_integer(quantities[id], 2, MAX_STACK * capacity()):
+		if not id is String or not stackable(id) or b.count(id) != 1 or not SaveSchema.is_integer(quantities[id], 2, MAX_STACK * limit):
 			return "背包数量无效"
-	if _slots_used(b, quantities) > capacity(): return "背包格数超出容量"
+	if _slots_used(b, quantities) > limit: return "背包格数超出容量"
 	var h: Variant = data.get("hot")
 	if not h is Array or h.size() != 2:
 		return "快捷栏无效"
@@ -118,6 +123,15 @@ func validate(data: Dictionary) -> String:
 	if not String(data.get("rng_state", "")).is_valid_int():
 		return "物品随机状态无效"
 	return _validate_ground(data.get("ground", []), items)
+
+
+func validate_snapshot(modules: Dictionary) -> String:
+	if not modules.has("items.bag"): return ""
+	var data: Dictionary = modules["items.bag"]["data"]
+	var holder := bool(modules.get("story.wuda_kid", {}).get("data", {}).get("on", false))
+	if _slots_used(data["bag"], data.get("counts", {})) > capacity_for(holder):
+		return "背包格数超出容量"
+	return ""
 
 
 ## Older saves have no ground list; a present one must name known items in finite places.
@@ -174,7 +188,15 @@ func _items() -> Dictionary:
 
 
 func capacity() -> int:
-	return int(_campus.get("bag_capacity", 8))
+	return capacity_for(_kid != null and _kid.on)
+
+
+func capacity_for(extra_slot: bool) -> int:
+	return int(_campus.get("bag_capacity", DEFAULT_CAPACITY)) + int(extra_slot)
+
+
+func _factor(delta: float) -> float:
+	return _kid.factor(delta) if _kid != null else 1.0
 
 
 func item_name(id: String) -> String:
@@ -380,13 +402,13 @@ func use(id: String, tsec: float) -> Dictionary:
 			brolly_up = not brolly_up
 			return {"toast": "撑开伞" if brolly_up else "收起伞"}
 		"pill":
-			pill_t = float(_campus.get("pill", {}).get("sec", 30))
+			pill_t = float(_campus.get("pill", {}).get("sec", 30)) * _factor(0.15)
 			remove("pill")
-			return {"notice": "我：药片很苦。手慢慢不抖了。", "toast": "药片咽下去了 · 作用持续 %d 秒" % int(pill_t)}
+			return {"notice": "我：药片很苦。手慢慢不抖了。", "toast": "药片咽下去了 · 作用持续 %s 秒" % String.num(pill_t, 3)}
 		"snack":
-			snack_t = float(_campus.get("stamina", {}).get("snack_sec", 30))
+			snack_t = float(_campus.get("stamina", {}).get("snack_sec", 30)) * _factor(0.15)
 			remove("snack")
-			return {"notice": "我：甜的。腿一下子轻了。", "toast": "士力架 · %d 秒内移速 ×1.5，疾跑不耗体力" % int(snack_t)}
+			return {"notice": "我：甜的。腿一下子轻了。", "toast": "士力架 · %s 秒内移速 ×1.5，疾跑不耗体力" % String.num(snack_t, 3)}
 		"watch":
 			return {"notice": "我：现在是 %s。" % SchoolClock.fmt_clock(tsec), "toast": "现在是 " + SchoolClock.fmt_clock(tsec)}
 		"elixir":
@@ -442,8 +464,12 @@ func searching() -> bool:
 	return not _job.is_empty()
 
 
+func search_seconds() -> float:
+	return SEARCH_SECONDS * _factor(-0.20)
+
+
 func search_progress() -> float:
-	return 0.0 if _job.is_empty() else clampf(float(_job["t"]) / SEARCH_SECONDS, 0.0, 1.0)
+	return 0.0 if _job.is_empty() else clampf(float(_job["t"]) / search_seconds(), 0.0, 1.0)
 
 
 func start_search(room_id: String, c: int, r: int, me: Vector2) -> void:
@@ -455,7 +481,7 @@ func start_search(room_id: String, c: int, r: int, me: Vector2) -> void:
 		_job = {"room": room_id, "c": c, "r": r, "x": me.x, "y": me.y, "t": 0.0}
 
 
-## Hold still for 0.8 s; walking away (5 units) or leaving the room cancels.
+## Walking away (5 units) or leaving the room cancels a search.
 func search_tick(dt: float, room_id: String, me: Vector2) -> void:
 	if _job.is_empty():
 		return
@@ -464,7 +490,7 @@ func search_tick(dt: float, room_id: String, me: Vector2) -> void:
 		_say("我：手一松，没翻完。")
 		return
 	_job["t"] = float(_job["t"]) + dt
-	if float(_job["t"]) >= SEARCH_SECONDS:
+	if float(_job["t"]) >= search_seconds():
 		var j := _job
 		_job = {}
 		do_search(String(j["room"]), int(j["c"]), int(j["r"]))
@@ -475,6 +501,13 @@ func cancel_search() -> void:
 
 
 func _roll(table: Array, roll: float) -> String:
+	if table.is_empty(): return ""
+	# Tables contain cumulative item thresholds, with the remaining tail reserved for an empty drawer.
+	var item_chance := float(table.back()[0])
+	var empty_factor := _factor(-0.15)
+	if empty_factor < 1.0 and item_chance > 0.0:
+		var adjusted_item_chance := 1.0 - (1.0 - item_chance) * empty_factor
+		roll *= item_chance / adjusted_item_chance
 	for entry: Array in table:
 		if roll < float(entry[0]):
 			return String(entry[1])

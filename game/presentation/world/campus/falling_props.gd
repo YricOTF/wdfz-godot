@@ -181,7 +181,7 @@ func advance(dt: float, t: float, d: Dictionary, room: Variant, feet: Vector3) -
 	core.position=land+Vector3(0,_ground+(.013 if kind=="cup" else .03),0)
 	if phase==1:
 		var height:=AnomalyModule.CUP_H if kind=="cup" else AnomalyModule.COLA_H
-		var u:=clampf((t-float(d.get("tf",t)))/sqrt(2*height/9.8),0,1)
+		var u:=clampf((t-float(d.get("tf",t)))/(sqrt(2*height/9.8) * float(d.get("fall_mul", 1.0))),0,1)
 		body.position=(_sill.lerp(land,u) if kind=="cup" else land)+Vector3(0,_ground+(height-_ground)*(1-u*u)+(.02 if kind=="cup" else .05),0)
 		body.rotation.x+=dt*(9 if kind=="cup" else 11)
 		body.rotation.z+=dt*(5 if kind=="cup" else 4)

@@ -23,7 +23,8 @@ static func next_signal_in(w: Dictionary) -> float:
 static func rate(d: Dictionary, c: Dictionary) -> float:
 	var running: bool = bool(d["powered"]) and bool(c.get("held", false)) and d["wireless"]["status"] == "running"
 	var gain := 0.5 if bool(c.get("classroom", false)) else (1.0 / 6.0 if bool(c.get("computer", false)) else 0.0)
-	return gain - (1.0 / 6.0) * (2.0 if running else 1.0) * (2.0 if bool(c.get("tech", false)) else 1.0)
+	var drain := (1.0 / 6.0) * (2.0 if running else 1.0) * (2.0 if bool(c.get("tech", false)) else 1.0)
+	return gain * float(c.get("charge_factor", 1.0)) - drain * float(c.get("drain_factor", 1.0))
 
 
 ## Advance `seconds`; returns events: wirelessSignal, connected, downloaded, low20, low5, off, on.
@@ -45,7 +46,7 @@ static func advance(d: Dictionary, seconds: float, c: Dictionary) -> Array:
 		var r := rate(d, c)
 		var span := left
 		var wireless: bool = tasks and d["wireless"]["status"] == "running"
-		var speed := float(c.get("wireless_speed", 1.0)) if wireless else 1.0
+		var speed := float(c.get("wireless_speed" if wireless else "download_speed", 1.0))
 		var signal_in := -1.0
 		if task != null:
 			span = minf(span, maxf(0.0, float(task["target"]) - float(task["elapsed"])) / speed)

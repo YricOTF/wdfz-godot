@@ -39,6 +39,11 @@ var lessons: Dictionary = {}
 var lesson_key := ""          # the open lesson, "" when closed
 var waiting: Variant = null   # {key, until, room}
 var events: Array = []
+var _kid: WudaKidModule
+
+
+func _init(kid: WudaKidModule = null) -> void:
+	_kid = kid
 
 
 func module_id() -> StringName:
@@ -181,12 +186,13 @@ func press(ctx: Dictionary) -> void:
 		elif not bool(lessons[key].get("waitUsed", false)):
 			_emit("choice", {"menu": "wait", "text": "课堂任务已结束。整理笔记到下课：时间加快，恢复、同化与危险照常结算。遇到危险或集合预警立即停止，也可以随时按 R 停止。", "labels": ["开始整理（6 倍时间）", "现在离开座位"]})
 		return
+	var answer_time := LESSON_SECONDS * _kid.factor(.10) if _kid != null else LESSON_SECONDS
 	if not lessons.has(key):
-		lessons[key] = {"task": (day + int(floor(float(SchoolClock.period_at(tsec)[0]) / 5.0))) % TASKS.size(), "left": LESSON_SECONDS, "done": false}
+		lessons[key] = {"task": (day + int(floor(float(SchoolClock.period_at(tsec)[0]) / 5.0))) % TASKS.size(), "left": answer_time, "done": false}
 	lesson_key = key
 	var task: Dictionary = TASKS[int(lessons[key]["task"])]
 	var title := "答卷边上的字" if bool(ctx.get("exam", false)) else ("被占的那节课" if today(day, tsec) == "occupied" else "课桌上的字")
-	_emit("choice", {"menu": "lesson", "text": "%s\n%s" % [title, task["text"]], "labels": task["choices"], "timer": LESSON_SECONDS})
+	_emit("choice", {"menu": "lesson", "text": "%s\n%s" % [title, task["text"]], "labels": task["choices"], "timer": answer_time})
 
 
 func answer(index: int, ctx: Dictionary) -> void:

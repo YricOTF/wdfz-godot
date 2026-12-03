@@ -44,15 +44,34 @@ func test_paper() -> void:
 	partial.answers.fill(-1)
 	partial.submit()
 	check(partial.score == 0 and not TalentModule.new(partial).all_active(), "blank paper gets zero")
-	var kid := WudaKidModule.new()
+	var difficulty := StoryModule.new()
+	var kid := WudaKidModule.new(difficulty)
 	kid.start(true, 1.0, false)
 	var personal := EntranceExam.new(kid)
-	for marks in [26, 27, 29, 30]:
-		var grade := {"phase": "done", "score": marks}
-		partial.restore(grade)
-		personal.restore(grade)
-		check(TalentModule.new(personal).all_active() == (marks >= 27) and TalentModule.new(partial).all_active() == (marks == 30),
-			"the same saved mark uses the student's own reward threshold")
+	for old_phase: String in ["graded", "done"]:
+		var historical := {"phase": old_phase, "score": 27}
+		personal.restore(historical)
+		partial.restore(historical)
+		check(personal.qualifies_for_talents() and not partial.qualifies_for_talents() and personal.score == 27,
+			"already graded legacy awards depend on the student's earlier rule")
+		var migrated := personal.capture()
+		personal.restore(migrated)
+		check(personal.qualifies_for_talents() and migrated.talents_awarded, "a migrated grade keeps its recorded award")
+	for marks: int in [26, 27, 28, 29, 30]:
+		for mode: String in ["easy", "hard"]:
+			difficulty.diff = mode
+			var earned := marks >= (28 if mode == "easy" else 27)
+			personal.restore(save)
+			personal.answers.fill(-1)
+			for i in marks: personal.answer(i, personal.option_order(i).find(0), 500)
+			personal.submit()
+			check(personal.score == marks and personal.qualifies_for_talents() == earned,
+				"a paper still being written earns rewards under the rules at submission")
+			check(is_equal_approx(personal.time_limit(), 645 if mode == "easy" else 660), "personal paper time scales with difficulty")
+			var result := personal.capture()
+			difficulty.diff = "hard" if mode == "easy" else "easy"
+			personal.restore(result)
+			check(personal.qualifies_for_talents() == earned, "reloading a settled result does not regrade it")
 	var ach := AchievementsModule.new()
 	ach.reset()
 	check(not ach.entries().any(func(entry: Dictionary) -> bool: return entry.id == "h.perfect_paper"), "full marks stay hidden before discovery")
@@ -147,7 +166,7 @@ func test_cooperation() -> void:
 	check(not cmd.call(a, "interact").ok and sim.exam_pending(), "neither peer can explore during the exam")
 	var a_paper := a.entrance_exam()
 	for i in EntranceExam.COUNT: cmd.call(a, "exam_answer", {"index": i, "option": a_paper.option_order(i).find(0)})
-	for i in 27: cmd.call(b, "exam_answer", {"index": i, "option": b.entrance_exam().option_order(i).find(0)})
+	for i in 28: cmd.call(b, "exam_answer", {"index": i, "option": b.entrance_exam().option_order(i).find(0)})
 	var checkpoint := sim.capture()
 	check(CooperativeValidation.validate(checkpoint).is_empty(), "checkpoint with two independent papers is valid")
 	cmd.call(a, "exam_submit", {"score": 0})
@@ -157,7 +176,7 @@ func test_cooperation() -> void:
 	check(not b.talent().all_active() and not b.bag().has("phone"), "one student's perfect paper cannot reward another")
 	b.entrance_exam().deadline = Time.get_unix_time_from_system() - 1
 	sim.tick(.25)
-	check(b.entrance_exam().phase == "graded" and b.entrance_exam().score == 27 and b.talent().all_active() and b.bag().has("phone"),
+	check(b.entrance_exam().phase == "graded" and b.entrance_exam().score == 28 and b.talent().all_active() and b.bag().has("phone"),
 		"the host auto-submits a guest's partial paper, keeps the raw score and awards its earned talents")
 	cmd.call(b, "exam_wake")
 	sim.tick(.25)

@@ -769,7 +769,7 @@ var _bag_actions: GridContainer
 var _bag_entries: Array = []
 var _bag_selected := ""
 var _bag_selected_stack := 0
-var _bag_capacity := 8
+var _bag_capacity := InventoryModule.DEFAULT_CAPACITY
 var _bag_group := ButtonGroup.new()
 
 
@@ -2813,7 +2813,7 @@ func paper_directions() -> Dictionary:
 	return _paper_pad.value() if is_instance_valid(_paper_pad) and _paper_pad.is_visible_in_tree() else {}
 
 
-func show_paper_time(seconds: float) -> void:
+func show_paper_time(seconds: float, total_seconds: float = PaperPlaneModule.READ) -> void:
 	_paper_read = true
 	if is_instance_valid(_choice_timer_label): _choice_timer_label.hide()
 	if not is_instance_valid(_paper_progress):
@@ -2821,7 +2821,7 @@ func show_paper_time(seconds: float) -> void:
 		_paper_progress.show_percentage = false
 		_paper_progress.custom_minimum_size.y = 12
 		_choice_text.get_parent().add_child(_paper_progress)
-	_paper_progress.max_value = PaperPlaneModule.READ
+	_paper_progress.max_value = total_seconds
 	_paper_progress.value = maxf(seconds,0)
 	_paper_progress.show()
 

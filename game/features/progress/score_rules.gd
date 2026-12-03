@@ -4,7 +4,7 @@ extends RefCounted
 ## wd-fz.github.io@0bf508a). Only judges, never changes play. The values are the Web version's provisional
 ## ones, kept in one place; RULES is written into every record so a later change only affects new records.
 
-const RULES := 1
+const RULES := 2
 const PTS := {
 	"ending": 300, "anomalyLethal": 40, "anomalyClean": 20, "anomalyHurt": -10,
 	"noLaugh": 15, "laugh": -20, "faceRight": 10, "faceWrong": -15, "lesson": 5, "examPass": 20, "examFail": -10,
@@ -94,23 +94,39 @@ static func group(items: Array) -> Array:
 	return out
 
 
+## Carry fractional credit so several small awards or penalties round fairly together.
+static func point_credit(points: int, rate: float, remainder: float) -> float:
+	return snappedf(absi(points) * rate + remainder, 0.000001)
+
+
 ## ledger: this run's entries [{cat, text, pts}]; ctx: ending (bool), ending_name, achievements [{name, pts}], san,
 ## min_san, explore {pct}, diff.
 static func total(ledger: Array, ctx: Dictionary) -> Dictionary:
-	var items: Array = ledger.duplicate(true)
+	var summary: Array = []
 	if bool(ctx.get("ending", false)):
-		items.push_front({"cat": "结局", "text": String(ctx.get("ending_name", "通关")), "pts": PTS["ending"]})
+		summary.append({"cat": "结局", "text": String(ctx.get("ending_name", "通关")), "pts": PTS["ending"]})
 	for a: Dictionary in ctx.get("achievements", []):
 		if int(a.get("pts", 0)) != 0:
-			items.append({"cat": "成就", "text": a["name"], "pts": int(a["pts"])})
+			summary.append({"cat": "成就", "text": a["name"], "pts": int(a["pts"])})
 	if ctx.get("san") != null:
-		items.append({"cat": "SAN", "text": "最终状态", "pts": roundi(clampf(float(ctx["san"]), 0.0, 100.0))})
+		summary.append({"cat": "SAN", "text": "最终状态", "pts": roundi(clampf(float(ctx["san"]), 0.0, 100.0))})
 		if float(ctx.get("min_san", 100.0)) < SAN_LOW:
-			items.append({"cat": "SAN", "text": "一度动摇", "pts": PTS["sanLow"]})
+			summary.append({"cat": "SAN", "text": "一度动摇", "pts": PTS["sanLow"]})
 		if float(ctx.get("min_san", 100.0)) < SAN_VERY_LOW:
-			items.append({"cat": "SAN", "text": "差一点崩溃", "pts": PTS["sanVeryLow"]})
+			summary.append({"cat": "SAN", "text": "差一点崩溃", "pts": PTS["sanVeryLow"]})
 	if ctx.get("explore") is Dictionary:
-		items.append({"cat": "探索度", "text": "探索度 %d%%" % int(ctx["explore"]["pct"]), "pts": mini(int(PTS["exploreCap"]), int(ctx["explore"]["pct"]) * int(PTS["exploreEach"]))})
+		summary.append({"cat": "探索度", "text": "探索度 %d%%" % int(ctx["explore"]["pct"]), "pts": mini(int(PTS["exploreCap"]), int(ctx["explore"]["pct"]) * int(PTS["exploreEach"]))})
+	var rate := float(ctx.get("point_rate", 0.0))
+	var remainder := float(ctx.get("point_remainder", 0.5))
+	for item: Dictionary in summary:
+		var credit := point_credit(int(item["pts"]), rate, remainder)
+		item["pts"] += floori(credit)
+		remainder = credit - floorf(credit)
+	# Ledger awards are already settled and match their replay entries.
+	var items := ledger.duplicate()
+	if bool(ctx.get("ending", false)):
+		items.push_front(summary.pop_front())
+	items.append_array(summary)
 	var sum := 0
 	for it: Dictionary in items:
 		sum += int(it["pts"])

@@ -86,7 +86,7 @@ func _action(operation: String, index: int, option: int) -> void:
 	if operation == "exam_start" and exam.phase == "waiting":
 		exam.start(now, RandomNumberGenerator.new())
 		app.save_game(true)
-		_present(EntranceExam.SECONDS)
+		_present(exam.deadline - now)
 		return
 	if exam.phase != "writing": return
 	if operation == "exam_submit" or now >= exam.deadline:

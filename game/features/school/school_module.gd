@@ -255,20 +255,34 @@ func stamina_max() -> float:
 	return stamina_max_for(san)
 
 
+func _perk_factor(delta: float) -> float:
+	return _kid.factor(delta) if _kid != null else 1.0
+
+
 func vital_drain_mul() -> float:
-	return 0.8 if _kid != null and _kid.on else 1.0
+	return _perk_factor(-0.2)
 
 
 func vital_recovery_mul() -> float:
-	return 1.2 if _kid != null and _kid.on else 1.0
+	return _perk_factor(0.2)
 
 
 static func sanity_stage(value: float) -> int:
 	return 0 if value > 60 else (1 if value > 30 else (2 if value > 12 else 3))
 
 
-func change_san(amount: float, minimum: float = -INF) -> void:
-	san = maxf(san + amount, minimum)
+func change_san(amount: float, minimum: float = -INF, maximum: float = INF) -> void:
+	var multiplier := vital_recovery_mul() if amount > 0.0 else vital_drain_mul()
+	san = clampf(san + amount * multiplier, minimum, maximum)
+
+
+func change_stamina(amount: float) -> void:
+	var multiplier := vital_recovery_mul() if amount > 0.0 else vital_drain_mul()
+	stam = clampf(stam + amount * multiplier, 0.0, stamina_max())
+
+
+func change_assimilation(amount: float, maximum: float = 100.0) -> void:
+	tt = clampf(tt + amount * (vital_drain_mul() if amount > 0.0 else 1.0), 0.0, maximum)
 
 
 func _settle_san() -> void:
@@ -281,7 +295,7 @@ func _settle_san() -> void:
 func _add_violation(amount: float, exempt: bool) -> void:
 	if amount > 0.0 and exempt:
 		return
-	viol = clampf(viol + amount, 0.0, 100.0)
+	viol = clampf(viol + amount * (vital_drain_mul() if amount > 0.0 else 1.0), 0.0, 100.0)
 
 
 # ---- places ----
@@ -524,7 +538,7 @@ func step(dt: float, ctx: Dictionary) -> void:
 		return
 	active_seconds += dt
 	_stamina(dt, bool(ctx.get("moving", false)), bool(ctx.get("running", false)), bool(ctx.get("snack", false)), bool(ctx.get("hiding", false)))
-	change_san(float(ctx.get("pill_san", 0.0)) * vital_recovery_mul())
+	change_san(float(ctx.get("pill_san", 0.0)))
 	if bool(ctx.get("calendar", true)):
 		clock_tick(dt)
 	var world_id := String(ctx.get("world_id", ""))
@@ -557,10 +571,10 @@ func _stamina(dt: float, moving: bool, running: bool, snack: bool = false, hidin
 	if not hiding and running and moving:
 		if snack: return
 		if not tired:
-			stam = maxf(0.0, stam - float(cfg["run"]) * vital_drain_mul() * dt)
+			change_stamina(-float(cfg["run"]) * dt)
 			return
 	var rest_rate := 11.0 if hiding else float(cfg["rest"])
-	stam = minf(stamina_max(), stam + rest_rate * vital_recovery_mul() * dt)
+	change_stamina(rest_rate * dt)
 
 
 func _rule_there(nw: String, world_id: String, w: Vector2) -> bool:
@@ -662,6 +676,10 @@ func _exam_tick(dt: float, world_id: String, w: Vector2) -> void:
 			exam_seat += dt
 
 
+func leave_minutes() -> float:
+	return LEAVE_MIN * _perk_factor(0.15)
+
+
 func on_leave() -> bool:
 	return leave_until > 0.0 and game_clock() < leave_until
 
@@ -681,8 +699,8 @@ func use_leave() -> bool:
 	if on_leave():
 		_say("我：已经请过假了，还剩 %d 分钟。" % int(ceil(leave_until - game_clock())))
 		return false
-	leave_until = game_clock() + LEAVE_MIN
-	_say("我：我把日期填上了。字迹和班主任的签名一模一样——好像本来就是我写的。")
+	leave_until = game_clock() + leave_minutes()
+	_say("我：我把日期填上了。字迹和班主任的签名一模一样——好像本来就是我写的。\n请假 %s 分钟 · 可以暂时离开规定地点，避开普通巡察。" % String.num(leave_minutes(), 3))
 	return true
 
 
@@ -692,7 +710,7 @@ func _danger_tick(dt: float, world_id: String) -> void:
 		return
 	var talent_mul: Callable = danger_mul
 	var k := float(talent_mul.call(dg)) if talent_mul.is_valid() else 1.0
-	change_san(-float(DANGER_RATE[dg]) * k * float(pressure()["danger"]) * vital_drain_mul() * dt, 0.0)
+	change_san(-float(DANGER_RATE[dg]) * k * float(pressure()["danger"]) * dt, 0.0)
 	if not danger_seen.has(dg):
 		danger_seen[dg] = true
 		_say(String(DANGER_LINE[dg]))
@@ -705,7 +723,7 @@ func _san_tick(dt: float, nw: String, world_id: String, w: Vector2, ctx: Diction
 		return
 	if danger_at(world_id) != "" or inspection_active() or bool(ctx.get("patrol_threat", false)) or bool(ctx.get("hiding", false)) or bool(ctx.get("anomaly_active", false)):
 		return # no daily recovery during an inspection, a patrol threat or while hiding.
-	var gain := dt * float(pressure()["passive"]) * vital_recovery_mul()
+	var gain := dt * float(pressure()["passive"])
 	match nw:
 		"教室":
 			if at_my_seat(world_id, w):
@@ -739,7 +757,7 @@ func _viol_tick(dt: float, nw: String, world_id: String, w: Vector2, ctx: Dictio
 	if is_wrong:
 		_add_violation(dt * 0.85 * mul, evening or leave)
 	else:
-		viol = maxf(0.0, viol - dt * 3.2)
+		viol = maxf(0.0, viol - dt * 3.2 * vital_recovery_mul())
 	viol = clampf(viol, 0.0, 100.0)
 	if viol >= 100.0 and not viol_full:
 		viol_full = true
@@ -755,11 +773,11 @@ func _tt_tick(dt: float, nw: String, world_id: String) -> void:
 	if inspection_active():
 		return
 	if seated and nw == "教室":
-		tt += TT_CFG["seat"] * dt
+		change_assimilation(TT_CFG["seat"] * dt)
 	elif in_dorm(world_id) and tsec >= SchoolClock.EVENING:
-		tt += TT_CFG["dorm"] * dt
+		change_assimilation(TT_CFG["dorm"] * dt)
 	elif game_clock() >= tt_hold_until and not seat_card.outstanding():
-		tt = maxf(0.0, tt - TT_CFG["decay"] * dt)
+		tt = maxf(0.0, tt - TT_CFG["decay"] * dt * vital_recovery_mul())
 	tt = clampf(tt, 0.0, 100.0)
 	if tt >= 100.0:
 		_resolve_assimilation()
@@ -925,8 +943,13 @@ func inspection_upcoming() -> bool:
 	return false
 
 
-func _stale(item: Dictionary) -> bool:
-	return int(item["day"]) != day or tsec > float(INSPECT["times"][int(item["slot"])]) + INSPECT["late_limit"]
+func _late_bonus() -> float:
+	return float(INSPECT["late_limit"]) * (_perk_factor(0.15) - 1.0)
+
+
+func _stale(item: Dictionary, at_seat: bool = false) -> bool:
+	var limit := float(INSPECT["late_limit"]) + (_late_bonus() if at_seat else 0.0)
+	return int(item["day"]) != day or tsec > float(INSPECT["times"][int(item["slot"])]) + limit
 
 
 func inspection_points() -> Array:
@@ -963,7 +986,7 @@ func _inspection_tick(dt: float, ctx: Dictionary) -> void:
 	var can_stand: Callable = ctx.get("can_stand", func(_p: Vector2) -> bool: return true)
 	if c.is_empty():
 		var queue: Array = inspection["queue"]
-		while not queue.is_empty() and _stale(queue[0]):
+		while not queue.is_empty() and _stale(queue[0], at_my_seat(world_id, w)):
 			_duty_cancel(queue.pop_front())
 		if not queue.is_empty():
 			var item: Dictionary = queue.pop_front()
@@ -978,6 +1001,11 @@ func _inspection_tick(dt: float, ctx: Dictionary) -> void:
 		c["points"] = _points_json(ring_points(w, can_stand))
 	if not at_my_seat(world_id, w):
 		c["compliant"] = false
+	elif not c["compliant"] and int(c["day"]) == day:
+		# A student who gets back just after the bell can still answer in person.
+		var late_by := tsec - float(INSPECT["times"][int(c["slot"])])
+		var bonus := _late_bonus()
+		if bonus > 0.0 and late_by >= 0.0 and late_by <= bonus: c["compliant"] = true
 	c["t"] = float(c["t"]) + dt
 	if bool(ctx.get("moving", false)):
 		c["move"] = float(c["move"]) + dt
@@ -988,7 +1016,7 @@ func _inspection_tick(dt: float, ctx: Dictionary) -> void:
 		c["look"] = float(c["look"]) + dt
 		while float(c["look"]) >= 1.0:
 			c["look"] = float(c["look"]) - 1.0
-			san = maxf(0.0, san - float(INSPECT["gaze_san"]) * vital_drain_mul())
+			change_san(-float(INSPECT["gaze_san"]), 0.0)
 	if float(c["t"]) >= INSPECT["duration"]:
 		_inspection_finish(c, world_id, w)
 
@@ -1029,9 +1057,9 @@ func _inspection_finish(c: Dictionary, world_id: String, w: Vector2) -> void:
 	if proxy:
 		_say("我捏着手里的底联。刚才那声「到」，确实不是我答的。" if seat_card.checked else "点名册上已经打了勾。我没有开过口。去保安岗核对底联。")
 		return
-	san = maxf(0.0, san - (INSPECT["good_san"] if good else INSPECT["bad_san"]))
+	change_san(-float(INSPECT["good_san"] if good else INSPECT["bad_san"]), 0.0)
 	_add_violation(-INSPECT["good_violation"] if good else INSPECT["bad_violation"], false)
-	tt = clampf(tt + (INSPECT["assimilation"] if good else -INSPECT["assimilation"]), 0.0, 100.0)
+	change_assimilation(INSPECT["assimilation"] if good else -INSPECT["assimilation"])
 	if good and key == "1:0":
 		_events.append({"kind": "rollcall_sound", "cue": "dread.chair"})
 		_say("我答了「到」。老师又念了一遍我的名字。旁边的空椅子响了一下。")

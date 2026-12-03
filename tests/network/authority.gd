@@ -64,6 +64,8 @@ func run() -> void:
 	await fresh()
 	patrol_responsibility()
 	await fresh()
+	patrol_last_target()
+	await fresh()
 	anomaly_continuity()
 	await fresh()
 	await mobility()
@@ -358,6 +360,51 @@ func patrol_responsibility() -> void:
 	sim.patrol.lockers[a.id] = {"teach1:1:1": {"scene": "teach1", "c": 1, "r": 1, "ttl": 3.0}}
 	sim.patrol.synchronize(sim.actors)
 	check(b.watcher().pat["lockerMemory"].is_empty(), "another member's locker evidence is private to its target")
+
+
+func patrol_last_target() -> void:
+	var holder := sim.actor("a")
+	var ordinary := sim.actor("b")
+	holder.wuda_kid().on = true
+	ordinary.wuda_kid().on = false
+	var patrol := sim.patrol
+	var here := patrol.main.position()
+	var contexts := {}
+	for a: CooperativeActor in [holder, ordinary]:
+		place(a, here["scene"], Vector2(here["x"], here["y"]))
+		contexts[a.id] = CooperativeContext.patrol(a)
+		contexts[a.id].merge({"need_where": "教室", "night": false, "on_leave": false, "excused": false, "calm": 0.0, "inspection_room": "", "viol": 0.0}, true)
+		a.watcher().set_context(contexts[a.id])
+	patrol.permanent[holder.id] = "missed-inspection"
+	patrol.report(holder)
+	patrol.sense(holder, {"kind": "sprint", "point": here, "remaining": 12.0})
+	patrol.step(0.0, sim.actors, contexts, sim.room.members)
+	check(patrol.target == ordinary.id and patrol.reports.is_empty(), "even nose to nose, a cited holder's sightings and personal evidence yield to an ordinary teammate")
+	var normal_speed := patrol.main.chase_speed()
+	sim.room.disconnect_member(ordinary.id)
+	patrol.step(0.0, sim.actors, contexts, sim.room.members)
+	check(patrol.target == holder.id and is_equal_approx(patrol.main.chase_speed(), normal_speed * 0.94), "last connected holder becomes a normal target, with a six percent easy chase slowdown")
+	holder.fate().diff = "hard"
+	contexts[holder.id]["chase_speed_mul"] = CooperativeContext.patrol(holder)["chase_speed_mul"]
+	patrol.step(0.0, sim.actors, contexts, sim.room.members)
+	check(is_equal_approx(patrol.main.chase_speed(), normal_speed * 0.92), "hard pursuit and lift interception use the eight percent slower speed")
+	patrol.main.pat.merge({"locked": true, "lock": 1.0, "near": true, "warning": 0.0, "safety": 0.0, "afterBlink": 0.0}, true)
+	var caught := patrol.step(0.01, sim.actors, contexts, sim.room.members)
+	check(caught.any(func(e: Dictionary) -> bool: return e.kind == "kill" and e.member == holder.id), "a last surviving holder can still be caught at close range")
+	sim.room.reconnect(ordinary.id)
+	patrol.main.pat["doorRush"] = {"host": "teach", "floor": 1, "scene": "teach1", "x": 0.0, "y": 0.0, "eta": 2.5}
+	patrol.main.pat["wirelessSignal"] = {"point": here, "remaining": 3.0, "locker": null}
+	patrol.main.use_sense({"kind": "san", "point": here, "remaining": 15.0})
+	# A connected ordinary player in a car or a private world has no patrol context.
+	var hidden := {holder.id: contexts[holder.id]}
+	var released := patrol.step(0.01, sim.actors, hidden, sim.room.members)
+	check(patrol.target.is_empty() and not patrol.main.pat["locked"] and patrol.main.pat["doorRush"] == null and patrol.main.pat["wirelessSignal"] == null and patrol.main.pat["sense"] == null and not released.any(func(e: Dictionary) -> bool: return e.kind == "kill"), "a rejoining out-of-reach teammate interrupts the holder's chase and lift interception before contact")
+	contexts[ordinary.id].merge({"seated": true, "at_seat": true}, true)
+	patrol.step(0.0, sim.actors, contexts, sim.room.members)
+	check(patrol.target.is_empty(), "a seated ordinary teammate protects the holder without revealing themselves")
+	ordinary.wuda_kid().on = true
+	patrol.step(0.0, sim.actors, contexts, sim.room.members)
+	check(patrol.target == holder.id, "when everyone has the gift, ordinary patrol evidence still selects a target")
 
 
 func mobility() -> void:
