@@ -65,7 +65,7 @@ static func locomotion(local_motion: Vector3, moving: bool, running: bool, turni
 	return "run" if running else "walk"
 
 
-func advance(action: String, dt: float, pace: float = 1.0, gear: int = 0, pitch: float = 0.0, upper_action: String = "") -> void:
+func advance(action: String, dt: float, pace: float = 1.0, gear: int = 0, pitch: float = 0.0, upper_action: String = "", head_yaw: float = 0.0) -> void:
 	if animation == null: return
 	if action == "idle" and gear & 1: action = "torch"
 	if action != _goal:
@@ -86,7 +86,7 @@ func advance(action: String, dt: float, pace: float = 1.0, gear: int = 0, pitch:
 	# anew on every advance, including a zero-delta initial placement.
 	var head := skeleton.find_bone(&"Head")
 	if head < 0: return
-	var aim := Quaternion(Vector3.RIGHT, clampf(pitch * .64, -.65, .65))
+	var aim := Quaternion(Vector3.UP, clampf(head_yaw, -1.0, 1.0)) * Quaternion(Vector3.RIGHT, clampf(pitch * .64, -.65, .65))
 	skeleton.set_bone_pose_rotation(head, skeleton.get_bone_pose_rotation(head) * aim)
 	if gear != 0 or not _props.is_empty(): _equipment(gear)
 

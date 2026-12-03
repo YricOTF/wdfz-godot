@@ -11,7 +11,16 @@ const EYE := 1.25
 var _cam_target := Vector3.ZERO
 
 
+var camera := Camera3D.new()
+
+
 func _ready() -> void:
+	camera.name = "DriverCamera"
+	camera.fov = CameraMotion.FOV
+	camera.near = .08
+	camera.rotation.x = -.04
+	camera.position.y = EYE
+	add_child(camera)
 	var length := CarChaseRules.DISTANCE + 60.0
 	_box(Vector3(0, -0.05, -length * 0.5 + 20.0), Vector3(ROAD_W, 0.1, length + 40.0), Color(0.12, 0.12, 0.13))
 	for side in [-1.0, 1.0]:
@@ -116,6 +125,7 @@ static func eye(d: Dictionary) -> Vector3:
 
 
 func update(d: Dictionary) -> void:
+	camera.position = eye(d)
 	if _dash != null:
 		_dash.position = eye(d)
 		var near := float(d.get("pursuit", 0.0)) / CarChaseRules.PURSUIT_LIMIT

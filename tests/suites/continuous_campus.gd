@@ -86,25 +86,36 @@ func test_collision() -> void:
 			free_at(space.frame(id)*Vector3(local.x,.92,local.y),"lift "+id+" "+str(d))
 	for world in worlds:
 		if world.layout.get("walls",[]).is_empty() or world.scene_id in ["lift_teach","lift_lab"]: continue
-		var missing: Array[Vector2]=[]
-		var expected:=world.get_node("Collision") as StaticBody3D
-		var cut:=space.cabin_cut(world.scene_id)
+		var gallery := world._gallery_edge(world._extent())
+		var cut := space.cabin_cut(world.scene_id)
 		for wall_rect: Dictionary in world.layout.walls:
-			var rect:=Rect2(wall_rect.x0,wall_rect.z0,wall_rect.x1-wall_rect.x0,wall_rect.z1-wall_rect.z0)
-			for piece in CampusSpace.subtract_rect(rect,cut):
-				var center:=piece.get_center()
-				var query:=PhysicsPointQueryParameters3D.new()
-				query.position=world.to_global(Vector3(center.x,1.2,center.y))
-				query.collision_mask=1
-				var found:=false
-				for hit in root.world_3d.direct_space_state.intersect_point(query,32):
-					if hit.collider!=expected: continue
-					var owner:=expected.shape_owner_get_owner(expected.shape_find_owner(hit.shape))
-					if owner.get_meta("kind","")=="wall":
-						found=true
-						break
-				if not found: missing.append(center)
-		check(missing.is_empty(),"all exported wall segments block at eye height in "+world.scene_id+" "+str(missing))
+			var rect := world._rect_of(wall_rect)
+			for piece in CampusSpace.subtract_rect(rect, cut):
+				for masonry in CampusSpace.subtract_rect(piece, gallery):
+					var center := masonry.get_center()
+					check(_shape_at(world, Vector3(center.x, 1.2, center.y), "wall"),
+						"solid masonry blocks at eye height in %s at %s" % [world.scene_id, center])
+				var rail := piece.intersection(gallery)
+				if rail.has_area():
+					check(_shape_at(world, Vector3(rail.get_center().x, .65, gallery.position.y + .08), "gallery_rail"),
+						"the visible gallery railing still stops a walking player on " + world.scene_id)
+		if gallery.has_area():
+			for x: float in [-15, -6, 8, 18]:
+				var inside := world.to_global(Vector3(x, CameraMotion.EYE, gallery.position.y - .3))
+				var outside := world.to_global(Vector3(x, CameraMotion.EYE, gallery.end.y + .3))
+				var ray := PhysicsRayQueryParameters3D.create(inside, outside, 1)
+				check(root.world_3d.direct_space_state.intersect_ray(ray).is_empty(),
+					"the open air above the gallery railing has no wall in %s at x=%s" % [world.scene_id, x])
+		if world.layout.get("host") == "teach":
+			var desks := (world.get_node("Collision") as StaticBody3D).get_children().filter(func(shape: Node) -> bool: return shape.get_meta("kind", "") == "desk")
+			var places := 0
+			for row: String in world.layout.grid: places += row.count("d") + row.count("P")
+			check(desks.size() == places, "each classroom desk has one tabletop on " + world.scene_id)
+			if not desks.is_empty():
+				var table := (desks[0] as Node3D).position
+				var chair := table + Vector3(.4 + CampusArchitecture.DESK_SETBACK, 0, 0)
+				check(_shape_at(world, Vector3(table.x, .6, table.z), "desk") and not _shape_at(world, Vector3(table.x, 1.0, table.z), "desk"), "desk collision ends at its tabletop")
+				check(_shape_at(world, Vector3(chair.x, .3, chair.z), "chair") and not _shape_at(world, Vector3(chair.x, .9, chair.z), "chair"), "chair collision leaves the seated head and torso clear")
 	# The garage stair only replaces the middle of a seven-metre outdoor obstruction.
 	for dir: float in [-1,1]:
 		var x:=66.7222 if dir<0 else 73.7222
@@ -122,6 +133,18 @@ func test_collision() -> void:
 			check(not hit.is_empty(),"fixed shaft blocks from either side while car is downstairs")
 	for world: CampusWorld in worlds: world.queue_free()
 	await _frames(2)
+
+
+func _shape_at(world: CampusWorld, local: Vector3, kind: String) -> bool:
+	var body := world.get_node("Collision") as StaticBody3D
+	var query := PhysicsPointQueryParameters3D.new()
+	query.position = world.to_global(local)
+	query.collision_mask = 1
+	for hit in root.world_3d.direct_space_state.intersect_point(query, 32):
+		if hit.collider == body:
+			var shape := body.shape_owner_get_owner(body.shape_find_owner(hit.shape))
+			if shape.get_meta("kind", "") == kind: return true
+	return false
 
 
 func _check_footprint_index(space: CampusSpace) -> void:

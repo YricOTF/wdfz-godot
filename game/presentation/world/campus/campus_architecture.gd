@@ -6,6 +6,9 @@ const GALLERY := preload("res://assets/campus/architecture/gallery.glb")
 const ORANGE_WALK := preload("res://assets/campus/architecture/orange_walk.glb")
 const FURNITURE := preload("res://assets/campus/architecture/furnishings.glb")
 const COURTYARD_COLLISION := preload("res://assets/campus/architecture/courtyard_collision.tscn")
+# The desk moves towards the board so a seated student's sleeves clear the near edge.
+const DESK_SETBACK := .14
+const DESK_DEPTH := .44
 const RENDER_FINISH := preload("res://assets/campus/textures/17dd50066a40793f.png")
 # The source export uses content-addressed albedo maps at three texture resolutions.
 const MASONRY := ["a7cd8310", "f46d9424", "efacbb1c"]
@@ -121,6 +124,7 @@ static func _fit_furniture(model: Node3D, id: String) -> void:
 		var transforms := PackedFloat32Array()
 		var index := 0
 		for transform: Transform3D in places.values():
+			if kind == "Desk": transform.origin -= transform.basis.z * DESK_SETBACK
 			mm.set_instance_transform(index, transform)
 			var b := transform.basis
 			var p := transform.origin

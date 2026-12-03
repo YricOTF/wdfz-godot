@@ -414,6 +414,26 @@ func sit(world_id: String, c: int, r: int) -> Dictionary:
 	return {"notice": text, "pose": _pose_of(s["seated"])}
 
 
+## A restored or scripted placement can move the player away from the chair.
+## Release that seat in place; using its stand pose would teleport the player back.
+func reconcile_seat(world_id: String, pose: Dictionary) -> bool:
+	if not seated: return false
+	var seat := _seat(seat_id)
+	var p: Array = pose["position"]
+	if not seat.is_empty() and world_id == seat_id.get_slice(":", 0):
+		var anchor: Dictionary = seat.seated
+		if Vector3(p[0], p[1], p[2]).distance_to(Vector3(anchor.scene_x, .05, anchor.scene_z)) <= .25:
+			return true
+	seated = false
+	seat_id = ""
+	return false
+
+
+func seated_anchor(standing: bool = false) -> Dictionary:
+	var seat := _seat(seat_id) if seated else {}
+	return {} if seat.is_empty() else _pose_of(seat.stand if standing else seat.seated)
+
+
 func stand_up() -> Dictionary:
 	if not seated:
 		return {}

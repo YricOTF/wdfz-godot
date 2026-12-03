@@ -222,9 +222,18 @@ func cast_checks() -> void:
 	await process_frame
 	var avatar := StudentAvatar.new()
 	root.add_child(avatar)
+	var shoulder_spans := PackedFloat32Array()
+	var leg_lengths := PackedFloat32Array()
 	for id: String in StudentCast.IDS:
 		avatar.dress(id)
 		check(avatar.skeleton.get_bone_count()>=23 and avatar.animation.get_animation_list().size()>=26, id+" imports as a fully animated human rig")
+		var rest := {}
+		for joint: String in ["Neck", "ArmL", "ArmR", "HandL", "ThighL", "KneeL", "FootL", "FootR"]:
+			rest[joint] = avatar.skeleton.get_bone_global_rest(avatar.skeleton.find_bone(joint)).origin
+		shoulder_spans.append(rest.ArmL.distance_to(rest.ArmR))
+		leg_lengths.append(rest.ThighL.distance_to(rest.KneeL) + rest.KneeL.distance_to(rest.FootL))
+		check(rest.Neck.y - rest.ArmL.y > .075 and absf(rest.HandL.x - rest.ArmL.x) < .06,
+			id+" has a sloping shoulder and relaxed arm in its own bind pose")
 		avatar.advance("walk",.14)
 		var thigh: int = avatar.skeleton.find_bone("ThighR")
 		var first := avatar.skeleton.get_bone_pose_rotation(thigh)
@@ -242,6 +251,20 @@ func cast_checks() -> void:
 		avatar.advance("down",.01)
 		avatar.advance("down",1.0)
 		check(avatar.clip=="down", "collapse settles without repeating the fall")
+		avatar.animation.play("sit", 0.0)
+		avatar.animation.advance(0.0)
+		avatar.animation.seek(.14, true)
+		avatar.skeleton.force_update_all_bone_transforms()
+		for side: String in ["L", "R"]:
+			var foot := avatar.skeleton.get_bone_global_pose(avatar.skeleton.find_bone("Foot"+side)).origin
+			var knee := avatar.skeleton.get_bone_global_pose(avatar.skeleton.find_bone("Knee"+side)).origin
+			var fingers := avatar.skeleton.get_bone_global_pose(avatar.skeleton.find_bone("Fingers"+side)).origin
+			check(absf(foot.y - float(rest["Foot"+side].y)) < .012, id+" sits with the ankle at its standing floor level")
+			check(fingers.y > knee.y+.06, id+" rests the hand above the clothed knee when seated")
+	shoulder_spans.sort()
+	leg_lengths.sort()
+	check(shoulder_spans[-1] - shoulder_spans[0] > .015 and leg_lengths[-1] - leg_lengths[0] > .015,
+		"the four unscaled rigs have individual shoulder widths and leg lengths")
 	avatar.dress("xu")
 	var cloth:=avatar.skeleton
 	var hem:=cloth.find_bone("Hem00")

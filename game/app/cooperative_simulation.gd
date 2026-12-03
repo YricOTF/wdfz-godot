@@ -344,9 +344,9 @@ func reachable(a: CooperativeActor, entry: Dictionary) -> bool:
 	var local := Vector3(e["x"], e["y"], e["z"])
 	var p: Array = a.pose["position"]
 	if Vector2(local.x - p[0], local.z - p[2]).length() > InventoryModule.PICK_REACH or absf(local.y - p[1]) > InventoryModule.PICK_RISE: return false
-	var target := physics.space.frame(a.location()) * local if physics.space.contains(a.location()) else local
-	var query := PhysicsRayQueryParameters3D.create(physics.actor_position(a) + Vector3.UP * 1.1, target + Vector3.UP * 0.2, 3)
-	return physics.zone(a.location()).find_world_3d().direct_space_state.intersect_ray(query).is_empty()
+	var region: CampusWorld = physics.geometry[CooperativePhysics.instance_key(a)]
+	var eye := Vector3(p[0], p[1], p[2]) + Vector3.UP * (CameraMotion.SEATED_EYE if a.school().seated else CameraMotion.EYE)
+	return region.ground_visible(eye, local)
 
 
 func motion(for_id: String) -> Dictionary:
@@ -367,6 +367,10 @@ func motion(for_id: String) -> Dictionary:
 		var pose := physics.space.global_pose(a.location(), a.pose) if school_pose else a.pose
 		data["players"][id] = {"pose": _motion_pose(pose), "school": school_pose, "world": a.location(), "scene": a.scene_version, "ack": a.processed_sequence, "moving": a.moving, "running": a.running, "seated": a.school().seated, "hiding": bool(a.watcher().hide["on"]), "dead": a.fate().dead}
 		var state: Dictionary = data["players"][id]
+		if a.school().seated:
+			var seat := a.school().seated_anchor()
+			if not seat.is_empty():
+				state["seat_yaw"] = physics.space.global_pose(a.location(), seat).yaw if school_pose else seat.yaw
 		if a.seamless_from >= 0: state["seam"] = true
 		var body := a.feature(&"body.injury") as BodyModule
 		if id == viewer.id:
@@ -473,6 +477,7 @@ func restore(data: Dictionary) -> void:
 		var member := actor(id)
 		member.restore(data["actors"][id])
 		member.pose = physics.space.resume_pose(member.location(), member.pose)
+		member.school().reconcile_seat(member.location(), member.pose)
 		member.session.character_id = room.members[id]["character"]
 		room.members[id]["seat"] = member.own_seat
 		if is_participating(id) and member.fate().ended not in CooperativeRoom.ENDINGS: physics.place(member)

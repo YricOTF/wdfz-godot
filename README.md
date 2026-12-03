@@ -2,7 +2,7 @@
 
 后续开发在本仓库进行。[旧 Web 版仓库](https://github.com/wd-fz/wd-fz.github.io)已停止维护，仅作为移植参考。
 
-**v0.6.6《联机与演出修复》** 提供 Android ARM64、Windows／Linux x86_64 正式包，以及供自行签名的 iOS ARM64 IPA。iOS 版使用原生 Metal 渲染。iPhone 和 iPad 需要 iOS／iPadOS 14 或更新版本，使用 AltStore Classic 或 Sideloadly 等工具签名后安装。Android 可覆盖升级此前的正式版，也可与 Debug 包同时安装。[下载正式版](https://github.com/wd-fz/wdfz/releases/latest) · [发布说明](docs/releases/0.6.6.md)
+**v0.6.7《主角重建与校园交互修复》** 提供 Android ARM64、Windows／Linux x86_64 正式包，以及供自行签名的 iOS ARM64 IPA。iOS 版使用原生 Metal 渲染。iPhone 和 iPad 需要 iOS／iPadOS 14 或更新版本，使用 AltStore Classic 或 Sideloadly 等工具签名后安装。Android 可覆盖升级此前的正式版，也可与 Debug 包同时安装。[下载正式版](https://github.com/wd-fz/wdfz/releases/latest) · [发布说明](docs/releases/0.6.7.md)
 
 **Android 与 iOS 横屏全屏，Windows / Linux 默认窗口化。竖屏不受维护。** 桌面与移动端都以横屏游玩为目标，优先适配常见横屏比例下的视野、界面和触屏操作。竖屏不作为后续迁移、回归或发布验收目标；早期竖屏截图与验证记录仅保留为历史证据。
 
@@ -48,7 +48,7 @@ main 已将[生成插画](assets/ui/illustrations/README.md)接入物品、天�
 
 ## 局域网合作
 
-四名原创校园角色可在开局前查看、试走并选用。单人和合作共用角色外观，联机队友可看到对方的步态、持物和交互动作。[选角界面](pictures/合作角色/选角.png) · [动作实录](pictures/合作角色/动作.webp)
+林澈、乔禾、沈墨和许棠是四名可在开局前查看、试走并选用的高中生。单人和合作共用角色外观，联机队友可看到对方的步态、持物和交互动作。[四人面部近景](pictures/合作角色/四人近景.webp) · [全身与校服](pictures/合作角色/四人全身.webp)
 
 主菜单「与好友联机」支持 2–4 人建房／加入、分头探索、物品交付、合作存档、原成员重连和六条公开结局。队员可分别休息、上车和逃离校园，结局按个人记录。共享路线进度可以分工完成。个人梦境、特殊电梯空间、手机小游戏与本机相册也已接入。房主创建房间时统一选择是否启用规则怪谈。个人菜单不暂停世界；全队暂停由房主发起。具体规则及设备验证边界见[合作说明](docs/局域网合作.md)和[联机验证](docs/局域网联机验证.md)。
 

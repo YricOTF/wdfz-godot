@@ -38,7 +38,11 @@ func receive(data: Dictionary, local_id: String, world: String, names: Dictionar
 		var label: Label3D = body.get_meta("label")
 		label.text = String(member.get("name", "同学")) + ("（暂离）" if not member.get("connected", true) else "")
 		var sample := state.duplicate()
-		if common and not state.get("school",false): sample["pose"] = space.global_pose(String(state["world"]), state["pose"])
+		if common and not state.get("school", false):
+			var region := String(state.world)
+			sample["pose"] = space.global_pose(region, state.pose)
+			if state.has("seat_yaw"):
+				sample["seat_yaw"] = wrapf(float(state.seat_yaw) + space.frame(region).basis.get_euler().y, -PI, PI)
 		var raw: Array = sample["pose"]["position"]
 		sample["position"] = Vector3(raw[0], raw[1], raw[2])
 		sample["at"] = stamp
@@ -101,7 +105,8 @@ func _process(dt: float) -> void:
 		var body: Node3D = peers[id]
 		var last_yaw := body.rotation.y
 		body.position = (a["position"] as Vector3).lerp(b["position"], t)
-		body.rotation.y = lerp_angle(float(a["pose"]["yaw"]), float(b["pose"]["yaw"]), t)
+		var look_yaw := lerp_angle(float(a.pose.yaw), float(b.pose.yaw), t)
+		body.rotation.y = float(state.get("seat_yaw", look_yaw)) if state.seated else look_yaw
 		var fresh: bool = history.back()["online"] and _time - float(history.back()["received"]) < .35
 		var velocity: Vector3 = (b["position"] - a["position"]) / maxf(.001, float(b["at"]) - float(a["at"]))
 		var local_velocity := velocity.rotated(Vector3.UP, -body.rotation.y)
@@ -120,7 +125,7 @@ func _process(dt: float) -> void:
 		var pace := 1.0
 		if moving and velocity.length() > .01:
 			pace = Vector2(velocity.x,velocity.z).length() / (CharacterMotor.RUN if state["running"] else CharacterMotor.WALK)
-		avatar.advance(action, dt, pace, int(state.get("gear", 0)), lerpf(float(a["pose"].get("pitch", 0)), float(b["pose"].get("pitch", 0)), t), upper)
+		avatar.advance(action, dt, pace, int(state.get("gear", 0)), lerpf(float(a["pose"].get("pitch", 0)), float(b["pose"].get("pitch", 0)), t), upper, wrapf(look_yaw - body.rotation.y, -PI, PI))
 		if moving and not state["seated"] and not state["dead"]:
 			_steps[id] = float(_steps[id]) - dt
 			if _steps[id] <= 0.0:

@@ -51,14 +51,15 @@ def chair(tint):
 
 def desk():
     p=Part()
-    plate(p,0,.761,0,.78,.037,.51,.035,'dfcda5','aa8c65')
+    plate(p,0,.761,0,.78,.037,.44,.035,'dfcda5','aa8c65')
     for x in (-.31,.31):
         p.block((x,.58,0),(.032,.28,.38),STEEL)
         for z in (-.18,.18):
             p.tube((x,.025,z),(x,.735,z),.019,.021,CHROME,8)
             p.disk(x,.003,z,.024,.032,FOOT,sides=8)
-    p.block((0,.595,-.19),(.62,.20,.025),'bbc3bc')
-    p.block((0,.49,-.01),(.63,.025,.38),'b1b9b4')
+    # The book shelf sits under the far half of the top, clear of seated knees.
+    p.block((0,.685,-.195),(.62,.09,.025),'bbc3bc')
+    p.block((0,.635,-.095),(.63,.025,.22),'b1b9b4')
     return p
 
 

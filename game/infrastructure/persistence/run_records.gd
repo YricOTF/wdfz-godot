@@ -36,6 +36,12 @@ func reset_cache() -> void:
 	_cache = {}
 
 
+## Read the effective offset, including daylight saving and fractional hours, from the local clock.
+static func current_utc_offset_minutes() -> int:
+	var local_seconds := Time.get_unix_time_from_datetime_dict(Time.get_datetime_dict_from_system())
+	return roundi((local_seconds - Time.get_unix_time_from_system()) / 60.0)
+
+
 func read() -> Dictionary:
 	if not _cache.is_empty():
 		return _cache
@@ -51,17 +57,22 @@ func read() -> Dictionary:
 				for g: Dictionary in ScoreRules.GRADES:
 					var v: Variant = gd.get(g["g"])
 					if v is Dictionary:
-						out["grades"][g["g"]] = {"first": float(v.get("first", 0)), "count": int(v.get("count", 0)), "best": v.get("best") if v.get("best") is String else null}
+						out["grades"][g["g"]] = {"first": float(v.get("first", 0)), "count": int(v.get("count", 0))}
+						if v.has("firstUtcOffsetMinutes"):
+							out["grades"][g["g"]]["firstUtcOffsetMinutes"] = v["firstUtcOffsetMinutes"]
+	_refresh_grade_bests(out)
 	_cache = out
 	return out
 
 
 func write() -> bool:
+	var data := read()
+	_refresh_grade_bests(data)
 	DirAccess.make_dir_recursive_absolute(dir)
 	var f := FileAccess.open(_clears_path(), FileAccess.WRITE)
 	if f == null:
 		return false
-	f.store_string(JSON.stringify(read()))
+	f.store_string(JSON.stringify(data))
 	f.close()
 	return true
 
@@ -73,6 +84,21 @@ static func is_real(x: Dictionary) -> bool:
 ## The base game: real and not a DLC mode (variant): bests, speedrun rankings and grades only look at these.
 static func is_base(x: Dictionary) -> bool:
 	return is_real(x) and String(x.get("variant", "")) == ""
+
+
+## Grade counts outlive the list. Link each earned grade to its strongest surviving base run.
+static func _refresh_grade_bests(data: Dictionary) -> void:
+	var scores := {}
+	for summary: Dictionary in data["grades"].values():
+		summary["best"] = null
+	for record: Dictionary in data["list"]:
+		var grade := String(record["grade"])
+		if not data["grades"].has(grade) or not is_base(record):
+			continue
+		var score := float(record.get("gradeScore", 0))
+		if not scores.has(grade) or score >= float(scores[grade]):
+			scores[grade] = score
+			data["grades"][grade]["best"] = record["id"]
 
 
 ## The "bests": per route × difficulty the highest grade score and the fastest time (real ones only).
@@ -153,21 +179,17 @@ func _save_replay(d: Dictionary, id: String, data: Dictionary) -> bool:
 func add(meta: Dictionary, replay: Dictionary = {}) -> String:
 	var d := read()
 	var rec: Dictionary = meta.duplicate(true)
+	if not rec.has("utcOffsetMinutes"):
+		rec["utcOffsetMinutes"] = current_utc_offset_minutes()
 	rec["id"] = "c%d%04d" % [int(Time.get_unix_time_from_system() * 1000.0), randi() % 10000]
 	rec["replay"] = 0
 	(d["list"] as Array).append(rec)
 	if is_base(rec):
-		var gr: Dictionary = d["grades"].get(rec["grade"], {"first": rec["at"], "count": 0, "best": null})
+		var gr: Dictionary = d["grades"].get(rec["grade"], {"first": 0, "count": 0, "best": null})
 		gr["count"] = int(gr["count"]) + 1
 		if float(gr["first"]) == 0.0:
 			gr["first"] = rec["at"]
-		var cur: Variant = null
-		if gr["best"] != null:
-			for x: Dictionary in d["list"]:
-				if x["id"] == gr["best"]:
-					cur = x
-		if cur == null or float(rec["gradeScore"]) >= float(cur["gradeScore"]):
-			gr["best"] = rec["id"]
+			gr["firstUtcOffsetMinutes"] = rec["utcOffsetMinutes"]
 		d["grades"][rec["grade"]] = gr
 	if replay.has("track"):
 		rec["replay"] = 1 if _save_replay(d, String(rec["id"]), replay) else 0
@@ -198,9 +220,6 @@ func remove(id: String) -> bool:
 		return false
 	(d["list"] as Array).erase(x)
 	_remove_replay(id)
-	for g: String in d["grades"]:
-		if d["grades"][g]["best"] == id:
-			d["grades"][g]["best"] = null
 	write()
 	return true
 

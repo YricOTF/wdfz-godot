@@ -320,13 +320,23 @@ func command(a: CooperativeActor, data: Dictionary) -> Dictionary:
 			var item := String(data.get("item", ""))
 			if data.has("uid") and sim.inventory.owners.get(a.id, {}).get(item) != data["uid"]: return {"ok": false, "error": "物品已经变动，请重新选择。"}
 			if a.bag().is_bound(item): return {"ok": false, "error": "科技党的随身手机无法丢弃。"}
-			if CooperativePhysics.private_world(a.location()): return {"ok": false, "error": "先回到校园，再放下物品。"}
-			if not sim.inventory.drop(a, item): return {"ok": false, "error": "物品无法丢弃，地面空间可能已满。"}
-			if (a.feature(&"story.routes") as RoutesModule).offer_item(CampusData.rooms().get(a.location()), a.point(CampusData.rooms()), a.school().tsec, a.school().day):
-				sim.inventory.ground.pop_back() # The offering is consumed, not left as recoverable loot.
+			if CooperativePhysics.private_world(a.location()) or a.location() in ElevatorModule.RIDE_ROOMS or a.vehicle:
+				return {"ok": false, "error": "先回到校园，再放下物品。"}
+			var route := a.feature(&"story.routes") as RoutesModule
+			var room_data: Variant = CampusData.rooms().get(a.location())
+			var point := a.point(CampusData.rooms())
+			var offering := route.can_offer_item(room_data, point, a.school().tsec)
+			var site := {}
+			if not offering:
+				var world: CampusWorld = sim.physics.geometry[CooperativePhysics.instance_key(a)]
+				var anchor := a.school().seated_anchor(true) if a.school().reconcile_seat(a.location(), a.pose) else {}
+				site = world.drop_site(a.pose, anchor)
+				if site.is_empty(): return {"ok": false, "error": "脚边没有可放置的地面。"}
+			if not sim.inventory.drop(a, item, site, offering): return {"ok": false, "error": "物品无法丢弃，地面空间可能已满。"}
+			if offering:
+				route.offer_item(room_data, point, a.school().tsec, a.school().day)
 				a.hidden_history["beast"] = true
-				sim.inventory.revision += 1
-			drain(a, "routes")
+				drain(a, "routes")
 		"pickup":
 			if not sim.inventory.pickup(a, String(data.get("uid", "")), sim.reachable): return {"ok": false, "error": "物品已被拿走、无法触及或背包已满。"}
 		"give":
@@ -401,8 +411,10 @@ func interact(a: CooperativeActor) -> void:
 	if bool(a.watcher().hide["on"]):
 		apply_result(a, a.watcher().hide_out())
 		return
-	if a.school().seated:
-		apply_result(a, a.school().stand_up())
+	if a.school().reconcile_seat(a.location(), a.pose):
+		var door := sim.campus().aimed_door(a.location(), a.pose, CameraMotion.SEATED_EYE)
+		if not door.is_empty(): apply_result(a, sim.campus().use_door(a.location(), a.pose, door))
+		else: apply_result(a, a.school().stand_up())
 		return
 	var body := a.feature(&"body.injury") as BodyModule
 	if body.ask_vault() or body.use_clinic():
@@ -411,7 +423,8 @@ func interact(a: CooperativeActor) -> void:
 	var p: Array = a.pose["position"]
 	var feet := Vector3(p[0], p[1], p[2])
 	var look := Basis.from_euler(Vector3(float(a.pose["pitch"]), float(a.pose["yaw"]), 0)) * Vector3.FORWARD
-	var pick := CooperativeGround.target(CooperativeGround.local_entries(sim.inventory.ground, a.location(), sim.physics.space), feet, feet + Vector3.UP * 1.6, look)
+	var region: CampusWorld = sim.physics.geometry[CooperativePhysics.instance_key(a)]
+	var pick := CooperativeGround.target(CooperativeGround.local_entries(sim.inventory.ground, a.location(), sim.physics.space), feet, feet + Vector3.UP * CameraMotion.EYE, look, region.ground_visible)
 	if pick >= 0 and pick < sim.inventory.ground.size():
 		sim.inventory.pickup(a, String(sim.inventory.ground[pick]["uid"]), sim.reachable)
 		return

@@ -1166,7 +1166,8 @@ func ground_entries() -> Array:
 
 func ground_target() -> int:
 	var eye := app.player.scene_camera_transform()
-	return CooperativeGround.target(ground_entries(), app.player.position, eye.origin, -eye.basis.z)
+	var world := app._campus_world()
+	return CooperativeGround.target(ground_entries(), app.player.position, eye.origin, -eye.basis.z, world.ground_visible) if world != null else -1
 
 
 func patrol_view() -> Dictionary:

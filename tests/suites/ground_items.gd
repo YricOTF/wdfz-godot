@@ -71,6 +71,8 @@ func _app() -> GameApp:
 
 
 func test_app() -> void:
+	var old_size := root.size
+	var old_scale := root.content_scale_size
 	var app := _app()
 	await _frames(2)
 	app.start_new_game("easy", "none")
@@ -96,9 +98,26 @@ func test_app() -> void:
 	bag.add("torch")
 	bag.take_notices()
 	bag.set_hot(0, "torch")
-	app._open_bag()
-	await _frames(2)
-	app._drop_item("torch")
+	root.size = Vector2i(390, 844)
+	app.ui.set_touch_enabled(true)
+	await _frames(3)
+	await _tap(app.ui._touch_buttons["manual"])
+	for button: Button in app.ui.notes_panel.entries.find_children("*", "Button", true, false):
+		if button.text == "背包":
+			app.ui.notes_panel._body.ensure_control_visible(button)
+			await _tap(button)
+			break
+	await _tap(app.ui.bag_panel.find_child("Slot_torch", true, false))
+	var drop := app.ui.bag_panel.find_child("Drop_torch", true, false) as Button
+	check(app.ui.bag_open() and not app.ui.touch_controls.is_visible_in_tree() and app.ui._bag_scroll.get_global_rect().encloses(drop.get_global_rect()), "the portrait bag exposes the selected item's drop button to touch")
+	await _tap(drop)
+	await _tap(app.ui.bag_panel.find_child("BagKeep", true, false))
+	check(bag.has("torch") and bag.hot[0] == "torch" and bag.ground.is_empty(), "keeping the item by touch preserves the hot slot and bag")
+	await _tap(drop)
+	var confirm := app.ui.bag_panel.find_child("BagConfirmDrop", true, false) as Button
+	check(confirm.is_visible_in_tree() and root.get_visible_rect().encloses(confirm.get_global_rect()), "portrait confirmation fits on the screen")
+	await _tap(confirm)
+	check(bag.hot[0] == null, "confirming a touch drop releases the hot slot")
 	await _frames(3)
 	var world := app._campus_world()
 	check(not bag.has("torch") and bag.ground.size() == 1 and String(bag.ground[0]["world"]) == "teach1", "dropping in a classroom leaves the item on the floor")
@@ -106,7 +125,8 @@ func test_app() -> void:
 	var art := world.ground_items.find_child("Art", true, false) as Sprite3D
 	check(art != null and art.texture == UIArt.item("torch") and art.axis == Vector3.AXIS_Y, "the dropped item lies flat with its own illustration")
 	check(world.ground_items.get_children().all(func(n: Node) -> bool: return n.find_children("*", "CollisionObject3D", true, false).is_empty()), "dropped items carry no collision")
-	app._close_bag()
+	await _tap(app.ui.bag_panel.find_child("BagClose", true, false))
+	check(not app.ui.bag_open() and app.ui.touch_controls.is_visible_in_tree(), "closing the bag restores touch interactions")
 	await _frames(2)
 	check(app._ground_target == -1, "looking straight ahead does not target the item at the feet")
 	var down_pose := app.player.capture_pose()
@@ -122,9 +142,10 @@ func test_app() -> void:
 	bag = app.items()
 	world = app._campus_world()
 	check(bag.ground.size() == 1 and world.ground_items.count() == 1, "the item on the floor survives save and load")
-	app.player.request_interaction()
+	app.ui.set_touch_enabled(true)
+	await _tap(app.ui.get_node("%TouchInteract"))
 	await _frames(3)
-	check(bag.has("torch") and bag.ground.is_empty() and world.ground_items.count() == 0, "the interact key picks the item back up and it leaves the floor")
+	check(bag.has("torch") and bag.ground.is_empty() and world.ground_items.count() == 0, "touch interaction picks the saved item back up once and clears the floor")
 	check(String(app.ui.get_node("%Prompt").text).find("拾取") < 0, "the pick prompt goes with the item")
 	# Another scene does not show it; coming back does.
 	app._drop_item("torch")
@@ -142,6 +163,22 @@ func test_app() -> void:
 	check(app.facilities().flags["coil"] == false and bag.ground.size() == 2, "a dropped door part lies on the floor and can also be taken again at the source")
 	app._pick_up_ground(1)
 	check(bag.has("coil") and app.facilities().flags["coil"] == true, "picking the door part up marks it carried again")
+	bag.add("pen")
+	bag.set_hot(1, "pen")
+	var before := bag.ground.duplicate(true)
+	var above := app.player.capture_pose()
+	above.position[1] += 40.0
+	app.player.restore_pose(above)
+	app._drop_item("pen")
+	check(bag.has("pen") and bag.hot[1] == "pen" and bag.ground == before, "without floor support a failed drop preserves inventory and existing ground items")
+	app.player.restore_pose(here)
+	while bag.ground.size() < InventoryModule.GROUND_MAX:
+		bag.place_on_ground("chalk", "teach2", Vector3.ZERO)
+	before = bag.ground.duplicate(true)
+	app._drop_item("pen")
+	check(bag.has("pen") and bag.hot[1] == "pen" and bag.ground == before, "a full ground list cannot evict another item on a manual drop")
+	root.size = old_size
+	root.content_scale_size = old_scale
 	app.return_to_menu()
 	await _frames(2)
 	app.queue_free()
@@ -193,13 +230,19 @@ func test_bag_ui() -> void:
 	ui.show_bag([], 8)
 	await _frames(2)
 	check(ui.bag_panel.find_child("BagEmpty", true, false) != null and (ui.bag_panel.find_child("BagCount", true, false) as Label).text == "0 / 8", "an empty bag says so")
-	for size: Vector2i in [Vector2i(960, 540), Vector2i(1280, 720), Vector2i(800, 450)]:
+	for size: Vector2i in [Vector2i(960, 540), Vector2i(1280, 720), Vector2i(800, 450), Vector2i(844, 390), Vector2i(390, 844)]:
 		root.size = size
+		ui.apply_text_scale(125)
 		ui.show_bag(entries, 8)
 		await _frames(4)
 		var visible := root.get_visible_rect()
 		var close := ui.bag_panel.find_child("BagClose", true, false) as Control
-		check(visible.encloses(ui.bag_panel.get_global_rect()) and visible.encloses(close.get_global_rect()), "the bag and its close button fit a %dx%d landscape window" % [size.x, size.y])
+		check(visible.encloses(ui.bag_panel.get_global_rect()) and visible.encloses(close.get_global_rect()), "the bag and its close button fit a %dx%d window" % [size.x, size.y])
+		var discard := ui.bag_panel.find_child("Drop_" + ui.bag_selected(), true, false) as Button
+		ui._bag_scroll.ensure_control_visible(discard)
+		await _frames(2)
+		check(visible.encloses(discard.get_global_rect()) and ui._bag_scroll.get_global_rect().encloses(discard.get_global_rect()), "drop fits at large text size on " + str(size))
+	ui.apply_text_scale(100)
 	root.size = Vector2i(960, 540)
 	ui.hide_bag()
 	ui.show_hot("1 · 手电筒    2 · 空", ["torch", null], ["手电筒", "空"])

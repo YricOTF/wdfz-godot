@@ -3,8 +3,8 @@ extends RefCounted
 ## Old engine/scene.js camera motion. Presentation state is independent of the saved look
 ## direction and the body, so sitting, shaking and injury never accumulate in a save pose.
 
-const EYE := 1.65
-const SEATED_EYE := 1.12
+const EYE := CampusGeometry.STANDING_EYE
+const SEATED_EYE := CampusGeometry.SEATED_EYE
 const FOV := 72.0
 
 var eye_height := EYE

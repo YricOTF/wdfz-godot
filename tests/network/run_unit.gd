@@ -113,6 +113,16 @@ func run() -> void:
 	check(figures.peers.size() == 1 and steps["count"] == 1, "same-room teammate gets a model and movement sound")
 	figures._process(0.6)
 	check(steps["count"] == 1, "stale motion cannot generate endless teammate footsteps")
+	remote["seated"] = true
+	remote["moving"] = false
+	remote["seat_yaw"] = -1.0
+	for id: String in StudentCast.IDS:
+		remote.pose.yaw = 1.4
+		figures.receive({"players": {"b": remote}}, "a", "teach1", {"b": {"character": id}})
+		figures._process(.6)
+		var body: Node3D = figures.peers.b
+		var avatar := body.get_child(0) as StudentAvatar
+		check(is_zero_approx(angle_difference(body.rotation.y, -1.0)) and avatar.clip == "sit" and avatar.character == id, id + " stays aligned with the chair while looking over the shoulder")
 	remote["world"] = "lab3"
 	figures.receive({"players": {"b": remote}}, "a", "teach1", {})
 	check(figures.peers.is_empty(), "different floors cannot leak remote avatars or sounds")

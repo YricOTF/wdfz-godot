@@ -131,9 +131,11 @@ func _btn(text: String, on: bool, call: Callable) -> Button:
 	return b
 
 
-func _fmt_date(ms: float) -> String:
-	var d := Time.get_datetime_dict_from_unix_time(int(ms / 1000.0))
-	return "%04d-%02d-%02d %02d:%02d" % [d["year"], d["month"], d["day"], d["hour"], d["minute"]]
+func _fmt_date(ms: float, recorded_offset: Variant = null) -> String:
+	# Older records have only the UTC instant. Show them in the device's current offset.
+	var offset: int = int(recorded_offset) if recorded_offset is int or recorded_offset is float else RunRecords.current_utc_offset_minutes()
+	var local := Time.get_datetime_string_from_unix_time(int(ms / 1000.0) + offset * 60, true)
+	return "%s UTC%s" % [local.left(16), Time.get_offset_string_from_offset_minutes(offset)]
 
 
 func _routes_of(list: Array) -> Array:
@@ -235,7 +237,7 @@ func _build_list() -> void:
 		b.custom_minimum_size.y = 88
 		UIArt.button(b, UIArt.grade(String(x["grade"])), 64)
 		b.text = "%s　%s · %s%s\n积分 %d　用时 %s\n%s%s" % [x["grade"], x["routeName"], "梦魇" if x["diff"] == "hard" else "预知梦", tag, int(x["score"]["total"]),
-			ResultsPanel.fmt(float(x["time"]["used"])), _fmt_date(float(x["at"])), "　▶" if int(x.get("replay", 0)) != 0 else ""]
+			ResultsPanel.fmt(float(x["time"]["used"])), _fmt_date(float(x["at"]), x.get("utcOffsetMinutes")), "　▶" if int(x.get("replay", 0)) != 0 else ""]
 		b.pressed.connect(func() -> void: detail_requested.emit(String(x["id"])))
 		_body.add_child(b)
 
@@ -260,9 +262,9 @@ func _build_grades() -> void:
 		b.custom_minimum_size.y = 72
 		if got.has(g["g"]):
 			var v: Dictionary = got[g["g"]]
-			b.text = "%s　%s　×%d　首次 %s" % [g["g"], g["name"], int(v["count"]), _fmt_date(float(v["first"]))]
-			var best: Variant = v.get("best")
+			b.text = "%s　%s　×%d　首次 %s" % [g["g"], g["name"], int(v["count"]), _fmt_date(float(v["first"]), v.get("firstUtcOffsetMinutes"))]
 			b.pressed.connect(func() -> void:
+				var best: Variant = records.grades().get(g["g"], {}).get("best")
 				if best is String and not records.get_record(String(best)).is_empty():
 					detail_requested.emit(String(best))
 				else:
@@ -295,7 +297,7 @@ func _build_rank() -> void:
 				var b := Button.new()
 				b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 				b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-				b.text = "%d　%s　%s　%s" % [n, Speedrun.fmt(roundi(float(x["time"]["rta"]) * 1000.0)), x["grade"], _fmt_date(float(x["at"]))]
+				b.text = "%d　%s　%s　%s" % [n, Speedrun.fmt(roundi(float(x["time"]["rta"]) * 1000.0)), x["grade"], _fmt_date(float(x["at"]), x.get("utcOffsetMinutes"))]
 				b.pressed.connect(func() -> void: detail_requested.emit(String(x["id"])))
 				_body.add_child(b)
 	if not any:
@@ -344,7 +346,7 @@ func _scene_index(id: String) -> int:
 
 
 func _build_view() -> void:
-	_head.text = "%s · %s %s" % ["足迹图" if _foot else "回放", _rec["routeName"], _fmt_date(float(_rec["at"]))]
+	_head.text = "%s · %s %s" % ["足迹图" if _foot else "回放", _rec["routeName"], _fmt_date(float(_rec["at"]), _rec.get("utcOffsetMinutes"))]
 	if int(_pack.get("partial", 0)) != 0:
 		_head.text += "（只记录了读档之后的部分）"
 	_view = _body

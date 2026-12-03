@@ -349,3 +349,42 @@ func _test_records_panel() -> void:
 	check(panel.open_view(a, true) and panel._map.trails[0]["pts"].size() == 4 and not panel._map.here, "the footprint map shows the whole path, no marker")
 	check(not panel.open_view("nope", true), "a missing replay does not open")
 	panel.queue_free()
+	_test_grade_card_retention()
+
+
+func _test_grade_card_retention() -> void:
+	var dir := _test_path.get_base_dir() + "/retained-grades"
+	var store := RunRecords.new(dir)
+	var first := store.add(_rec("car", "easy", "B", 950, 1200.0, 1000))
+	var second := store.add(_rec("car", "easy", "B", 900, 1100.0, 2000))
+	for i in 49:
+		store.add(_rec("car", "easy", "A", 1050, 900.0, 3000 + i))
+	check(store.list().size() == 50 and store.get_record(first).is_empty() and store.grades().B.best == second,
+		"trimming the former best B links its grade card to the surviving B")
+
+	# Saves created before the fix can still point to the removed record.
+	var legacy := store.read().duplicate(true)
+	legacy.grades.B.best = first
+	var file := FileAccess.open(dir + "/clears.json", FileAccess.WRITE)
+	file.store_string(JSON.stringify(legacy))
+	file.close()
+	store.reset_cache()
+	var panel := RecordsPanel.new(store)
+	root.add_child(panel)
+	panel._build_grades()
+	var opened: Array[String] = []
+	panel.detail_requested.connect(func(id: String) -> void: opened.append(id))
+	panel.sample_requested.connect(func(grade: String) -> void: opened.append("sample:" + grade))
+	for button: Button in panel._body.find_children("*", "Button", false, false):
+		if button.text.begins_with("B　"):
+			button.pressed.emit()
+			check(opened == [second], "pressing an earned grade opens its real result after loading a stale grade summary")
+			store.remove(second)
+			store.add(_rec("car", "easy", "B", 970, 800.0, 5000, {"source": "debug"}))
+			store.add(_rec("car", "easy", "B", 980, 750.0, 6000, {"variant": "rules"}))
+			button.pressed.emit()
+	check(opened == [second, "sample:B"] and store.grades().B.best == null and store.grades().B.count == 2 and store.grades().B.first == 1000,
+		"with no base B left, the grade card offers its sample and preserves the original count and first clear")
+	panel.queue_free()
+	DirAccess.remove_absolute(dir.path_join("clears.json"))
+	DirAccess.remove_absolute(dir)
