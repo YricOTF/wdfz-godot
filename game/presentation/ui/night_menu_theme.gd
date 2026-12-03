@@ -57,6 +57,15 @@ static func shared() -> Theme:
 	skin.set_color(&"font_color", &"HeadingLabel", CHALK)
 	skin.set_stylebox(&"panel", &"PanelContainer", board(14))
 	skin.set_stylebox(&"panel", &"CardPanel", board(10))
+	var field := board(8)
+	field.bg_color = SHADE
+	for kind: StringName in [&"LineEdit", &"TextEdit"]:
+		skin.set_stylebox(&"normal", kind, field)
+		skin.set_stylebox(&"read_only", kind, field)
+		skin.set_stylebox(&"focus", kind, focus)
+		skin.set_color(&"font_color", kind, CHALK)
+		skin.set_color(&"caret_color", kind, CHALK)
+		skin.set_color(&"selection_color", kind, Color("574c40"))
 	var line := StyleBoxLine.new()
 	line.color = EDGE
 	skin.set_stylebox(&"separator", &"HSeparator", line)

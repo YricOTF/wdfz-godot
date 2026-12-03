@@ -285,6 +285,8 @@ func _resize() -> void:
 	_fit_documents.call_deferred()
 
 
+var _sheet_shade: ColorRect
+var _sheet_return_focus: WeakRef
 var menu_screen: SideMenu
 var pause_screen: MenuScreen
 
@@ -315,6 +317,12 @@ func _build_side_menu() -> SideMenu:
 	var side := SideMenu.new()
 	menu.add_child(side)
 	side.setup(content)
+	_sheet_shade = ColorRect.new()
+	_sheet_shade.name = "MenuSheetShade"
+	_sheet_shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_sheet_shade.color = Color(NightMenuTheme.SHADE, 0.64)
+	_sheet_shade.hide()
+	menu.add_child(_sheet_shade)
 	menu_preview.load_failed.connect(func() -> void:
 		side.set_backdrop_orbit(false)
 		cover_dust.visible = not reduce_motion
@@ -325,6 +333,37 @@ func _build_side_menu() -> SideMenu:
 	menu.get_node("Margin").hide()
 	menu.get_node("Margin").queue_free()
 	return side
+
+
+## Short menu dialogs share the corridor. Hide the controls underneath until the last sheet closes.
+func _add_menu_sheet(sheet: Control) -> void:
+	$Root.add_child(sheet)
+	sheet.visibility_changed.connect(_sync_menu_sheets)
+	_sync_menu_sheets()
+
+
+func _sync_menu_sheets() -> void:
+	if not is_instance_valid(pause_screen) or not is_instance_valid(_sheet_shade) or not is_inside_tree(): return
+	var covered := false
+	if menu.visible or pause_panel.visible:
+		covered = choice_panel.visible and choice_panel.theme != null
+		for sheet: Variant in [ach_panel, _import_panel, records_panel, results_panel]:
+			if is_instance_valid(sheet) and sheet.is_visible_in_tree():
+				covered = true
+				break
+	if _sheet_shade.visible == covered: return
+	var focus := get_viewport().gui_get_focus_owner()
+	if covered and focus != null and (menu_screen.is_ancestor_of(focus) or pause_screen.is_ancestor_of(focus)):
+		_sheet_return_focus = weakref(focus)
+	menu_screen.visible = not covered
+	pause_screen.visible = not covered
+	_sheet_shade.visible = covered
+	if not covered and _sheet_return_focus != null:
+		var previous := _sheet_return_focus.get_ref() as Control
+		_sheet_return_focus = null
+		var current := get_viewport().gui_get_focus_owner()
+		if is_instance_valid(previous) and previous.is_visible_in_tree() and (current == null or not current.is_visible_in_tree()):
+			previous.grab_focus()
 
 
 func _build_pause_screen() -> MenuScreen:
@@ -491,7 +530,7 @@ func _build_choice() -> void:
 	_choice_cancel.pressed.connect(choice_selected.emit.bind(-1))
 	box.add_child(_choice_cancel)
 	choice_panel.add_child(box)
-	$Root.add_child(choice_panel)
+	_add_menu_sheet(choice_panel)
 	lift_close_button = Button.new()
 	lift_close_button.name = "LiftClose"
 	lift_close_button.text = "关门 · V"
@@ -1477,14 +1516,14 @@ func show_list(head: String, rows: Array) -> void:
 		ach_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
 		ach_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
 		ach_panel.custom_minimum_size = Vector2(560, 0)
-		var back := UISkin.panel(16)
-		ach_panel.add_theme_stylebox_override("panel", back)
+		ach_panel.theme = NightMenuTheme.shared()
+		ach_panel.add_theme_stylebox_override("panel", NightMenuTheme.board(16))
 		var box := VBoxContainer.new()
 		box.add_theme_constant_override("separation", 8)
 		_ach_head = Label.new()
 		_ach_head.theme_type_variation = "HeadingLabel"
 		_ach_head.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		_ach_head.add_theme_color_override("font_color",UISkin.ACCENT)
+		_ach_head.add_theme_color_override("font_color", NightMenuTheme.CHALK)
 		box.add_child(_ach_head)
 		var scroll := TouchScroll.new()
 		scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -1497,11 +1536,13 @@ func show_list(head: String, rows: Array) -> void:
 		box.add_child(scroll)
 		var close := Button.new()
 		close.text = "关闭"
+		close.theme_type_variation = "QuietButton"
+		close.custom_minimum_size.y = 44
 		close.pressed.connect(func() -> void: ach_panel.visible = false)
 		box.add_child(close)
 		ach_panel.add_child(box)
 		UIArt.decorate(ach_panel)
-		$Root.add_child(ach_panel)
+		_add_menu_sheet(ach_panel)
 	if is_instance_valid(_ach_tabs): _ach_tabs.hide()
 	(_ach_list.get_parent() as TouchScroll).stop_motion()
 	if is_instance_valid(_list_extra):
@@ -1662,13 +1703,13 @@ func show_import() -> void:
 		_import_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 		_import_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
 		_import_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
-		var back := UISkin.panel(14)
-		_import_panel.add_theme_stylebox_override("panel", back)
+		_import_panel.theme = NightMenuTheme.shared()
+		_import_panel.add_theme_stylebox_override("panel", NightMenuTheme.board(14))
 		var box := VBoxContainer.new()
 		box.add_theme_constant_override("separation", 8)
 		var head := Label.new()
 		head.text = "导入旧版存档"
-		head.modulate = Color(1.0, 0.9, 0.55)
+		head.theme_type_variation = "HeadingLabel"
 		box.add_child(head)
 		_import_scroll = TouchScroll.new()
 		_import_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -1695,6 +1736,7 @@ func show_import() -> void:
 		var go := Button.new()
 		go.name = "ImportGo"
 		go.text = "导入并开始"
+		go.theme_type_variation = "PrimaryButton"
 		go.custom_minimum_size.y = 44
 		go.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		go.pressed.connect(func() -> void: legacy_import_requested.emit(_import_text.text))
@@ -1707,7 +1749,7 @@ func show_import() -> void:
 		row.add_child(close)
 		box.add_child(row)
 		_import_panel.add_child(box)
-		$Root.add_child(_import_panel)
+		_add_menu_sheet(_import_panel)
 	_import_msg.text = ""
 	_import_panel.visible = true
 	_import_scroll.scroll_vertical = 0
@@ -2421,7 +2463,7 @@ var records_panel: RecordsPanel
 func ensure_records(store: RunRecords, rooms: Dictionary) -> RecordsPanel:
 	if records_panel == null:
 		records_panel = RecordsPanel.new(store, rooms)
-		$Root.add_child(records_panel)
+		_add_menu_sheet(records_panel)
 	records_panel.records = store
 	return records_panel
 
@@ -2435,7 +2477,7 @@ func show_results(m: Dictionary, opts: Dictionary = {}) -> void:
 	if results_panel == null:
 		results_panel = ResultsPanel.new()
 		results_panel.sound.connect(func(b: String) -> void: grade_sound.emit(b))
-		$Root.add_child(results_panel)
+		_add_menu_sheet(results_panel)
 	results_panel.open(m, opts)
 
 
@@ -2556,6 +2598,8 @@ func show_choice(text: String, labels: Array, cancellable: bool = true, illustra
 	_choice_cancel.visible = cancellable
 	_choice_scroll.scroll_vertical = 0
 	choice_panel.visible = true
+	if choice_panel.theme != null and _choice_box.get_child_count() > 0:
+		(_choice_box.get_child(0) as Button).grab_focus()
 	_choice_refit = false
 	_fit_choice()
 
@@ -2829,6 +2873,7 @@ func set_mode(mode: String) -> void:
 		hide_terminal()
 	menu.visible = mode == "menu"
 	pause_panel.visible = mode == "pause"
+	_sync_menu_sheets()
 	_refresh_play_controls()
 	clear_touch()
 	if is_instance_valid(menu_preview):

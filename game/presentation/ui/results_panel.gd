@@ -33,8 +33,8 @@ func _init() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	grow_horizontal = Control.GROW_DIRECTION_BOTH
 	grow_vertical = Control.GROW_DIRECTION_BOTH
-	var back := UISkin.panel(12)
-	add_theme_stylebox_override("panel", back)
+	theme = NightMenuTheme.shared()
+	add_theme_stylebox_override("panel", NightMenuTheme.board(12))
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 6)
 	_scroll = TouchScroll.new()
