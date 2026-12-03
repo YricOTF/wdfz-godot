@@ -56,6 +56,23 @@ func test_seated_prompt() -> void:
 	view.show_seat_witness(seat, "xu", point, .1)
 	view.advance(.11, point + Vector2(20,0), 0, null, false, false, null)
 	check(view._echoes.is_empty(), "the figure also disappears when watched from a distance")
+	# Travel and older saves can place the player at a door while the school still owns the old seat.
+	var occupied := app.school().start_seated("teach1")
+	app.player.seated = true
+	app.player.restore_pose(occupied)
+	check(is_equal_approx(app.player.camera.position.y, CameraMotion.SEATED_EYE), "a restored seat starts at seated eye level")
+	var door: Dictionary = room.doors[0]
+	var center := CampusGeometry.door_leaf_rect(door, false).get_center()
+	var at_door := {"position": [center.x, .05, center.y + 1.3], "yaw": 0.0, "pitch": 0.0}
+	var old_save := app.session.capture(at_door)
+	app.travel("teach1", at_door, false)
+	await _frames(2)
+	check(not app.school().seated and not app.player.seated and prompt.text == "交互 · 开门", "travelling from a chair to a closed door immediately shows the door")
+	app._load_save_result({"data": old_save})
+	await _frames(3)
+	check(not app.player.seated and not app.school().seated and prompt.text == "交互 · 开门", "an old seat flag cannot override the door after loading")
+	await _tap(app.ui.get_node("%TouchInteract"))
+	check(app.campus().is_open(door.key) and app.player.position.distance_to(Vector3(center.x, .05, center.y + 1.3)) < .12, "tapping the door prompt opens that door and leaves both feet at the doorway")
 	app.return_to_menu()
 	app.queue_free()
 	await _frames(3)

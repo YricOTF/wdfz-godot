@@ -72,6 +72,23 @@ func test_campus_fittings() -> void:
 					if String(room.grid[r]).substr(c,1) == "t":
 						check(tiles.has(CampusGeometry.tile_center(room,c,r)), "dining table shares its gameplay footprint")
 		canteen.free()
+	var classroom := CampusArchitecture.refit(CampusData.instantiate_model("teach1", 0), "teach1")
+	var desks := classroom.find_child("Desk", true, false) as MultiMeshInstance3D
+	var seat: Dictionary = CampusData.layout("teach1").seats[0].seated
+	var chair := Vector3(seat.scene_x, 0, seat.scene_z)
+	var desk_center := chair - Vector3(.4 + CampusArchitecture.DESK_SETBACK, 0, 0)
+	var nearest := CampusPreview.instance_transform(desks, 0)
+	for i in desks.multimesh.instance_count:
+		var desk := CampusPreview.instance_transform(desks, i)
+		if desk.origin.distance_squared_to(desk_center) < nearest.origin.distance_squared_to(desk_center): nearest = desk
+	var desk_faces := desks.multimesh.mesh.generate_triangle_mesh()
+	var sleeve := nearest.affine_inverse() * (chair + Vector3(-.265, .77, .13))
+	var knee := nearest.affine_inverse() * (chair + Vector3(-.38, .60, .10))
+	var book := nearest.affine_inverse() * (chair + Vector3(-.56, .82, 0))
+	check(desk_faces.intersect_segment(sleeve, sleeve - Vector3.UP * .075).is_empty(), "a seated sleeve clears the near edge of the actual desktop")
+	check(desk_faces.intersect_segment(knee, knee - Vector3.UP * .20).is_empty(), "the fitted book shelf leaves space for the knees")
+	check(not desk_faces.intersect_segment(book, book - Vector3.UP * .09).is_empty(), "the writing surface remains under the desk card")
+	classroom.free()
 	var bridge := CampusWorld.build_visual("link2", 0)
 	var frame := bridge.find_child("Frame", true, false) as MeshInstance3D
 	check(frame != null, "the orange walkway uses the structural model in previews")

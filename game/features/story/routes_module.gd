@@ -409,10 +409,12 @@ func choose(index: int, diff: String) -> void:
 
 ## items.js dropSelected / inBeastWindow: the successful inventory removal must
 ## happen first. The one-second school-clock window is half a real second.
+func can_offer_item(room: Variant, w: Vector2, tsec: float) -> bool:
+	return room != null and room.id == "teach1" and not beast_drop and tsec >= 705.0+14.0/60.0 and tsec < 705.0+15.0/60.0 and in_stall(room, w)
+
+
 func offer_item(room: Variant, w: Vector2, tsec: float, day: int) -> bool:
-	if room == null or room["id"] != "teach1" or beast_drop or tsec < 705.0+14.0/60.0 or tsec >= 705.0+15.0/60.0:
-		return false
-	if not in_stall(room,w):
+	if not can_offer_item(room, w, tsec):
 		return false
 	beast_drop = true
 	_clue("beast",day)

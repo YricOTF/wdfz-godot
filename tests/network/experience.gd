@@ -145,10 +145,17 @@ func handoff_checks(room: CooperativeRoom) -> void:
 	sim.travel(b, "teach1", pose(Vector3(door.x, 0.05, door.y + 0.7)))
 	await frames()
 	check(not sim.physics.can_exchange(a, b), "a closed classroom door blocks nearby handoff")
+	var behind := {"world": "teach1", "x": b.pose.position[0], "y": 0.0, "z": b.pose.position[2]}
+	check(not sim.reachable(a, behind), "a ground item within arm's reach stays behind the closed door")
+	var near_door := pose(Vector3(door.x, .05, door.y - .4))
+	near_door.yaw = PI
+	var site := (sim.physics.geometry.teach1 as CampusWorld).drop_site(near_door)
+	check(not site.is_empty() and float(site.pose.position[2]) <= door.y, "a drop aimed through a closed door lands on the same side")
 	sim.campus().restore({"open_doors": ["teach1:10:15"]})
 	sim.physics.sync_doors(sim.campus(), sim.gameplay.lifts)
 	await frames()
 	check(sim.physics.can_exchange(a, b), "opening the same door enables handoff")
+	check(sim.reachable(a, behind), "opening that door makes the same floor item reachable")
 	b.pose.position[1] += 3.2
 	check(not sim.physics.can_exchange(a, b), "vertically separated floors cannot exchange")
 	b.pose.position[1] -= 3.2

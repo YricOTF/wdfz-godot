@@ -1416,10 +1416,24 @@ func _build_collision() -> void:
 	for floor_rect: Rect2 in floors: _add_box(body, floor_rect, -0.12 if resident else -1.0, 0.0, "floor")
 	if is_room():
 		var cut := space.cabin_cut(scene_id) if resident else Rect2()
+		var gallery := _gallery_edge(extent)
 		for b: Dictionary in layout["walls"] + layout["boxes"]:
-			if cut.has_area():
-				for part: Rect2 in CampusSpace.subtract_rect(_rect_of(b), cut): _add_box(body, part, WALL_BOTTOM, _wall_top(), String(b["k"]))
-			else: _add_rect(body, b)
+			var rect := _rect_of(b)
+			var kind := String(b.k)
+			if kind == "foot" and layout.get("host") == "teach" and _classroom_furniture(body, rect):
+				continue
+			var parts: Array[Rect2] = [rect]
+			if cut.has_area(): parts = CampusSpace.subtract_rect(rect, cut)
+			for part: Rect2 in parts:
+				if kind == "wall" and gallery.has_area() and gallery.intersects(part):
+					for wall in CampusSpace.subtract_rect(part, gallery):
+						_add_box(body, wall, WALL_BOTTOM, _wall_top(), kind)
+					var rail := part.intersection(gallery)
+					rail.position.y = gallery.position.y - .01
+					rail.size.y = .18
+					_add_box(body, rail, 0, 1.104, "gallery_rail")
+				else:
+					_add_box(body, part, WALL_BOTTOM, _wall_top(), kind)
 		if layout["flags"].get("spiral", false):
 			_build_spiral(body, CampusData.campus()["spiral"])
 		var doorways := rules.stair_doorways(scene_id)
@@ -1482,6 +1496,39 @@ func _build_collision() -> void:
 		_ring(body, inner, [])
 
 
+func ground_visible(eye: Vector3, at: Vector3) -> bool:
+	var query := PhysicsRayQueryParameters3D.create(to_global(eye), to_global(at + Vector3.UP * .04), 3)
+	return get_world_3d().direct_space_state.intersect_ray(query).is_empty()
+
+
+## Try the floor ahead, then either side and the feet. Work in region coordinates;
+## the physics query also sees the neighbouring regions of the continuous campus.
+func drop_site(pose: Dictionary, standing_anchor: Dictionary = {}) -> Dictionary:
+	var p: Array = standing_anchor.get("position", pose.position)
+	var feet := Vector3(p[0], p[1], p[2])
+	var forward := Vector3.FORWARD.rotated(Vector3.UP, float(pose.yaw))
+	var state := get_world_3d().direct_space_state
+	# Start above chair seats so a hand can reach the adjacent aisle.
+	var origin := to_global(feet + Vector3.UP * .90)
+	for offset: Vector3 in [forward * .62, forward.rotated(Vector3.UP, PI/2) * .62,
+			forward.rotated(Vector3.UP, -PI/2) * .62, -forward * .62, Vector3.ZERO]:
+		var above := to_global(feet + offset + Vector3.UP * .90)
+		# Leave room for the sides of the item at a closed door or wall.
+		if not offset.is_zero_approx():
+			var edge := above + (above-origin).normalized() * GroundItems.SIZE * .5
+			var path := PhysicsRayQueryParameters3D.create(origin, edge, 3)
+			path.hit_from_inside = true
+			if not state.intersect_ray(path).is_empty(): continue
+		var down := PhysicsRayQueryParameters3D.create(above, to_global(feet + offset - Vector3.UP * 1.2), 3)
+		down.hit_from_inside = true
+		var support := state.intersect_ray(down)
+		if support.is_empty() or support.normal.y < .70: continue
+		var at := to_local(support.position)
+		if at.y > feet.y + .25: continue
+		return {"world": scene_id, "pose": {"position": [at.x, at.y, at.z]}}
+	return {}
+
+
 func _extent() -> Rect2:
 	if is_room():
 		var w := int(layout["cols"]) * float(layout["tw"]) * CampusGeometry.U2M
@@ -1497,6 +1544,38 @@ func _rect_of(b: Dictionary) -> Rect2:
 
 func _add_rect(parent: Node3D, b: Dictionary) -> CollisionShape3D:
 	return _add_box(parent, _rect_of(b), WALL_BOTTOM, _wall_top(), String(b["k"]))
+
+
+## Classroom desk and chair centres share the same furniture frame. The old
+## 2D footprints also include each tube of the chair they replaced.
+func _classroom_furniture(body: StaticBody3D, rect: Rect2) -> bool:
+	var center := rect.get_center()
+	var grid_cell := Vector2i((center + Vector2(layout.cols, layout.rows) * .5 - Vector2(.14, 0)).floor())
+	if grid_cell.y < 0 or grid_cell.y >= int(layout.rows) or grid_cell.x < 0 or grid_cell.x >= int(layout.cols): return false
+	if String(layout.grid[grid_cell.y]).substr(grid_cell.x, 1) not in ["d", "P"]: return false
+	# One tabletop footprint per pair. Rebuild the seat and back from the
+	# same dimensions as campus_furniture.py, in the west-facing classroom.
+	if rect.size.y > .7:
+		var top := Rect2(Vector2.ZERO, Vector2(CampusArchitecture.DESK_DEPTH, .78))
+		top.position = center - Vector2(CampusArchitecture.DESK_SETBACK, 0) - top.size * .5
+		_add_box(body, top, 0, .761, "desk")
+		var chair := center + Vector2(.40, 0)
+		_add_box(body, Rect2(chair - Vector2(.185, .1925), Vector2(.37, .385)), 0, .445, "chair")
+		_add_box(body, Rect2(chair + Vector2(.145, -.19), Vector2(.09, .38)), .445, .81, "chair")
+	return true
+
+
+func _gallery_edge(extent: Rect2) -> Rect2:
+	if not layout.get("flags", {}).get("gallery", false) or layout.get("host") != "teach":
+		return Rect2()
+	# The open corridor stops at the solid end rooms. Its last grid row
+	# represents the waist-high outside rail, split by the lift, stairs and bridge.
+	var aisle := String(layout.grid[-2])
+	var start := aisle.find(".")
+	var end := aisle.rfind(".") + 1
+	if start < 0: return Rect2()
+	var tile := Vector2(float(layout.tw), float(layout.th)) * CampusGeometry.U2M
+	return Rect2(extent.position.x + start * tile.x, extent.end.y - tile.y, (end-start) * tile.x, tile.y)
 
 
 func _wall_top() -> float:
@@ -1671,6 +1750,9 @@ func _add_box(parent: Node3D, r: Rect2, y0: float, y1: float, kind: String) -> C
 ## which lets the body centre reach the threshold line where the scene switches.
 func _room_boundary(body: StaticBody3D, extent: Rect2) -> void:
 	var gaps: Array = []
+	var gallery := _gallery_edge(extent)
+	if gallery.has_area():
+		gaps.append({"edge": "s", "center": gallery.get_center(), "half": gallery.size.x * .5})
 	var campus := CampusData.campus()
 	var cfg: Dictionary = campus.get("campus_doors", {})
 	for d: Dictionary in cfg.get("doors", []):

@@ -112,8 +112,8 @@ func show_name_card(seat: String, person: String, state: RollcallCard) -> void:
 		_card_face.add_child(_card_header)
 	var point := CampusGeometry.tile_center(room, seat.get_slice(":", 1).to_int(), seat.get_slice(":", 2).to_int())
 	var xy := CampusGeometry.to_scene(room, point)
-	# Desk top is 0.757 m. The paper's low edge touches it in both postures.
-	_card.position = Vector3(xy.x - .10, .761, xy.y - .11)
+	# Keep the fold on the tabletop in both postures.
+	_card.position = Vector3(xy.x - .10 - CampusArchitecture.DESK_SETBACK, .761, xy.y - .11)
 	_card_face.rotation.x = -PI/2 if fold == 0 else -.58
 	_card_face.position.y = .075 * cos(_card_face.rotation.x)
 	_card_back.visible = fold > 0

@@ -11,6 +11,8 @@ extends RefCounted
 const U2M := 1.0 / 9.0
 const TTILE := 9.0
 const PRAD := 3.0
+const STANDING_EYE := 1.65  # metres above the feet
+const SEATED_EYE := 1.12
 const NEAR_ROOM := 24.0
 const NEAR_BUILDING := 70.0
 const NORMALS := {"n": Vector2(0, -1), "s": Vector2(0, 1), "w": Vector2(-1, 0), "e": Vector2(1, 0)}

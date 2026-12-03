@@ -725,7 +725,8 @@ const BAG_COLUMNS := 4
 var _bag_detail: VBoxContainer
 var _bag_count: Label
 var _bag_hint: Label
-var _bag_body: HBoxContainer
+var _bag_body: BoxContainer
+var _bag_actions: GridContainer
 var _bag_entries: Array = []
 var _bag_selected := ""
 var _bag_capacity := 8
@@ -774,7 +775,7 @@ func _build_bag() -> void:
 	_bag_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_bag_scroll.follow_focus = true
 	_bag_scroll.custom_minimum_size.y = 300
-	_bag_body = HBoxContainer.new()
+	_bag_body = BoxContainer.new()
 	_bag_body.name = "BagBody"
 	_bag_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_bag_body.add_theme_constant_override("separation", 16)
@@ -827,7 +828,6 @@ func _build_bag() -> void:
 	foot.add_theme_constant_override("separation", 12)
 	_bag_hint = Label.new()
 	_bag_hint.name = "BagHint"
-	_bag_hint.text = "丢弃的东西会留在脚边的地上，看着它按交互键可以捡回来。"
 	_bag_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_bag_hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_bag_hint.add_theme_font_size_override("font_size", 13)
@@ -1026,9 +1026,11 @@ func show_bag(entries: Array, capacity: int = -1) -> void:
 	_show_bag_detail()
 	var was_open := bag_panel.visible
 	bag_panel.visible = true
+	_refresh_play_controls()
 	_fit_bag()
 	_fit_bag.call_deferred()     # wrapped text and the action row settle after their first layout pass
 	if not was_open:
+		_bag_hint.text = "看向地上的物品，点「交互」即可拾回。" if _touch_enabled else "看向地上的物品，按 %s 即可拾回。" % interact_key
 		_bag_scroll.scroll_vertical = 0
 	if not was_open and not _touch_enabled:
 		_focus_bag_slot.call_deferred(_bag_selected)
@@ -1064,6 +1066,7 @@ func _show_bag_detail() -> void:
 	for child in _bag_detail.get_children():
 		_bag_detail.remove_child(child)
 		child.queue_free()
+	_bag_actions = null
 	var entry := _bag_entry(_bag_selected)
 	if entry.is_empty():
 		_bag_detail.add_child(UIArt.view(UIArt.surface("empty_bag"), Vector2(0, 120)))
@@ -1098,7 +1101,9 @@ func _show_bag_detail() -> void:
 	var hot := int(entry.get("hot", -1))
 	var tag := Label.new()
 	tag.name = "BagDetailTag"
-	tag.text = ("在快捷栏 %d · 按 %d 直接使用" % [hot + 1, hot + 1]) if hot >= 0 else "不在快捷栏"
+	tag.text = "不在快捷栏"
+	if hot >= 0:
+		tag.text = "在快捷栏 %d · 点按即可使用" % (hot + 1) if _touch_enabled else "在快捷栏 %d · 按 %d 直接使用" % [hot + 1, hot + 1]
 	tag.add_theme_font_size_override("font_size", 13)
 	tag.add_theme_color_override("font_color", UISkin.WARM if hot >= 0 else UISkin.MUTED)
 	copy.add_child(tag)
@@ -1111,19 +1116,18 @@ func _show_bag_detail() -> void:
 	# A known wrap width from the first layout pass: an autowrapped label at width 0 asks for one line per glyph.
 	desc.custom_minimum_size.x = 260
 	desc.add_theme_color_override("font_color", UISkin.INK.darkened(0.12))
+	_bag_actions = GridContainer.new()
+	_bag_actions.name = "BagActions"
+	_bag_actions.add_theme_constant_override("h_separation", 8)
+	_bag_actions.add_theme_constant_override("v_separation", 8)
+	_bag_detail.add_child(_bag_actions)
 	_bag_detail.add_child(desc)
-	# A grid (not a flow) so the panel always knows the row's height; large text gets two columns.
-	var buttons := GridContainer.new()
-	buttons.name = "BagActions"
-	var root_theme := $Root.theme as Theme
-	buttons.columns = 4 if root_theme == null or root_theme.default_font_size <= 18 else 2
-	buttons.add_theme_constant_override("h_separation", 8)
-	buttons.add_theme_constant_override("v_separation", 8)
 	for spec: Array in [["使用", -1, "interact"], ["快捷栏 1", 0, ""], ["快捷栏 2", 1, ""], ["丢弃", -2, "close"]]:
 		if spec[1] == -2 and bool(entry.get("bound", false)): continue
 		var b := Button.new()
 		b.text = spec[0]
-		b.custom_minimum_size = Vector2(84, 44)
+		b.custom_minimum_size = Vector2(84, 48)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.name = "Drop_" + id if spec[1] == -2 else "Item_%s_%d" % [id, int(spec[1])]
 		if spec[1] == -1:
 			b.theme_type_variation = "PrimaryButton"
@@ -1146,8 +1150,8 @@ func _show_bag_detail() -> void:
 			else:
 				b.tooltip_text = "放到快捷栏 %d" % (slot_index + 1)
 			b.pressed.connect(item_hot_requested.emit.bind(slot_index, id))
-		buttons.add_child(b)
-	_bag_detail.add_child(buttons)
+		_bag_actions.add_child(b)
+	_fit_bag()
 
 
 func _fit_bag() -> void:
@@ -1156,14 +1160,27 @@ func _fit_bag() -> void:
 	var size := _slot_size()
 	for child in _bag_list.get_children():
 		(child as Control).custom_minimum_size = Vector2(size, size)
+	var screen := get_viewport().get_visible_rect().size
+	_bag_body.vertical = screen.x < 720
+	if is_instance_valid(_bag_actions):
+		_bag_actions.columns = 2 if screen.x < 720 or _bag_detail.get_theme_default_font_size() > 18 else 4
 	var grid_w := size * BAG_COLUMNS + 8.0 * (BAG_COLUMNS - 1)
 	var rows := ceili(float(_bag_list.get_child_count()) / BAG_COLUMNS)
-	PanelLayout.fit(bag_panel, _bag_scroll, grid_w + 540.0, maxf(rows * (size + 8.0), 300.0))
+	var body_height := rows * (size + 8.0)
+	if _bag_body.vertical:
+		body_height += _bag_detail.get_parent().get_combined_minimum_size().y + 16
+	PanelLayout.fit(bag_panel, _bag_scroll, grid_w + 540.0, maxf(body_height, 260.0))
+
+
+func show_bag_notice(text: String) -> void:
+	if bag_open(): _bag_hint.text = text
+	show_notice(text)
 
 
 func hide_bag() -> void:
 	_cancel_drop()
 	bag_panel.visible = false
+	_refresh_play_controls()
 
 
 func _cancel_drop() -> void:
@@ -1910,7 +1927,11 @@ func _refit_touch() -> void:
 		return
 	clear_touch()
 	var view := get_viewport().get_visible_rect().size
-	var rects := TouchLayout.resolve(view,_touch_layout,_touch_percent,[Rect2(0,0,view.x,68)])
+	var reserved: Array[Rect2] = [Rect2(0, 0, view.x, 68)]
+	if _drive_mode == "driver":
+		var pedals := _drive_pedals.get_combined_minimum_size()
+		reserved.append(Rect2(view - Vector2(24, 24) - pedals, pedals))
+	var rects := TouchLayout.resolve(view, _touch_layout, _touch_percent, reserved)
 	var alpha := TouchLayout.opacity(_touch_layout)
 	for id: String in TouchLayout.IDS:
 		var c := touch_control(id)
@@ -2675,9 +2696,9 @@ func set_drive_controls(mode: String) -> void:
 				pedal.button_down.connect(func() -> void: _drive_brake = true)
 				pedal.button_up.connect(func() -> void: _drive_brake = false)
 			_drive_pedals.add_child(pedal)
-	clear_touch()
 	_drive_mode = mode
 	_refresh_play_controls()
+	_refit_touch()
 
 
 func drive_touch() -> Vector2:
@@ -2706,7 +2727,7 @@ func _refresh_play_controls() -> void:
 	var ending_open := is_instance_valid(ending_panel) and ending_panel.visible
 	var playing := _mode == "play" and not _cut_active and not ending_open
 	hud.visible = playing
-	touch_controls.visible = playing and _touch_enabled and not _paper_flying and _drive_mode != "passenger"
+	touch_controls.visible = playing and _touch_enabled and not _paper_flying and _drive_mode != "passenger" and not bag_open()
 	look_pad.visible = _drive_mode.is_empty()
 	for id: String in TouchLayout.IDS:
 		if id != "stick": touch_control(id).visible = _drive_mode.is_empty()

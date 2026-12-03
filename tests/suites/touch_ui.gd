@@ -248,6 +248,46 @@ func test_app_actions() -> void:
 	check(paused and not app.ui.settings_panel.visible,"the next Escape closes settings without resuming behind a modal")
 	await _escape()
 	check(not paused and app.player.enabled,"Escape resumes only after overlays have closed")
+	var old_size := root.size
+	var old_scale := root.content_scale_size
+	root.size = Vector2i(844, 390)
+	app.ui.apply_touch_scale(125, {"stick": {"x": 92, "y": 90, "s": 125}})
+	app.garage().chase = CarChaseRules.new_state()
+	app._enter_drive()
+	await _frames(4)
+	var driving_pad := stick.get_global_rect()
+	check(not driving_pad.intersects(gas.get_global_rect()) and not driving_pad.intersects(brake.get_global_rect()),
+		"even a custom bottom-right steering stick leaves both landscape pedals accessible")
+	at = driving_pad.get_center()
+	await _finger(6, at + Vector2(36, 0), true)
+	await _finger(7, gas.get_global_rect().get_center(), true)
+	for tick in 30: app._drive_step(1.0 / 60.0)
+	var speed := float(app.garage().chase.speed)
+	check(speed > 3.0 and app.garage().chase.distance > .9 and app.garage().chase.x > .01,
+		"two fingers actually accelerate and steer the car in the running scene")
+	await _finger(7, at, false)
+	await _finger(8, brake.get_global_rect().get_center(), true)
+	for tick in 8: app._drive_step(1.0 / 60.0)
+	check(app.garage().chase.speed < speed and app.garage().chase.speed > 0, "holding the brake slows the moving car")
+	app.pause_game()
+	app.resume_game()
+	check(not app.player.enabled and app._drive_input() == {"throttle":false,"braking":false,"steering":0.0},
+		"resuming a touch drive keeps walking off and releases inputs held before the pause")
+	app._update_minimap()
+	check(app._drive_view.camera.is_current() and app.player.global_position.y < 5 and not app.ui.minimap.visible, "only the driving camera follows the road and the campus map is hidden")
+	await _finger(8, at, false)
+	await _finger(6, at, false)
+	app.save_game(true)
+	var old_save := app.saves.read()
+	old_save.data.player.position[1] = 399.6
+	app._load_save_result(old_save)
+	await _frames(3)
+	check(app.driving() and app._drive_view.camera.is_current() and app.player.position.y < 5 and not app.player.enabled,
+		"loading a legacy road-camera pose restores the grounded driver and road camera")
+	app._leave_drive()
+	check(app.player.camera.is_current(), "leaving the car returns to the student's camera")
+	root.size = old_size
+	root.content_scale_size = old_scale
 	app.return_to_menu()
 	app.queue_free()
 	await _frames(3)

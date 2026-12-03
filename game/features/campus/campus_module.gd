@@ -304,6 +304,43 @@ func gate_at(w: Vector2) -> String:
 	return ""
 
 
+## Intersect the visible leaf, including its outer edges after swinging open.
+func aimed_door(world_id: String, pose: Dictionary, eye_height: float = CampusGeometry.STANDING_EYE) -> Dictionary:
+	var room_data: Dictionary = _rooms.get(world_id, {})
+	if room_data.is_empty(): return {}
+	var p: Array = pose.position
+	var eye := Vector3(p[0], p[1] + eye_height, p[2])
+	var direction := Basis.from_euler(Vector3(pose.pitch, pose.yaw, 0)) * Vector3.FORWARD
+	var reach := CampusGeometry.NEAR_ROOM * CampusGeometry.U2M
+	var nearest := reach
+	var target := {}
+	for door: Dictionary in room_data.get("doors", []):
+		if not door.has("leaf"): continue
+		var rect := CampusGeometry.door_leaf_rect(door, is_open(door.key))
+		if not rect.grow(reach).has_point(Vector2(eye.x, eye.z)): continue
+		var leaf := AABB(Vector3(rect.position.x, .01, rect.position.y), Vector3(rect.size.x, 2.04, rect.size.y))
+		var hit: Variant = leaf.intersects_segment(eye, eye + direction * nearest)
+		if hit == null: continue
+		var me := CampusGeometry.to_world(room_data, eye.x, eye.z)
+		var at := CampusGeometry.to_world(room_data, hit.x, hit.z)
+		if not CampusGeometry.tile_los(room_data, me, at, int(door.c), int(door.r), _open_doors): continue
+		nearest = eye.distance_to(hit)
+		target = {"ch": "=", "c": door.c, "r": door.r, "w": at, "d": nearest / CampusGeometry.U2M}
+	return target
+
+
+func door_hint(world_id: String, hit: Dictionary) -> String:
+	var key := CampusGeometry.door_key(_rooms[world_id], hit.c, hit.r)
+	var locks: Dictionary = _campus.get("door_locks", {})
+	if locks.has(key) and not has_item.call(String(locks[key].item)): return "开门（锁着）"
+	return "关门" if is_open(key) else "开门"
+
+
+func use_door(world_id: String, pose: Dictionary, hit: Dictionary) -> Dictionary:
+	var r: Dictionary = _rooms[world_id]
+	return _toggle_door(r, hit, CampusGeometry.to_world(r, pose.position[0], pose.position[2]))
+
+
 ## One target for the HUD, the use button and co-op reservations. A walk-through
 ## doorway or a decorative prop must never mask an actionable tile behind it.
 func interaction_hit(world_id: String, pose: Dictionary) -> Dictionary:
@@ -320,6 +357,8 @@ func interaction_hit(world_id: String, pose: Dictionary) -> Dictionary:
 			var row := floori((bell.y - float(room.oy)) / float(room.th))
 			return {"ch": "U", "c": col, "r": row, "w": bell}
 		return {} # The altar and the exit are on the ground floor.
+	var door := aimed_door(world_id, pose)
+	if not door.is_empty(): return door
 	var ang := CampusGeometry.ang_from_yaw(float(pose["yaw"]))
 	return CampusGeometry.near_tile(room, me, ang, CampusGeometry.NEAR_ROOM, _open_doors, _tile_actionable.bind(room))
 
@@ -379,11 +418,7 @@ func _ordinary_hint(world_id: String, pose: Dictionary, cooperative: bool) -> St
 			return fh
 	match ch:
 		"=":
-			var key := CampusGeometry.door_key(r, hit["c"], hit["r"])
-			var locks: Dictionary = _campus.get("door_locks", {})
-			if locks.has(key) and not has_item.call(String(locks[key]["item"])):
-				return "开门（锁着）"
-			return "关门" if is_open(key) else "开门"
+			return door_hint(world_id, hit)
 		"J":
 			return "走向门" if world_id == "lift_dream" else "电梯"
 		"P":

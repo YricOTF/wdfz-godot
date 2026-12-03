@@ -240,7 +240,7 @@ func ground_in(world: String) -> Array:
 
 ## The ground item to pick up: within reach of the feet, at about the same floor, and close to where the
 ## camera looks (the crosshair), so with several on the floor the one looked at is taken. -1 when none.
-func ground_target(world: String, feet: Vector3, eye: Vector3, look: Vector3) -> int:
+func ground_target(world: String, feet: Vector3, eye: Vector3, look: Vector3, visible: Callable = Callable()) -> int:
 	var best := -1
 	var best_angle := PICK_AIM
 	var dir := look.normalized()
@@ -252,7 +252,7 @@ func ground_target(world: String, feet: Vector3, eye: Vector3, look: Vector3) ->
 		if Vector2(spot.x - feet.x, spot.z - feet.z).length() > PICK_REACH:
 			continue
 		var angle := dir.angle_to(spot - eye)
-		if angle < best_angle:
+		if angle < best_angle and (not visible.is_valid() or visible.call(eye, spot)):
 			best_angle = angle
 			best = i
 	return best

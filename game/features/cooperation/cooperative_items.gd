@@ -83,11 +83,12 @@ func release(id: String) -> void:
 		if searches[key] == id: searches.erase(key)
 
 
-func drop(a: CooperativeActor, item: String, site: Dictionary = {}) -> bool:
+func drop(a: CooperativeActor, item: String, site: Dictionary = {}, offering: bool = false) -> bool:
 	reconcile(a)
-	if ground.size() >= InventoryModule.GROUND_MAX or not a.bag().remove(item): return false
-	var p: Array = site.get("pose", a.pose)["position"]
-	ground.append({"uid": owners[a.id][item], "id": item, "world": site.get("world", a.location()), "x": float(p[0]), "y": float(p[1]), "z": float(p[2])})
+	if (not offering and ground.size() >= InventoryModule.GROUND_MAX) or not a.bag().remove(item): return false
+	if not offering:
+		var p: Array = site.get("pose", a.pose)["position"]
+		ground.append({"uid": owners[a.id][item], "id": item, "world": site.get("world", a.location()), "x": float(p[0]), "y": float(p[1]), "z": float(p[2])})
 	if item == "medkit": (a.feature(&"body.injury") as BodyModule).treat = null
 	if item == "phone": _sync_phone(a, "")
 	owners[a.id].erase(item)
