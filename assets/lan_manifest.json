@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "digest": "7ad6e480ad0e82c516eae43887c367f483b72e1d18ef215b57398f97c89315a5",
+  "digest": "bdc86fe1457d71cbbf97f3d7bff5d986b9f3b4a18980aa8efc87435d7ef4a9ff",
   "files": {
     "assets/campus/architecture/courtyard_collision.tscn": "1bd06375b4157430215bc1826bb5c3f6572d5ee9b58aa00e30343c13687034a7",
     "assets/campus/archive.json": "e257d185891fe6fae010accea08aa24d298fc351291a4bb48cccc9640c2b7119",
@@ -178,7 +178,7 @@
     "game/infrastructure/network/terracotta_gateway.gd": "6dea2d992c8f20a4a470d7c7c04476234e2b0364112e70d43d184b76bc669769",
     "game/infrastructure/network/terracotta_protocol.gd": "9c5e5b4c6efc335bff8a68c784b2cc73c76b15748f820efa0156be2a112b2f1c",
     "game/infrastructure/network/terracotta_session.gd": "ed1cfb6354fb33c614526036e9581e4edbe2c9d7273d386d7c10ade548532f74",
-    "game/presentation/actors/articulated_hand.gd": "3c23dea7a0bc2c86277bb77e9706e0b95ff7b97284968235ad435d76ca5bbd5e",
+    "game/presentation/actors/articulated_hand.gd": "02643df353f1f0ff663552ecaa5fd29b43059daaf746dabd3834ca1081c8755d",
     "game/presentation/actors/camera_motion.gd": "464e4d39ebc9f7e28a33009dcf20faba78b9188eb3fe77267990c9838fcf036e",
     "game/presentation/actors/character_motor.gd": "585b8639dff9e016fa62cb36c3b490a316e3776c8a282c5e3630d0fd8113c74b",
     "game/presentation/actors/figure_gait.gd": "dc188c942140feac9e3e561381edbd7c598b19a481748c4ddf311165603d80c0",

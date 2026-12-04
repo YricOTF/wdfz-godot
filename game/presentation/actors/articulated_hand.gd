@@ -151,16 +151,16 @@ func object(id: String, placement: Transform3D) -> void:
 			_prop.layers = CampusLighting.HAND_LAYER
 			if id in ["open_medkit","used_medkit","dressing","medicine_bottle","bottle_cap","loose_pill"] and _prop.mesh:
 				for i in _prop.mesh.get_surface_count():
-					var label := _prop.mesh.surface_get_material(i).resource_name
-					if label not in ["Finish_J01","Finish_J07"]: continue
+					var label := String(_prop.mesh.surface_get_material(i).get_meta(&"reference_id", ""))
+					if label not in ["J01", "J07"]: continue
 					var pack := StandardMaterial3D.new()
 					pack.vertex_color_use_as_albedo = true
 					pack.vertex_color_is_srgb = false
-					pack.roughness = .42 if label=="Finish_J07" else .83
+					pack.roughness = .42 if label == "J07" else .83
 					RenderMaterials.set_surface_override(_prop,i,pack)
 			if id=="torch" and _prop.mesh:
 				for i in _prop.mesh.get_surface_count():
-					if _prop.mesh.surface_get_material(i).resource_name!="Finish_K01": continue
+					if _prop.mesh.surface_get_material(i).get_meta(&"reference_id", "") != "K01": continue
 					var barrel := _prop.get_active_material(i).duplicate() as StandardMaterial3D
 					barrel.roughness = .63
 					barrel.metallic = .46
@@ -175,7 +175,7 @@ func object(id: String, placement: Transform3D) -> void:
 				RenderMaterials.set_surface_override(_prop,0,ink)
 			if id == "phone" and _prop.mesh:
 				for i in _prop.mesh.get_surface_count():
-					if _prop.mesh.surface_get_material(i).resource_name != "Finish_K04": continue
+					if _prop.mesh.surface_get_material(i).get_meta(&"reference_id", "") != "K04": continue
 					var display := StandardMaterial3D.new()
 					display.albedo_color = Color("#b7c4dc")
 					display.roughness = .26
@@ -187,7 +187,7 @@ func object(id: String, placement: Transform3D) -> void:
 				for finish_id: String in ["K02", "L02"]:
 					for i in _prop.mesh.get_surface_count():
 						var source := _prop.mesh.surface_get_material(i)
-						if source.resource_name == "Finish_" + finish_id:
+						if source.get_meta(&"reference_id", "") == finish_id:
 							var lit := StandardMaterial3D.new()
 							lit.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 							lit.albedo_color = Color("#fff2c8") if lens.is_empty() else Color.WHITE
