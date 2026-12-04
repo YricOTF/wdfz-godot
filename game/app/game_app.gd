@@ -553,6 +553,7 @@ func import_legacy_save(text: String) -> String:
 	var why := candidate.validate(snapshot, router.known_ids())
 	if not why.is_empty():
 		return "旧存档无法恢复：" + why
+	snapshot = CampusMapMigration.single(snapshot)
 	why = router.switch_to(String(snapshot["world_id"]))
 	if not why.is_empty():
 		return why
@@ -943,6 +944,7 @@ func _load_save_result(result: Dictionary, with_loading: bool = false) -> void:
 	if not error.is_empty():
 		ui.show_notice(error)
 		return
+	data = CampusMapMigration.single(data)
 	if with_loading:
 		_load_then(data["world_id"], _restore_save.bind(candidate, data), data["player"], false, EntranceExam.pending_in(data))
 	else:
@@ -986,7 +988,7 @@ func _restore_loaded_world() -> void:
 	if atmos() != null and phone() != null:
 		atmos().set_seed(phone().run_seed)
 	if runscore() != null:
-		_runlog.restore(runscore().run, _read_side("runlog_cur.json"))
+		_runlog.restore(runscore().run, CampusMapMigration.replay(_read_side("runlog_cur.json")))
 	if dread() != null:
 		dread().set_context(_dread_context())
 		dread().enter(session.world_id, true)

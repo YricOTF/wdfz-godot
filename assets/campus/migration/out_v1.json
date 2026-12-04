@@ -1,0 +1,360 @@
+{
+  "map_version": 1,
+  "SC": 2,
+  "bound": {
+    "x0": 45.33333333333333,
+    "z0": 22,
+    "x1": 183.55555555555554,
+    "z1": 309.3333333333333
+  },
+  "gates": {
+    "n": {
+      "x": 514,
+      "y": 95
+    },
+    "w": {
+      "x": 200,
+      "y": 624
+    },
+    "s": {
+      "x": 386,
+      "y": 1396
+    }
+  },
+  "objects": {
+    "garage": {
+      "x": 315,
+      "y": 142,
+      "w": 150,
+      "h": 42,
+      "door": "e",
+      "door_world": {
+        "x": 956,
+        "y": 326
+      }
+    },
+    "guard": {
+      "x": 553,
+      "y": 141.75,
+      "w": 54,
+      "h": 40.5,
+      "door_world": {
+        "x": 1160,
+        "y": 390.5
+      }
+    },
+    "field": {
+      "x": 293,
+      "y": 213,
+      "w": 102,
+      "h": 209
+    },
+    "courtA": {
+      "x": 306,
+      "y": 262,
+      "w": 76,
+      "h": 46
+    },
+    "courtB": {
+      "x": 306,
+      "y": 328,
+      "w": 76,
+      "h": 46
+    },
+    "gear": {
+      "x": 257,
+      "y": 429.75,
+      "w": 85.5,
+      "h": 58.5,
+      "door_world": {
+        "x": 599.5,
+        "y": 1002.5
+      }
+    },
+    "court2": {
+      "x": 435,
+      "y": 220,
+      "w": 130,
+      "h": 160
+    },
+    "shed": {
+      "x": 572,
+      "y": 212,
+      "w": 36,
+      "h": 163,
+      "door_world": {
+        "x": 1180,
+        "y": 776
+      }
+    },
+    "bad3": {
+      "x": 425,
+      "y": 383,
+      "w": 183,
+      "h": 82
+    },
+    "garw": {
+      "x": 300,
+      "y": 527,
+      "w": 32,
+      "h": 24,
+      "door_world": {
+        "x": 632,
+        "y": 1128
+      }
+    },
+    "admin": {
+      "x": 356.5,
+      "y": 470.5,
+      "w": 238.5,
+      "h": 99,
+      "door": "n",
+      "door_world": {
+        "x": 798.5,
+        "y": 915
+      }
+    },
+    "c1": {
+      "x": 518.5,
+      "y": 569.5,
+      "w": 22.5,
+      "h": 108
+    },
+    "bad2": {
+      "x": 617,
+      "y": 217,
+      "w": 46,
+      "h": 170
+    },
+    "lab": {
+      "x": 455.5,
+      "y": 677.5,
+      "w": 225,
+      "h": 90,
+      "door": "w",
+      "door_world": {
+        "x": 885,
+        "y": 1512.5
+      }
+    },
+    "c2": {
+      "x": 613,
+      "y": 767.5,
+      "w": 22.5,
+      "h": 108
+    },
+    "track": {
+      "x": 748,
+      "y": 222,
+      "w": 66,
+      "h": 150
+    },
+    "bell": {
+      "x": 291.25,
+      "y": 877.75,
+      "w": 49.5,
+      "h": 94.5,
+      "door_world": {
+        "x": 632,
+        "y": 1970.5
+      }
+    },
+    "teach": {
+      "x": 397,
+      "y": 875.5,
+      "w": 283.5,
+      "h": 99,
+      "door": "n",
+      "door_world": {
+        "x": 915.5,
+        "y": 1725
+      }
+    },
+    "garden": {
+      "x": 360,
+      "y": 600,
+      "w": 82,
+      "h": 64
+    },
+    "dormN": {
+      "x": 387,
+      "y": 1073,
+      "w": 198,
+      "h": 72,
+      "door": "w",
+      "door_world": {
+        "x": 748,
+        "y": 2263
+      }
+    },
+    "canteen": {
+      "x": 608,
+      "y": 1096,
+      "w": 126,
+      "h": 279,
+      "door": "w",
+      "door_world": {
+        "x": 1190,
+        "y": 2471
+      }
+    },
+    "dormS": {
+      "x": 387,
+      "y": 1307,
+      "w": 198,
+      "h": 72,
+      "door": "w",
+      "door_world": {
+        "x": 748,
+        "y": 2641
+      }
+    },
+    "trash": {
+      "x": 741,
+      "y": 1059.5,
+      "w": 54,
+      "h": 63,
+      "door_world": {
+        "x": 1536,
+        "y": 2271
+      }
+    },
+    "plaza": {
+      "x": 354,
+      "y": 799,
+      "w": 258,
+      "h": 68
+    }
+  },
+  "patrol_targets": [
+    "admin1:stairs",
+    "admin1:east",
+    "admin1:stairs",
+    "stair_admin:0",
+    "stair_admin:1",
+    "stair_admin:2",
+    "stair_admin:3",
+    "stair_admin:4",
+    "admin5:stairs",
+    "admin5:east",
+    "admin5:stairs",
+    "stair_admin:4",
+    "stair_admin:3",
+    "admin4:stairs",
+    "admin4:east",
+    "admin4:stairs",
+    "stair_admin:3",
+    "stair_admin:2",
+    "admin3:stairs",
+    "admin3:east",
+    "admin3:stairs",
+    "stair_admin:2",
+    "stair_admin:1",
+    "admin2:stairs",
+    "stair_admin:1",
+    "admin2:stairs",
+    "admin2:east",
+    "admin2:stairs",
+    "admin2:link1",
+    "link1:north",
+    "link1:south",
+    "lab2:link1",
+    "lab2:stairs",
+    "stair_lab:1",
+    "stair_lab:2",
+    "stair_lab:3",
+    "stair_lab:4",
+    "lab5:stairs",
+    "lab5:east",
+    "lab5:stairs",
+    "stair_lab:4",
+    "stair_lab:3",
+    "lab4:stairs",
+    "lab4:east",
+    "lab4:stairs",
+    "stair_lab:3",
+    "stair_lab:2",
+    "lab3:stairs",
+    "lab3:east",
+    "lab3:stairs",
+    "stair_lab:2",
+    "stair_lab:1",
+    "stair_lab:0",
+    "lab1:stairs",
+    "lab1:east",
+    "lab1:stairs",
+    "stair_lab:0",
+    "stair_lab:1",
+    "lab2:stairs",
+    "lab2:east",
+    "lab2:stairs",
+    "lab2:link2",
+    "link2:north",
+    "link2:south",
+    "teach2:link2",
+    "teach2:stairs",
+    "teach2:east",
+    "teach2:east-stairs",
+    "stair_teach_e:1",
+    "teach2:east-stairs",
+    "teach2:east",
+    "teach2:stairs",
+    "stair_teach_w:1",
+    "teach2:stairs",
+    "stair_teach_w:1",
+    "stair_teach_w:2",
+    "stair_teach_w:3",
+    "teach4:stairs",
+    "teach4:east",
+    "teach4:east-stairs",
+    "stair_teach_e:3",
+    "stair_teach_e:4",
+    "teach5:east-stairs",
+    "teach5:east",
+    "teach5:stairs",
+    "stair_teach_w:4",
+    "stair_teach_w:3",
+    "stair_teach_w:2",
+    "teach3:stairs",
+    "teach3:east",
+    "teach3:east-stairs",
+    "stair_teach_e:2",
+    "stair_teach_e:3",
+    "stair_teach_e:2",
+    "stair_teach_e:1",
+    "stair_teach_e:0",
+    "teach1:east-stairs",
+    "teach1:east",
+    "teach1:stairs",
+    "stair_teach_w:0",
+    "stair_teach_w:1",
+    "stair_teach_w:0",
+    "teach1:stairs",
+    "teach1:entry",
+    "out:teach",
+    "out:westgate",
+    "out:garw",
+    "out:westgate",
+    "out:teach",
+    "out:bell",
+    "out:garden",
+    "out:dormN",
+    "out:canteen",
+    "out:dormS",
+    "out:southgate",
+    "out:trash",
+    "out:eastroad",
+    "out:northgate",
+    "out:guard",
+    "out:garage",
+    "out:playground",
+    "out:gear",
+    "out:lab",
+    "out:admin",
+    "out:garw",
+    "out:admin",
+    "admin1:entry",
+    "admin1:stairs"
+  ],
+  "exchange_length": 749.823379516602
+}

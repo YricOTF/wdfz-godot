@@ -528,12 +528,13 @@ func capture() -> Dictionary:
 	for a: CooperativeActor in actors.values(): inventory.reconcile(a)
 	var people := {}
 	for id: String in actors: people[id] = actors[id].capture()
-	return {"format": "wdfz-godot-coop", "version": 1, "room": room.public_state(), "calendar": calendar.capture(), "actors": people,
+	return {"format": "wdfz-godot-coop", "version": 1, "map_version": SaveSchema.MAP_VERSION, "room": room.public_state(), "calendar": calendar.capture(), "actors": people,
 		"items": inventory.capture(), "patrol": patrol.capture(), "gameplay": gameplay.capture(), "leases": leases.duplicate(), "lease_info": lease_info.duplicate(true), "seconds": _seconds}
 
 
 ## Caller validates the entire candidate before setup/restore; keep the new room epoch.
 func restore(data: Dictionary) -> void:
+	data = CampusMapMigration.cooperative(data)
 	calendar.restore(data["calendar"])
 	for id: String in actors:
 		var member := actor(id)

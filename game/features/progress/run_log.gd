@@ -150,7 +150,7 @@ func tick(dt: float, patrol_state: Dictionary, fresh_ach: Array) -> bool:
 
 
 func pack() -> Dictionary:
-	return {"v": 1, "run": run, "scenes": scenes.duplicate(), "track": RunTrack.encode(samples), "pat": pat.duplicate(true), "clock": clock.duplicate(true),
+	return {"v": 1, "map_version": SaveSchema.MAP_VERSION, "run": run, "scenes": scenes.duplicate(), "track": RunTrack.encode(samples), "pat": pat.duplicate(true), "clock": clock.duplicate(true),
 		"events": events.duplicate(true), "start": start, "partial": partial}
 
 
