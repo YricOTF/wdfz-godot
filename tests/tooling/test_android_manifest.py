@@ -1,10 +1,14 @@
+from io import BytesIO
 import struct
 import sys
 from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
+from zipfile import ZipFile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
-from export_android import RELEASE_VERSION, RELEASE_VERSION_CODE, verify_launcher_orientation, verify_manifest, verify_vulkan_manifest, verify_fullscreen_launch
+from export_android import RELEASE_VERSION, RELEASE_VERSION_CODE, verify_campus_assets, verify_launcher_orientation, verify_manifest, verify_vulkan_manifest, verify_fullscreen_launch
 
 
 def activity(orientation, launcher=True):
@@ -20,6 +24,27 @@ def activity(orientation, launcher=True):
 
 
 class AndroidManifestTests(unittest.TestCase):
+    def test_campus_scene_remaps_are_required_only_for_room_layouts(self):
+        inputs = {
+            "assets/campus/layout/campus.json": b'{"start_room": "out"}',
+            "assets/campus/layout/instance_finishes.json": b'{"scenes": {}, "slots": {}, "faces": {}}',
+            "assets/campus/layout/out.json": b'{"id": "out"}',
+            "assets/ui/menu_panorama.jpg": b"panorama fixture",
+        }
+        with TemporaryDirectory() as folder, ZipFile(BytesIO(), "w") as archive:
+            root = Path(folder)
+            for name, content in inputs.items():
+                source = root / name
+                source.parent.mkdir(parents=True, exist_ok=True)
+                source.write_bytes(content)
+                archive.writestr("assets/" + name + (".source" if source.suffix == ".jpg" else ""), content)
+            with patch("export_android.ROOT", root):
+                with self.assertRaisesRegex(KeyError, r"scenes/out\.glb\.remap"):
+                    verify_campus_assets(archive)
+                archive.writestr("assets/assets/campus/scenes/out.glb.remap", 'path="res://.godot/imported/out.scn"\n')
+                archive.writestr("assets/.godot/imported/out.scn", b"exported scene fixture")
+                verify_campus_assets(archive)
+
     def test_android_requires_vulkan_and_exports_mobile_renderer(self):
         tree = '''E: manifest
   E: uses-feature

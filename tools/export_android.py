@@ -50,7 +50,9 @@ def verify_campus_assets(archive):
     layouts = sorted((ROOT / "assets/campus/layout").glob("*.json"))
     for layout in layouts:
         archive.getinfo("assets/assets/campus/layout/" + layout.name)
-        if layout.stem == "campus":
+        # Campus rules and the shared material index are packaged as data. A
+        # room layout has an id and must also have its imported scene in the APK.
+        if "id" not in json.loads(layout.read_text(encoding="utf-8")):
             continue
         for folder in ("campus", "campus_q0", "campus_q1", "campus_q3"):
             source = f"assets/{folder}/scenes/{layout.stem}.glb"
