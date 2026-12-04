@@ -51,6 +51,7 @@ var death_msg := ""
 var death_source := ""
 var death_t := 0.0
 var wake_pending := false
+var death_retargeted := false
 ## Set when an ending is reached: the run is over and the simulation stops (S.screen = 'end').
 var ended := ""
 
@@ -70,6 +71,7 @@ func reset() -> void:
 	death_msg = ""
 	death_source = ""
 	death_t = 0.0
+	death_retargeted = false
 	wake_pending = false
 	ended = ""
 
@@ -124,6 +126,7 @@ func kill(msg: String, fx: String, source: String, ctx: Dictionary) -> Dictionar
 	death_fx = fx if not fx.is_empty() else "vignette"
 	death_msg = msg
 	death_source = source
+	death_retargeted = source == "patrol" and bool(ctx.get("retargeted", false))
 	death_t = 0.0
 	wake_pending = diff == "easy" and int(ctx.get("day", 1)) == 1 and wakes < MAX_WAKES
 	return {"dead": true, "hold": duration(death_fx), "wake": wake_pending, "notice": msg}
@@ -135,12 +138,13 @@ func epitaph() -> String:
 
 func cause() -> String:
 	var line := String(SOURCES.get(death_source, {}).get("cause", ""))
-	if diff == "hard" and death_source == "patrol": line += "远处的门关上时，巡察者可能已经换了方向。"
+	if death_retargeted: line += "它换了人。远处的门声响过之后，它去查了新的目击位置。"
+	elif diff == "hard" and death_source == "patrol": line += "远处的门关上时，巡察者可能已经换了方向。"
 	return line
 
 
 ## Count this death in a cross-run log (deathLogAdd); the adapter stores the dictionary.
-func log_death(record: Dictionary, day: int, where: String) -> Dictionary:
+func log_death(record: Dictionary, day: int, where: String, id: String = "") -> Dictionary:
 	var d := record.duplicate(true)
 	var counts: Dictionary = d.get("counts", {})
 	counts[death_fx] = int(counts.get(death_fx, 0)) + 1
@@ -150,7 +154,10 @@ func log_death(record: Dictionary, day: int, where: String) -> Dictionary:
 		sources[death_source] = int(sources.get(death_source, 0)) + 1
 	d["sources"] = sources
 	var last: Array = d.get("last", [])
-	last.append({"fx": death_fx, "source": death_source if not death_source.is_empty() else null, "day": day, "where": where})
+	var death := {"fx": death_fx, "source": death_source if not death_source.is_empty() else null, "day": day, "where": where}
+	if not id.is_empty(): death["id"] = id
+	if death_retargeted: death["retargeted"] = true
+	last.append(death)
 	d["last"] = last.slice(maxi(0, last.size() - 12))
 	return d
 

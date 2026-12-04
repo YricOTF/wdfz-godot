@@ -299,9 +299,6 @@ func _patrol_observers(contexts: Dictionary, dt: float = 0.0) -> Dictionary:
 		if NightmarePatrol.special(a.location()) or a.input_age > 0.25: paused = true
 		var c: Dictionary = contexts.get(id, {})
 		if not c.is_empty():
-			var body := physics.bodies[id] as CharacterBody3D
-			var v := body.get_parent_node_3d().global_transform.basis.inverse() * body.velocity
-			c["move_heading"] = Vector2(v.x, v.z)
 			if patrol.protecting_approach(a, c, dt): paused = true
 			living.append(PatrolNav.point(a.location(), c["x"], c["y"], c["fy"]))
 			paused = paused or (c["seated"] and c["at_seat"]) or c["on_leave"] or (c["night"] and String(CampusData.rooms().get(a.location(), {}).get("host", "")).begins_with("dorm"))
@@ -320,16 +317,18 @@ func _relay_patrol_cue(e: Dictionary) -> void:
 	if not physics.space.contains(p["scene"]): return
 	var source := PatrolObservation.point_in_space(p, physics.space.frame(p["scene"])) + Vector3.UP
 	var cue := String(e["cue"])
+	var recipient := String(e.get("recipient", ""))
 	for id: String in actors:
+		if not recipient.is_empty() and id != recipient: continue
 		var a := actor(id)
 		if not room.members[id]["connected"] or room.members[id]["state"] != "alive" or not physics.space.contains(a.location()) or a.vehicle: continue
 		var body := physics.bodies[id] as CharacterBody3D
 		var delta := source - (body.global_position + Vector3.UP * CampusGeometry.STANDING_EYE)
-		var radius := 80.0 if cue == "teleport" else 30.0
-		if delta.length() > radius: continue
+		var radius := 80.0 if cue == "teleport" or not recipient.is_empty() else 30.0
+		if delta.length() > radius and recipient.is_empty(): continue
 		var right := body.global_basis * Basis(Vector3.UP, float(a.pose["yaw"])).x
 		a.event("patrol_cue", {"cue": cue, "pan": snappedf(right.dot(delta.normalized()), 0.1),
-			"gain": maxf(0.15, 1.0 - delta.length() / radius)})
+			"gain": maxf(0.25 if not recipient.is_empty() else 0.15, 1.0 - delta.length() / radius)})
 
 
 func spawn(world: String) -> Dictionary:
@@ -508,7 +507,8 @@ func team_for(viewer: CooperativeActor) -> Dictionary:
 		if room.members[id]["state"] == "departed": continue
 		var other := actor(id)
 		var distance := physics.actor_distance(viewer, other) if not viewer.vehicle and not other.vehicle else INF
-		team[id] = {"seated": other.school().seated, "seat_id": other.school().seat_id, "place": other.school().place_name(other.location(), float(other.pose["position"][1])),
+		team[id] = {"seated": other.school().seated, "seat_id": other.school().seat_id,
+			"place": other.school().place_name(other.location(), float(other.pose["position"][1]), other.point(CampusData.rooms())),
 			"distance": snappedf(distance, .1) if is_finite(distance) else -1.0,
 			"can_give": id != viewer.id and room.members[id]["connected"] and not viewer.fate().over() and not other.fate().over() and distance <= 2.0 and physics.can_exchange(viewer, other)}
 	return team

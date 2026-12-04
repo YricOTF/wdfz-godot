@@ -48,7 +48,14 @@ func test_sequence() -> void:
 	tuned.quiet_enabled = false
 	var custom_rules := tuned.make_rules(null)
 	check(custom_rules.cadence == 8.0 and "quiet" not in custom_rules.enabled(), "the tuning resource configures cadence and individual abilities")
-	check(patrol.nightmare.cadence == 5.0 and patrol.nightmare.enabled() == NightmarePatrol.ABILITIES, "game instances retain the authored tuning")
+	check(patrol.nightmare.cadence == 5.0 and patrol.nightmare.enabled().is_empty() and patrol.nightmare.transfer_chance == .10, "the authored rules default to transfer, with all optional abilities off")
+	var decisions := NightmarePatrol.fresh()
+	var draws := {"teleport": 0, "transfer": 0, "": 0}
+	for i in 10000:
+		var outcome := patrol.nightmare.draw(decisions, 84516)
+		draws[outcome] = int(draws.get(outcome, 0)) + 1
+	check(draws.size() == 3 and draws["teleport"] in range(430, 571) and draws["transfer"] in range(900, 1101),
+		"10,000 authored draws use mutually exclusive 5%% teleport and 10%% transfer: %s" % str(draws))
 	patrol.reset()
 	patrol.pat["nightmare"] = state
 	state["elapsed"] = 4.9
@@ -59,6 +66,7 @@ func test_sequence() -> void:
 	var saved: Dictionary = JSON.parse_string(JSON.stringify(patrol.capture()))
 	check(patrol.validate(saved).is_empty(), "JSON round-trip accepts full RNG, cadence and cooldown state")
 	var copy := CampusData.make_patrol()
+	copy.nightmare.quiet_enabled = true
 	copy.reset()
 	copy.restore(saved)
 	var replay: Dictionary = copy.pat["nightmare"]
@@ -105,6 +113,7 @@ func test_navigation() -> void:
 	module.reset()
 	module._put(origin)
 	module.pat["locked"] = true
+	module.pat["lastSeen"] = target.duplicate()
 	module.pat["behavior"] = "chase"
 	module.pat["blinkCD"] = 0.0
 	module.pat["nightmare"]["rng"] = "1234567"

@@ -23,7 +23,21 @@ static func visible_face(world: CampusWorld, source: String, camera: Camera3D) -
 func begin(kind: String, face: Node3D, _camera: Camera3D, reduced: bool, audio: AudioFx) -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	if kind == "elixir":
+	if kind == "knife":
+		var shader := Shader.new()
+		shader.code = """
+shader_type canvas_item;
+uniform float t;
+void fragment(){
+ float edge = smoothstep(0.27,0.68,length(UV-0.5));
+ float envelope = smoothstep(0.0,0.07,t)*(1.0-smoothstep(0.10,0.43,t));
+ COLOR = vec4(0.015,0.022,0.023,0.65*edge*envelope);
+}"""
+		var mat := ShaderMaterial.new()
+		mat.shader = shader
+		material = mat
+		if audio: audio.play("scene.relay", {"k": .50})
+	elif kind == "elixir":
 		var shader := Shader.new()
 		shader.code = """
 shader_type canvas_item;

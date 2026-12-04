@@ -72,14 +72,19 @@ window.CampusGrounds = (() => {
       box('fabric',x,.837,z,.035,.153,1.66,0xd6d8cd); box('plain',x,.763,z,2.70,.006,.025,0xd8decf);
     }
     const [px,pz,pu,pv]=footprint('pavilion'), ridge=(pz+pv)/2;
-    for (const z of [pz+.3,pv-.3]) for (let i=0;i<6;i++)
-      box('wood',px+.35+i*(pu-px-.7)/5,top+1.52,z,.20,3.04,.20,0x745441,true);
+    const bays = Math.ceil((pu - px - .7) / 5.5);
+    for (const z of [pz+.3,pv-.3]) for (let i=0;i<=bays;i++)
+      box('wood',px+.35+i*(pu-px-.7)/bays,top+1.52,z,.20,3.04,.20,0x745441,true);
     for (const z of [pz+.25,pv-.25]) box('wood',(pu+px)/2,top+2.89,z,pu-px,.30,.25,0x644635);
     for (let slab=0;slab<8;slab++) {
       const z=pz+(slab+.5)*(pv-pz)/8;
       box('roof',(pu+px)/2,top+3.08+.55*(1-Math.abs(z-ridge)/((pv-pz)/2)),z,pu-px+.65,.18,(pv-pz)/8+.08,0x53675e);
     }
-    for (const z of [pz+.52,pv-.52]) box('wood',(px+pu)/2,top+.41,z,pu-px-1.3,.12,.45,0x8a664b,true);
+    for (const z of [pz+.52,pv-.52]) for (let i=0;i<bays;i++) {
+      if (i % 3 === 1) continue; // Open bays allow players to walk through the long pavilion.
+      const span = (pu - px - .7) / bays;
+      box('wood',px+.35+(i+.5)*span,top+.41,z,span-.50,.12,.45,0x8a664b,true);
+    }
     const [ax,az,au,av]=footprint('parcel'), cx=(ax+au)/2;
     box('plaster',cx,1.49,(az+av)/2,au-ax,2.98,av-az,0xc2ae88,true);
     box('roof',cx,3.02,(az+av)/2,au-ax+.38,.16,av-az+.38,0x5a625b);
@@ -90,7 +95,7 @@ window.CampusGrounds = (() => {
     box('metal',79.5,4.3,108.5,.13,8.0,.13,0xb1c0c0,true);
     box('fabric',80.32,7.6,108.5,1.50,.90,.04,0x944739);
     // Low planting beds keep the main paths through the garden and the pavilion open.
-    for(const [x,z,w,d] of [[80.1,185,4.2,26],[85,199,3.2,13],[73,271,21,3.8],[149,275,34,3.4]]) {
+    for(const [x,z,w,d] of [[80.1,185,4.2,26],[85,199,3.2,13],[76,280,21,3.8],[149,300,34,3.4]]) {
       const y=height(x,z);
       box('stone',x,y+.17,z,w,.34,d,0xa89b84,true); box('fgrass',x,y+.23,z,w-.30,.26,d-.30,0x52794d);
       if (K) for(let i=0;i<18;i++) {
@@ -98,7 +103,7 @@ window.CampusGrounds = (() => {
         K.blob('leaf',xx,y+.41,zz,.21,.23,.2,i%3?0x63764c:0xa47c65,1,5);
       }
     }
-    const trees=[[61,64],[98,46],[109,121],[174,101],[67,136],[68,190],[162,161],[171,208],[69,267],[85,277],[143,266],[166,280],[181,317],[166,348],[82,370]];
+    const trees=[[61,64],[98,46],[109,121],[174,101],[67,136],[68,190],[162,161],[171,208],[69,268],[76,294],[92,279],[143,267],[166,283],[165,300],[181,350],[166,381],[82,403]];
     if (K) {
       for(const [x,z] of trees) {
         const y=height(x,z), before=K.sub(x,z,0,y);
@@ -110,7 +115,7 @@ window.CampusGrounds = (() => {
       const y=height(x,z); solids.push({k:'tree',x0:x-.20,x1:x+.20,z0:z-.20,z1:z+.20,y0:y,y1:y+3});
     }
     const lamps=[];
-    for(const [x,z] of [[116,35],[127,71],[114,106],[84,131],[151,142],[67,177],[150,210],[63,246],[84,279],[151,281],[91,308],[66,342],[151,371]]) {
+    for(const [x,z] of [[116,35],[127,71],[114,106],[84,131],[151,142],[67,177],[150,210],[63,246],[84,276.4],[163,281],[73,304],[167,305],[91,341],[66,375],[151,404]]) {
       const y=height(x,z); box('metal',x,y+2.05,z,.13,4.10,.13,0x53615c,true);
       box('metal',x+.35,y+4.02,z,.80,.10,.12,0x5a655d);box('emit',x+.65,y+3.92,z,.40,.12,.27,0xffe1a0);
       lamps.push({x:x+.65,y:y+3.88,z});
@@ -146,5 +151,25 @@ window.CampusGrounds = (() => {
     for (let i=0;i<6;i++) K.box('decal',x,-bottom*(i+.8)/7-.005,north+(i+.8)*d/7,1.55,.025,.13,0xd1c485,1);
     for(let i=0;i<12;i++) K.box('metal',x-w/2+.78+(i+.5)*(w-1.56)/12,.86,north+.40,(w-1.56)/12,.09,.07,i%2?0xe0d7ad:0xb95444,1);
   }
-  return {bounds,height,footprint,terrain,fixtures,track,ramp};
+  function badminton(K, x, z, width, depth, count) {
+    const length = 13.4, span = 6.1, line = .04;
+    const slot = width / count, surface = .09;
+    K.bevel('court',x,surface/2,z,width,surface,depth,0x4c6d62,1,.03);
+    const stripe = (cx, cz, w, d) => K.box('court',cx,surface+.002,cz,w,.004,d,0xe3e5cf,1);
+    for (let i = 0; i < count; i++) {
+      const centre = x - width/2 + (i+.5)*slot;
+      for (const side of [-1,1]) {
+        stripe(centre,z+side*(span-line)/2,length,line);
+        stripe(centre+side*(length-line)/2,z,line,span);
+        stripe(centre+side*1.98,z,line,span);
+        stripe(centre+side*4.30,z,(length/2-1.98),line);
+        const post = z + side*span/2;
+        K.box('metal',centre,surface+.775,post,.075,1.55,.075,0x3d4749,1);
+        K.solidM(centre,post,.075,.075,metres);
+      }
+      K.box('fabric',centre,surface+1.16,z,.017,.76,span,0xb1c1b6,.65);
+      K.box('fabric',centre,surface+1.525,z,.025,.05,span,0xe3e5cf,1);
+    }
+  }
+  return {bounds,height,footprint,terrain,fixtures,track,ramp,badminton};
 })();

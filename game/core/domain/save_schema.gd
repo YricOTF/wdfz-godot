@@ -4,7 +4,7 @@ extends RefCounted
 
 const FORMAT := "wdfz-godot"
 const VERSION := 1
-const MAP_VERSION := 2
+const MAP_VERSION := 3
 const MAX_SECONDS := 315360000.0
 
 

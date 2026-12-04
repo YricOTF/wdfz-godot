@@ -6,6 +6,7 @@ extends Resource
 @export var horizontal_margin: float
 @export var teleport_chance: float
 @export var ability_chance: float
+@export var transfer_chance: float
 @export var ability_duration: float
 @export var teleport_cooldown: float
 @export var chase_min_metres: float
@@ -23,6 +24,7 @@ func make_rules(space: CampusSpace) -> NightmarePatrol:
 	rules.horizontal_margin = horizontal_margin
 	rules.teleport_chance = teleport_chance
 	rules.ability_chance = ability_chance
+	rules.transfer_chance = transfer_chance
 	rules.ability_duration = ability_duration
 	rules.teleport_cooldown = teleport_cooldown
 	rules.chase_min_metres = chase_min_metres

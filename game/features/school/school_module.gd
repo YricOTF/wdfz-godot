@@ -379,9 +379,9 @@ func at_my_seat(world_id: String, w: Vector2) -> bool:
 	return not s.is_empty() and w.distance_to(Vector2(s["seated"]["x"], s["seated"]["y"])) <= 1.5
 
 
-func place_name(world_id: String, height: float) -> String:
+func place_name(world_id: String, height: float, world_position: Vector2 = Vector2.INF) -> String:
 	if world_id == "out":
-		return "武大附中 · 校园"
+		return "武大附中 · 操场" if world_position.is_finite() and on_field(world_id, world_position) else "武大附中 · 校园"
 	var r: Variant = _room(world_id)
 	if r == null:
 		return "武大附中"

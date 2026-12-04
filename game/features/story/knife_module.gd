@@ -4,6 +4,7 @@ extends FeatureModule
 const ROOM := "gear1"
 const CELL := Vector2i(6,1)
 const WINDOW := 1.0
+const CAPTURE_NOTICE := "它抓住了我。还能伸手去摸背包。"
 var took := false
 var held := false
 var done := false
@@ -35,6 +36,7 @@ func validate(data: Dictionary) -> String:
 	if c.is_empty(): return ""
 	if not SaveSchema.number_in(c.get("t"),0,WINDOW+1e-9) or not c.get("msg") is String:
 		return "抓捕窗口时间无效"
+	if not c.get("retargeted", false) is bool: return "抓捕前的追踪状态无效"
 	if c.get("equip")!=null and not SaveSchema.number_in(c["equip"],0,float(c["t"])):
 		return "小刀拿出顺序无效"
 	return ""
@@ -56,10 +58,11 @@ func captured() -> bool:
 	return not cap.is_empty()
 
 
-func catch_player(has_knife: bool, message: String) -> bool:
+func catch_player(has_knife: bool, message: String, retargeted: bool = false) -> bool:
 	if captured(): return true
 	if done or not has_knife or held: return false
 	cap={"t":0.0,"msg":message,"equip":null,"seq":0}
+	if retargeted: cap["retargeted"] = true
 	events.append({"kind":"fact","fact":{"kind":"knife","what":"caught"}})
 	return true
 
@@ -69,8 +72,9 @@ func tick(dt: float, dead: bool, response_mul: float = 1.0) -> void:
 	cap["t"]=float(cap["t"]) + dt / response_mul
 	if float(cap["t"])>WINDOW+1e-9:
 		var message: String=cap["msg"]
+		var retargeted := bool(cap.get("retargeted", false))
 		cap={}
-		events.append({"kind":"kill","text":message,"fx":"grip","source":"patrol"})
+		events.append({"kind":"kill","text":message,"fx":"grip","source":"patrol","retargeted":retargeted})
 
 
 func use(has_knife: bool, source: String = "bag") -> bool:

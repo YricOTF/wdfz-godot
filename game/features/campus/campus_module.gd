@@ -200,7 +200,7 @@ func stair_surfaces(world_id: String) -> Array[Dictionary]:
 	var s := CampusPortals.stair_config(_stair_layout(), world_id)
 	if s.is_empty():
 		return []
-	return CampusPortals.stair_surfaces((s["rooms"] as Array).size(), float(s["rise"]))
+	return CampusPortals.stair_surfaces(s.rooms.size(), float(s.rise), CampusPortals.stair_half_width(s))
 
 
 ## Stair doorways in a floor scene (scene metres): centre, lateral axis and half width.

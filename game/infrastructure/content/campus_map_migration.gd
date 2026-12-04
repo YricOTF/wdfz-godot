@@ -4,6 +4,7 @@ extends RefCounted
 ## world-unit rule points and metre-based actor/item positions each have a different frame.
 
 const V1_LAYOUT := "res://assets/campus/migration/out_v1.json"
+const V2_LAYOUT := "res://assets/campus/migration/out_v2.json"
 const ALIASES := {"track": "field"}
 const GATE_RADIUS := 7.0
 const DOOR_RADIUS := 6.5
@@ -14,30 +15,37 @@ var _plots := {}
 var _gates: Dictionary
 var _nav: PatrolNav
 var _scale: float
+var _revision: int
+var _room_offsets := {}
 
 
-func _init() -> void:
-	_old = JSON.parse_string(FileAccess.get_file_as_string(V1_LAYOUT))
+func _init(revision: int = 1) -> void:
+	_revision = revision
+	_old = JSON.parse_string(FileAccess.get_file_as_string(V2_LAYOUT if revision == 2 else V1_LAYOUT))
 	_out = CampusData.layout("out")
 	_gates = CampusData.campus()["gates"]
 	_nav = CampusData.patrol_nav()
 	_scale = float(_out["SC"]) * CampusGeometry.U2M
 	for plot: Dictionary in _out["objects"]:
 		_plots[plot["id"]] = plot
+	for id: String in _old.get("rooms", {}):
+		var before: Array = _old["rooms"][id]
+		var after := CampusData.layout(id)
+		_room_offsets[id] = Vector2(after["cx"], after["cy"]) - Vector2(before[0], before[1])
 
 
 static func single(source: Dictionary) -> Dictionary:
 	if source.get("map_version", 1) == SaveSchema.MAP_VERSION:
 		return source
 	var upgraded := source.duplicate(true)
-	CampusMapMigration.new()._session(upgraded)
+	CampusMapMigration.new(int(source.get("map_version", 1)))._session(upgraded)
 	return upgraded
 
 
 static func cooperative(source: Dictionary) -> Dictionary:
 	if source.get("map_version", 1) == SaveSchema.MAP_VERSION:
 		return source
-	var migration := CampusMapMigration.new()
+	var migration := CampusMapMigration.new(int(source.get("map_version", 1)))
 	var upgraded := source.duplicate(true)
 	for actor: Dictionary in upgraded["actors"].values():
 		migration._session(actor["session"])
@@ -62,29 +70,30 @@ static func replay(source: Variant) -> Dictionary:
 	var upgraded: Dictionary = source.duplicate(true)
 	upgraded["map_version"] = SaveSchema.MAP_VERSION
 	var scenes: Variant = upgraded.get("scenes", [])
-	if not scenes is Array or not scenes.has("out"): return upgraded
-	var outdoor_index: int = scenes.find("out")
-	var migration := CampusMapMigration.new()
+	if not scenes is Array: return upgraded
+	var migration := CampusMapMigration.new(int(revision))
 	var cache := {}
 	var track := RunTrack.decode(String(upgraded.get("track", "")))
-	migration._replay_rows(track, outdoor_index, 1, cache)
-	migration._replay_rows(upgraded.get("pat", []), outdoor_index, 1, cache)
-	migration._replay_rows(upgraded.get("events", []), outdoor_index, 4, cache)
+	migration._replay_rows(track, scenes, 1, cache)
+	migration._replay_rows(upgraded.get("pat", []), scenes, 1, cache)
+	migration._replay_rows(upgraded.get("events", []), scenes, 4, cache)
 	upgraded["track"] = RunTrack.encode(track)
 	return upgraded
 
 
-func _replay_rows(rows: Variant, outdoor_index: int, scene_column: int, cache: Dictionary) -> void:
+func _replay_rows(rows: Variant, scenes: Array, scene_column: int, cache: Dictionary) -> void:
 	if not rows is Array: return
 	for row: Variant in rows:
-		if not row is Array or row.size() <= scene_column + 2 or row[scene_column] != outdoor_index: continue
+		if not row is Array or row.size() <= scene_column + 2 or not SaveSchema.is_integer(row[scene_column], 0, scenes.size() - 1): continue
+		var scene := String(scenes[int(row[scene_column])])
+		if scene != "out" and not _room_offsets.has(scene): continue
 		var x: Variant = row[scene_column + 1]
 		var z: Variant = row[scene_column + 2]
 		if not SaveSchema.number_in(x, -1e6, 1e6) or not SaveSchema.number_in(z, -1e6, 1e6): continue
 		var point := Vector2(x, z)
-		if not cache.has(point):
+		if scene == "out" and not cache.has(point):
 			cache[point] = (_map_point(point * _scale) / _scale).round()
-		var mapped: Vector2 = cache[point]
+		var mapped: Vector2 = cache[point] if scene == "out" else (point + (_room_offsets[scene] as Vector2) * .5).round()
 		row[scene_column + 1] = int(mapped.x)
 		row[scene_column + 2] = int(mapped.y)
 
@@ -95,6 +104,8 @@ func _session(data: Dictionary) -> void:
 	if outside:
 		var chase: Variant = modules.get("garage.world", {}).get("data", {}).get("chase")
 		_pose(data["player"], chase is Dictionary)
+	elif _revision == 2:
+		_east_stair_threshold(data["world_id"], data["player"])
 	var inventory: Dictionary = modules.get("items.bag", {}).get("data", {})
 	_items(inventory.get("ground", []))
 	_patrol(modules.get("patrol.world", {}).get("data", {}))
@@ -113,7 +124,8 @@ func _session(data: Dictionary) -> void:
 				# A mark stays on its stretch of wall even if an old client saved the wrong X units.
 				var along := inverse_lerp(_old.bound.z0, _old.bound.z1, float(trace.y) * CampusGeometry.U2M)
 				trace.x = AnomalyModule.fence_trace_x(CampusData.campus())
-				trace.y = lerpf(_out.bound.z0, _out.bound.z1, clampf(along, 0.0, 1.0)) / CampusGeometry.U2M
+				var z := float(trace.y) * CampusGeometry.U2M
+				trace.y = (_v2_z(z) if _revision == 2 else lerpf(_out.bound.z0, _out.bound.z1, clampf(along, 0.0, 1.0))) / CampusGeometry.U2M
 				continue
 			if trace.get("room") == null:
 				trace["room"] = ""
@@ -125,6 +137,25 @@ func _session(data: Dictionary) -> void:
 		if anomaly["an"].get("id") == "cup":
 			_rule_pair(event, "lx", "ly")
 	data["map_version"] = SaveSchema.MAP_VERSION
+
+
+func _east_stair_threshold(world: String, pose: Dictionary) -> void:
+	var campus := CampusData.campus()
+	var stair := CampusPortals.stair_config(campus.stair_layout, "stair_teach_e")
+	var level: int = stair.rooms.find(world)
+	if level < 0: return
+	var rooms := CampusData.rooms()
+	var fresh := CampusPortals.stair_port(stair, level, rooms, _out)
+	# Version 2 used column 6. Keep a save already in the aperture on that landing.
+	var old := stair.duplicate()
+	old.col = 6
+	var previous := CampusPortals.stair_port(old, level, rooms, _out)
+	var position: Array = pose["position"]
+	var at := CampusGeometry.to_world(rooms[world], float(position[0]), float(position[2]))
+	var local := CampusPortals.to_shaft(previous, at)
+	if absf(local.x) > CampusPortals.DOOR_HALF or local.y < -3.65 or local.y > -2.3: return
+	var next := CampusGeometry.to_scene(rooms[world], CampusPortals.from_shaft(fresh, local))
+	pose["position"] = [next.x, position[1], next.y]
 
 
 func _actor_runtime(actor: Dictionary) -> void:
@@ -142,8 +173,9 @@ func _saved_pose(record: Dictionary) -> void:
 
 func _pose(pose: Dictionary, driving: bool = false) -> void:
 	var coords: Array = pose["position"]
-	var at := _map_point(Vector2(coords[0], coords[2]))
-	var clearance := float(coords[1])
+	var before := Vector2(coords[0], coords[2])
+	var at := _map_point(before)
+	var clearance := float(coords[1]) - CampusGeometry.outdoor_height(_old, before)
 	# Older driving saves put the body on a detached track at y=400. Its on-campus
 	# counterpart is the same north gate used by GameApp._enter_drive().
 	if driving and clearance > 100.0:
@@ -155,20 +187,24 @@ func _pose(pose: Dictionary, driving: bool = false) -> void:
 func _items(items: Array) -> void:
 	for item: Dictionary in items:
 		if item["world"] == "out":
-			var at := _map_point(Vector2(item["x"], item["z"]))
+			var before := Vector2(item["x"], item["z"])
+			var at := _map_point(before)
 			item["x"] = at.x
-			item["y"] += CampusGeometry.outdoor_height(_out, at)
+			item["y"] += CampusGeometry.outdoor_height(_out, at) - CampusGeometry.outdoor_height(_old, before)
 			item["z"] = at.y
+		elif item["world"] == "stair_teach_e":
+			var stair := CampusPortals.stair_config(CampusData.campus().stair_layout, "stair_teach_e")
+			var limit := CampusPortals.stair_half_width(stair) - .25
+			item["x"] = clampf(float(item["x"]), -limit, limit)
 
 
 func _patrol(data: Dictionary) -> void:
 	if not data.has("pat"):
 		return
 	var patrol: Dictionary = data["pat"]
-	if patrol.get("room") == "out":
-		_rule_point(patrol)
 	var route: Dictionary = CampusData.patrol_data()["route"]
-	if patrol.get("routeVersion") == 3 and int(route["routeVersion"]) != 3:
+	var prior_route := 4 if _revision == 2 else 3
+	if patrol.get("routeVersion") == prior_route and int(route["routeVersion"]) != prior_route:
 		var old_nodes: Array = _old["patrol_targets"]
 		var new_nodes: Array = route["nodes"]
 		var old_index := clampi(int(patrol["routeIndex"]), 0, old_nodes.size() - 1)
@@ -180,9 +216,8 @@ func _patrol(data: Dictionary) -> void:
 		patrol["routeIndex"] = nearest if nearest >= 0 else estimate
 		patrol["routeVersion"] = int(route["routeVersion"])
 		patrol["rejoin"] = true
-	# Path and transition points carry their own scene even when the patrol is indoors.
-	for key: String in ["transition", "lastSeen", "sense", "searchPlan", "wirelessSignal", "investigation", "doorRush"]:
-		_rule_tree(patrol.get(key))
+	# Path, sighting and transition points carry their own scene.
+	_rule_tree(patrol)
 
 
 func _rule_tree(value: Variant, inherited_outdoors: bool = false) -> void:
@@ -191,12 +226,17 @@ func _rule_tree(value: Variant, inherited_outdoors: bool = false) -> void:
 			_rule_tree(child, inherited_outdoors)
 	elif value is Dictionary:
 		var outdoors := inherited_outdoors
+		var scene := String(value.get("scene", value.get("room", "")))
 		if value.has("scene") or value.has("room"):
-			outdoors = value.get("scene", value.get("room")) in ["out", ""]
+			outdoors = scene in ["out", ""]
 		if outdoors:
 			_rule_point(value)
 			_rule_pair(value, "warn_x", "warn_y")
 			_rule_pair(value, "rx", "ry")
+		elif _room_offsets.has(scene) and SaveSchema.number_in(value.get("x"), -1e7, 1e7) and SaveSchema.number_in(value.get("y"), -1e7, 1e7):
+			var offset: Vector2 = _room_offsets[scene]
+			value["x"] += offset.x
+			value["y"] += offset.y
 		for child: Variant in value.values():
 			if child is Dictionary or child is Array:
 				_rule_tree(child, outdoors)
@@ -212,11 +252,13 @@ func _rule_pair(point: Dictionary, x_key: String, y_key: String) -> Vector2:
 
 
 func _rule_point(point: Dictionary) -> void:
+	if not SaveSchema.number_in(point.get("x"), -1e7, 1e7) or not SaveSchema.number_in(point.get("y"), -1e7, 1e7): return
+	var before := Vector2(point["x"], point["y"]) * CampusGeometry.U2M
 	var at := _rule_pair(point, "x", "y")
 	if at.is_finite():
 		for key: String in ["fy", "h", "floor"]:
 			if SaveSchema.number_in(point.get(key), -2000, 2000):
-				point[key] += CampusGeometry.outdoor_height(_out, at)
+				point[key] += CampusGeometry.outdoor_height(_out, at) - CampusGeometry.outdoor_height(_old, before)
 
 
 func _rect(plot: Dictionary) -> Rect2:
@@ -231,8 +273,14 @@ func _map_point(at: Vector2) -> Vector2:
 		var offset := at - Vector2(gate["x"], gate["y"]) * _scale
 		if offset.length() <= GATE_RADIUS:
 			var fresh: Dictionary = _gates[key]
-			var turn := PI * 0.5 if key == "s" else 0.0
+			var turn := PI * 0.5 if _revision == 1 and key == "s" else 0.0
 			return _safe(Vector2(fresh["x"], fresh["y"]) * _scale + offset.rotated(turn))
+	if _revision == 2:
+		var pavilion := _rect(_old["objects"]["pavilion"])
+		if pavilion.has_point(at):
+			var built := _rect(_plots["pavilion"])
+			return _safe(built.position + (at - pavilion.position) / pavilion.size * built.size)
+		return _safe(Vector2(at.x, _v2_z(at.y)))
 	var best := Vector2.INF
 	var best_distance := INF
 	var best_area := INF
@@ -262,6 +310,16 @@ func _map_point(at: Vector2) -> Vector2:
 			best_distance = distance
 			best_area = former.get_area()
 	return _safe(mapped_door if mapped_door.is_finite() else best)
+
+
+func _v2_z(z: float) -> float:
+	var edge := float(_old["terrace"]["edge_z"])
+	var stair := float(_old["terrace"]["stairs"]["z0"])
+	var offset_edge := float(_out["terrace"]["edge_z"]) - edge
+	var dorm := float(_old["objects"]["dormN"]["y"]) * _scale
+	var offset_dorm := float(_plots["dormN"]["y"]) * _scale - dorm
+	if z < edge: return z + offset_edge * clampf(inverse_lerp(stair - offset_edge, stair, z), 0.0, 1.0)
+	return z + lerpf(offset_edge, offset_dorm, clampf(inverse_lerp(edge, dorm, z), 0.0, 1.0))
 
 
 func _safe(at: Vector2) -> Vector2:

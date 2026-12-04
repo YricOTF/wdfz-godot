@@ -34,6 +34,13 @@ static func tier_of(metres: float) -> int:
 	return 3 if metres <= NEAR_M else (2 if metres <= MID_M else 1)
 
 
+static func transfer_cue(cue: String) -> Dictionary:
+	match cue:
+		"transfer_to": return {"sound": "dread.door", "caption": "［脚步声转向了你］"}
+		"transfer_away": return {"sound": "dread.steps", "caption": "［脚步声远去了］"}
+	return {}
+
+
 ## metres: the walking distance (INF when there is none); heard: it walks and is not drawn here.
 ## Returns the cue to play now: {} or {id, k, tier}.
 func step(dt: float, metres: float, heard: bool) -> Dictionary:

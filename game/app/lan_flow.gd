@@ -26,7 +26,6 @@ var _death_t := 0.0
 var _local_death_duration := 0.0
 var _death_card_shown := false
 var _first_local_death := false
-var _observed_causes := {}
 var _death_seen := false
 var _ended_seen := false
 var _last_connection: Dictionary = {}
@@ -623,6 +622,7 @@ func _snapshot(data: Dictionary) -> void:
 	app.story().death_fx = String(life["fx"])
 	app.story().death_msg = String(life["msg"])
 	app.story().death_source = String(life["source"])
+	app.story().death_retargeted = bool(life.get("retargeted", false))
 	app.story().wake_pending = bool(life["wake"])
 	var phone := app.phone()
 	phone.terminal_open = bool(data["terminal"])
@@ -644,18 +644,20 @@ func _snapshot(data: Dictionary) -> void:
 		_death_t = 0.0
 		_death_card_shown = false
 		app.ui.crack_glass()
+		_reset_local_modals()
 		app.player.enabled = false
 		app.player.clear_input()
-		_reset_local_modals()
+		_paused = false
+		panel.hide()
+		app.ui.set_mode("play")
 		var identity := DeathCG.resolve(app.story().death_source,app.story().death_fx)
-		var prior := int(app._read_death_log().get("sources",{}).get(app.story().death_source,0))
-		var cause := app.story().death_source
-		prior += int(_observed_causes.get(cause,0))
-		_first_local_death = prior == 0
-		_observed_causes[cause] = int(_observed_causes.get(cause,0))+1
-		var variant := DeathSceneCatalog.variant_for(identity,prior+1)
+		var record := app._record_death(String(life.get("id", "")))
+		var count := int(record.get("sources",{}).get(app.story().death_source,0))
+		_first_local_death = count == 1
+		var variant := DeathSceneCatalog.variant_for(identity,count)
 		_local_death_duration = DeathSceneCatalog.SHORT_SECONDS if variant=="short" else DeathCG.duration(identity,StoryModule.duration(app.story().death_fx))
 		app._start_death_cg(identity,variant)
+		if is_instance_valid(app._death_cg): app._death_cg.offer_skip(_finish_local_death)
 	elif not app.story().dead and _death_seen:
 		_death_seen = false
 		app._stop_death_cg()
@@ -771,6 +773,10 @@ func _event(e: Dictionary) -> void:
 	match e["kind"]:
 		"atmosphere":
 			if not _spectating: app.atmosphere_view.show_event(app, e)
+		"capture":
+			if not _spectating and not app.story().over() and app.knife_flow.captured():
+				_reset_local_modals()
+				app.ui.show_notice(String(e["text"]))
 		"death_echo":
 			if String(e.world) != app.session.world_id or app.story().over(): return
 			var p: Array = e.position
@@ -1101,9 +1107,11 @@ func _present(dt: float) -> void:
 	app.phone().set_context(app._phone_context())
 	app.facilities().set_context(app._facility_context())
 	app.patrol().set_context(app._patrol_context(room, pose))
+	app.patrol().red = 1.0 if app.patrol().local_chase() else 0.0
 	app.anomaly().set_context(app._anomaly_context(room, pose))
 	app.broadcast().set_context(app._broadcast_context())
-	app.ui.show_status(school.place_name(app.session.world_id, float(pose["position"][1])), school.period_text(false), school.period_class(false), school.clock_text(app.items().has_clock()))
+	var point := CampusGeometry.to_world(room, float(pose.position[0]), float(pose.position[2]))
+	app.ui.show_status(school.place_name(app.session.world_id, float(pose.position[1]), point), school.period_text(false), school.period_class(false), school.clock_text(app.items().has_clock()))
 	app.ui.show_stamina(school.stam, school.stamina_max(), school.tired)
 	app.ui.show_sprint_available(app.player.can_sprint)
 	app.ui.show_runtime(app.session.clock.active_seconds)
@@ -1154,18 +1162,27 @@ func _present(dt: float) -> void:
 			var cam := app.player.scene_camera_transform().origin
 			var fwd := -app.player.scene_camera_transform().basis.z
 			world.anomaly_fx.update(dt, app.anomaly().an, room, app.session.world_id, app.player.position, Vector2(fwd.x, fwd.z), cam, app.story().diff == "hard", app.session.character_id)
-	if _death_seen and not _spectating and not _ended_seen:
+	if _death_seen and not _spectating and not _ended_seen and not _death_card_shown:
 		_death_t += dt
 		if is_instance_valid(app._death_cg): app._death_cg.tick(dt)
-		if not _death_card_shown and _death_t >= _local_death_duration and not app.story().wake_pending:
-			_death_card_shown = true
-			app._stop_death_cg()
-			app.ui.show_death_card(app.story().death_msg, app.story().epitaph(), app.story().cause(), PackedStringArray(), PackedStringArray(), "队友仍在继续；可从队伍窗口查看状态。", app.story().death_source, _first_local_death, true)
-			_watch.visible = not network.room.alive_ids().is_empty()
+		elif not app.story().wake_pending: app.ui.show_death_scene(app.story().death_fx, minf(1.0, _death_t / _local_death_duration))
+		var skip := _death_t >= .6 and (Input.is_action_just_pressed("interact") or Input.is_action_just_pressed("ui_accept"))
+		if _death_t >= _local_death_duration or skip:
+			_finish_local_death()
 	var online := network.room.members.values().filter(func(m: Dictionary) -> bool: return m["connected"] and m["state"] != "departed").size()
 	_team.text = "队伍 %d/%d%s" % [online, network.room.capacity, " · 全队暂停" if network.room.paused_left > 0 else ""]
 	if _spectating: _team.text = "观战 · " + String(network.room.members.get(_observing, {}).get("name", "队友"))
 	if _spectating: _watch.text = "正在观战 %s\n切换队友" % String(network.room.members.get(_observing, {}).get("name", "队友")).left(12)
+
+
+func _finish_local_death() -> void:
+	if not _death_seen or _death_card_shown or not playing(): return
+	_death_card_shown = true
+	app._stop_death_cg()
+	if app.story().wake_pending: return
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	app.ui.show_death_card(app.story().death_msg, app.story().epitaph(), app.story().cause(), StoryModule.hints(app._read_death_log()), PackedStringArray(), "队友仍在继续；可从队伍窗口查看状态。", app.story().death_source, _first_local_death, true)
+	_watch.visible = not network.room.alive_ids().is_empty()
 
 
 func _sync_input() -> void:

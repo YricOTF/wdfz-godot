@@ -20,6 +20,9 @@ uniform float red=0.0;
 uniform float hurt=0.0;
 uniform float atmos_light = 0.0;
 uniform float atmos_ripple = 0.0;
+uniform float atmos_signal = 0.0;
+uniform float signal_side = 1.0;
+uniform bool signal_reduced = false;
 uniform float night_vision=0.0;
 uniform bool lite=false;
 
@@ -36,6 +39,21 @@ vec3 disk_blur(vec2 p,vec2 r,float lod){
 		vec2 uv=clamp(p+BLUR_TAPS[i]*r,vec2(.001),vec2(.999));s+=linear_color(textureLod(screen_tex,vec2(uv.x,1.0-uv.y),lod).rgb);}
 	return s/float(count);
 }
+
+vec3 broken_signal(vec3 original, vec2 screen_uv, vec2 sample_uv) {
+	float y = screen_uv.y;
+	float stripes = max(step(abs(y - (0.31 + signal_side * 0.055)), 0.023), step(abs(y - 0.67), 0.038));
+	vec2 block = floor(screen_uv * vec2(13.0, 27.0));
+	float mask = max(stripes, 0.72 * step(0.78, hash(block + signal_side)));
+	if (mask <= 0.0) { return original; }
+	float lateral = (hash(vec2(floor(y * 44.0), signal_side)) - 0.5) * 2.0;
+	vec2 displaced = sample_uv + vec2(lateral * (signal_reduced ? 0.017 : 0.050), 0.0) * atmos_signal;
+	vec3 other = srgb(aces(scene(clamp(displaced, vec2(0.001), vec2(0.999))) * brightness * exposure * 0.96));
+	vec3 tint = lateral > 0.0 ? vec3(0.70, 0.94, 0.99) : vec3(0.97, 0.80, 0.68);
+	other *= signal_reduced ? vec3(0.96) : tint * (0.92 + 0.06 * step(0.4, fract(y * 290.0)));
+	return mix(original, min(original, other), mask * atmos_signal * (signal_reduced ? 0.14 : 0.39));
+}
+
 void fragment(){
 	vec2 res=1.0/SCREEN_PIXEL_SIZE;
 	vec2 uv=vec2(SCREEN_UV.x,1.0-SCREEN_UV.y);
@@ -88,5 +106,6 @@ void fragment(){
 	outc+=vec3(.011)*(1.0-smoothstep(0.0,.3,glum))*fx;
 	outc+=vec3(gn)*(.012+.026*(1.0-smoothstep(.03,.45,glum)))*(1.0+.7*wob)*fx*grain;
 	outc+=vec3((hash(frag*1.37+vec2(3.1,7.7))-.5)/255.0);
+	if (atmos_signal > 0.0) { outc = broken_signal(outc, SCREEN_UV, uv); }
 	COLOR=vec4(outc,1);
 }

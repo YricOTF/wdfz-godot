@@ -282,7 +282,11 @@ func _pose(result: Dictionary, plan: Dictionary, rooms: Dictionary, campus: Dict
 		height = float(stair["height"])
 	var stair_cfg := CampusPortals.stair_config(campus["stair_layout"], world)
 	if not stair_cfg.is_empty():
-		var surfaces := CampusPortals.stair_surfaces(stair_cfg["rooms"].size(), float(stair_cfg["rise"]))
+		var half_width := CampusPortals.stair_half_width(stair_cfg)
+		var limit := half_width - CampusGeometry.PRAD * CampusGeometry.U2M - .02
+		if stair_cfg.has("half_width"):
+			point.x = clampf(point.x, -limit, limit)
+		var surfaces := CampusPortals.stair_surfaces(stair_cfg.rooms.size(), float(stair_cfg.rise), half_width)
 		var surface := CampusPortals.surface_at(surfaces, point.x, point.y, height, .4)
 		if surface.is_empty():
 			point = Vector2(0,-1.8)

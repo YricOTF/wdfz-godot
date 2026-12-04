@@ -13,6 +13,7 @@ const ENTRY_START := -3.5
 const SHAFT_FRONT := -1.2
 const SHAFT_BACK := 7.2
 const SHAFT_HALF_WIDTH := 2.2
+const FLIGHT_INNER_EDGE := 0.3
 const ENTER_Z := -2.79         # walk past this shaft z to enter the stairwell
 const EXIT_Z := -2.85          # walk below this shaft z on a landing to leave it
 const LEVEL_TOLERANCE := 0.08
@@ -21,16 +22,16 @@ const LEVEL_TOLERANCE := 0.08
 # ---- stairwells ----
 
 ## StairGeometry.surfaces(levels, rise): walkable rectangles (metres) with linear height along z.
-static func stair_surfaces(levels: int, rise: float) -> Array[Dictionary]:
+static func stair_surfaces(levels: int, rise: float, half_width: float = SHAFT_HALF_WIDTH) -> Array[Dictionary]:
 	var a: Array[Dictionary] = []
 	for f in levels:
-		a.append({"x0": -SHAFT_HALF_WIDTH, "x1": SHAFT_HALF_WIDTH, "z0": SHAFT_FRONT, "z1": 0.8, "h0": f * rise, "h1": f * rise})
+		a.append({"x0": -half_width, "x1": half_width, "z0": SHAFT_FRONT, "z1": 0.8, "h0": f * rise, "h1": f * rise})
 		a.append({"x0": -DOOR_HALF, "x1": DOOR_HALF, "z0": ENTRY_START, "z1": SHAFT_FRONT, "h0": f * rise, "h1": f * rise})
 		if f == levels - 1:
 			continue
-		a.append({"x0": -SHAFT_HALF_WIDTH, "x1": -0.3, "z0": 0.8, "z1": 5.6, "h0": f * rise, "h1": (f + 0.5) * rise})
-		a.append({"x0": -SHAFT_HALF_WIDTH, "x1": SHAFT_HALF_WIDTH, "z0": 5.6, "z1": SHAFT_BACK, "h0": (f + 0.5) * rise, "h1": (f + 0.5) * rise})
-		a.append({"x0": 0.3, "x1": SHAFT_HALF_WIDTH, "z0": 0.8, "z1": 5.6, "h0": (f + 1) * rise, "h1": (f + 0.5) * rise})
+		a.append({"x0": -half_width, "x1": -FLIGHT_INNER_EDGE, "z0": 0.8, "z1": 5.6, "h0": f * rise, "h1": (f + 0.5) * rise})
+		a.append({"x0": -half_width, "x1": half_width, "z0": 5.6, "z1": SHAFT_BACK, "h0": (f + 0.5) * rise, "h1": (f + 0.5) * rise})
+		a.append({"x0": FLIGHT_INNER_EDGE, "x1": half_width, "z0": 0.8, "z1": 5.6, "h0": (f + 1) * rise, "h1": (f + 0.5) * rise})
 	return a
 
 
@@ -58,6 +59,9 @@ static func stair_config(layout: Array, id: String) -> Dictionary:
 		if s["id"] == id:
 			return s
 	return {}
+
+static func stair_half_width(stair: Dictionary) -> float:
+	return float(stair.get("half_width", SHAFT_HALF_WIDTH))
 
 
 ## StairWorld.port: the threshold of shaft `s` on `level`, in that level's scene coordinates.
@@ -180,17 +184,18 @@ static func stair_segment(list: Array[Dictionary], a: Dictionary, b: Dictionary,
 
 
 ## The walking line up the shaft: ground -> west flight -> turn -> east flight -> next level.
-static func stair_line(levels: int, rise: float) -> Array[Dictionary]:
+static func stair_line(levels: int, rise: float, half_width: float = SHAFT_HALF_WIDTH) -> Array[Dictionary]:
 	var p: Array[Dictionary] = []
+	var flight_center := (half_width + FLIGHT_INNER_EDGE) * 0.5
 	for f in levels:
 		p.append({"x": 0.0, "z": -0.3, "h": f * rise})
 		if f < levels - 1:
-			p.append({"x": -1.25, "z": 0.8, "h": f * rise})
-			p.append({"x": -1.25, "z": 5.6, "h": (f + 0.5) * rise})
-			p.append({"x": -1.25, "z": 6.3, "h": (f + 0.5) * rise})
-			p.append({"x": 1.25, "z": 6.3, "h": (f + 0.5) * rise})
-			p.append({"x": 1.25, "z": 5.6, "h": (f + 0.5) * rise})
-			p.append({"x": 1.25, "z": 0.8, "h": (f + 1) * rise})
+			p.append({"x": -flight_center, "z": 0.8, "h": f * rise})
+			p.append({"x": -flight_center, "z": 5.6, "h": (f + 0.5) * rise})
+			p.append({"x": -flight_center, "z": 6.3, "h": (f + 0.5) * rise})
+			p.append({"x": flight_center, "z": 6.3, "h": (f + 0.5) * rise})
+			p.append({"x": flight_center, "z": 5.6, "h": (f + 0.5) * rise})
+			p.append({"x": flight_center, "z": 0.8, "h": (f + 1) * rise})
 	return p
 
 
@@ -214,14 +219,14 @@ static func stair_project(p: Dictionary, line: Array[Dictionary]) -> Dictionary:
 
 
 ## Waypoints from a to b inside the shaft; empty when unreachable.
-static func stair_path(a: Dictionary, b: Dictionary, levels: int, rise: float) -> Array[Dictionary]:
-	var list := stair_surfaces(levels, rise)
+static func stair_path(a: Dictionary, b: Dictionary, levels: int, rise: float, half_width: float = SHAFT_HALF_WIDTH) -> Array[Dictionary]:
+	var list := stair_surfaces(levels, rise, half_width)
 	var out: Array[Dictionary] = []
 	if stair_segment(list, a, b):
 		out.append(a)
 		out.append(b)
 		return out
-	var line := stair_line(levels, rise)
+	var line := stair_line(levels, rise, half_width)
 	var aa := stair_project(a, line)
 	var bb := stair_project(b, line)
 	if aa.is_empty() or bb.is_empty():
@@ -241,7 +246,7 @@ static func stair_path(a: Dictionary, b: Dictionary, levels: int, rise: float) -
 
 
 ## Opaque slabs and stair soffits occlude vision between floors (StairGeometry.los).
-static func stair_los(list: Array[Dictionary], a: Dictionary, b: Dictionary) -> bool:
+static func stair_los(list: Array[Dictionary], a: Dictionary, b: Dictionary, half_width: float = SHAFT_HALF_WIDTH) -> bool:
 	if absf(a["h"] - b["h"]) > 1.3:
 		return false
 	for i in range(1, 20):
@@ -249,7 +254,7 @@ static func stair_los(list: Array[Dictionary], a: Dictionary, b: Dictionary) -> 
 		var x: float = a["x"] + (b["x"] - a["x"]) * t
 		var z: float = a["z"] + (b["z"] - a["z"]) * t
 		var h: float = a["h"] + (b["h"] - a["h"]) * t + 1.4
-		if absf(x) > SHAFT_HALF_WIDTH or z < ENTRY_START or z > SHAFT_BACK:
+		if absf(x) > half_width or z < ENTRY_START or z > SHAFT_BACK:
 			return false
 		for s: Dictionary in list:
 			var y := surface_height(s, z)

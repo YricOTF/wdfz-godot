@@ -91,7 +91,8 @@ static func sites(world: String, room: Variant, stairs: Array, outside: Dictiona
 		var stair := CampusPortals.stair_config(stairs, world)
 		if not stair.is_empty():
 			var d: Array = LANDINGS[world]
-			result.append(_site(world, [0, 0, "w", "chalk", d[1], d[2]], Vector2(-2.10, -0.24), float(d[0]) * float(stair.rise)))
+			var anchor := Vector2(-CampusPortals.stair_half_width(stair) + .10, -0.24)
+			result.append(_site(world, [0, 0, "w", "chalk", d[1], d[2]], anchor, float(d[0]) * float(stair.rise)))
 	return result
 
 

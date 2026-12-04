@@ -243,7 +243,7 @@ func stair_point(id: String, p: Dictionary) -> Dictionary:
 func stair_snap(id: String, p: Dictionary) -> Dictionary:
 	var s: Dictionary = _stair_cfg[id]
 	var q := _stair_local(id, p)
-	var list := CampusPortals.stair_surfaces((s["rooms"] as Array).size(), float(s["rise"]))
+	var list := CampusPortals.stair_surfaces(s.rooms.size(), float(s.rise), CampusPortals.stair_half_width(s))
 	var hit := CampusPortals.surface_at(list, q["x"], q["z"], q["h"], 0.6)
 	return stair_point(id, q) if not hit.is_empty() else {}
 
@@ -252,7 +252,8 @@ func stair_path(a: Dictionary, b: Dictionary) -> Array:
 	var id: String = a["scene"]
 	var s: Dictionary = _stair_cfg[id]
 	var out: Array = []
-	for q: Dictionary in CampusPortals.stair_path(_stair_local(id, a), _stair_local(id, b), (s["rooms"] as Array).size(), float(s["rise"])):
+	var path := CampusPortals.stair_path(_stair_local(id, a), _stair_local(id, b), s.rooms.size(), float(s.rise), CampusPortals.stair_half_width(s))
+	for q: Dictionary in path:
 		out.append(stair_point(id, q))
 	return out
 
@@ -434,31 +435,7 @@ func nearest_route(a: Dictionary, ids: Array) -> String:
 func route(a: Dictionary, b: Dictionary) -> Dictionary:
 	if a["scene"] == b["scene"]:
 		return {"points": path(a, b), "transition": null}
-	var starts: Array = []
-	var ends: Array = []
-	for k: String in nodes:
-		if nodes[k]["scene"] == a["scene"]:
-			starts.append(k)
-		if nodes[k]["scene"] == b["scene"]:
-			ends.append(k)
-	var best := {}
-	var tail := {}
-	for e: String in ends:
-		tail[e] = length(path(nodes[e], b)) / chase
-	for s: String in starts:
-		var approach_pts := path(a, nodes[s])
-		var lead := length(approach_pts) / chase
-		if not is_finite(lead):
-			continue
-		for e: String in ends:
-			if not is_finite(tail[e]):
-				continue
-			var mid := shortest(s, e)
-			if mid.is_empty():
-				continue
-			var cost := lead + float(mid["weight"]) + float(tail[e])
-			if best.is_empty() or cost < float(best["cost"]):
-				best = {"cost": cost, "points": approach_pts, "nodes": mid["nodes"], "edges": mid["edges"]}
+	var best := _connection_route(a, b, chase)
 	if best.is_empty():
 		return {}
 	if best["points"].size() > 1 and length(best["points"]) > 3.0:
@@ -472,6 +449,40 @@ func route(a: Dictionary, b: Dictionary) -> Dictionary:
 	return {"points": null, "transition": {"from": a.duplicate(), "to": target.duplicate(), "remaining": float(edge["weight"]), "total": float(edge["weight"]), "kind": edge["kind"]}}
 
 
+func travel_distance(a: Dictionary, b: Dictionary) -> float:
+	if a["scene"] == b["scene"]: return length(path(a, b))
+	return float(_connection_route(a, b, speed).get("cost", INF)) * speed
+
+
+func _connection_route(a: Dictionary, b: Dictionary, pace: float) -> Dictionary:
+	var starts: Array = []
+	var ends: Array = []
+	for k: String in nodes:
+		if nodes[k]["scene"] == a["scene"]:
+			starts.append(k)
+		if nodes[k]["scene"] == b["scene"]:
+			ends.append(k)
+	var best := {}
+	var tail := {}
+	for e: String in ends:
+		tail[e] = length(path(nodes[e], b)) / pace
+	for s: String in starts:
+		var approach_pts := path(a, nodes[s])
+		var lead := length(approach_pts) / pace
+		if not is_finite(lead):
+			continue
+		for e: String in ends:
+			if not is_finite(tail[e]):
+				continue
+			var mid := shortest(s, e)
+			if mid.is_empty():
+				continue
+			var cost := lead + float(mid["weight"]) + float(tail[e])
+			if best.is_empty() or cost < float(best["cost"]):
+				best = {"cost": cost, "points": approach_pts, "nodes": mid["nodes"], "edges": mid["edges"]}
+	return best
+
+
 # ---- sight ----
 
 func los(a: Dictionary, b: Dictionary) -> bool:
@@ -480,8 +491,9 @@ func los(a: Dictionary, b: Dictionary) -> bool:
 	var id: String = a["scene"]
 	if is_stairwell(id):
 		var s: Dictionary = _stair_cfg[id]
-		var list := CampusPortals.stair_surfaces((s["rooms"] as Array).size(), float(s["rise"]))
-		return CampusPortals.stair_los(list, _stair_local(id, a), _stair_local(id, b))
+		var half_width := CampusPortals.stair_half_width(s)
+		var list := CampusPortals.stair_surfaces(s.rooms.size(), float(s.rise), half_width)
+		return CampusPortals.stair_los(list, _stair_local(id, a), _stair_local(id, b), half_width)
 	var steps := int(ceil(Vector2(float(a["x"]) - float(b["x"]), float(a["y"]) - float(b["y"])).length() / 2.0))
 	var room: Variant = _rooms.get(id)
 	for i in range(1, steps):

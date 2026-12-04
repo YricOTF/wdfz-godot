@@ -48,6 +48,7 @@ static func validate(data: Dictionary) -> String:
 		if not actor_data.get("events") is Array or actor_data["events"].size() > 64 or not actor_data.get("pending") is Array or actor_data["pending"].size() > 32 or not actor_data.get("terminal") is bool or not actor_data.get("vehicle") is bool: return "合作操作状态无效。"
 		for key: String in ["ended", "fx", "msg", "source"]:
 			if not actor_data["life"].get(key) is String: return "合作生死资料无效。"
+		if not actor_data["life"].get("id", "") is String or not actor_data["life"].get("retargeted", false) is bool: return "合作生死资料无效。"
 		if member["state"] == "escaped" and actor_data["life"]["ended"] not in CooperativeRoom.ENDINGS: return "合作成员离校状态无效。"
 		var rest: Variant = actor_data.get("rest_cool", {})
 		if not rest is Dictionary: return "个人休息冷却无效。"

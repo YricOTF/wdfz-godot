@@ -130,7 +130,7 @@ def patrol_route(graph):
         path = nx.shortest_path(base, a, b, weight='weight')
         circuit.add_edges_from(zip(path, path[1:]))
     start = 'admin1:stairs'
-    return {'routeVersion': 4, 'nodes': [start] + [b for _, b in nx.eulerian_circuit(circuit, source=start)]}
+    return {'routeVersion': 5, 'nodes': [start] + [b for _, b in nx.eulerian_circuit(circuit, source=start)]}
 
 
 def main():
@@ -147,8 +147,9 @@ def main():
     with tempfile.TemporaryDirectory() as temp:
         overlay = Path(temp)
         for name in ('app/space-layout.js','content/room-recipe.js', 'content/outdoor-recipe.js', 'content/sports-recipe.js',
-                     'content/stairwell-layout.js', 'content/structure-recipe.js', 'map.js', 'world.js',
-                     'model/room.js', 'model/building.js', 'modules/campus-link/doors.js',
+                     'content/stairwell-layout.js', 'content/stairwell-recipe.js', 'content/structure-recipe.js',
+                     'domain/stairwell-geometry.js', 'map.js', 'world.js', 'model/room.js', 'model/building.js',
+                     'modules/stairwell/stairwell.js', 'modules/campus-link/doors.js',
                      'modules/campus-link/link.js', 'modules/patrol-world/navigation.js'):
             relative = Path('game3d/js') / name
             (overlay / relative).parent.mkdir(parents=True, exist_ok=True)

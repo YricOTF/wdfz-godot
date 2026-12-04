@@ -174,7 +174,7 @@ static func beat(id: String, progress: float) -> Dictionary:
 	return {}
 
 static func variant_for(id: String, count_including_this_death: int, replay: bool = false) -> String:
-	if not replay and count_including_this_death >= 3 and BEATS.get(id,{}).get("short",false):
+	if id != "patrol" and not replay and count_including_this_death >= 3 and BEATS.get(id,{}).get("short",false):
 		return "short"
 	return "full"
 

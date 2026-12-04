@@ -112,9 +112,12 @@ func enter_maze(a: CooperativeActor) -> void:
 	sim.travel(a, MazeModule.ROOM, (a.feature(&"campus.maze") as MazeModule).enter())
 	a.event("notice", {"text": "门外只剩白色的墙。队友仍在校园里。"})
 
-func tick(a: CooperativeActor, dt: float) -> void:
+func tick_capture(a: CooperativeActor, dt: float) -> void:
 	(a.feature(&"story.knife") as KnifeModule).tick(dt, a.fate().over(), a.wuda_kid().reaction_window_mul())
 	flush(a, "knife")
+
+
+func tick(a: CooperativeActor, dt: float) -> void:
 	if a.fate().over(): return
 	if a.location() == InceptionModule.ROOM:
 		(a.feature(&"story.inception") as InceptionModule).tick(dt, _dream_cell(a))
@@ -160,6 +163,8 @@ func flush(a: CooperativeActor, source: String) -> void:
 			"ending":
 				a.hidden_history[String(e["id"])] = true
 				if e["id"] == "knife":
+					if sim.patrol.target == a.id: sim.patrol.release_target()
+					a.event("protection", {"by": "knife", "source": "patrol"})
 					sim.travel(a, "teach1", a.school().start_seated("teach1"))
 					a.school().start_seated("teach1")
 					a.event("notice", {"text": "《管制刀具》· 小刀被收走。你在自己的座位醒来，队友仍在行动。"})
@@ -167,7 +172,7 @@ func flush(a: CooperativeActor, source: String) -> void:
 					if e["id"] == "inception": _return_from_dream(a, e["from"])
 					game.finish_route(a, e["id"])
 			"kill":
-				game.kill(a, String(e.get("msg", e.get("text", ""))), e["fx"], e["source"], false)
+				game.kill(a, String(e.get("msg", e.get("text", ""))), e["fx"], e["source"], false, bool(e.get("retargeted", false)))
 				if source == "gaze": (a.feature(&"story.window_gaze") as WindowGazeModule).after_kill(a.fate().dead)
 			"settle":
 				if a.school().san <= 0: game.kill(a, e["text"], e["fx"], e["source"], false)

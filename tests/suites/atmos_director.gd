@@ -134,6 +134,31 @@ func test_surfaces() -> void:
 	check(rows[0].interval == null and is_equal_approx(rows[1].interval, 1.4), "successive events carry an interval")
 
 
+func test_signal_budget() -> void:
+	var d := _budget()
+	var c := _ctx()
+	var first := d.director.offer("F9", d, c)
+	check(not first.is_empty() and float(first.get("seconds", 0)) >= .30 and float(first.get("seconds", 2)) <= 1.20
+		and d.history.back().strength == 1, "signal breakup is one short event in the weak budget")
+	_later(d, 179.99)
+	check(d.director.offer("F9", d, c).is_empty(), "the same room keeps its three-minute signal cooldown")
+	var fresh := _budget()
+	fresh.restore(d.capture())
+	check(is_equal_approx(fresh.director.grace, 30.0) and fresh.director.offer("F9", fresh, c).is_empty(), "save restores area cooldown and blocks new effects for thirty seconds")
+	fresh.advance_pressure(30.0)
+	fresh.director.tick(30.0, fresh, c.merged({"blocked": true}, true))
+	check(not fresh.director.offer("F9", fresh, c).is_empty(), "signal breakup may return after three minutes")
+	var nearby := _budget()
+	nearby.director.offer("F9", nearby, c)
+	_later(nearby, 90.0)
+	var other := c.merged({"scene": "lab1"}, true)
+	nearby.set_context(other)
+	check(not nearby.director.offer("F9", nearby, other).is_empty(), "the three-minute timer belongs to the affected region")
+	for surface: int in [AtmosDirector.PHONE, AtmosDirector.MAP, AtmosDirector.BLOCKED]:
+		_later(nearby, 200)
+		check(nearby.director.offer("F9", nearby, c.merged({"surface":surface}, true)).is_empty(), "signal breakup stays below the world-facing UI")
+
+
 func test_live() -> void:
 	var app: GameApp = APP.instantiate()
 	app.saves = SaveStore.new(_test_path.get_base_dir().path_join("atmos-live.json"))
@@ -239,9 +264,11 @@ func test_live() -> void:
 	app.player.hiding = true
 	check(not app._atmos_permits(sample), "locker cuts off an effect immediately")
 	app.player.hiding = false
-	app.patrol().pat.locked = true
+	var watcher := app.patrol()
+	watcher.set_context(app._patrol_context(CampusData.layout(LOCATION), before))
+	watcher.pat.merge({"locked": true, "lastSeen": watcher.player_point(), "behavior": "chase", "safety": 0.0}, true)
 	check(not app._atmos_permits(sample), "chase remains blocked even after breaking sight around a corner")
-	app.patrol().pat.locked = false
+	watcher.clear_chase()
 	app.anomaly().an.active = true
 	check(not app._atmos_permits(sample), "active anomaly blocks cues")
 	app.anomaly().an.active = false
@@ -265,7 +292,16 @@ func test_live() -> void:
 		app.session.world_id = world
 		check(app._atmos_blocked(), "separate or lift " + world)
 	app.session.world_id = LOCATION
-	check(AtmosDirector.COOLDOWN.size() == 8 and not AtmosDirector.COOLDOWN.has("F9"), "the unresolved handwritten event is not scheduled")
+	var signal_budget := _budget()
+	var signal_event := signal_budget.director.offer("F9", signal_budget, _ctx())
+	app.settings.values["distortion"] = 0
+	fx.show_event(app, signal_event)
+	fx.step(app, .16)
+	check(fx.event.get("id") == "F9" and app.audio.played.has("world.crackle") and app.playtest.horror.atmosphere.back().kind == "F9", "real scene presents one local sound and records the signal event")
+	check(is_instance_valid(app.ui._sound_caption) and app.ui._sound_caption.text == "［电流声］", "the sound subtitle uses its own UI layer")
+	check(is_instance_valid(app.ui.scene_post()._signal_overlay) and app.ui.scene_post()._signal_overlay.visible, "no-distortion setting routes signal breakup to narrow edge noise")
+	fx.step(app, 1.3)
+	check(fx.event.is_empty() and not app.ui.scene_post()._signal_overlay.visible, "all overlay state is cleared when the event ends")
 	app.return_to_menu()
 	app.queue_free()
 	await _frames(2)
@@ -310,5 +346,69 @@ func test_cooperative() -> void:
 	wire.phone = false
 	sim.input("a",wire)
 	check(a.atmos_surface == AtmosDirector.BLOCKED, "closed phone rejects stale handset mention")
+	a.atmos_surface = AtmosDirector.WORLD
+	d.director.grace = 0.0
+	var signal_found := false
+	for attempt in 35:
+		_later(d, 190.0)
+		d.director.next_roll = 0.0
+		sim.gameplay._atmosphere(a, CooperativeContext.base(a), .1)
+		if a.events.any(func(e: Dictionary) -> bool: return e.kind == "atmosphere" and e.id == "F9"):
+			signal_found = true
+			break
+	check(signal_found and not b.events.any(func(e: Dictionary) -> bool: return e.kind == "atmosphere"), "host sends the scheduled F9 to its viewer only")
 	sim.queue_free()
+	await _frames(2)
+
+
+func test_signal_pixels() -> void:
+	if DisplayServer.get_name() == "headless": return
+	var view := SubViewport.new()
+	view.size = Vector2i(240, 160)
+	view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	root.add_child(view)
+	var wall := ColorRect.new()
+	wall.size = Vector2(view.size)
+	wall.color = Color("66817d")
+	view.add_child(wall)
+	for i in 8:
+		var panel := ColorRect.new()
+		panel.position = Vector2(i * 30, 0)
+		panel.size = Vector2(14, 160)
+		panel.color = Color("52605f")
+		wall.add_child(panel)
+	var post := ScenePost.new(false)
+	post.render_options = {"post_detail": 2}
+	view.add_child(post)
+	post.parameter("grain", 0.0)
+	var hud := ColorRect.new()
+	hud.position = Vector2(99, 42)
+	hud.size = Vector2(45, 70)
+	hud.color = Color("e7dfbf")
+	view.add_child(hud)
+	await RenderingServer.frame_post_draw
+	var rest := view.get_texture().get_image()
+	for options: Array in [[true, true, 2], [true, false, 2], [true, true, 0], [false, false, 2]]:
+		post.render_options["post_detail"] = options[2]
+		post.signal_disturbance(1.0, 1.0, options[0], options[1])
+		await RenderingServer.frame_post_draw
+		var actual := view.get_texture().get_image()
+		var changed := 0
+		var brighter := 0
+		var changed_middle := 0
+		for y in range(0, view.size.y, 2):
+			for x in range(0, view.size.x, 2):
+				var a := actual.get_pixel(x,y)
+				var b := rest.get_pixel(x,y)
+				if a.get_luminance() > b.get_luminance() + .004: brighter += 1
+				if a != b:
+					changed += 1
+					if x >= 5 and x < view.size.x - 5: changed_middle += 1
+		check(changed > 0 and brighter == 0, "signal reads as disturbance without a brighter frame " + str(options))
+		check(actual.get_pixel(120, 56) == rest.get_pixel(120, 56), "HUD pixels sit above every signal mode")
+		if not options[0]: check(changed_middle == 0, "disabled distortion leaves every central pixel intact")
+	post.signal_disturbance(0.0, 0.0, false, false)
+	await RenderingServer.frame_post_draw
+	check(view.get_texture().get_image().get_data() == rest.get_data(), "clearing the event restores the original image")
+	view.queue_free()
 	await _frames(2)
