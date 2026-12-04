@@ -440,7 +440,7 @@ func whitelist() -> void:
 	place(b, "admin3", Vector2(500, 500))
 	sim.gameplay.apply_result(b, {"terminal": true})
 	check((a.feature(&"story.routes") as RoutesModule).data_synced, "teammate can perform second shared route step")
-	for p: CooperativeActor in [a, b]: place(p, "out", Vector2(401, 1250))
+	for p: CooperativeActor in [a, b]: place(p, "out", (CampusGeometry.gate_center(CampusData.campus(), "w") + Vector2(1,2)))
 	sim.gameplay.apply_result(a, {"gate": "w"})
 	var route := sim.shared[&"story.routes"] as RoutesModule
 	for i in 3:
@@ -451,7 +451,7 @@ func whitelist() -> void:
 	check(sim.room.members.a.state == "escaped" and not sim.physics.bodies.has("a"), "the escaped student no longer collides in campus")
 	place(b, "teach1", Vector2(500, 500))
 	check(command(a, "spectate", {"target": "b"}).get("ok", false), "the escaped host can spectate a playing teammate")
-	place(b, "out", Vector2(401, 1250))
+	place(b, "out", (CampusGeometry.gate_center(CampusData.campus(), "w") + Vector2(1,2)))
 	command(b, "interact")
 	command(b, "choice", {"index": 0})
 	check(sim.room.phase == "ended" and b.fate().ended == "face", "a teammate can use the shared verification at the gate and leave later")

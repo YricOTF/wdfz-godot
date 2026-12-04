@@ -130,6 +130,10 @@ func _me() -> Vector2:
 
 # ---- the route ----
 
+func route_length() -> float:
+	return float(_route()["len"])
+
+
 func _route() -> Dictionary:
 	if s.has("path"):
 		return s["path"]

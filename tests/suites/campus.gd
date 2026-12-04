@@ -503,11 +503,15 @@ func _test_facility_rules() -> void:
 		and fac.rest_for(rooms["lab3"], "n") == "pc" and fac.rest_for(rooms["canteen1"], "k") == "eat", "the rest activities sit where they did")
 	fac.set_context(_fctx("canteen1", {"meal": false}))
 	check(fac.rest_for(rooms["canteen1"], "k") == "" and fac.hint(rooms["canteen1"], "k") == "打饭窗口", "outside meal times the canteen window wants a coin")
-	var field := Vector2.ZERO
-	for o: Dictionary in CampusData.layout("out")["objects"]:
-		if o["id"] == "field":
-			field = Vector2((float(o["x"]) + float(o["w"]) / 2.0) * 2.0, (float(o["y"]) + float(o["h"]) / 2.0) * 2.0)
-	check(fac.rest_out(field) == "run" and FacilitiesModule.rest_hint("run") == "沿跑道跑两圈（12 分钟）", "the field is for running two laps")
+	var outside := CampusData.layout("out")
+	var field := CampusLandmarks.plot_rect(outside, "field")
+	var court := CampusLandmarks.plot_rect(outside, "courtB")
+	var scale_factor := float(outside.get("SC", 2.0))
+	var runner := Vector2(field.position.x + 8.0, field.get_center().y) * scale_factor
+	var scorer := court.get_center() * scale_factor
+	check(fac.rest_out(runner) == "run" and FacilitiesModule.rest_hint("run") == "沿跑道跑两圈（12 分钟）", "running lanes offer the existing two-lap rest")
+	check(fac.rest_out(scorer) == "shoot", "a court inside the athletics field offers basketball")
+	check(AudioFx.surface("out", false, runner, outside.objects, scale_factor) == "track" and AudioFx.surface("out", false, scorer, outside.objects, scale_factor) == "court", "footsteps follow the lane and the court inside it")
 	fac.set_context(_fctx("teach1", {"rest_mul": 0.5, "clock": 800.0,"tsec":800.0}))
 	fac.rest("wash")
 	var ev := fac.take_events()

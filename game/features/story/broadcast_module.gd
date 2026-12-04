@@ -35,11 +35,13 @@ var _rooms: Dictionary = {}
 var _pending: Dictionary = {}
 var _crowd_path: Array = []
 var _nav: PatrolNav
+var _gate_centre := Vector2.ZERO
 
 
-func _init(rooms: Dictionary = {}, nav: PatrolNav = null) -> void:
+func _init(rooms: Dictionary = {}, nav: PatrolNav = null, campus: Dictionary = {}) -> void:
 	_rooms = rooms
 	_nav = nav
+	_gate_centre = CampusGeometry.gate_center(campus, "n")
 
 
 func module_id() -> StringName:
@@ -491,13 +493,18 @@ func _start_bell() -> void:
 	_emit("save")
 
 
+func _north_gate() -> Vector2:
+	if _c.has("gate_n"): return _c["gate_n"]
+	return _gate_centre
+
+
 ## Where the crowd of leaving students is (old world units), or {} outside the bell.
 func crowd() -> Dictionary:
 	if b["phase"] != "bell" or _nav == null:
 		return {}
 	if _crowd_path.is_empty():
-		var a: Variant = _nav.nodes.get("out:teach")
-		var gate: Vector2 = _c.get("gate_n", Vector2(1028, 190))
+		var a: Variant = _nav.nodes.get("out:admin")
+		var gate := _north_gate()
 		var end := _nav.snap("out", PatrolNav.point("out", gate.x, gate.y + 15.0))
 		if a is Dictionary and not end.is_empty():
 			_crowd_path = _nav.path(a, end)
@@ -525,7 +532,7 @@ func cover() -> bool:
 
 
 func try_exit(stop_crowd: bool = true) -> bool:
-	var gate: Vector2 = _c.get("gate_n", Vector2(1028, 190))
+	var gate := _north_gate()
 	if bool(_c.get("dead", false)) or b["phase"] != "bell" or int(b["completed"]) != 4 or not cover() or _here().distance_to(gate) > 45.0:
 		return false
 	if stop_crowd: stop()

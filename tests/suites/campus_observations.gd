@@ -18,8 +18,8 @@ func test_sites() -> void:
 	var worlds := CampusData.rooms().keys() + ["out"]
 	for world: String in worlds:
 		var sites := rules.observations(world)
-		if world in SPECIAL:
-			check(sites.is_empty(), world + " retains its own panel or spatial puzzle")
+		if world in SPECIAL or world.begins_with("link1_") or world == "link2_1" or world.begins_with("dorm_link"):
+			check(sites.is_empty(), world + " is a transit or special space without a separate collectible")
 			continue
 		check(not sites.is_empty(), world + " has an observation")
 		for site: Dictionary in sites:
@@ -213,7 +213,7 @@ func test_player() -> void:
 		check(not cut._dis_desk.visible and cut._world.visible and not hidden.is_empty() and hidden.all(func(n: Node3D) -> bool: return not n.visible), "only the physical campus appears after school")
 		cut.end(true)
 		check(hidden.all(func(n: Node3D) -> bool: return n.visible), "skipping the gate shot restores exactly the borrowed visibility")
-	check(app.ui._ending_text.text.contains("甲纸上边少了半圆") and app.ui._ending_papers.visible and app.ui._ending_papers._samples == "甲", "the normal ending screen displays the real sheets the player earned")
+	check(app.ui._ending_evidence.text.contains("甲纸上边少了半圆") and app.ui._ending_papers.visible and app.ui._ending_papers._samples == "甲", "the normal ending screen displays the real sheets the player earned")
 	check(not app.ui.hud.visible and not app.ui.touch_controls.visible, "the simulated clock, location, and controls stay off the physical evidence")
 	app.queue_free()
 	await _frames(3)

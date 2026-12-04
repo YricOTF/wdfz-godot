@@ -429,7 +429,7 @@ func _test_whitelist_route(app: GameApp) -> void:
 	check(app.routes().hacked, "the USB drive hacks the whitelist through the real interaction")
 	check(await _press_terminal(app, "admin3"), "E at the admin3 data machine reaches the route rules")
 	check(app.routes().data_synced, "and syncs it")
-	var gate := CampusGeometry.to_scene(null, Vector2(401, 1250))
+	var gate := CampusGeometry.to_scene(null, (CampusGeometry.gate_center(CampusData.campus(), "w") + Vector2(1,2)))
 	app.travel("out", {"position": [gate.x, 0.05, gate.y], "yaw": 0.0, "pitch": 0.0}, false)
 	await _frames(3)
 	check(app.campus().hint("out", app.player.capture_pose()) == "西小门", "the west gate hint appears")

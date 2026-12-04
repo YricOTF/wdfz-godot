@@ -31,7 +31,7 @@ static func base(a: CooperativeActor) -> Dictionary:
 		"patrol_chase": patrol_chase, "choice_open": not a.choice.is_empty(), "inspection_pending": inspection_pending,
 		"inspection_quiet": inspection_pending or inspection_upcoming or float(s.inspection.get("calm", 0)) > 0,
 		"reading_counterfoil": s.seat_card.reading(a.location(), s.active_seconds),
-		"gate_n_map": CampusData.campus().get("gates", {}).get("n", {"x": 514, "y": 95}), "bound_x1": 830.0,
+		"gate_n_map": CampusData.campus()["gates"]["n"], "bound_x1": float(CampusData.campus()["bound_map"]["x1"]),
 		"reaction_window_mul": kid.reaction_window_mul(), "action_cooldown_mul": kid.action_cooldown_mul(), "operation_duration_mul": kid.factor(-0.15),
 		"closed": [], "drain_mul": 1.0, "has_key": a.bag().has("key"), "torch": a.bag().torch_on, "hotwire": a.talent().has("drive"),
 		"enter_cool": a.enter_cool, "tile": CampusGeometry.tile_at(room, w) if room != null else "",

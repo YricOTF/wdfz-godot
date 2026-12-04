@@ -20,12 +20,12 @@ const SAN_ACTS := {
 }
 const FAC_CD := {"Z": 70.0, "C": 90.0, "N": 45.0, "Y": 200.0, "K": 0.0}
 const VEND_POOL := [["snack", 24], ["battery", 18], ["pill", 14], ["seal", 10], ["watch", 7], ["elixir", 6], ["torch", 5], [null, 16]]
-## story.js SPOTS (public ones): id, name, map rect (map units).
+## Entries retain their collection IDs across map revisions.
 const SPOTS := [
-	["guard", "保安岗", 552, 142, 56, 40], ["gate", "北门", 480, 100, 80, 50], ["data", "数据终端", 400, 515, 270, 90],
-	["comp", "机房", 400, 670, 270, 100], ["garage", "车库", 285, 510, 62, 58], ["trash", "垃圾房", 740, 1060, 56, 62],
-	["wall", "东围墙", 790, 400, 40, 500], ["climb", "攀爬点", 572, 210, 36, 165], ["stall", "第三个隔间", 452, 865, 218, 120],
-	["office", "办公室", 400, 515, 270, 90], ["front", "前台", 452, 865, 218, 120], ["portal", "实验台上的草图", -9999, -9999, 1, 1]]
+	["guard", "保安岗", "guard"], ["gate", "北门", "gate"], ["data", "数据终端", "admin"],
+	["comp", "机房", "lab"], ["garage", "车库", "garw"], ["trash", "食堂后勤间", "trash"],
+	["wall", "东围墙", "wall"], ["climb", "攀爬点", "shed"], ["stall", "第三个隔间", "teach"],
+	["office", "办公室", "admin"], ["front", "前台", "teach"], ["portal", "实验台上的草图", ""]]
 const SPOT_ROOM := {"guard": ["guard"], "garw": ["garage"], "trash": ["trash"], "admin": ["data"], "lab": ["comp"]}
 const PORTAL_PARTS := ["coil", "lens", "vial", "battery"]
 const BLUEPRINT_FLOORS := [2, 4, 5]
@@ -53,12 +53,29 @@ var _pending: Dictionary = {}
 var _rooms: Dictionary = {}
 var _outside: Dictionary = {}
 var _items: Dictionary = {}
+var _spot_areas: Dictionary = {}
+var _north_gate := Vector2.INF
+var _east_fence := INF
 
 
 func _init(rooms: Dictionary = {}, outside: Dictionary = {}, campus: Dictionary = {}) -> void:
 	_rooms = rooms
 	_outside = outside
 	_items = campus.get("items", {})
+	var bounds: Dictionary = campus.get("bound_map", {})
+	var north: Dictionary = campus.get("gates", {}).get("n", {})
+	if not north.is_empty(): _north_gate = Vector2(north.x, north.y)
+	if not bounds.is_empty(): _east_fence = float(bounds.x1)
+	for entry: Array in SPOTS:
+		var area := CampusLandmarks.plot_rect(outside, entry[2])
+		if entry[0] == "gate" and not north.is_empty():
+			area = Rect2(Vector2(north.x, north.y) - Vector2(35, 0), Vector2(70, 45))
+		elif entry[0] == "wall" and not bounds.is_empty():
+			var field := CampusLandmarks.plot_rect(outside, "field")
+			var school := CampusLandmarks.plot_rect(outside, "teach")
+			area = Rect2(float(bounds.x1) - 40.0, field.position.y, 40.0, school.end.y - field.position.y)
+		if area.has_area():
+			_spot_areas[entry[0]] = area
 
 
 func module_id() -> StringName:
@@ -216,18 +233,19 @@ func rest_for(room: Variant, ch: String) -> String:
 
 ## Outdoor rest at an old world point (sanActFor in 'out' mode).
 func rest_out(w: Vector2) -> String:
-	var m := w / 2.0
+	var m := w / float(_outside.get("SC", 2.0))
+	var within_field := false
 	for o: Dictionary in _outside.get("objects", []):
 		if not (m.x > float(o["x"]) and m.x < float(o["x"]) + float(o["w"]) and m.y > float(o["y"]) and m.y < float(o["y"]) + float(o["h"])):
 			continue
 		match String(o.get("k", "")):
 			"field", "track":
-				return "run"
+				within_field = true
 			"court":
 				return "shoot"
 			"garden":
 				return "view"
-	return ""
+	return "run" if within_field else ""
 
 
 static func rest_hint(key: String, cooperative: bool = false) -> String:
@@ -605,7 +623,7 @@ func use_item(id: String) -> bool:
 		"map":
 			for k: String in ["guard", "garage", "trash", "wall"]:
 				spots[k] = true
-			_say("我：平面图上有几个地方被反复描过：保安岗、车库、垃圾房、东围墙。")
+			_say("我：平面图上有几个地方被反复描过：保安岗、车库、食堂后勤间、东围墙。")
 			_emit("map")
 			return true
 		"memo":
@@ -646,9 +664,10 @@ func _compass() -> void:
 	elif scene == "out":
 		var bd := INF
 		for sp: Array in SPOTS:
-			if spots.has(sp[0]):
+			if spots.has(sp[0]) or not _spot_areas.has(sp[0]):
 				continue
-			var p := Vector2((float(sp[2]) + float(sp[4]) / 2.0) * 2.0, (float(sp[3]) + float(sp[5]) / 2.0) * 2.0)
+			var area: Rect2 = _spot_areas[sp[0]]
+			var p := area.get_center() * float(_outside["SC"])
 			var d := p.distance_squared_to(me)
 			if d < bd:
 				bd = d
@@ -670,11 +689,10 @@ func spot_tick() -> void:
 	var scene := String(_c.get("scene", ""))
 	if scene == "out":
 		var m := Vector2(float(_c.get("x", 0.0)), float(_c.get("y", 0.0))) / 2.0
-		for sp: Array in SPOTS:
-			if sp[0] == "stall" or spots.has(sp[0]):
-				continue
-			if m.x > float(sp[2]) and m.x < float(sp[2]) + float(sp[4]) and m.y > float(sp[3]) and m.y < float(sp[3]) + float(sp[5]):
-				spots[sp[0]] = true
+		for id: String in _spot_areas:
+			var area: Rect2 = _spot_areas[id]
+			if area.grow(1.0).has_point(m):
+				spots[id] = true
 	elif _rooms.has(scene):
 		var host := String(_rooms[scene].get("host", ""))
 		for id: String in SPOT_ROOM.get(host, []):
@@ -706,14 +724,15 @@ func _trap_where(route: String) -> String:
 	var m := Vector2(float(_c.get("x", 0.0)), float(_c.get("y", 0.0))) / 2.0
 	var out := scene == "out"
 	if route == "trap_out":
-		var gn: Dictionary = _c.get("gate_n_map", {"x": 514, "y": 95})
-		return "" if out and m.distance_to(Vector2(float(gn["x"]), float(gn["y"]))) < 60.0 else "我：正门在北边。要走，得先走到北门的闸机前面。"
+		var gate := _north_gate
+		if _c.has("gate_n_map"):
+			var gn: Dictionary = _c["gate_n_map"]
+			gate = Vector2(gn["x"], gn["y"])
+		return "" if out and m.distance_to(gate) < 60.0 else "我：正门在北边。要走，得先走到北门的闸机前面。"
 	if route == "trap_wall":
-		for sp: Array in SPOTS:
-			if sp[0] == "climb":
-				var inside: bool = m.x > float(sp[2]) - 20.0 and m.x < float(sp[2]) + float(sp[4]) + 20.0 and m.y > float(sp[3]) - 20.0 and m.y < float(sp[3]) + float(sp[5]) + 20.0
-				return "" if out and inside else "我：得先到车棚后面那段矮墙（攀爬点）去。"
-	return "" if out and m.x > float(_c.get("bound_x1", 830.0)) - 70.0 else "我：得先走到东边的围墙底下。"
+		var shed: Rect2 = _spot_areas.get("climb", Rect2())
+		return "" if out and shed.has_area() and shed.grow(20.0).has_point(m) else "我：得先到车棚后面那段矮墙（攀爬点）去。"
+	return "" if out and m.x > float(_c.get("bound_x1", _east_fence)) - 70.0 else "我：得先走到东边的围墙底下。"
 
 
 func _choose_idea(id: String) -> void:

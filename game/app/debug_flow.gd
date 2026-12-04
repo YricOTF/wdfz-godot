@@ -1,7 +1,7 @@
 class_name DebugFlow
 extends Node
 ## dev.js boundary: transient tools, never a saved game module. UI only sends commands.
-const POI := [["北门",514,115],["西小门",214,624],["南门",386,1276],["大操场",344,350],["花园雕塑",535,1020],["车库入口",485,163],["宿舍区",420,1160],["食堂西门",530,1160],["教学楼前",561,995],["东干道",704,600],["东围墙",800,700],["垃圾房",768,1134]]
+const POI := [["北门","northgate"],["西小门","westgate"],["栖园门","southgate"],["环形跑道","playground"],["高台花园","garden"],["车库人行入口","garw"],["宿舍区","dormN"],["食堂西门","canteen"],["教学楼前","teach"],["东侧环路","eastroad"],["东围墙","eastwall"],["食堂后勤间","trash"]]
 var app: GameApp
 var fast := false
 var god := false
@@ -373,8 +373,10 @@ func _command(id: String, args: Dictionary = {}) -> String:
 			if i<0 or i>=POI.size(): return report("请选择室外地点。")
 			dirty()
 			prepare_teleport()
-			var p:=CampusGeometry.to_scene(null,Vector2(POI[i][1],POI[i][2])*2.0)
-			var why:=app.travel("out",{"position":[p.x,0,p.y],"yaw":CampusGeometry.yaw_from_ang(PI/2),"pitch":0},false)
+			var outside := CampusData.layout("out")
+			var p := CampusLandmarks.point(outside, CampusData.campus(), POI[i][1])
+			var height := CampusGeometry.outdoor_height(outside, p) + .05
+			var why:=app.travel("out",{"position":[p.x,height,p.y],"yaw":CampusGeometry.yaw_from_ang(PI/2),"pitch":0},false)
 			return report("传送至 "+POI[i][0] if why=="" else why)
 		"anomaly":
 			var key:=String(args.get("id",""))

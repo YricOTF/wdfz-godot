@@ -255,7 +255,7 @@ func gate_at(w: Vector2) -> String:
 
 
 static func gate_name(key: String) -> String:
-	return {"n": "校门", "w": "西小门", "s": "南门"}.get(key, "")
+	return {"n": "校门", "w": "西小门", "s": "栖园门"}.get(key, "")
 
 
 func west_gate_center() -> Vector2:
@@ -268,7 +268,7 @@ func use_gate(key: String, day: int, paper: RollcallCard = null) -> void:
 			_say("我：北门的闸机屏幕上显示：「查无此人」。门外的路上没有车，也没有声音，一直延伸到雾里。")
 			_clue("gaten", day)
 		"s":
-			_say("我：南门锁着，锁上全是锈。门缝外面——是另一个南门。")
+			_say("我：栖园门锁着，锁上全是锈。门缝外面也挂着一块栖园门的牌子。")
 		"w":
 			var electronic := hacked and data_synced
 			if paper != null:

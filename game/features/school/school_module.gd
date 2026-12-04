@@ -23,7 +23,7 @@ const TT_SEAT := {
 	3: "我：我还没开口，已经听见自己的声音应了一声。我摸了摸喉咙。",
 	4: "我：我把手从桌上拿开，窗里映出的袖口还趴着。老师朝那截袖口点了点头。",
 }
-const FIELD_IDS := ["field", "court2", "track", "bad2", "bad3"]
+const FIELD_IDS := ["field", "courtA", "courtB", "courtC", "court2", "courtEast", "bad2", "bad3"]
 const START_TSEC := 700.0
 signal sanity_lost
 ## inspection.js INSPECT_CONFIG.
@@ -593,7 +593,7 @@ func _rule_there(nw: String, world_id: String, w: Vector2) -> bool:
 const DANGER_RATE := {"garage": 0.55, "trash": 0.40, "night": 0.30, "tunnel": 0.60}
 const DANGER_LINE := {
 	"garage": "我：车库里没有灯。只有最里面那盏在闪——闪的节奏，像有人在开关。",
-	"trash": "我：垃圾房的味道不对。太干净了。像刚刚被人舔过一遍。",
+	"trash": "我：食堂后勤间的味道不对。太干净了。像刚刚被人舔过一遍。",
 	"tunnel": "我：不想靠近。脚下的黑色黏液像是在呼吸。",
 	"night": "我：熄灯了。外面的路灯还亮着，可是它们照不到地面。这种时候还在外面走，是要被记下来的。"}
 var danger_seen: Dictionary = {}

@@ -1842,7 +1842,7 @@ func _can_stand_point(w: Vector2) -> bool:
 		return true
 	var s := CampusGeometry.to_scene(null, w)
 	var query := PhysicsPointQueryParameters3D.new()
-	query.position = Vector3(s.x, 1.0, s.y)
+	query.position = Vector3(s.x, CampusGeometry.outdoor_height(CampusData.layout("out"), s) + 1.0, s.y)
 	query.collision_mask = 1
 	return world.get_world_3d().direct_space_state.intersect_point(query, 1).is_empty()
 
@@ -4999,20 +4999,9 @@ func _apply_body_events() -> void:
 func _land_outside(room_id: String, side: int) -> void:
 	var r: Variant = campus().room(room_id)
 	var host := String(r.get("host", "")) if r != null else ""
-	var target := Vector2(1000, 1000)
-	for o: Dictionary in CampusData.layout("out")["objects"]:
-		if o["id"] == host:
-			var cx := (float(o["x"]) + float(o["w"]) / 2.0) * 2.0
-			var cy := (float(o["y"]) + float(o["h"]) / 2.0) * 2.0
-			var off := (float(o["w"]) / 2.0 + 5.0) * 2.0 * float(side if side != 0 else 1)
-			target = Vector2(cx + off, cy)
-			for k in 12:
-				var tp := Vector2(cx + off + float(k % 3 - 1) * 6.0, cy + (floor(k / 3.0) - 1.5) * 10.0)
-				if _can_stand(tp, null, 0.0):
-					target = tp
-					break
-	var s := CampusGeometry.to_scene(null, target)
-	travel("out", {"position": [s.x, 0.05, s.y], "yaw": player.capture_pose()["yaw"], "pitch": 0.0}, false)
+	var landing := CampusLandmarks.bridge_landing(CampusData.layout("out"), CampusData.patrol_nav(), host, side)
+	if landing.is_finite():
+		travel("out", {"position": [landing.x, landing.y, landing.z], "yaw": player.capture_pose()["yaw"], "pitch": 0.0}, false)
 
 
 # ---- the fake-normal day and the escape ideas ----
@@ -5087,7 +5076,7 @@ func _route_hint(route: String) -> void:
 				_apply_route_events(r)
 	elif route == "trash":
 		if session.world_id != "trash1":
-			ui.show_notice("我：得先进垃圾房。")
+			ui.show_notice("我：得先进食堂后勤间。")
 		else:
 			r.use_trash("trash1", school().day)
 			_apply_route_events(r)
@@ -5233,15 +5222,13 @@ var _crowd_nodes: DepartingCrowd
 func _broadcast_context() -> Dictionary:
 	var ctx := _facility_context()
 	var weird := anomaly()
-	var gates: Dictionary = CampusData.campus().get("gates", {})
-	var gn: Dictionary = gates.get("n", {"x": 514, "y": 95})
 	var scare := dread()
 	ctx.merge({"dread_ok": scare != null and not bool(_dread_context()["busy"]) and scare.allow(1),
 		"operation_duration_mul": wuda_kid().factor(-0.15),
 		"day": school().day, "diff": story().diff, "dead": story().dead, "hiding": player.hiding, "night": SchoolClock.is_night(school().tsec),
 		"anomaly_active": weird != null and weird.is_active(), "anomaly_id": weird.active_id() if weird != null else "",
 		"inspection_pending": school().inspection_pending(), "inspection_quiet": school().inspection_pending(),
-		"gate_n": Vector2(float(gn["x"]) * 2.0, float(gn["y"]) * 2.0),
+		"gate_n": CampusGeometry.gate_center(CampusData.campus(), "n"),
 		"piano_closed": days() != null and days().closed("piano", school().day, school().tsec)}, true)
 	return ctx
 
@@ -5531,9 +5518,7 @@ func _play_car_intro() -> void:
 
 
 func _enter_drive() -> void:
-	var gates: Dictionary = CampusData.campus().get("gates", {})
-	var gn: Dictionary = gates.get("n", {"x": 514, "y": 95})
-	var at := CampusGeometry.to_scene(null, Vector2(float(gn["x"]) * 2.0, (float(gn["y"]) + 40.0) * 2.0))
+	var at := CampusGeometry.to_scene(null, CampusGeometry.gate_center(CampusData.campus(), "n") + Vector2(0, 80))
 	# Older chase saves stored the player body on the detached road at Y=400.
 	if session.world_id != "out" or player.position.y > 100.0:
 		travel("out", {"position": [at.x, 0.05, at.y], "yaw": CampusGeometry.yaw_from_ang(-PI * 0.5), "pitch": 0.0}, false)

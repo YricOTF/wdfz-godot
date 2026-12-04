@@ -751,7 +751,14 @@ static func surface(scene: String, on_spiral: bool, w: Vector2, out_objects: Arr
 			return "court"
 		if o["k"] == "track":
 			hit = "track"
-		elif (o["k"] == "field" or o["k"] == "garden") and hit == "road":
+		elif o["k"] == "field" and o.get("id") == "field":
+			# The exported athletics field has four running lanes around rounded corners.
+			var half := Vector2(o["w"], o["h"]) * 0.5
+			var local := ((m - Vector2(o["x"], o["y"]) - half).abs() - half) * (sc * CampusGeometry.U2M)
+			var corner := local + Vector2(6.0, 6.0)
+			var edge := corner.max(Vector2.ZERO).length() + minf(maxf(corner.x, corner.y), 0.0) - 6.0
+			if edge <= 0.0: hit = "track" if edge >= -4.1 else "grass"
+		elif o["k"] in ["field", "garden", "lawn"] and hit == "road":
 			hit = "grass"
 	return hit
 

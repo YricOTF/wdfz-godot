@@ -716,22 +716,9 @@ func apply_event(a: CooperativeActor, source: String, e: Dictionary) -> void:
 		"land":
 			var outside := CampusData.layout("out")
 			var room: Dictionary = CampusData.rooms()[e["room"]]
-			var target := Vector2(1000, 1000)
-			for object: Dictionary in outside["objects"]:
-				if object["id"] != room.get("host"): continue
-				var side := int(e["side"])
-				var cx := (float(object["x"]) + float(object["w"]) / 2.0) * 2.0
-				var cy := (float(object["y"]) + float(object["h"]) / 2.0) * 2.0
-				var offset := (float(object["w"]) / 2.0 + 5.0) * 2.0 * (side if side != 0 else 1)
-				target = Vector2(cx + offset, cy)
-				for k in 12:
-					var p := Vector2(cx + offset + float(k % 3 - 1) * 6.0, cy + (floor(k / 3.0) - 1.5) * 10.0)
-					var cell := sim.patrol.main.nav.cell("out", PatrolNav.point("out", p.x, p.y))
-					if sim.patrol.main.nav.is_free("out", cell.x, cell.y):
-						target = p
-						break
-			var at := CampusGeometry.to_scene(null, target)
-			sim.travel(a, "out", {"position": [at.x, 0.05, at.y], "yaw": a.pose["yaw"], "pitch": 0.0})
+			var landing := CampusLandmarks.bridge_landing(outside, sim.patrol.main.nav, room.get("host", ""), int(e["side"]))
+			if landing.is_finite():
+				sim.travel(a, "out", {"position": [landing.x, landing.y, landing.z], "yaw": a.pose["yaw"], "pitch": 0.0})
 		"choice": _choice(a, source, e)
 		"kill": kill(a, String(e.get("msg", e.get("text", ""))), String(e["fx"]), String(e["source"]))
 		"save": sim.checkpoint_requested.emit()
