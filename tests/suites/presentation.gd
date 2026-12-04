@@ -640,6 +640,7 @@ func test_ending_direction() -> void:
 	stage.add_child(ui)
 	var player: PlayerController = preload("res://game/presentation/actors/player.tscn").instantiate()
 	stage.add_child(player)
+	_check_four_stage_endings(stage,world,player,ui)
 	for id: String in RealityWake.ROUTES:
 		var cut := EndingCut.new()
 		stage.add_child(cut)
@@ -704,3 +705,37 @@ func test_ending_direction() -> void:
 	playback.cancel()
 	stage.queue_free()
 	await _frames(2)
+
+
+func _check_four_stage_endings(stage: Node3D, world: CampusWorld, player: PlayerController, ui: GameUI) -> void:
+	for id: String in ["knife","inception"]:
+		var cut := EndingCut.new()
+		stage.add_child(cut)
+		var completed: Array[bool] = []
+		cut.finished.connect(func(skipped: bool) -> void: completed.append(skipped))
+		cut.begin(id,world,CampusData.campus(),player,ui,Callable(),{"card_backdrop":true})
+		var seconds := 16 if id == "knife" else 20
+		for i in seconds*20-1: cut.tick(.05)
+		check(completed.is_empty() and cut.on and cut.cam.current and not world.visible, "the four-stage film keeps its local camera until its last frame: " + id)
+		var last_angle := 0.0
+		if id == "knife":
+			check(cut._events.has("class_bell") and is_equal_approx(cut._knife.clock.rotation.z,-TAU*14.0/60.0), "the class bell precedes the closing backwards second")
+		else:
+			last_angle = cut._inception.top_d.rotation.y
+		cut.tick(.051)
+		cut.tick(.05)
+		check(completed == [false] and not cut.on and player.camera.current and world.visible, "normal completion restores the world and camera exactly once: " + id)
+		if id == "inception":
+			var card := RoutesModule.card(id)
+			ui.show_ending(card.title,card.tag,card.lines,"",PackedStringArray(),"",id)
+			ui._start_card_top()
+			var desk := ui._card_top
+			var last := InceptionScene.frame(1)
+			check(desk.top_b == null and is_equal_approx(ui._card_cam.fov,player.camera.fov) and ui._card_cam.position.distance_to(last["from"]) < .00001
+				and absf(angle_difference(desk.top_d.rotation.y,last_angle)) < .00001,
+				"the result card holds the last shot and continues the actual top without building unused stages")
+			ui._type_ending(.25)
+			check(absf(angle_difference(desk.top_d.rotation.y,last_angle+float(last["spin_d"])*.25)) < .00001,
+				"the top continues at its last angular speed under the card")
+			ui.hide_ending()
+		cut.free()

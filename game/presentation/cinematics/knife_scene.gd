@@ -7,12 +7,22 @@ var blade: MeshInstance3D
 var hand: Node3D
 var clock: Node3D
 var writing: Array[MeshInstance3D] = []
+var _stroke_starts: Array[Vector3] = []
+var _fingertip_offset := 0.0
 var form: Node3D
 var stamp: MeshInstance3D
 var last_stage := -1
 
 
 static func frame(k: float) -> Dictionary:
+	var shot := reference_frame(k)
+	if shot["stage"] == 0:
+		# Animate the lowest fingertip. The player's crown is 10 cm above the 1.50 m eye.
+		shot["hand_y"] = lerpf(1.835,1.65,smoothstep(0,1.05,k*16.0))
+	return shot
+
+
+static func reference_frame(k: float) -> Dictionary:
 	var t:=k*16
 	var s:=0 if t<3 else (1 if t<7 else (2 if t<11 else 3))
 	var from: Vector3
@@ -23,7 +33,7 @@ static func frame(k: float) -> Dictionary:
 			from=Vector3(0,1.5,.15)
 			to=Vector3(.05,1.25,-1)
 			out["blade_y"]=1.12+.1*minf(1,t/1.2)
-			out["hand_y"]=lerpf(1.93,1.745,smoothstep(0,1.05,t))
+			out["hand_y"]=1.85+.04*maxf(0,t-1.5)
 		1:
 			from=Vector3(40,1.45,.6)
 			to=Vector3(40,1.25,-.6)
@@ -99,11 +109,15 @@ func begin() -> void:
 		_person(stages[i],Vector3(0,0,-1.2 if i==0 else -1.1))
 	blade=_box(stages[0],Vector3(.02,.16,.012),"#c9ced2",Vector3(.12,1.2,-.55))
 	_box(stages[0],Vector3(.03,.1,.02),"#2a2522",Vector3(.12,1.08,-.55))
-	hand=HorrorKit.hand({"tone":"wax","arm":.24,"long":1.03})
+	hand=HorrorKit.hand({"tone":"wax","arm":.24,"long":1.03,"glow":.32})
 	stages[0].add_child(hand)
-	hand.position = Vector3(0,1.93,-.34)
-	hand.rotation.x = -.17
+	hand.position = Vector3(.12,0,-.43)
+	hand.rotation = Vector3(-.17,.52,.18)
 	HorrorKit.pose_hand(hand,.26,.14)
+	for chain: Array in HorrorKit.hand_joints(hand):
+		var phalanx := (chain.back() as Node3D).get_node("Bone") as MeshInstance3D
+		var tip := phalanx.to_global(Vector3(0,0,phalanx.get_aabb().position.z))
+		_fingertip_offset = minf(_fingertip_offset, stages[0].to_local(tip).y)
 	_box(stages[1],Vector3(.22,.3,.03),"#dfe8ea",Vector3(-.25,1.25,-.6),.35)
 	_box(stages[1],Vector3(.02,.16,.012),"#c9ced2",Vector3(-.25,1.25,-.6))
 	form=_form(stages[1],["管制刀具登记","姓名：（已填好）","班级：高二（二）班","处理："],Vector2(.42,.56),Vector3(.22,1.2,-.55))
@@ -116,7 +130,7 @@ func begin() -> void:
 	_box(c,Vector3(.78,1.76,.03),"#7d8482",Vector3(1,.9,-1.83))
 	stamp=_box(c,Vector3(.08,.08,.08),"#a02424",Vector3(0,1.35,-.6))
 	var sheet := _form(c,["管制刀具登记","处理："],Vector2(.42,.3),Vector3(0,1.1,-.6))
-	sheet.rotation.x=-.75
+	sheet.rotation.x=-1.2
 	_write_strokes(sheet)
 	var d:=stages[3]
 	_box(d,Vector3(8,.05,8),"#3c3a35",Vector3.ZERO)
@@ -126,7 +140,8 @@ func begin() -> void:
 	_box(d,Vector3(.3,.03,.4),"#3f6c8c",Vector3(.1,.8,.02))
 	_form(d,["姓名：　　　","留校"],Vector2(.3,.2),Vector3(-.22,.787,.05)).rotation.x=-PI/2
 	_box(d,Vector3(2.4,1.2,.05),"#9fb3bd",Vector3(1.5,1.7,-2.94))
-	clock = RealityWake.wall_clock(d,Vector3(0,1.73,-2.89))
+	clock = RealityWake.wall_clock(d,Vector3(-.66,1.12,-2.89))
+	clock.get_parent_node_3d().scale = Vector3.ONE * 1.65
 
 
 func _write_strokes(form_node: Node3D) -> void:
@@ -144,13 +159,14 @@ func _write_strokes(form_node: Node3D) -> void:
 			var pen := _box(form_node,Vector3(a.distance_to(b),.0023,.0018),"#563d38",(a+b)*.5)
 			pen.rotation.z = atan2(b.y-a.y,b.x-a.x)
 			writing.append(pen)
+			_stroke_starts.append(a)
 
 
 func apply(k: float, camera: Camera3D) -> Dictionary:
 	var f:=frame(k)
 	for i in stages.size(): stages[i].visible=i==int(f["stage"])
 	if f.has("blade_y"): blade.position.y=f["blade_y"]
-	if f.has("hand_y"): hand.position.y=f["hand_y"]
+	if f.has("hand_y"): hand.position.y=f["hand_y"]-_fingertip_offset
 	if f.has("form_x"): form.position.x=f["form_x"]
 	if f.has("stamp_y"): stamp.position.y=f["stamp_y"]
 	var t := k*16
@@ -158,11 +174,9 @@ func apply(k: float, camera: Camera3D) -> Dictionary:
 		var part := clampf((t-7.65)*writing.size()/1.8-i,0,1)
 		writing[i].visible = part > 0
 		writing[i].scale.x = maxf(.001,part)
-	clock.rotation.z = -TAU*(14.0 if t>=15.04 else 15.0)/60.0
-	if t > 13.9:
-		var clue := smoothstep(13.9,14.94,t)
-		f["from"] = (f["from"] as Vector3).lerp(Vector3(120,1.64,-1.8),clue)
-		f["to"] = (f["to"] as Vector3).lerp(Vector3(120,1.73,-2.89),clue)
+		writing[i].position = _stroke_starts[i] + writing[i].basis.x * (writing[i].mesh as BoxMesh).size.x * .5
+	var second := 14 if t >= 15.04 else 12 + clampi(floori(t-11.0),0,3)
+	clock.rotation.z = -TAU*second/60.0
 	camera.global_position=f["from"]
 	camera.look_at(f["to"],Vector3.UP)
 	if last_stage!=int(f["stage"]):

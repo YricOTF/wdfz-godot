@@ -444,6 +444,7 @@ func _apply(kk: float) -> void:
 		return
 	if kind=="knife":
 		var frame := _knife.apply(kk,cam)
+		if seconds >= 11.0: _cue("class_bell","event.bellStart")
 		_ui.cut_fade(frame["fade"])
 		if frame.has("caption"): _ui.cut_caption(frame["caption"])
 		return
@@ -576,6 +577,8 @@ func tick(delta: float) -> void:
 
 func end(skipped: bool) -> void:
 	if not on: return
+	if kind == "inception" and _keep_frame:
+		_ui.remember_card_top(_inception.top_d.rotation.y,cam.fov)
 	if _keep_frame and not _saved_frame and DisplayServer.get_name() != "headless":
 		# Even a skipped film leaves its own last shot under the card. Render once before
 		# restoring the gameplay camera; no delayed callback may cross a run boundary.

@@ -51,11 +51,41 @@ func test_reference() -> void:
 				if event["kind"] in ["wake","ending"]: here=false
 				elif event["kind"]=="loop": cell=InceptionModule.START
 			check(same_json(_without_random(inc),_state(step["state"])) and absf(inc.eye_drop()+float(step["eye"]))<.00001,"original fall/exit branch and camera drop: "+spec["id"])
+	var scene := InceptionScene.new()
+	root.add_child(scene)
+	var camera := Camera3D.new()
+	scene.add_child(camera)
+	scene.begin()
 	for f: Dictionary in reference["frames"]:
-		var actual:=InceptionScene.frame(f["k"])
-		var look: Array=f["view"]
-		check(actual["stage"]==f["stage"] and absf(actual["fade"]-f["fade"])<.00001 and
-			actual["from"].distance_to(Vector3(look[0],look[1],look[2]))<.00001 and actual["to"].distance_to(Vector3(look[3],look[4],look[5]))<.00001,"original dream cinematic stage/camera/fade at %.4f" % f["k"])
+		var actual := scene.apply(f["k"],camera,.05)
+		var look: Array = f["view"]
+		var eye := Vector3(look[0],look[1],look[2])
+		var target := Vector3(look[3],look[4],look[5])
+		var original := InceptionScene.reference_frame(f["k"])
+		check(original["stage"] == f["stage"] and absf(original["fade"]-f["fade"]) < .00001
+			and original["from"].distance_to(eye) < .00001 and original["to"].distance_to(target) < .00001,
+			"original dream cinematic stage/camera/fade at %.4f" % f["k"])
+		if f["stage"] == 2:
+			# Only the first .47 m up and .26 m forward follow the shared wake curve.
+			var elapsed := float(f["k"])*20.0-9.0
+			var rise := RealityWake.lift(elapsed)
+			eye.y = .70+.47*rise+.13*elapsed/6.0
+			eye.z = -1.60+.26*rise+.14*elapsed/6.0
+		check(actual["stage"] == f["stage"] and is_equal_approx(actual["fade"],f["fade"])
+			and camera.global_position.distance_to(eye) < .00001 and actual["to"].distance_to(target) < .00001
+			and (-camera.global_basis.z).distance_to(eye.direction_to(target)) < .00001,
+			"dream camera, cuts and fades retain the reference with the dormitory wake lift at %.4f" % f["k"])
+		var b := Basis.from_euler(Vector3(f["topB"][0],f["topB"][1],f["topB"][2]))
+		var d := Basis.from_euler(Vector3(f["topD"][0],f["topD"][1],f["topD"][2]))
+		var props_match := scene.top_b.basis.x.distance_to(b.x) < .001 and scene.top_b.basis.z.distance_to(b.z) < .001
+		props_match = props_match and scene.top_d.basis.x.distance_to(d.x) < .001 and scene.top_d.basis.z.distance_to(d.z) < .001
+		if f["stage"] == 1:
+			props_match = props_match and scene.window_b.material_override.albedo_color.is_equal_approx(Color.hex((int(f["window"])<<8)|255))
+		if f["stage"] == 3:
+			props_match = props_match and scene.finger.position.distance_to(Vector3(f["finger"][0],.83,f["finger"][2])) < .00001
+		check(props_match and scene.stages.filter(func(s: Node3D) -> bool: return s.visible) == [scene.stages[int(f["stage"])]],
+			"original dream stage visibility, window, moving finger and both tops at %.4f" % f["k"])
+	scene.free()
 	var ach:=AchievementsModule.new()
 	ach.reset()
 	check(ach.fact({"kind":"ending","id":"inception"}).has("h.inception") and ach.points()==60,"dream success unlocks the original hidden sixty-point achievement")
@@ -250,16 +280,6 @@ func test_app() -> void:
 	check(not app.story().dead,"dream completion precedes normal SAN/death settlement, as in the original update loop")
 	if DisplayServer.get_name()!="headless":
 		check(is_instance_valid(app._ending_cut) and app._ending_cut.kind=="inception","native success starts the twenty-second dream cinematic")
-		var scene:=app._ending_cut._inception
-		var camera: Camera3D=app._ending_cut.cam
-		scene.top_b.rotation=Vector3.ZERO
-		scene.top_d.rotation=Vector3.ZERO
-		for f: Dictionary in _reference()["frames"]:
-			scene.apply(f["k"],camera,.05)
-			# Node3D normalizes Euler angles. Compare the orientation, not accumulated full turns.
-			var b:=Basis.from_euler(Vector3(f["topB"][0],f["topB"][1],f["topB"][2]))
-			var d:=Basis.from_euler(Vector3(f["topD"][0],f["topD"][1],f["topD"][2]))
-			check(scene.top_b.basis.x.distance_to(b.x)<.001 and scene.top_b.basis.z.distance_to(b.z)<.001 and scene.top_d.basis.x.distance_to(d.x)<.001 and scene.top_d.basis.z.distance_to(d.z)<.001,"native top animation matches original rotations at %.4f" % f["k"])
 		await _skip_cut(app)
 	check(app.ui.ending_panel.visible and app.achievements().unlocked.has("h.inception"),"ending card and hidden achievement survive the cut")
 	app.return_to_menu()

@@ -2648,6 +2648,8 @@ var _ending_meta: Label
 var _ending_backdrop: TextureRect
 var _card_texture: Texture2D
 var _card_memory := ""
+var _card_top_angle := 0.0
+var _card_top_fov := 72.0
 var _ending_elapsed := 0.0
 var _ending_tag_text := ""
 var _card_film: SubViewport
@@ -2839,19 +2841,25 @@ func set_card_frame(id: String, texture: Texture2D) -> void:
 	_card_texture = texture
 
 
+func remember_card_top(angle: float, fov: float) -> void:
+	_card_top_angle = angle
+	_card_top_fov = fov
+
+
 func _start_card_top() -> void:
 	if is_instance_valid(_card_film): return
 	_card_film = SubViewport.new()
-	_card_film.size = Vector2i(640,360)
+	var view := get_viewport().get_visible_rect().size
+	_card_film.size = Vector2i((view * (640.0 / maxf(1.0,maxf(view.x,view.y)))).round()).max(Vector2i.ONE)
 	_card_film.own_world_3d = true
 	_card_film.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	_ending_backdrop.add_child(_card_film)
 	_card_cam = Camera3D.new()
+	_card_cam.fov = _card_top_fov
 	_card_film.add_child(_card_cam)
 	_card_top = InceptionScene.new()
 	_card_film.add_child(_card_top)
-	_card_top.begin()
-	_card_top.apply(.94,_card_cam,0)
+	_card_top.begin_card(_card_cam,_card_top_angle)
 	_ending_backdrop.texture = _card_film.get_texture()
 
 
@@ -2863,7 +2871,7 @@ func _type_ending(delta: float) -> void:
 	_ending_text.visible_characters = mini(typed,n)
 	_ending_evidence.visible_characters = clampi(typed-n,0,extra)
 	if _ending_elapsed >= (n+extra)*.035+.5: _ending_tag.text = _ending_tag_text
-	if is_instance_valid(_card_top): _card_top.apply(.94,_card_cam,delta)
+	if is_instance_valid(_card_top): _card_top.turn_card_top(delta)
 
 
 func _handle_ending_input(event: InputEvent) -> void:
@@ -2885,6 +2893,8 @@ func hide_ending() -> void:
 		_ending_backdrop.hide()
 		_ending_backdrop.texture = null
 	_card_memory = ""
+	_card_top_angle = 0.0
+	_card_top_fov = 72.0
 	_card_texture = null
 	if ending_panel != null:
 		ending_panel.visible = false
