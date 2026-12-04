@@ -10,6 +10,7 @@ var cached: Dictionary = {}
 var builds := 0
 var hits := 0
 var allow_headless := false
+var main_thread_geometry := OS.get_name() == "Android" or DisplayServer.get_name() == "headless"
 var _queue: Array[Dictionary] = []
 var _worker: Thread
 var _job: Dictionary = {}
@@ -128,8 +129,8 @@ func poll() -> void:
 			_job["source"] = source.duplicate()
 			for occluder: Node in (_job["source"] as Node).find_children("*", "OccluderInstance3D", true, false):
 				occluder.free()
-	if DisplayServer.get_name() == "headless":
-		# Dummy mesh storage is not thread-safe. Tests exercise the same queue/adoption synchronously.
+	if main_thread_geometry:
+		# These jobs build render nodes and modify mesh buffers, including previews.
 		_accept(_build(_job))
 		_job = {}
 	else:

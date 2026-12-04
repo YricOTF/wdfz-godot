@@ -282,7 +282,6 @@ func _step(dt: float) -> void:
 
 
 func spawn(world: String) -> Dictionary:
-	if world == "out": return {"position": [120.0, 0.05, 222.0], "yaw": 0.0, "pitch": 0.0}
 	return campus().default_spawn(world)
 
 

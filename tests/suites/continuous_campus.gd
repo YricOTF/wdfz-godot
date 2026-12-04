@@ -166,6 +166,12 @@ func _check_garage_entrance(space: CampusSpace) -> void:
 	var street := space.frame("out").origin.y
 	var physics := root.world_3d.direct_space_state
 	var model := Node3D.new()
+	var kiosk := MeshInstance3D.new()
+	var front := BoxMesh.new()
+	front.size = Vector3(5, 3, .16)
+	kiosk.mesh = front
+	kiosk.position = shaft * Vector3(0, street - shaft.origin.y + 1.5, .22)
+	model.add_child(kiosk)
 	var paving := MeshInstance3D.new()
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(12, 24)
@@ -173,6 +179,15 @@ func _check_garage_entrance(space: CampusSpace) -> void:
 	paving.position = Vector3(shaft.origin.x, street, shaft.origin.z)
 	model.add_child(paving)
 	CampusShell.partition(model, space)
+	var visual := VisualGround.new()
+	for height: float in [.6, 1.55, 2.15, 2.6]:
+		for x: float in [0.0, 1.22]:
+			var start := shaft * Vector3(x, street - shaft.origin.y + height, -.4)
+			var end := shaft * Vector3(x, street - shaft.origin.y + height, .8)
+			var blocked := false
+			for piece: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+				if is_finite(visual._hit(piece.mesh, CampusShell._transform(piece, model), start, end)): blocked = true
+			check(blocked == (height > StairLining.CLEAR_HEIGHT), "upper garage landing is visibly open under the kiosk header at %s/%s" % [x, height])
 	var visible_paving := paving.mesh.generate_triangle_mesh()
 	var edges: Array[Vector2] = [Vector2(-1.6, -2.05), Vector2(1.6, -2.05), Vector2(0, -3.15)]
 	for z: float in [-0.7, 3.4, 7.05]:
@@ -499,6 +514,7 @@ func test_nearby_visuals() -> void:
 	app.router.school_ids()
 	var school := app.router.resident
 	school.nearby_visuals = true
+	school.mobile_streaming = true
 	school.prepare("teach1", false)
 	school.warm_entry_models(PackedStringArray(["teach1"]))
 	school._staging = school._make("teach1")
@@ -511,7 +527,7 @@ func test_nearby_visuals() -> void:
 	for world: CampusWorld in school.regions.values():
 		check(world.has_node("Collision"), "a cold Android room keeps its physical floor: " + world.scene_id)
 		if world.geometry_ready: models += 1
-	check(school.regions.size() == 40 and models < 12 and school.regions.out.geometry_ready and school.regions.teach1.geometry_ready, "mobile entry loads just the nearby models and all 40 regions share physics")
+	check(school.regions.size() == 40 and models <= 6 and school.regions.out.geometry_ready and school.regions.teach1.geometry_ready, "mobile entry loads the spawn, permanent models and at most two connected neighbours with all 40 collision regions")
 	var lab: CampusWorld = school.regions.lab4
 	var body := lab.get_node("Collision")
 	var door: String = lab.door_keys()[0]
@@ -541,6 +557,31 @@ func test_nearby_visuals() -> void:
 	until = Time.get_ticks_msec() + 8000
 	while lab.geometry_ready and Time.get_ticks_msec() < until: await _frames(1)
 	check(not lab.has_node("Model") and lab.get_node("Collision") == body and lab.visual_ground._nodes.is_empty(), "distant models are released in bounded steps while physics remains")
+	var pose := app.campus().default_spawn("out")
+	app.travel("out", pose, false)
+	app.items().add("battery")
+	app.save_game(true)
+	app.return_to_menu()
+	await _frames(2)
+	app._load_save_result({"data": {"world_id": "out", "player": pose}}, true)
+	check(not app.starting() and not is_instance_valid(app.router.resident), "an invalid Continue save stays at the menu before allocating the campus")
+	app.router.school_ids()
+	school = app.router.resident
+	school.mobile_streaming = true
+	app.ui.load_requested.emit()
+	await _until_started(app)
+	check(app.session != null and app.session.world_id == "out" and app.items().has("battery"), "the menu restores an outdoor save and its inventory")
+	var occupied := school.prepare("lab4")
+	app.travel("lab4", CampusData.rules().default_spawn("lab4"), false)
+	var distant := school.prepare("admin4")
+	var distant_collision := distant.get_node("Collision")
+	check(distant.geometry_ready and occupied.geometry_ready, "both floor models are resident before Android trims the campus")
+	school.trim_memory(false)
+	check(not distant.geometry_ready and not school._low_memory and occupied.geometry_ready, "hiding Android frees a hidden floor while preserving the active floor and future prefetch")
+	school.prepare("admin4")
+	school.trim_memory(true)
+	school.trim_memory(false)
+	check(school._low_memory and not distant.has_node("Model") and distant.get_node("Collision") == distant_collision and occupied.geometry_ready and school.regions.out.geometry_ready, "Android memory pressure sheds hidden models and preserves collision, the occupied floor and the permanent exterior")
 	app.queue_free()
 	await _frames(2)
 

@@ -44,7 +44,10 @@ static func load_scene(id: String, model_tier: int = -1) -> PackedScene:
 
 
 static func instantiate_model(id: String, model_tier: int = -1) -> Node3D:
-	var packed := load_scene(id, model_tier)
+	return instantiate_loaded_model(load_scene(id, model_tier), id, model_tier)
+
+
+static func instantiate_loaded_model(packed: PackedScene, id: String, model_tier: int) -> Node3D:
 	if packed != null:
 		var root := packed.instantiate()
 		if root is Node3D:
