@@ -18,7 +18,49 @@ var _skip: CanvasLayer
 var _stop: Button
 var _clock := 700.0
 
-func begin(entry: Dictionary, worlds: Array[WorldDefinition], view: GameUI, options: GameSettings, muted: bool = false, character: String = StudentCast.DEFAULT) -> String:
+# Map cells, measured from the room's own origin. The third value is the
+# sightline in degrees. Outdoor anchors below follow the active campus layout.
+const ROOM_SITES := {
+	"misread":Vector3(28.4,4.5,20), "patrol":Vector3(25.5,17.5,90),
+	"garage":Vector3(42.5,13.5,90), "car_entry":Vector3(37.8,6.4,0),
+	"san":Vector3(13.5,13.5,0), "assimilation":Vector3(15.7,13.5,0),
+	"trash":Vector3(5.5,8.4,0), "liftdoor":Vector3(12.5,18.2,180),
+	"an:rite":Vector3(18.5,7.5,30), "an:twin":Vector3(16.5,10.5,0),
+	"campus_fall":Vector3(24.5,3.5,-40), "paper_sender":Vector3(15.5,4.5,0),
+	"window_gaze":Vector3(36.5,6.5,0), "mirror":Vector3(59.3,18.4,-90),
+	"laugh":Vector3(26.5,17.4,90), "x.rules.knock":Vector3(12.4,7.4,0),
+}
+
+static func _outside_pose(id: String) -> Dictionary:
+	var campus := CampusData.campus()
+	var outside := CampusData.layout("out")
+	var where: Dictionary = CampusData.archive().outdoor
+	var w := Vector2(where.x,where.y)
+	var yaw := float(where.ang)
+	var scale_map := float(outside.SC)
+	var object_id: String = {"an:exercise":"track","an:moth":"plaza","an:rain":"garden","an:cup":"teach","car_chase":"garage"}.get(id,"")
+	for item: Dictionary in outside.objects:
+		if item.id != object_id: continue
+		w = Vector2(item.x+item.w*.5,item.y+item.h+.9)*scale_map
+		yaw = -PI*.5
+		break
+	if id in ["trap_out","trap_beg","an:necker","trap_wall"]:
+		var gate: Dictionary = campus.gates.w if id=="trap_beg" else campus.gates.n
+		w = Vector2(gate.x+(5 if id=="trap_wall" else 0),gate.y+(2 if id!="trap_beg" else 0))*scale_map
+		yaw = PI if id=="trap_beg" else -PI*.5
+	var at := CampusGeometry.to_scene(null,w)
+	return {"position":[at.x,0,at.y],"yaw":CampusGeometry.yaw_from_ang(yaw),"pitch":0.0}
+
+static func seconds_for(entry: Dictionary) -> float:
+	var kind := String(entry.get("cut",""))
+	if kind == "opening": return OpeningCut.DUR_FULL
+	if kind in ["void_in","void_out"]: return 7.0 if kind=="void_in" else 6.0
+	if kind != "":
+		return EndingCut.PAPER_SECONDS if entry.get("end")=="facePaper" else float(EndingCut.DEFS.get(kind,{}).get("dur",0))
+	var effect := String(entry.get("fx",""))
+	return DeathCG.duration(DeathCG.resolve(String(entry.id),effect),StoryModule.duration(effect))
+
+func begin(entry: Dictionary, worlds: Array[WorldDefinition], view: GameUI, options: GameSettings, muted: bool = false, character: String = StudentCast.DEFAULT, omen_only: bool = false) -> String:
 	ui = view
 	settings = options
 	var kind := String(entry.get("cut",""))
@@ -28,7 +70,9 @@ func begin(entry: Dictionary, worlds: Array[WorldDefinition], view: GameUI, opti
 	router.world_preparing.connect(func(world: Node3D) -> void:
 		if world is CampusWorld:
 			world.render_options = settings.graphics()
-			world.archive_backdrop = kind.is_empty())
+			if kind.is_empty():
+				var scene := DeathCG.resolve(String(entry.id),String(entry.fx))
+				world.archive_view = CampusWorld.ArchiveView.SITE if DeathSceneCatalog.uses_live_world(scene) else CampusWorld.ArchiveView.LIGHT_ONLY)
 	add_child(router)
 	player = PLAYER.instantiate()
 	add_child(player)
@@ -51,9 +95,7 @@ func begin(entry: Dictionary, worlds: Array[WorldDefinition], view: GameUI, opti
 		pose = CampusData.rules().start_pose()
 		player.seated = true
 	elif stage == "out":
-		var at: Dictionary = CampusData.archive()["outdoor"]
-		var p := CampusGeometry.to_scene(null,Vector2(at["x"],at["y"]))
-		pose = {"position":[p.x,0,p.y],"yaw":CampusGeometry.yaw_from_ang(at["ang"]),"pitch":0.0}
+		pose = _outside_pose(String(entry.id))
 	elif stage == MazeModule.ROOM:
 		var rng := RandomNumberGenerator.new()
 		rng.seed = 97
@@ -63,6 +105,23 @@ func begin(entry: Dictionary, worlds: Array[WorldDefinition], view: GameUI, opti
 		var at: Dictionary = entry["at"]
 		var p := CampusGeometry.to_scene(room,Vector2(room["ox"]+at["c"]*room["tw"],room["oy"]+at["r"]*room["th"]))
 		pose = {"position":[p.x,0,p.y],"yaw":CampusGeometry.yaw_from_ang(at["ang"]),"pitch":0.0}
+	elif entry.id in ["window_gaze","paper_sender"]:
+		var room: Dictionary = CampusData.rules().room(stage)
+		var windows := WindowGazeModule.new(CampusData.rooms()).windows(stage)
+		pose = CampusData.rules().default_spawn(stage)
+		for window: Dictionary in windows:
+			# The archive uses the same outside-wall window and obstruction rule
+			# as the live gaze and paper modules, including the current map origin.
+			var position: Vector2 = window.p + Vector2(0,window.nz)*room.th*2.2
+			if CampusGeometry.tile_at(room,position) != ".": continue
+			var p := CampusGeometry.to_scene(room,position)
+			pose = {"position":[p.x,0,p.y],"yaw":0.0 if window.nz==1 else PI,"pitch":0.0}
+			break
+	elif kind.is_empty() and ROOM_SITES.has(String(entry.id)):
+		var cell: Vector3 = ROOM_SITES[String(entry.id)]
+		var room: Dictionary = CampusData.rules().room(stage)
+		var p := CampusGeometry.to_scene(room,Vector2(room.ox + cell.x*room.tw,room.oy + cell.y*room.th))
+		pose = {"position":[p.x,0,p.y],"yaw":deg_to_rad(cell.z),"pitch":0.0}
 	else:
 		pose = CampusData.rules().default_spawn(stage)
 	player.restore_pose(pose)
@@ -112,7 +171,7 @@ func begin(entry: Dictionary, worlds: Array[WorldDefinition], view: GameUI, opti
 		var opts := {"tsec":_clock, "paper_exit":entry.get("end") == "facePaper", "character":character}
 		if opts["paper_exit"]: (router.world_instance() as CampusWorld).show_west_trial(1)
 		if kind == "car": opts["switch"] = _car_out
-		ending.begin(kind,router.world_instance(),CampusData.campus(),player,ui,func() -> void: audio.play("ui.beep"),opts)
+		ending.begin(EndingCut.PAPER_REVIEW if opts.paper_exit else kind,router.world_instance(),CampusData.campus(),player,ui,Callable(),opts)
 	else:
 		death = DeathCG.new()
 		add_child(death)
@@ -121,9 +180,9 @@ func begin(entry: Dictionary, worlds: Array[WorldDefinition], view: GameUI, opti
 		var fx := String(entry["fx"])
 		var scene := DeathCG.resolve(String(entry.get("id","")),fx)
 		var shot_duration := DeathCG.duration(scene,StoryModule.duration(fx))
-		duration = shot_duration
-		death.begin(scene,player,router.world_instance(),ui,shot_duration,settings.get_int("reduce_flash") != 0)
-		audio.death(fx)
+		death.options = settings
+		duration = shot_duration*float(DeathSceneCatalog.BEATS[scene].omen[1]) if omen_only else shot_duration
+		death.begin_live(scene,player,router.world_instance(),ui,shot_duration,settings.get_int("reduce_flash") != 0)
 	if is_instance_valid(cut):
 		cut.set_process_input(false)
 		cut.set_process_unhandled_input(false)

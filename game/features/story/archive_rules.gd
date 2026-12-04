@@ -23,7 +23,8 @@ func restore(raw: Variant) -> void:
 	for key: String in ["unlocked","first","count","legacy"]:
 		if not raw.get(key) is Dictionary: continue
 		for id: String in raw[key]:
-			if death_ids.has(id): state[key][id] = raw[key][id]
+			if death_ids.has(id) or (key == "first" and entries.has(id)):
+				state[key][id] = raw[key][id]
 	var extension := RegEx.create_from_string("^x\\.[A-Za-z0-9_.-]{1,40}$")
 	if raw.get("granted") is Dictionary:
 		for id: String in raw["granted"]:
@@ -87,4 +88,10 @@ func grant(ids: Array) -> void:
 func mark_seen(id: String, replay: bool = false) -> bool:
 	if replay or not entries.get(id,{}).get("seen",false) or state["seen"].has(id): return false
 	state["seen"][id] = 1
+	return true
+
+
+func mark_first_cut(id: String, milliseconds: int) -> bool:
+	if not entries.get(id,{}).has("cut") or state["first"].has(id) or milliseconds <= 0: return false
+	state["first"][id] = milliseconds
 	return true

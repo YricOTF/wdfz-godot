@@ -52,7 +52,7 @@ func _build_scene() -> void:
 			_saved_duck = audio._duck_until
 			audio.duck(dur)
 			_duck_end = audio._duck_until
-	if live_scene and DeathSceneCatalog.uses_live_world(fx):
+	if live_scene and is_instance_valid(_world) and DeathSceneCatalog.uses_live_world(fx):
 		shots = DeathInPlace.new(self)
 		shots.build()
 		return

@@ -1,5 +1,6 @@
 class_name GameUI
 extends CanvasLayer
+signal archive_omen_requested(id: String)
 
 const BASE_THEME: Theme = preload("res://content/ui/theme.tres")
 
@@ -23,6 +24,7 @@ signal item_hot_requested(index: int, id: String)
 signal item_drop_requested(id: String)
 signal achievements_requested
 signal archive_requested
+signal archive_omen_requested(id: String)
 signal death_restart_requested
 signal speedrun_requested
 signal terminal_command(line: String)
@@ -1787,6 +1789,12 @@ func show_list(head: String, rows: Array) -> void:
 			replay.set_meta("entry_id",r.get("id",""))
 			replay.pressed.connect(action)
 			row.add_child(replay)
+			if r.get("omen",false):
+				var omen := Button.new()
+				omen.text = "只看前兆"
+				omen.custom_minimum_size.y = 48
+				omen.pressed.connect(archive_omen_requested.emit.bind(String(r.id)))
+				row.add_child(omen)
 	_ach_head.text = head
 	_resize_list()
 	ach_panel.visible = true

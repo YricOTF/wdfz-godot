@@ -2312,7 +2312,7 @@ var _death_cg: DeathCG
 func _start_death_cg(fx: String, variant: String = "full") -> void:
 	_stop_death_cg()
 	var world := _campus_world()
-	if world == null or not DeathCG.has(fx) or DisplayServer.get_name() == "headless":
+	if not DeathCG.has(fx) or DisplayServer.get_name() == "headless":
 		return
 	_death_cg = DeathCG.new()
 	_death_cg.name = "DeathCG"
@@ -5750,8 +5750,11 @@ func _reach_ending(id: String) -> void:
 		var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
 		if parsed is Dictionary:
 			seen_ends = parsed
+	var fresh_record := not bool(seen_ends.get(id,false))
 	if id == "face": seen_ends["faceElectronic"] = 1
 	seen_ends[id] = 1
+	if fresh_record and archive_flow.rules.mark_first_cut("end:"+id,int(Time.get_unix_time_from_system()*1000)):
+		archive_flow.store.write(archive_flow.rules)
 	DirAccess.make_dir_recursive_absolute(path.get_base_dir())
 	var file := FileAccess.open(path, FileAccess.WRITE)
 	if file != null:

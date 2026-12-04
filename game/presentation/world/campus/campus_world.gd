@@ -50,8 +50,12 @@ var render_options: Dictionary = {}
 var visual_ground:=VisualGround.new()
 ## Authority worlds use exactly the same collision geometry, without loading any meshes.
 var collision_only := false
-## Archived death shots supply their own set and inherit the room's environment.
-var archive_backdrop := false
+## Real-site archive shots load a static campus. Impossible spaces only inherit its lighting.
+enum ArchiveView { NONE, SITE, LIGHT_ONLY }
+var archive_view := ArchiveView.NONE
+var archive_backdrop: bool:
+	get: return archive_view == ArchiveView.LIGHT_ONLY
+	set(value): archive_view = ArchiveView.LIGHT_ONLY if value else ArchiveView.NONE
 var resident := false
 var streamed_detail := false
 var space: CampusSpace
@@ -68,7 +72,10 @@ var _patrol_asset: PackedScene
 func _ready() -> void:
 	set_process(false)
 	layout = CampusData.layout(scene_id)
-	if archive_backdrop:
+	if archive_view != ArchiveView.NONE:
+		if archive_view == ArchiveView.SITE:
+			prepare_geometry()
+			set_fixed_props_visible(true)
 		_build_lighting()
 		return
 	if collision_only:

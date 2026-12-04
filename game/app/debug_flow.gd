@@ -129,10 +129,9 @@ func preview_death(cause: String) -> String:
 	preview=DeathCG.new()
 	preview.character = app.session.character_id
 	preview.sound_output=app.audio.preview_play
-	app.audio.preview_play("death.base")
-	app.audio.preview_play("death."+cause if app.audio.has("death."+cause) else "death.generic")
+	preview.options=app.settings
 	add_child(preview)
-	preview.begin(cause,app.player,app._campus_world(),app.ui,DeathCG.duration(cause,StoryModule.duration(cause)),app.settings.get_int("reduce_flash")==1,preview_camera)
+	preview.begin_live(cause,app.player,app._campus_world(),app.ui,DeathCG.duration(cause,StoryModule.duration(cause)),app.settings.get_int("reduce_flash")==1,"full",preview_camera)
 	app.player.debug_frozen=true
 	app.player.clear_input()
 	app.ui.clear_touch()
@@ -163,8 +162,8 @@ func snapshot() -> Dictionary:
 		"renderer":RenderingServer.get_current_rendering_method(),"rendering_driver":RenderingServer.get_current_rendering_driver_name(),
 		"quality":app.settings.get_int("quality"),"quality_label":GameSettings.QUALITY_LABELS[app.settings.get_int("quality")],
 		"model_detail":CampusData.tier,"lighting_detail":app.settings.get_int("lighting_detail"),
-		"glass_ms": app.ui.glass.last_ms, "glass_gpu":app.ui.glass.gpu_ms, "glass_tier":app.ui.glass.actual_label(), "glass_copies":app.ui.glass.copies,
 		"fps_limit":app.settings.get_int("fps_limit"),"vsync":app.settings.get_int("vsync"),
+		"glass_ms": app.ui.glass.last_ms, "glass_gpu":app.ui.glass.gpu_ms, "glass_tier":app.ui.glass.actual_label(), "glass_copies":app.ui.glass.copies,
 		"render_scale":app.get_viewport().scaling_3d_scale,"render_size":Vector2i(Vector2(app.get_window().size)*app.get_viewport().scaling_3d_scale),
 		"local_lights":app._campus_world().lighting.local_light_count() if app._campus_world()!=null and app._campus_world().lighting!=null else 0,
 		"fps":Engine.get_frames_per_second(),"history":history.duplicate(),

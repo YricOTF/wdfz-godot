@@ -12,6 +12,7 @@ var _grade_open := false
 
 func setup(owner_app: GameApp) -> void:
 	app = owner_app
+	app.ui.connect("archive_omen_requested",play.bind(true))
 	rules = ArchiveRules.new(CampusData.archive())
 	store = ArchiveStore.new(app.saves.side_path("archive.json"))
 	store.read(rules,app._read_death_log())
@@ -36,7 +37,9 @@ func record(source: String, fx: String) -> void:
 	store.write(rules)
 
 func mark_seen(id: String) -> void:
-	if rules.mark_seen(id,active()): store.write(rules)
+	if rules.mark_seen(id,active()):
+		rules.state.first[id] = int(Time.get_unix_time_from_system()*1000)
+		store.write(rules)
 
 func open(tab: String = "") -> void:
 	if active(): return
@@ -58,8 +61,12 @@ func open(tab: String = "") -> void:
 			var meta := "直接解锁 · 没有亲历"
 			if real:
 				meta = ("已达成" if entry.has("end") else "已看过") if entry.has("cut") else ("旧版本记录" if rules.state["legacy"].has(entry["id"]) else "经历 %d 次" % int(rules.state["count"].get(entry["id"],1)))
+			if unlocked:
+				meta += "\n演出时长 %.1f 秒" % ArchiveStage.seconds_for(entry)
+				var stamp := int(rules.state.first.get(entry.id,0))
+				meta += "\n首次经历 " + (Time.get_datetime_string_from_unix_time(stamp/1000,true) if stamp > 0 else "时间未记录")
 			rows.append({"id":entry["id"],"text":"%02d · %s" % [entry["no"],entry["n"]] if unlocked else "编号 %02d" % entry["no"],"on":unlocked,
-				"memo":String(entry["d"])+"\n"+meta,"action":play.bind(String(entry["id"])) if unlocked else Callable(),"label":"重看"})
+				"omen":real and not entry.has("cut"),"memo":String(entry["d"])+"\n"+meta,"action":play.bind(String(entry["id"])) if unlocked else Callable(),"label":"重看"})
 	elif section == "结算":
 		var grades := app.runs().grades()
 		public = ScoreRules.GRADES.size()
@@ -76,8 +83,10 @@ func open(tab: String = "") -> void:
 		var dlc := RulesDlcModule.new(CampusData.rules_dlc(),CampusData.rooms())
 		public = 1
 		var unlocked: bool = records.has("rules.h.reply") or rules.state["granted"].has(KNOCK["id"])
+		var first := int(records.get("rules.h.reply",{}).get("at",0))
+		var first_text := Time.get_datetime_string_from_unix_time(first/1000,true) if first>0 else "时间未记录"
 		known += 1 if unlocked else 0
-		rows.append({"id":KNOCK["id"],"text":KNOCK["n"] if unlocked else "编号 01","on":unlocked,"memo":KNOCK["d"],"action":play.bind(KNOCK["id"]) if unlocked else Callable(),"label":"重看"})
+		rows.append({"id":KNOCK["id"],"text":KNOCK["n"] if unlocked else "编号 01","on":unlocked,"omen":records.has("rules.h.reply"),"memo":String(KNOCK["d"])+"\n演出时长 7.0 秒\n首次经历 "+first_text,"action":play.bind(KNOCK["id"]) if unlocked else Callable(),"label":"重看"})
 		for entry: Dictionary in dlc.content["achievements"]:
 			var id := "x.rules."+String(entry["id"]).trim_prefix("rules.")
 			unlocked = records.has(entry["id"]) or rules.state["granted"].has(id)
@@ -109,7 +118,7 @@ func unlock_all() -> void:
 	store.write(rules)
 	open()
 
-func play(id: String) -> bool:
+func play(id: String, omen_only: bool = false) -> bool:
 	if active() or app.session != null or not app.ui.menu.visible: return false
 	if id.begins_with("x.grade."): return _play_grade(id)
 	var entry: Dictionary = rules.entries.get(id,{})
@@ -117,6 +126,9 @@ func play(id: String) -> bool:
 		if not _records().has("rules.h.reply") and not rules.state["granted"].has(id): return false
 		entry = KNOCK
 	elif entry.is_empty() or not rules.is_open(entry,_ends(),_opening()): return false
+	if omen_only:
+		var witnessed := _records().has("rules.h.reply") if entry == KNOCK else rules.real(entry,_ends(),_opening())
+		if entry.has("cut") or not witnessed: return false
 	_last_id = id
 	app.audio.stop_all()
 	stage = ArchiveStage.new()
@@ -125,7 +137,7 @@ func play(id: String) -> bool:
 	var character := StudentCast.DEFAULT
 	if _opening():
 		character = StudentCast.resolve(FileAccess.get_file_as_string(app.saves.side_path("opening_seen")).strip_edges())
-	var error := stage.begin(entry,app.router.worlds,app.ui,app.settings,app.audio.muted,character)
+	var error := stage.begin(entry,app.router.worlds,app.ui,app.settings,app.audio.muted,character,omen_only)
 	if error != "":
 		stop(true)
 		app.ui.show_notice("档案读取失败："+error)
