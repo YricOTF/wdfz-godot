@@ -11,7 +11,7 @@ const SHOTS := [
 	["02-教学楼1F-走廊西望.png", "teach1", 1122, 1910, 0.0, -0.03],
 	["03-教学楼1F-北门门槛看出去.png", "teach1", "teach_door", 0, 0, -0.02],
 	["04-室外-教学楼北门.png", "out", "teach_door", 0, 0, 0.12],
-	["05-室外-行政楼与实验楼.png", "out", 1023, 1300, -PI * 0.5, 0.1],
+	["05-室外-行政楼与实验楼.png", "out", "admin_lab", 0, 0, 0.1],
 	["06-行政楼1F.png", "admin1", "spawn", 0, 0, -0.05],
 	["07-食堂.png", "canteen1", "spawn", 0, 0, -0.05],
 	["08-北宿舍1F.png", "dorm1", "spawn", 0, 0, -0.05],
@@ -48,7 +48,13 @@ func _capture() -> void:
 			pose = rules.start_pose()
 		elif shot[2] is String and shot[2] == "xyz":
 			pose = {"position": [float(shot[3]), 0.05, float(shot[4])], "yaw": PI, "pitch": 0.0}
-		elif shot[2] == "teach_door":
+		elif shot[2] is String and shot[2] == "admin_lab":
+			var campus := CampusData.layout("out")
+			var target := CampusLandmarks.on_plot(campus, "c1", Vector2(.5, .5))
+			var eye := CampusLandmarks.on_plot(campus, "c1", Vector2(1, .5), Vector2(40, 0))
+			pose = {"position": [eye.x, CampusGeometry.outdoor_height(campus, eye) + .05, eye.y],
+				"yaw": CampusGeometry.yaw_from_ang(eye.direction_to(target).angle()), "pitch": 0.0}
+		elif shot[2] is String and shot[2] == "teach_door":
 			var room := CampusData.layout("teach1")
 			var door := CampusGeometry.door_port(room, CampusData.campus()["campus_doors"]["doors"][0])
 			var normal: Vector2 = door["n"]

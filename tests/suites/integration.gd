@@ -177,9 +177,10 @@ func _test_stair_walk(app: GameApp) -> void:
 
 func _test_audio(app: GameApp) -> void:
 	var fx := app.audio
-	check(fx.ids().size() == 150, "the baked bank includes all 150 original recipes, including maze and crowd (%d)" % fx.ids().size())
+	check(fx.ids().size() == 158, "the baked bank contains the 150 original recipes and eight cinematic cues (%d)" % fx.ids().size())
 	check(fx.ids().has("void.ping") and fx.ids().has("death.void") and fx.ids().has("step.void"), "the playable maze has its own soundscape and death cues")
-	for id: String in ["step.tile", "step.garage", "threat.heartLow", "event.bellEnd", "event.dismissal", "death.generic", "ui.click", "anomaly.bell13", "music.box"]:
+	for id: String in ["step.tile", "step.garage", "threat.heartLow", "event.bellEnd", "event.dismissal", "death.generic", "ui.click", "anomaly.bell13", "music.box",
+			"death2.patrol.strike", "scene.fanStop", "scene.gateBeep", "scene.page", "scene.relay", "scene.swallow", "scene.tick", "scene.wiper"]:
 		var stream := fx.stream_of(id)
 		check(stream is AudioStreamOggVorbis and stream.get_length() > 0.02 and not (stream as AudioStreamOggVorbis).loop, "%s is a baked one-shot" % id)
 	check(fx.stream_of("nothing") == null and not fx.play("nothing"), "an unknown sound is nothing, not an error")
@@ -1187,19 +1188,19 @@ func _test_cut_lifecycle(app: GameApp) -> void:
 
 func _test_garage_driveway(app: GameApp) -> void:
 	var lane := app.campus()._garage_lane
-	var middle := lane.get_center().y
-	app.travel("out", {"position": [lane.end.x + 1.3, .05, middle], "yaw": PI * .5, "pitch": 0.0}, false)
+	var mouth := Vector2(lane.get_center().x, lane.position.y)
+	app.travel("out", {"position": [mouth.x, .05, mouth.y - 1.3], "yaw": PI, "pitch": 0.0}, false)
 	await _frames(2)
 	var geometry := preload("res://tests/suites/geometry.gd").new(_runner)
 	var physics := root.world_3d.direct_space_state
 	var outside := app._campus_world()
 	for side: float in [-1, 1]:
-		var curb := Vector3(lane.end.x - 1.0, .5, middle + side * (lane.size.y * .5 - .15))
-		var across := Vector3.BACK * side * .5
+		var curb := Vector3(mouth.x + side * (lane.size.x * .5 - .15), .5, mouth.y + 1.0)
+		var across := Vector3.RIGHT * side * .5
 		var ray := PhysicsRayQueryParameters3D.create(curb + across, curb - across, 1)
 		check(not physics.intersect_ray(ray).is_empty() and geometry._mesh_hit(outside, curb + across, curb - across),
 			"the driveway curb on side %s has a visible face and a matching collision" % side)
-		var beside := {"position": [curb.x, .05, curb.z + across.z], "yaw": PI * .5, "pitch": 0.0}
+		var beside := {"position": [curb.x + across.x, .05, curb.z], "yaw": PI, "pitch": 0.0}
 		check(app.campus().crossing("out", beside).is_empty() and not app.campus().interact_at("out", beside).has("travel"),
 			"standing beyond the curb cannot trigger entry across the wall")
 	app.router.prepare("garage1")
@@ -1216,5 +1217,5 @@ func _test_garage_driveway(app: GameApp) -> void:
 		await physics_frame
 		if app.session.world_id == "out": break
 	Input.action_release("move_forward")
-	check(app.session.world_id == "out" and app.player.position.x > lane.end.x and absf(app.player.position.z - middle) < .1 and absf(app.player.rotation.y + PI * .5) < .03,
-		"walking out of the basement's east exit returns to the driveway facing the street")
+	check(app.session.world_id == "out" and app.player.position.z < mouth.y and absf(app.player.position.x - mouth.x) < .1 and absf(app.player.rotation.y) < .03,
+		"walking out of the basement's east exit returns to the north side of the driveway facing the street")

@@ -44,7 +44,7 @@ func _free_slot(centre: Vector2, side: Vector2, solid: Callable) -> Vector2:
 		if not solid.call(slot): return slot
 	return Vector2.INF
 
-func update(crowd: Dictionary, collides: Callable = Callable()) -> void:
+func update(crowd: Dictionary, collides: Callable = Callable(), route_position: Callable = Callable()) -> void:
 	if crowd.is_empty():
 		hide()
 		return
@@ -57,6 +57,13 @@ func update(crowd: Dictionary, collides: Callable = Callable()) -> void:
 		var behind := floorf(i/2.0)*5.5
 		var side := (1 if i%2 else -1)*3.1
 		var p := _free_slot(origin-direction*behind, Vector2(-direction.y,direction.x)*side, solid)
+		var facing := angle
+		if not p.is_finite() and route_position.is_valid():
+			# At a bend the whole row can project into a building. Follow the turn the leader took.
+			var row: Dictionary = route_position.call(behind)
+			facing = float(row.angle)
+			var lateral := Vector2(-sin(facing), cos(facing))
+			p = _free_slot(Vector2(row.x, row.y), lateral * side, solid)
 		people[i].visible = p.is_finite()
 		if not p.is_finite(): continue
 		var at := CampusGeometry.to_scene(null,p)
@@ -64,4 +71,4 @@ func update(crowd: Dictionary, collides: Callable = Callable()) -> void:
 		var previous := Vector2(people[i].position.x, people[i].position.z)
 		FigureGait.step(people[i].get_child(0), previous.distance_to(at), get_physics_process_delta_time())
 		people[i].position = next
-		people[i].rotation.y = PI/2-angle
+		people[i].rotation.y = PI/2-facing

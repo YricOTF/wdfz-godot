@@ -174,7 +174,9 @@ static func _box_owner(box: AABB, footprints: Array[Dictionary], space: CampusSp
 static func _storey(y: float, floors: Array, space: CampusSpace) -> String:
 	var chosen: String = floors[0]
 	for id: String in floors:
-		if space.frame(id).origin.y <= y + .005: chosen = id
+		var floor_base := space.frame(id).origin.y
+		if id in CampusSpace.BRIDGES: floor_base -= CampusSpace.BRIDGE_SLAB_MARGIN
+		if floor_base <= y + .005: chosen = id
 	return chosen
 
 
@@ -435,6 +437,9 @@ static func _bands(floors: Array, space: CampusSpace) -> Array[Dictionary]:
 		var base:=space.frame(floor_id).origin.y
 		var low:=base if i>0 else -INF
 		var high:=space.frame(floors[i+1]).origin.y if i+1<floors.size() else INF
+		if floor_id in CampusSpace.BRIDGES:
+			low -= CampusSpace.BRIDGE_SLAB_MARGIN
+			high -= CampusSpace.BRIDGE_SLAB_MARGIN
 		var ceiling:=high
 		if floor_id not in ["garage1","teach6"] and floor_id not in CampusSpace.BRIDGES:
 			ceiling=minf(high,base+(9.8 if floor_id=="bell1" else 3.0))

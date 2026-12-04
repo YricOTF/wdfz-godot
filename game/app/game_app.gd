@@ -5342,7 +5342,7 @@ func _show_crowd(radio: BroadcastModule) -> void:
 		if is_instance_valid(_crowd_nodes): _crowd_nodes.queue_free()
 		_crowd_nodes = DepartingCrowd.new()
 		world.add_child(_crowd_nodes)
-	_crowd_nodes.update(p)
+	_crowd_nodes.update(p, Callable(), radio.crowd)
 
 
 func _open_mic() -> void:

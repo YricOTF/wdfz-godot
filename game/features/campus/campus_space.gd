@@ -5,6 +5,8 @@ extends RefCounted
 
 const BRIDGES := ["link1_1", "link1", "link1_3", "link1_4", "link2", "link2_1"]
 const DORM_HOSTS := ["dormN", "dormS", "dormSpine"]
+## The outdoor deck extends 12 cm below its registered walking surface.
+const BRIDGE_SLAB_MARGIN := .15
 const DORM_PASSAGES := ["dorm_link1", "dorm_link2", "dorm_link3"]
 const SEPARATE := ["dream_top", "lift_dream", "portal_tunnel"]
 var frames: Dictionary = {"out": Transform3D.IDENTITY}
@@ -182,6 +184,12 @@ func resume_pose(id: String, pose: Dictionary) -> Dictionary:
 	var depth := offset.dot(normal)
 	if depth < -12.0 or depth > 15.0 or absf(offset.dot(normal.orthogonal())) > float(retired["width"]) * 4.5 + CampusGeometry.PRAD:
 		return restored
+	# The eastern dormitory thresholds now join the wings to the internal
+	# passage. A pose already clear of both jambs can resume in place.
+	for link: Dictionary in CampusPortals.link_ports(campus.get("campus_link", {}), rooms, id):
+		var open: Dictionary = link.self
+		if open.n == normal and absf(CampusGeometry.door_local(open, here).y) + CampusGeometry.PRAD <= float(open.half):
+			return restored
 	# A save made inside the former threshold now sits in masonry. Move it
 	# onto the same corridor a step away from the sealed entrance.
 	var at := CampusGeometry.to_scene(room, (port["p"] as Vector2) - normal * 15.0)
@@ -267,7 +275,11 @@ func bridge_volumes(permanent_only: bool = false) -> Array[AABB]:
 		if permanent_only and id not in ["link1", "link2"]: continue
 		if not rooms.has(id): continue
 		var rect := local_bounds(id)
-		result.append(frame(id) * AABB(Vector3(rect.position.x,-.15,rect.position.y),Vector3(rect.size.x,floor_height(id)+.15,rect.size.y)))
+		# A resident bridge replaces its own deck and roof. The slab belonging
+		# to the next floor must still be visible from across the campus.
+		var top := floor_height(id) - BRIDGE_SLAB_MARGIN if permanent_only else floor_height(id)
+		result.append(frame(id) * AABB(Vector3(rect.position.x, -BRIDGE_SLAB_MARGIN, rect.position.y),
+			Vector3(rect.size.x, top + BRIDGE_SLAB_MARGIN, rect.size.y)))
 	return result
 
 

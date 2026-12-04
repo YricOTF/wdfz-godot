@@ -316,12 +316,14 @@ func _test_anomaly_rules() -> void:
 	# No lethal anomaly in the first-day dream; the same kind never runs twice in a row.
 	var picks := {}
 	var lethal_early := 0
+	var outside := CampusData.layout("out")
+	var field := CampusLandmarks.plot_rect(outside, "field").get_center() * float(outside.SC)
 	for i in 60:
 		var pm := CampusData.make_anomaly()
 		pm.reset()
 		pm.set_seed(100 + i)
 		pm.hist = ["turn"]
-		pm.set_context(_actx("out", Vector2(1068, 1984), {"need_where": "自由"}))
+		pm.set_context(_actx("out", field, {"need_where": "自由"}))
 		var pick := pm._pick()
 		picks[pick] = true
 		if pick != "" and AnomalyModule.DEFS[pick].get("late", false):
@@ -330,7 +332,6 @@ func _test_anomaly_rules() -> void:
 			check(pick != "turn", "the previous anomaly is not picked again")
 	check(lethal_early == 0, "late anomalies stay out of the first-day dream")
 	# Lethal ones.
-	var field := Vector2(1068, 1984)
 	var rain := CampusData.make_anomaly()
 	rain.reset()
 	rain.set_seed(1)
@@ -362,7 +363,8 @@ func _test_anomaly_rules() -> void:
 	check(_kinds(got).has("kill") and got[got.size() - 1]["fx"] == "ring", "standing in the chalk circle kills in 2.2 s")
 	var necker := CampusData.make_anomaly()
 	necker.reset()
-	var edge := _actx("out", Vector2((830.0 - 20.0) * 2.0, 1500.0), {"need_where": "自由", "day": 2})
+	var wall := CampusLandmarks.point(outside, CampusData.campus(), "eastwall") / CampusGeometry.U2M
+	var edge := _actx("out", wall, {"need_where": "自由", "day": 2})
 	_an_force(necker, "necker", edge)
 	got = _an_run(necker, edge, 6.0, "kill")
 	check(_kinds(got).has("kill") and got[got.size() - 1]["fx"] == "neck", "next to the east wall the long-necked passer kills")

@@ -217,12 +217,32 @@ func test_resident_doorways() -> void:
 	campus.update_view(hall.global_transform * Vector3(28, 1.2, 14))
 	check(facade.visible and tower.visible, "warm indoor details keep the brick facades visible from the street")
 	check(not shaft.get_node("Model").visible, "stairs away from an entrance do not expose interior surfaces outside")
+	var gate := CampusLandmarks.point(campus.space.outside, campus.space.campus, "northgate")
+	var highest_deck := {}
 	for link: String in CampusSpace.BRIDGES:
 		var bridge: CampusWorld = campus.regions[link]
-		check(bridge.get_node("Model").is_visible_in_tree(), "the single playable bridge is always visible: " + link)
+		var model := bridge.get_node("Model") as Node3D
+		var shell: Node3D = outside.shells[link]
 		var a := bridge.global_position
-		check(_mesh_hit(bridge, a - Vector3.UP * .4, a + Vector3.UP * .05), "the real bridge has a visible underside: " + link)
-		check(not _mesh_hit(outside, a + Vector3.UP * 3.4, a + Vector3.UP * 13.0), "no extra outdoor decks above the playable bridge: " + link)
+		var host: String = bridge.layout.host
+		if not highest_deck.has(host) or a.y > highest_deck[host].y:
+			highest_deck[host] = a
+		campus.select("out")
+		campus.update_view(Vector3(gate.x, .05, gate.y))
+		check(model.is_visible_in_tree() == CampusResident.permanent_model(link),
+			"the distant bridge follows its resident streaming policy: " + link)
+		check(_mesh_hit(model if model.visible else outside, a + Vector3.UP * .05, a - Vector3.UP * .25),
+			"the distant view retains a deck on its registered storey: " + link)
+		campus.select(link)
+		campus.update_view(a + Vector3.UP * .1)
+		check(model.is_visible_in_tree() and not shell.visible,
+			"entering the bridge shows its full model and hides its street facade: " + link)
+		if bridge.layout.floor > 1:
+			check(not _mesh_hit(outside, a + Vector3.UP * .05, a - Vector3.UP * .14),
+				"an occupied upper deck does not overlap its distant proxy: " + link)
+		check(_mesh_hit(bridge, a - Vector3.UP * .4, a + Vector3.UP * .05)
+			or _mesh_hit(bridge, a + Vector3.UP * .05, a - Vector3.UP * .4),
+			"the occupied bridge contains a visible floor at foot height: " + link)
 		for connection: Dictionary in CampusPortals.link_ports(campus.space.campus.campus_link, campus.space.rooms, link):
 			var portal: Dictionary = connection.self
 			var center := CampusGeometry.to_scene(bridge.layout, portal.p)
@@ -233,6 +253,12 @@ func test_resident_doorways() -> void:
 				var inside := bridge.to_global(Vector3(eye.x - outward.x, 1.58, eye.y - outward.y))
 				var beyond := bridge.to_global(Vector3(eye.x + outward.x, 1.58, eye.y + outward.y))
 				check(not _mesh_hit(outside, inside, beyond) and not _mesh_hit(outside, beyond, inside), "exterior faces leave the bridge doorway to %s clear" % connection.peer.room)
+	campus.select("out")
+	campus.update_view(Vector3(gate.x, .05, gate.y))
+	for host: String in highest_deck:
+		var top: Vector3 = highest_deck[host]
+		check(not _mesh_hit(outside, top + Vector3.UP * 3.4, top + Vector3.UP * 13.0),
+			"no phantom outdoor decks above the highest registered storey of " + host)
 	var dining := campus.prepare("canteen1", false)
 	var dining_door: Dictionary = campus.space.campus.campus_doors.doors.back()
 	var threshold := CampusGeometry.to_scene(dining.layout, CampusGeometry.door_port(dining.layout, dining_door).p)
@@ -254,7 +280,18 @@ func test_resident_doorways() -> void:
 			await _frames(2)
 			var solid := not floor_world.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, to, 1)).is_empty()
 			var facade_hit := _mesh_hit(outside, from, to) or _mesh_hit(outside, to, from)
-			var sealed: bool = config == floor_data["retired_door"]
+			var linked_room := ""
+			for link: Dictionary in CampusPortals.link_ports(campus.space.campus.campus_link, campus.space.rooms, spec.room):
+				if link.self.n == normal and (link.self.p as Vector2).distance_to(portal.p) < float(link.self.half):
+					linked_room = link.peer.room
+					break
+			var sealed: bool = config == floor_data["retired_door"] and linked_room.is_empty()
+			if config == floor_data["retired_door"] and not linked_room.is_empty():
+				var pose := _campus_pose(floor_data, (portal.p as Vector2) + normal * .5, normal.angle())
+				check(campus.space.resume_pose(spec.room, pose) == pose,
+					"a valid save on the shared dormitory threshold retains its exact pose")
+				check(CampusData.rules().crossing(spec.room, pose).get("world") == linked_room,
+					"the former street opening now enters its connected dormitory passage")
 			check(solid == sealed and facade_hit == sealed, "scene %s edge %s agrees across facade and collision" % [spec["room"], config["edge"]])
 	campus.select("teach1")
 	var frame := hall.global_transform

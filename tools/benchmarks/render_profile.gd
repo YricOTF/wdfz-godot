@@ -133,8 +133,9 @@ func _run() -> void:
 	app._stand_up()
 	var pose: Dictionary={}
 	if scene_id=="out":
-		var point:=CampusGeometry.to_scene(null,Vector2(1077.5,2060))
-		pose={"position":[point.x,.05,point.y],"yaw":CampusGeometry.yaw_from_ang(-PI*.5),"pitch":0.0}
+		var outside := CampusData.layout("out")
+		var point := CampusLandmarks.on_plot(outside, "plaza", Vector2(.5,.5))
+		pose={"position":[point.x,CampusGeometry.outdoor_height(outside,point)+.05,point.y],"yaw":0.0,"pitch":0.0}
 	else:
 		pose=app.campus().start_pose() if scene_id=="teach1" else app.campus().default_spawn(scene_id)
 	app.travel(scene_id,pose,false)

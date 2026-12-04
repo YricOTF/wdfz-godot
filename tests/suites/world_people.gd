@@ -43,6 +43,11 @@ func test_app() -> void:
 	var shift := Vector3(north.x, 0.0, north.y) - v3(old["exchange"][0]["figures"][0]["p"])
 	var original_sign: Dictionary = old["sign"]
 	var panel_position := v3(original_sign["panel"]["p"]) + shift
+	# Check the support in sign-local metres so moving the sign never rounds away its offset.
+	var original_panel: Array = original_sign["panel"]["p"]
+	var original_post: Array = original_sign["post"]["p"]
+	var support := Vector3(float(original_post[0]) - float(original_panel[0]), original_post[1],
+		float(original_post[2]) - float(original_panel[2]) - .06)
 	for sample: Dictionary in old["exchange"]:
 		var path: Dictionary = sample["path"].duplicate(true)
 		path["pts"] = path["pts"].map(func(p: Array) -> Vector2: return Vector2(p[0],p[1]))
@@ -59,7 +64,7 @@ func test_app() -> void:
 		check(panel.global_position.distance_to(panel_position)<.00001 and (panel.mesh as QuadMesh).size.is_equal_approx(Vector2(original_sign["panel"]["size"][0],original_sign["panel"]["size"][1])),"reception panel keeps its dimensions and follows the administration building")
 		check(texture.resource_path=="res://assets/campus/exchange/exchange-sign.png" and texture.get_width()==original_sign["textureSize"][0] and texture.get_height()==original_sign["textureSize"][1],"original multilingual reception canvas")
 		check(panel_material.albedo_color.is_equal_approx(Color(original_sign["panel"]["color"])) and panel_material.emission.is_equal_approx(Color(original_sign["panel"]["emission"])) and (panel_material.emission_texture==texture)==original_sign["panel"]["emissionMap"] and panel_material.emission_operator==BaseMaterial3D.EMISSION_OP_MULTIPLY,"reception glow multiplies the original texture instead of adding a white wash")
-		check(panel_material.cull_mode==BaseMaterial3D.CULL_DISABLED and not panel_material.disable_fog and post.global_position.distance_to(v3(original_sign["post"]["p"]) + shift - Vector3(0,0,.06))<.00001 and (post.mesh as BoxMesh).size.is_equal_approx(v3(original_sign["post"]["size"])) and post.position.z+.03<panel.position.z,"original two-sided panel and support behind the printed face")
+		check(panel_material.cull_mode==BaseMaterial3D.CULL_DISABLED and not panel_material.disable_fog and post.position.distance_to(support)<.00001 and (post.mesh as BoxMesh).size.is_equal_approx(v3(original_sign["post"]["size"])) and post.position.z+.03<panel.position.z,"original two-sided panel and support behind the printed face")
 		for i in 7:
 			var fig := app._visit_nodes.get_child(i) as Node3D
 			var expected: Dictionary = sample["figures"][i]

@@ -108,9 +108,16 @@ func test_pause_layout() -> void:
 		var card := screen._card.get_global_rect()
 		check(bounds.encloses(card), "pause card stays within the short landscape viewport at %d%%" % text_scale)
 		check(bounds.encloses(screen._overview.get_global_rect()), "pause overview stays inside the viewport at %d%%" % text_scale)
-		check(screen.description.get_global_rect().end.x <= card.position.x, "talent details wrap before the pause actions at %d%%" % text_scale)
+		check(card.end.x <= screen.description.get_global_rect().position.x, "the left pause actions remain clear of the talent details at %d%%" % text_scale)
 		if text_scale == 150:
-			check(screen._overview.get_v_scroll_bar().visible, "large talent text scrolls inside the pause overview")
+			ui.show_pause_detail((talent.pause_text() + "\n").repeat(8))
+			await _frames(3)
+			var bar := screen._overview.get_v_scroll_bar()
+			check(bar.visible and bar.max_value > bar.page, "overflowing talent text scrolls inside the pause overview")
+			screen._overview.scroll_vertical = ceili(bar.max_value)
+			await _frames(2)
+			check(screen.description.get_global_rect().end.y <= screen._overview.get_global_rect().end.y + 1,
+				"the final line of large talent text can be reached")
 		for button: Button in [resume, back]:
 			check(card.encloses(button.get_global_rect()) and bounds.encloses(button.get_global_rect()), "%s is fully visible at %d%%" % [button.name, text_scale])
 			check(not screen.scroll.is_ancestor_of(button), "%s stays outside the scrollable actions" % button.name)
