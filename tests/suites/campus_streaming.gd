@@ -118,12 +118,19 @@ func test_campus_fittings() -> void:
 	check(not desk_faces.intersect_segment(book, book - Vector3.UP * .09).is_empty(), "the writing surface remains under the desk card")
 	classroom.free()
 	var bridge := CampusWorld.build_visual("link2", 0)
-	var frame := bridge.find_child("Frame", true, false) as MeshInstance3D
-	check(frame != null, "the orange walkway uses the structural model in previews")
-	if frame != null:
+	var frames := bridge.find_children("Cell_Frame_*", "MeshInstance3D", true, false)
+	var intact := bridge.find_child("Frame", true, false) as MeshInstance3D
+	if intact != null: frames.append(intact)
+	check(not frames.is_empty(), "the orange walkway uses the structural model in previews")
+	var clear := true
+	var covered := false
+	for frame: MeshInstance3D in frames:
+		var local := CampusShell._transform(frame, bridge).affine_inverse()
 		var faces := frame.mesh.generate_triangle_mesh()
-		check(faces.intersect_segment(Vector3(0,1.65,-11.9),Vector3(0,1.65,11.9)).is_empty(), "the truss leaves the crossing clear")
-		check(not faces.intersect_segment(Vector3(0,4.3,4.5),Vector3(0,3.4,4.5)).is_empty(), "the pitched roof spans the deck")
+		clear = clear and faces.intersect_segment(local * Vector3(0, 1.65, -11.9), local * Vector3(0, 1.65, 11.9)).is_empty()
+		covered = covered or not faces.intersect_segment(local * Vector3(0, 4.3, 4.5), local * Vector3(0, 3.4, 4.5)).is_empty()
+	check(clear, "the truss leaves the crossing clear")
+	check(covered, "the pitched roof spans the deck")
 	bridge.free()
 
 func test_admin_offices() -> void:

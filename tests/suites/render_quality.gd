@@ -265,6 +265,8 @@ func test_rain_buffers() -> void:
 				var uploaded: PackedVector3Array = rain._mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
 				check(uploaded == rain._vertices, "the actual Vulkan vertex buffer contains this frame's rain")
 		check(rain._seeds.size() <= 1000 and rain._rings.all(func(n: MeshInstance3D) -> bool: return n.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF) and rain._puddles.all(func(n: MeshInstance3D) -> bool: return n.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF), "rain detail stays bounded and translucent splashes never cast solid shadows")
-		var ring := rain._rings[0].mesh as TorusMesh
-		check(ring.rings * ring.ring_segments <= 48, "subpixel splashes do not use thousands of triangles")
+		var ring := rain._rings[0].mesh as ArrayMesh
+		check(ring != null and ring.get_surface_count() == 1 and ring.surface_get_array_index_len(0) <= 256 * 3,
+			"the sculpted ripple has one surface and at most 256 triangles")
+		check(rain._rings.all(func(n: MeshInstance3D) -> bool: return n.mesh == ring), "all splashes reuse the same ripple mesh")
 		rain.free()

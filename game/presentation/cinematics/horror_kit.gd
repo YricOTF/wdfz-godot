@@ -110,6 +110,7 @@ void light() {
 static var _meshes: Dictionary = {}
 static var _materials: Dictionary = {}
 static var _skins: Dictionary = {}
+static var _shadow_meshes: Dictionary[Mesh, Mesh] = {}
 static var _shader: Shader
 
 
@@ -122,6 +123,7 @@ static func clear_cache() -> void:
 	_meshes.clear()
 	_materials.clear()
 	_skins.clear()
+	_shadow_meshes.clear()
 	_shader = null
 
 
@@ -186,6 +188,22 @@ static func _compat() -> bool:
 
 static func is_dark(tone: Variant) -> bool:
 	return (tone is Color and (tone as Color).get_luminance() < .2) or String(str(tone)) in ["shadow", "cavity", "hair"]
+
+
+static func _shadow_mesh(source: Mesh, tint: Color) -> Mesh:
+	var shaded := _shadow_meshes.get(source) as Mesh
+	if shaded != null: return shaded
+	# Keep the tinted materials with the shared model so disposing a shot cannot
+	# release an instance override while the renderer is still inspecting it.
+	shaded = source.duplicate() as Mesh
+	for surface in shaded.get_surface_count():
+		var stock := shaded.surface_get_material(surface) as BaseMaterial3D
+		if stock == null: continue
+		var material := stock.duplicate() as BaseMaterial3D
+		material.albedo_color = tint
+		shaded.surface_set_material(surface, material)
+	_shadow_meshes[source] = shaded
+	return shaded
 
 
 ## The skin for an imported figure (its baked vertex shades are ignored): matte and near black whatever
@@ -276,13 +294,8 @@ static func hand(opts: Dictionary = {}) -> Node3D:
 			for part: MeshInstance3D in anatomical.find_children("*","MeshInstance3D",true,false):
 				part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				part.set_meta(&"reference_finish", true)
-				if is_dark(tone):
-					for i in part.mesh.get_surface_count():
-						var base := part.mesh.surface_get_material(i) as BaseMaterial3D
-						if base != null:
-							var shade := base.duplicate() as BaseMaterial3D
-							shade.albedo_color = Color("494b4a")
-							part.set_surface_override_material(i,shade)
+				if is_dark(tone) and part.mesh != null:
+					part.mesh = _shadow_mesh(part.mesh, Color("494b4a"))
 			controls["surface_rig"] = rig
 			var digits: Array = []
 			for finger in 5:
@@ -620,13 +633,8 @@ static func head(opts: Dictionary = {}) -> Node3D:
 			part.set_meta(&"reference_finish",true)
 		elif part.name == &"Hair" and opts.has("hair") and not bool(opts.hair):
 			part.visible = false
-		elif dark and part.name == &"Face":
-			for i in part.mesh.get_surface_count():
-				var base := part.mesh.surface_get_material(i) as BaseMaterial3D
-				if base != null:
-					var soot := base.duplicate() as BaseMaterial3D
-					soot.albedo_color = Color("494a48")
-					part.set_surface_override_material(i, soot)
+		elif dark and part.name == &"Face" and part.mesh != null:
+			part.mesh = _shadow_mesh(part.mesh, Color("494a48"))
 	var neck := float(opts.get("neck", 0.0))
 	if neck > 0:
 		var lower := _part(skel, "Neck", _neck(neck, tier(opts.get("quality",-1))), _face_skin(opts.get("tone","wax"), float(opts.get("glow",0.))))

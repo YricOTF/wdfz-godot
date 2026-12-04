@@ -90,14 +90,25 @@ func test_app() -> void:
 		var before := app.session.capture(app.player.capture_pose()).duplicate(true)
 		app._show_gaze(app.gaze())
 		var view := app._gaze_nodes
-		var body := view.get_child(0) as Node3D
-		appearance(body,sample["body"])
-		check((view.transform * body.transform).origin.distance_to(v3(sample["body"]["p"]))<.00001,"window body retains its original floor and glass offset")
+		check(view != null and view.pupil != null, "the window uses the full modeled pupil")
+		if view == null or view.pupil == null: continue
+		var body := view.pupil
 		var expected_front := Vector3(sin(sample["body"]["yaw"]),0,cos(sample["body"]["yaw"]))
+		var window_side := signf(expected_front.z)
+		var adjusted_body := v3(sample["body"]["p"]) + Vector3(0, .05, .08 * window_side)
+		check((view.transform * body.transform).origin.distance_to(adjusted_body) < .00001,
+			"the modeled pupil is grounded and stands behind the original window")
 		check((-body.global_basis.z).normalized().distance_to(expected_front)<.00001,"body faces into the room at either outer wall")
-		var eye: MeshInstance3D = view.eyes.get_child(0)
-		check((view.transform * view.eyes.transform).origin.distance_to(v3(sample["eyes"]["p"]))<.00001 and view.eyes.global_basis.z.normalized().distance_to(v3(sample["eyes"]["direction"]))<.00001,"eyes at the glass follow the player at three lateral positions")
-		check(absf(eye.mesh.radius-sample["eyes"]["size"])<.00001 and eye.scale.distance_to(v3(sample["eyes"]["scale"]))<.00001 and eye.material_override.albedo_color.is_equal_approx(Color(sample["eyes"]["color"])) and eye.material_override.disable_fog,"original flattened eye shape and fog-independent colour")
+		var eye_plane := v3(sample["eyes"]["p"]) - Vector3(0, 0, .142 * window_side)
+		var eye := app._campus_world().to_global(Vector3(app.player.position.x, CameraMotion.EYE, app.player.position.z))
+		var direction := (eye - view.eyes.global_position).normalized()
+		check((view.transform * view.eyes.transform).origin.distance_to(eye_plane) < .00001
+			and view.eyes.global_basis.z.normalized().dot(direction) > .99999,
+			"the gaze stays near the glass and follows the player at three lateral positions")
+		var observer := body.to_local(eye)
+		var yaw := clampf(atan2(-observer.x, -observer.z), -.36, .36)
+		check(body.face.mesh != null and is_equal_approx(body.face.rotation.y, yaw),
+			"the authored head turns towards the observer")
 		check(same_json(before,app.session.capture(app.player.capture_pose())),"visual tracking never changes gaze rules or saved player pose")
 	app.gaze().s["ev"] = null
 	app._show_gaze(app.gaze())

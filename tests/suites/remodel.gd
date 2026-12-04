@@ -53,7 +53,7 @@ func test_figures() -> void:
 	patrol.free()
 
 
-## The dressed figures of the death stages (tools/remodel/dress.py): the same person with clothes over it.
+## Keep the older dressed fixtures valid and check the rig now used in death scenes.
 func test_dressed() -> void:
 	var garments := {"person": ["skin", "jacket", "trim", "zip", "trousers", "shoes"], "sit": ["skin", "jacket", "trim", "zip", "trousers", "shoes"],
 		"teacher": ["skin", "jacket", "trim", "trousers", "shoes", "shirt"], "roam": ["skin", "jacket", "trousers", "shoes"]}
@@ -76,23 +76,21 @@ func test_dressed() -> void:
 		check(box.size.x - plain.size.x <= 0.08 and box.size.x >= plain.size.x - 0.005 and box.size.z - plain.size.z <= 0.09 and absf(box.get_center().x) < 0.01,
 			"%s is covered, not reshaped: %.3f × %.3f against %.3f × %.3f" % [kind, box.size.x, box.size.z, plain.size.x, plain.size.z])
 		node.free()
-	# The death stages build their people from it: one surface per garment below the neck, each with its own material.
+	# The cinematic body uses the same clothing and rig as the pupils in the classroom.
 	var shots := DeathShots.new(null)
 	shots.root = Node3D.new()
 	var actor := shots._fig(Vector3.ZERO, "person", 1.0, Color("11141a"), {"tone": DeathShots.SKIN})
-	var body := actor.get_node("Body") as MeshInstance3D
+	var body := actor.get_node("Body") as OtherworldFigure
+	var clothes := body.find_child("Uniform", true, false) as MeshInstance3D
 	var labels: Array[String] = []
-	var distinct := {}
-	for i in body.mesh.get_surface_count():
-		labels.append((body.mesh as ArrayMesh).surface_get_name(i))
-		distinct[body.get_surface_override_material(i)] = true
-	check(labels.has("jacket") and labels.has("trousers") and labels.has("skin") and distinct.size() == labels.size() and body.material_override == null,
-		"a staged person wears the dressed mesh with a material per garment (%s)" % [labels])
-	var top := 0.0
-	for i in body.mesh.get_surface_count():
-		var arrays := body.mesh.surface_get_arrays(i)
-		var v: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-		for index: int in (arrays[Mesh.ARRAY_INDEX] as PackedInt32Array): top = maxf(top, v[index].y)
-	check(top <= 1.646 and actor.get_meta("head") is Node3D, "its own head is cut off at the neck (%.3f) and the kit's head sits on it" % top)
+	if clothes != null:
+		for i in clothes.mesh.get_surface_count():
+			labels.append(clothes.get_active_material(i).resource_name)
+	check(labels == ["Worn wool and hardware", "Weathered fabric", "Scuffed soles and uppers", "Fractured ash skin"],
+		"the staged pupil has separate jacket, trousers, footwear and skin materials (%s)" % [labels])
+	var head := actor.get_meta("head") as Node3D
+	var joint := head.get_parent() as BoneAttachment3D
+	check(body.animation != null and joint != null and joint.bone_name == "Head" and body.face.get_parent() == head and body.face.mesh != null,
+		"the rig drives one modeled face through the cinematic head pivot")
 	shots.root.free()
 	DeathShots.clear_cache()

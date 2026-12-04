@@ -123,9 +123,9 @@ func test_reference() -> void:
 		var p:=CampusGeometry.to_scene(room,Vector2(world["x"],world["y"]))
 		var east_shift := 0.0
 		if spec.kind == "necker":
-			# Move both participants by the surveyed fence translation. The original facing and sway still apply.
+			# Move the recorded walk to the surveyed fence and its new masonry footing.
 			var plan := CampusData.campus_map()
-			var current_anchor := float(plan.bound.x1) * float(plan.unit_scale) + 16.0 * CampusGeometry.U2M
+			var current_anchor := float(plan.bound.x1) * float(plan.unit_scale) + 3.7 * CampusGeometry.U2M
 			var recorded_anchor := float(spec.source.x) * CampusGeometry.U2M
 			east_shift = current_anchor - recorded_anchor
 			p.x += east_shift
@@ -156,6 +156,30 @@ func test_reference() -> void:
 			again.free()
 			props.free()
 			continue
+		if spec.kind == "necker":
+			var watcher := props.items[0] as OtherworldFigure
+			var model := watcher.get_child(0) as Node3D
+			var mark := _v(spec.before.children[0].p) + Vector3.RIGHT * east_shift
+			check(watcher.position.distance_to(mark) < .001 and watcher.has_node("WallFooting")
+				and model.scene_file_path.ends_with("/perimeter.glb"), "the authored observer stands on the new fence footing")
+			var max_sway := 0.0
+			for frame: Dictionary in spec.frames:
+				var feet := _v(frame.feet) + Vector3.RIGHT * east_shift
+				props.advance(frame.dt, data, room, feet, frame.acc)
+				var expected := _v(frame.state.children[0].p) + Vector3.RIGHT * east_shift
+				var toward := Vector3(feet.x - watcher.position.x, 0, feet.z - watcher.position.z).normalized()
+				max_sway = maxf(max_sway, absf(watcher.rotation.z))
+				check(watcher.position.distance_to(expected) < .001 and (-watcher.basis.z).dot(toward) > .99999,
+					"the observer keeps the original walk timing and looks towards the player from the fence")
+			check(max_sway > 0.0 and max_sway <= .01801, "the revised observer retains a restrained rocking motion")
+			var outside := CampusData.layout("out")
+			var raised := float(outside.terrace.edge_z) + 10.0
+			props.advance(2.0, data, null, Vector3(p.x, 0, raised))
+			check(is_equal_approx(watcher.position.y, outside.terrace.height), "the walker follows the raised east fence when it moves south")
+			props.advance(2.0, data, null, Vector3(p.x, 0, raised-20.0))
+			check(is_zero_approx(watcher.position.y), "the walker returns to street level on the north fence")
+			props.free()
+			continue
 		var wrong:=_differences(props,spec["before"],east_shift)
 		check(wrong.is_empty(),"original model layout %s q%s: %s" % [spec["kind"],spec["tier"],wrong.slice(0,3)])
 		for frame: Dictionary in spec["frames"]:
@@ -163,13 +187,6 @@ func test_reference() -> void:
 			props.advance(frame["dt"],data,room,_v(frame["feet"])+Vector3.RIGHT*east_shift,frame["acc"])
 			wrong=_differences(props,frame["state"],east_shift)
 			check(wrong.is_empty(),"original animation %s q%s t%.3f: %s" % [spec["kind"],spec["tier"],props.time,wrong.slice(0,3)])
-		if spec.kind == "necker":
-			var outside := CampusData.layout("out")
-			var raised := float(outside.terrace.edge_z) + 10.0
-			props.advance(2.0, data, null, Vector3(p.x, 0, raised))
-			check(is_equal_approx(props.items[0].position.y, outside.terrace.height), "the walker follows the raised east fence when it moves south")
-			props.advance(2.0, data, null, Vector3(p.x, 0, raised-20.0))
-			check(is_zero_approx(props.items[0].position.y), "the walker returns to street level on the north fence")
 		props.free()
 	CampusData.clear_caches()
 

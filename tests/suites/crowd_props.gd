@@ -31,21 +31,42 @@ func test_frames() -> void:
 		app.add_child(cg)
 		app.player.camera.fov = sample["frames"][0]["fov"]
 		cg.begin("crowd",app.player,app._campus_world(),app.ui,4.2,sample["shake"]==0)
+		var card: MeshInstance3D = cg.d["card"]
+		var laminate := card.get_active_material(0) as BaseMaterial3D
+		check(laminate != null and laminate.albedo_texture != null and laminate.get_meta("reference_id", "") == "J07",
+			"the lift card has the textured student ID laminate")
+		var photo: MeshInstance3D = cg.d["photo"]
+		var paper := false
+		if photo.mesh != null:
+			for i in photo.mesh.get_surface_count():
+				var finish := photo.get_active_material(i) as BaseMaterial3D
+				paper = paper or (finish != null and finish.albedo_texture != null and finish.get_meta("reference_id", "") == "P07")
+		check(paper, "the lift photo uses the modeled print and textured silver paper")
+		for frame_node: Node3D in cg.d["hands"]:
+			var hand := frame_node.get_child(0) as Node3D if frame_node.get_child_count() == 1 else null
+			var rig: Dictionary = hand.get_meta("horror_hand", {}) if hand else {}
+			var skin := hand.find_child("HandSurface", true, false) as MeshInstance3D if hand else null
+			check(rig.has("surface_rig") and skin != null and skin.skin != null, "the crowd reaches with the articulated shadow hand")
+			if skin == null: continue
+			for i in skin.mesh.get_surface_count():
+				var finish := skin.get_active_material(i) as BaseMaterial3D
+				check(finish != null and finish.albedo_color.srgb_to_linear().get_luminance() < .09,
+					"the shadow hand's authored surfaces are tinted dark")
 		for frame: Dictionary in sample["frames"]:
 			cg.update(frame["t"])
 			var label := "crowd %s shake=%s t=%s" % [sample["size"],sample["shake"],frame["t"]]
 			var errors := []
 			for key: String in frame["props"]:
-				comparison.compare(cg.d["segs"].values() if key=="segs" else cg.d.get(key),frame["props"][key],key,errors)
-			# The old fx hand frames keep their transforms and timing (compared above); inside each, the
-			# low-poly fx mesh became a jointed HorrorKit shadow hand, still near-black and fogged.
-			for i in cg.d["hands"].size():
-				var frame_node: Node3D = cg.d["hands"][i]
-				if frame_node.get_child_count()!=1 or not frame_node.get_child(0).has_meta("horror_hand"): errors.append("hand model")
-				else:
-					for mesh: MeshInstance3D in frame_node.get_child(0).find_children("*","MeshInstance3D",true,false):
-						var material := mesh.material_override as ShaderMaterial
-						if material==null or (material.get_shader_parameter("base_color") as Color).get_luminance()>.05: errors.append("hand material")
+				var expected: Variant = frame["props"][key]
+				if key == "card":
+					expected = expected.duplicate()
+					expected.erase("color")
+				elif key == "photo":
+					# The thin print sits one millimetre above the former flat proxy.
+					expected = expected.duplicate(true)
+					expected["p"][1] += .001
+					expected.erase("alpha")
+				comparison.compare(cg.d["segs"].values() if key=="segs" else cg.d.get(key),expected,key,errors)
 			check(errors.is_empty(),label+" original props/materials: "+str(errors.slice(0,8)))
 			check(absf(cg.cam.rotation.x-float(frame["view"]["pitch"]))<.0001 and absf(cg.cam.rotation.y+float(frame["view"]["ang"])-float(original["baseAng"]))<.0001 and absf(cg.cam.position.y-cg._base_y-float(frame["view"]["eyeLift"]))<.0001,label+" original camera")
 			check(absf(cg.veil_mesh.material_override.albedo_color.a-float(frame["shade"]))<.00001,label+" original closing shade")
