@@ -2963,6 +2963,7 @@ func _bindings_saved(note: String) -> void:
 func _apply_settings() -> void:
 	audio.volume = float(settings.get_int("vol")) / 100.0
 	audio.ambience = settings.get_int("amb") == 1
+	ui.apply_glass_settings(settings.values)
 	ui.apply_hint_scale(float(GameSettings.SUB_MULT[settings.get_int("sub")]))
 	ui.apply_text_scale(settings.get_int("text"))
 	ui.apply_touch_scale(settings.get_int("touch_size"), settings.touch_layout)
@@ -3126,7 +3127,6 @@ func _guidance_text() -> String:
 			return "名牌已经立好，可以留在外面继续调查。"
 		var here := CampusGeometry.to_world(campus().room(session.world_id), player.position.x, player.position.z)
 		if rules.at_my_seat(session.world_id, here):
-	ui.apply_glass_settings(settings.values)
 			return "坐稳，等学生会检查结束。"
 		return "检查开始前，回教学楼一楼坐到自己的座位。"
 	var inv := investigation()
