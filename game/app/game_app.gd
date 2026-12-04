@@ -394,6 +394,7 @@ var _lift_crowd_fx: LiftCrowdFx
 ## The prologue: the game waits (paused) until the pages are read or skipped.
 var _opening_cut: OpeningCut
 var _dream_wake: DreamWakeCut
+var _pause_after_dream_wake := false
 var _protection_cue: SurvivalEffect
 var _ending_cut: EndingCut
 
@@ -898,6 +899,7 @@ func _dead() -> bool:
 
 
 func save_game(quiet: bool = false) -> void:
+	if _death_phase == "dream_wake": return
 	if is_instance_valid(lan) and lan.playing():
 		lan.network.save()
 		return
@@ -1000,7 +1002,7 @@ func _restore_loaded_world() -> void:
 
 
 func pause_game() -> void:
-	if ui.loading() or exam_flow.active(): return
+	if _death_phase == "dream_wake" or ui.loading() or exam_flow.active(): return
 	if playtest.recording and session != null and not get_tree().paused:
 		playtest.horror.pause()
 	if is_instance_valid(lan) and lan.playing():
@@ -1041,6 +1043,7 @@ func investigation_brief() -> String:
 
 
 func resume_game() -> void:
+	if _death_phase == "dream_wake": return
 	if is_instance_valid(lan) and lan.playing():
 		lan.resume()
 		return
@@ -1053,11 +1056,18 @@ func resume_game() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if ui.touch_enabled() else Input.MOUSE_MODE_CAPTURED
 
 
-func _cancel_cinematics() -> void:
+func _cancel_dream_wake() -> void:
 	if is_instance_valid(_dream_wake):
 		_dream_wake.cancel()
 		_dream_wake.queue_free()
 		_dream_wake = null
+	if _death_phase == "dream_wake": _death_phase = ""
+	_pause_after_dream_wake = false
+
+
+func _cancel_cinematics() -> void:
+	_stop_death_cg()
+	_cancel_dream_wake()
 	if is_instance_valid(_protection_cue):
 		_protection_cue.queue_free()
 		_protection_cue = null
@@ -2212,7 +2222,7 @@ func _handle_deaths() -> void:
 
 func kill(msg: String, fx: String, source: String) -> void:
 	var fate := story()
-	if fate == null or fate.over():
+	if _death_phase == "dream_wake" or fate == null or fate.over():
 		return
 	if source == "assimilation" and school().tt >= 100.0:
 		_reach_ending("false_normal")
@@ -2372,17 +2382,28 @@ func _show_protection(kind: String, source: String) -> void:
 
 
 func _present_dream_wake(left: int, notice := "") -> void:
+	if _death_phase == "dream_wake" or session == null or _dead(): return
+	if lan.playing() and lan.network.room.phase != "playing": return
+	_death_phase = "dream_wake"
 	var run := session
+	var previous_mouse := Input.mouse_mode
 	var resume_waking := func() -> void:
-		if session != run: return
+		if session != run or _death_phase != "dream_wake": return
 		_death_phase = ""
-		player.enabled = true
+		_dream_wake = null
+		if _pause_after_dream_wake:
+			_pause_after_dream_wake = false
+			pause_game()
+		elif lan.playing():
+			lan._sync_input()
+		else:
+			resume_game()
+			Input.mouse_mode = previous_mouse
 		ui.show_notice(notice if not notice.is_empty() else "……我猛地抬起头，后背全是汗。我还坐在自己的位子上。\n刚才那些——是梦吗？可我记得每一条走廊。\n" +
 			("预知梦 · 还能再醒 %d 次" % left if left > 0 else "预知梦 · 下一次，不会再醒了"))
 	if DisplayServer.get_name() == "headless":
 		resume_waking.call()
 		return
-	_death_phase = "dream_wake"
 	_dream_wake = DreamWakeCut.new()
 	add_child(_dream_wake)
 	_dream_wake.finished.connect(resume_waking,CONNECT_ONE_SHOT)
@@ -2391,6 +2412,7 @@ func _present_dream_wake(left: int, notice := "") -> void:
 
 
 func _finish_death() -> void:
+	if _death_phase != "fade": return
 	_stop_death_cg()
 	var fate := story()
 	if fate.wake_pending:
@@ -5813,6 +5835,7 @@ func _play_ending_cut(id: String, evidence: Dictionary, show_card: Callable) -> 
 	var world := _campus_world()
 	if world == null or session == null or DisplayServer.get_name() == "headless": return false
 	if id != EndingCut.PAPER_REVIEW and (not EndingCut.has(id) or (EndingCut.needs_outdoor(id) and session.world_id != "out")): return false
+	_cancel_dream_wake()
 	if is_instance_valid(_ending_cut):
 		_ending_cut.cancel()
 		_ending_cut.queue_free()
@@ -6262,7 +6285,10 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _notification(what: int) -> void:
 	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED] and is_node_ready():
-		pause_game()
+		if _death_phase == "dream_wake":
+			_pause_after_dream_wake = true
+		else:
+			pause_game()
 	if what in [NOTIFICATION_APPLICATION_FOCUS_IN, NOTIFICATION_APPLICATION_RESUMED] and is_node_ready() and not GameSettings.can_toggle_fullscreen():
 		_apply_window_mode.call_deferred()
 

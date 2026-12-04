@@ -1078,19 +1078,35 @@ func _test_death_flow(app: GameApp) -> void:
 	check(not paused, "a dead player cannot open the pause menu")
 	app.save_game()
 	check(not app.saves.exists(), "a dead run cannot be saved")
-	await _frames(ceili(app._death_hold*60)+6)
+	await _wait_death_phase(app,"fade")
 	check(not app.story().dead and app.story().wakes == 1 and app.router.current.world_id == &"teach1", "day one on 预知梦 wakes at the own seat")
+	if DisplayServer.get_name() != "headless":
+		var wake := app._dream_wake
+		check(is_instance_valid(wake) and wake.on and wake.camera.current and paused and not app.player.enabled,
+			"the restored classroom belongs to the wake camera before controls return")
+		var frozen_time := app.school().tsec
+		app.pause_game()
+		app.resume_game()
+		app.save_game(true)
+		await _frames(4)
+		check(app._death_phase == "dream_wake" and paused and not app.player.enabled and app.ui._mode == "play"
+			and app.school().tsec == frozen_time and not app.saves.exists(), "menu, resume and save cannot interrupt the frozen wake shot")
+		await _wait_death_phase(app,"dream_wake")
 	check(absf(app.school().tsec - 700.0) < 1.5 and absf(app.school().san - 78.0) < 1.0 and app.school().seated and app.player.enabled,
 		"the dream wake is 11:40, SAN 78, seated, with control back (t %.2f san %.2f)" % [app.school().tsec, app.school().san])
 	check(app.items().has("pen"), "the bag survives the dream wake")
 	check(FileAccess.file_exists(app._death_log_path()), "the death is counted in the cross-run log")
+	check(app.player.camera.current and not paused and app.ui._mode == "play" and not app.ui._cut_active,
+		"natural wake completion restores the original camera and the playing HUD")
+	if DisplayServer.get_name() != "headless":
+		await _check_wake_input(app)
 	app.school().day = 2
 	app.school().san = 0.0
 	await _frames(3)
 	check(app.story().dead and not app.story().wake_pending, "a day-two death is final")
 	app.save_game()
 	check(not app.saves.exists(), "the final death keeps the run from being saved")
-	await _frames(ceili(app._death_hold*60)+6)
+	await _wait_death_phase(app,"fade")
 	check(app._death_phase == "card" and app.ui.death_panel.visible, "the record card shows after the scene")
 	Input.action_press("interact")
 	await _frames(3)
@@ -1101,10 +1117,96 @@ func _test_death_flow(app: GameApp) -> void:
 	app.start_new_game("hard")
 	await _frames(3)
 	check(app.story().diff == "hard", "梦魇 starts on the hard difficulty")
+	if DisplayServer.get_name() != "headless":
+		app._present_dream_wake(0)
+		var abandoned := app._dream_wake
+		app.return_to_menu()
+		abandoned.finish()
+		check(app.session == null and app.ui._mode == "menu" and app._death_phase.is_empty() and not app.player.enabled and not paused,
+			"leaving the wake cancels its callback and keeps the menu in control")
+		app.start_new_game("hard")
+		await _frames(3)
 	app.school().san = 0.0
 	await _frames(3)
 	check(app.story().dead and not app.story().wake_pending, "梦魇 deaths are final even on day one")
 	app.return_to_menu()
+
+
+func _wait_death_phase(app: GameApp, phase: String) -> void:
+	var seconds := maxf(app._death_hold,DreamWakeCut.SECONDS) + 2.0
+	for frame in ceili(seconds*Engine.physics_ticks_per_second):
+		if app._death_phase != phase: return
+		await _frames(1)
+
+
+func _check_wake_input(app: GameApp) -> void:
+	var initial := app.player.global_position
+	Input.action_press("move_back")
+	await _frames(6)
+	Input.action_release("move_back")
+	check(not app.school().seated and app.player.global_position.distance_to(initial) > .01, "the first movement key after the wake stands the player up and moves them")
+	var motion := InputEventMouseMotion.new()
+	motion.device = 0
+	motion.screen_relative = Vector2(20,0)
+	var facing := app.player.rotation.y
+	Input.parse_input_event(motion)
+	await _frames(1)
+	check(Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and not is_equal_approx(facing,app.player.rotation.y), "mouse look operates on the player's camera after the wake")
+	app._present_dream_wake(0)
+	var key := InputEventKey.new()
+	key.keycode = KEY_ESCAPE
+	key.physical_keycode = KEY_ESCAPE
+	key.pressed = true
+	Input.parse_input_event(key)
+	await _frames(1)
+	key.pressed = false
+	Input.parse_input_event(key)
+	await _frames(1)
+	check(app._death_phase.is_empty() and not paused and app.player.enabled and app.ui._mode == "play", "Escape skips the private shot without opening a second menu")
+	app._present_dream_wake(0)
+	app._notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
+	check(app._death_phase == "dream_wake" and not app.player.enabled and app.ui._mode == "play", "backgrounding does not release the wake camera early")
+	app._dream_wake.finish()
+	check(paused and not app.player.enabled and app.ui._mode == "pause" and app.player.camera.current, "focus loss opens the ordinary pause menu once the wake returns its camera")
+	app.resume_game()
+	_check_lan_wake(app)
+
+
+func _check_lan_wake(app: GameApp) -> void:
+	var lan := app.lan
+	var reduction := app.settings.get_int("reduce_flash")
+	app.settings.set_value("reduce_flash",1)
+	lan.network.room = CooperativeRoom.new()
+	lan.network.room.phase = "playing"
+	lan._installed = true
+	lan._event({"kind":"wake","left":0,"text":"联机预知梦"})
+	var wake := app._dream_wake
+	wake.apply_frame(.54)
+	check(wake.camera.current and not paused and not app.player.enabled and not app.ui._cut_flash.visible,
+		"a personal reduced-flash wake leaves the cooperative world ticking")
+	lan._event({"kind":"wake","left":0,"text":"联机预知梦"})
+	check(app._dream_wake == wake, "a repeated personal notification keeps the existing wake camera")
+	lan.network.room.phase = "ended"
+	app.ui.show_ending("小队结局","结局",["已进入结算。"],"")
+	wake.finish()
+	check(app.ui.ending_panel.visible and not app.player.enabled and not paused and app.player.camera.current,
+		"a cooperative result arriving during the wake keeps its card and its input lock")
+	lan._event({"kind":"wake","left":0,"text":"联机预知梦"})
+	check(not is_instance_valid(app._dream_wake) and app.ui.ending_panel.visible, "a late notification cannot reopen the wake over a cooperative result")
+	app.ui.hide_ending()
+	lan.network.room.phase = "playing"
+	lan._event({"kind":"wake","left":0,"text":"联机预知梦"})
+	wake = app._dream_wake
+	app._play_ending_cut("false_normal",{},func() -> void: pass)
+	wake.finish()
+	check(not wake.on and app._ending_cut.cam.current and app.ui._cut_active, "a superseded wake cannot take the camera from a cooperative ending")
+	app._ending_cut.cancel()
+	app._ending_cut.queue_free()
+	app._ending_cut = null
+	lan._installed = false
+	lan.network.room = null
+	app.settings.set_value("reduce_flash",reduction)
+	app.resume_game()
 
 
 func _test_elevator_walk(app: GameApp) -> void:

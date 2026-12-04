@@ -82,7 +82,7 @@ func _process(dt: float) -> void:
 	else: apply_frame(time)
 
 
-func _unhandled_input(event: InputEvent) -> void:
+func _input(event: InputEvent) -> void:
 	if not on: return
 	if (event is InputEventKey and event.pressed and not event.echo) or (event is InputEventScreenTouch and event.pressed) or (event is InputEventMouseButton and event.pressed):
 		get_viewport().set_input_as_handled()
