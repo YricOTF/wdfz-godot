@@ -110,6 +110,7 @@ func _ready() -> void:
 	ui.manual_requested.connect(_open_manual)
 	ui.torch_requested.connect(_touch_torch)
 	ui.hot_requested.connect(_touch_hot)
+	ui.glass.state.handprint_recorded.connect(_remember_window_marks)
 	ui.bag_closed.connect(_close_bag)
 	ui.debug_requested.connect(_toggle_debug)
 	ui.dlc_requested.connect(func() -> void:
@@ -689,7 +690,6 @@ func _continue_with_loading() -> void:
 
 
 func start_new_game(difficulty: String = "easy", talent_id: String = "none", character_id: String = StudentCast.DEFAULT) -> bool:
-	ui.glass.state.reset_run()
 	var candidate := _make_session()
 	if candidate == null:
 		return false
@@ -828,6 +828,8 @@ func _install_session(candidate: GameSession, pose: Dictionary) -> void:
 		_unwire(session)
 		session.stop()
 	session = candidate
+	var mark_file:=_window_mark_file()
+	ui.glass.state.restore_limiter(_read_side(mark_file) if not mark_file.is_empty() else null)
 	_map_route = ""
 	_stream_tick = 0.0
 	_load_profile(achievements())
@@ -906,9 +908,19 @@ func save_game(quiet: bool = false) -> void:
 		error = saves.write(snapshot)
 		if error.is_empty():
 			_persist_replay_checkpoint()
+			_remember_window_marks()
 	if not quiet or not error.is_empty():
 		ui.show_notice("已保存测试进度。" if error.is_empty() else error)
 	ui.set_save_available(saves.exists())
+
+
+func _window_mark_file() -> String:
+	var score:=runscore()
+	return "" if score==null or score.run.is_empty() else "ui-window-"+score.run.sha256_text().left(20)+".json"
+
+func _remember_window_marks() -> void:
+	var file:=_window_mark_file()
+	if not file.is_empty(): _write_side(file,ui.glass.state.limiter_record())
 
 
 func load_game() -> void:
@@ -3864,6 +3876,7 @@ func _phone_paint() -> void:
 	if net == null or not phone_open():
 		return
 	var d: Dictionary = net.device
+	_phone_panel.battery(float(d["battery"]))
 	_phone_clock()
 	_phone_panel.copy.text = _phone_copy() if net.page != "plane" else ""
 	var action := ""

@@ -35,6 +35,7 @@ var _time_spent := 0
 var _sample_frames := 0
 var _probe_done := false
 var _calibrating := false
+var _calibration_view: SubViewport
 var _brightness_probe: SubViewport
 var _probe_age := 0.0
 var _read_light := false
@@ -68,9 +69,10 @@ func queue_layout() -> void:
 func configure(values: Dictionary) -> void:
 	var next_quality := int(values.get("quality",2))
 	if next_quality==5:
-		next_quality = 2 if int(values.get("render_budget",2)) in [2,3,4,5] and int(values.get("lighting_detail",2))>=2 else 0
+		next_quality = 2 if int(values.get("render_budget",2)) in [2,3,4,5] and int(values.get("lighting_detail",2))>=2 and int(values.get("model_detail",2))>=2 and int(values.get("render_scale",100))>=75 else 0
 	var next_preference := int(values.get("glass",1 if mobile else 0))
 	if preference!=next_preference or quality!=next_quality:
+		_cancel_calibration()
 		_automatic = 0
 		_probe_done = false
 	preference = next_preference
@@ -98,6 +100,7 @@ func actual_label() -> String:
 
 func set_mode(next: String) -> void:
 	var changed := mode!=next
+	if changed and next!="play": _cancel_calibration()
 	if changed and next!="pause": _freeze_id+=1
 	if changed and next=="pause":
 		freeze()
@@ -112,6 +115,7 @@ func set_mode(next: String) -> void:
 
 func set_overlay(open: bool) -> void:
 	if overlay==open: return
+	if open: _cancel_calibration()
 	if open and mode=="play": freeze()
 	overlay = open
 	if not open and mode=="play":
@@ -286,12 +290,22 @@ func _make_light_probe() -> void:
 	source.size=Vector2(4,4)
 	_brightness_probe.add_child(source)
 
+func _cancel_calibration() -> void:
+	if not is_instance_valid(_calibration_view): return
+	_calibration_view.render_target_update_mode=SubViewport.UPDATE_DISABLED
+	_calibration_view.queue_free()
+	_calibration_view=null
+	_calibrating=false
+	_probe_done=false
+
+
 func _benchmark() -> void:
 	# Isolate the cost of the copy and three HUD panes from the world's variable 3D time.
-	if not is_inside_tree() or not capable or live_count==0: return
+	if not is_inside_tree() or not capable or live_count==0 or mode!="play" or overlay or effective!=0: return
 	_calibrating=true
 	_refresh()
 	var viewport := SubViewport.new()
+	_calibration_view=viewport
 	viewport.size = get_window().size.max(Vector2i(2,2))
 	viewport.disable_3d=true
 	viewport.render_target_update_mode=SubViewport.UPDATE_ALWAYS
@@ -323,10 +337,11 @@ func _benchmark() -> void:
 		var group: Array[float]=[]
 		for i in 9:
 			await RenderingServer.frame_post_draw
-			if not is_instance_valid(viewport) or not is_inside_tree(): return
+			if not is_instance_valid(viewport) or viewport!=_calibration_view or not is_inside_tree(): return
 			if i>=5: group.append(RenderingServer.viewport_get_measured_render_time_gpu(viewport.get_viewport_rid()))
 		group.sort()
 		samples.append(group[2])
+	_calibration_view=null
 	viewport.free()
 	_calibrating=false
 	if effective==0 and mode=="play": gpu_ms=maxf(0.0,samples[1]-samples[0])

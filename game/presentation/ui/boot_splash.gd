@@ -83,6 +83,7 @@ func _ready() -> void:
 	_title.theme_type_variation = "HeadingLabel"
 	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	NightMenuTheme.printed_title(_title)
+	_title.add_theme_color_override("font_color",UISkin.INK)
 	_title.add_theme_color_override("font_shadow_color", Color(0.45, 0.02, 0.02, 0.6))
 	_title.add_theme_constant_override("shadow_offset_x", 0)
 	_title.add_theme_constant_override("shadow_offset_y", 0)

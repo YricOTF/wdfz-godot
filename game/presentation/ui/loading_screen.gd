@@ -134,7 +134,7 @@ void fragment() {
 	_title.name = "LoadingTitle"
 	_title.theme_type_variation = "HeadingLabel"
 	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_title.add_theme_color_override("font_color", Color(0.9, 0.84, 0.8))
+	_title.add_theme_color_override("font_color", UISkin.INK)
 	_title.add_theme_color_override("font_shadow_color", Color(0.45, 0.02, 0.02, 0.55))
 	_title.add_theme_constant_override("shadow_offset_x", 0)
 	_title.add_theme_constant_override("shadow_offset_y", 0)
@@ -143,10 +143,11 @@ void fragment() {
 	_line = Label.new()
 	_line.name = "LoadingLine"
 	_line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_line.add_theme_color_override("font_color", Color(0.6, 0.55, 0.53))
+	_line.add_theme_color_override("font_color", UISkin.MUTED)
 	_line_index = randi() % LINES.size()
 	_line.text = LINES[_line_index]
 	column.add_child(_line)
+	GlassSurface.attach(_line).menu_surface=false
 	var gap := Control.new()
 	gap.name = "LoadingGap"
 	gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -215,12 +216,12 @@ void fragment() {
 	_stage = Label.new()
 	_stage.name = "LoadingStage"
 	_stage.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_stage.add_theme_color_override("font_color", Color(0.48, 0.43, 0.42))
+	_stage.add_theme_color_override("font_color", UISkin.MUTED)
 	info.add_child(_stage)
 	_percent = Label.new()
 	_percent.name = "LoadingPercent"
 	_percent.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_percent.add_theme_color_override("font_color", Color(0.62, 0.2, 0.18))
+	_percent.add_theme_color_override("font_color", UISkin.WARM)
 	info.add_child(_percent)
 	_team = HBoxContainer.new()
 	_team.add_theme_constant_override("separation", 12)

@@ -4,6 +4,7 @@ uniform float corner_radius = 14.0;
 uniform int glass_variant = 0;
 uniform vec4 wiped_rects[8];
 uniform int wipe_count = 0;
+uniform vec4 selected_rect=vec4(0.0);
 uniform float fog_amount = 0.0;
 uniform float rain_amount = 0.0;
 uniform float clean = 0.0;
@@ -37,6 +38,7 @@ float pane_distance(vec2 p) {
 float paper_hash(vec2 p) { return fract(sin(dot(p,vec2(21.17,78.49)))*13467.251); }
 float text_mask(vec2 p) {
 	float mask=1.0;
+	if (selected_rect.z>0.0) { mask=smoothstep(0.0,3.0,rounded_pane(p-selected_rect.xy,selected_rect.zw,7.0)); }
 	for (int i=0;i<8;i++) {
 		if (i>=wipe_count) { break; }
 		vec4 r=wiped_rects[i];

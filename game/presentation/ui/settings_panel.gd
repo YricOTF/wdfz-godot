@@ -26,9 +26,9 @@ const PAGES := [
 	]],
 	["键位", []],
 	["舒适", [
-		["shake", "镜头晃动", "关闭后减少步行与奔跑时的镜头起伏。", []],
-		["distortion", "视野扭曲", "调整低 SAN 时的动态扭曲强度。", [["关闭",0],["减弱",1],["完整",2]]],
-		["reduce_flash", "减少闪光", "减弱灯光闪烁和强光变化，停用菜单动画。", []],
+		["shake", "镜头晃动", "关闭镜头起伏和界面玻璃的延迟位移。", []],
+		["distortion", "视野扭曲", "完整保留玻璃折射呼吸，减弱关闭呼吸，关闭取消折射。", [["关闭",0],["减弱",1],["完整",2]]],
+		["reduce_flash", "减少闪光", "减弱强光，关闭擦雾、手印和裂纹亮边，并让终端扫描线静止。", []],
 		["sub", "提示文字与字幕", "小档关闭声音字幕，中档为描边字幕，大档为玻璃底字幕，同时调整提示字号。", [["小",0],["中",1],["大",2]]],
 		["text", "界面文字大小", "调整菜单与界面文字，下面可直接预览。", [85,150,5]],
 	]],
@@ -123,6 +123,7 @@ func _ready() -> void:
 	shell.add_child(outer)
 	var heading := HBoxContainer.new()
 	outer.add_child(heading)
+	GlassSurface.attach(heading)
 	var title := _label("设置", 27, INK)
 	title.theme_type_variation = "HeadingLabel"
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -158,6 +159,7 @@ func _ready() -> void:
 	_graphics_tabs.add_theme_constant_override("h_separation", 6)
 	_graphics_tabs.add_theme_constant_override("v_separation", 6)
 	detail.add_child(_graphics_tabs)
+	GlassSurface.attach(_graphics_tabs)
 	scroll = TouchScroll.new()
 	scroll.name = "SettingsScroll"
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED

@@ -213,7 +213,8 @@ func _draw() -> void:
 		var L := maxf(9.0, cell * 0.9)
 		var pts := PackedVector2Array([Vector2(px, py) + Vector2(cos(ang), sin(ang)) * L, Vector2(px, py) + Vector2(cos(ang + 2.45), sin(ang + 2.45)) * L * 0.62,
 			Vector2(px, py) + Vector2(cos(ang - 2.45), sin(ang - 2.45)) * L * 0.62])
-		draw_colored_polygon(pts, Color("#d9473e"))
+		draw_arc(Vector2(px, py), L + 1.0, 0.0, TAU, 32, PLAYER_PIN, 2.0, true)
+		draw_colored_polygon(pts, PLAYER_PIN)
 		draw_polyline(PackedVector2Array([pts[0], pts[1], pts[2], pts[0]]), PAPER, 2.0)
 
 

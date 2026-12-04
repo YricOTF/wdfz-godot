@@ -2,6 +2,8 @@ class_name HorrorGlassState
 extends RefCounted
 ## Local presentation signals, never raw sanity, enemy identity, inventory or game rules.
 
+signal handprint_recorded
+
 const FOG := [0.0, 0.15, 0.35, 0.55]
 var tier := 0
 var locked := false
@@ -51,6 +53,7 @@ func pause_open() -> void:
 	if handprint:
 		prints += 1
 		last_print = elapsed
+		handprint_recorded.emit()
 
 func step(delta: float, playing: bool) -> void:
 	if playing: elapsed += delta
@@ -65,3 +68,17 @@ func lag_seconds() -> float:
 
 func refraction() -> float:
 	return 1.0 if full and distortion>0 and not reduced else 0.0
+
+
+func limiter_record() -> Dictionary:
+	return {"elapsed":elapsed,"last":last_print,"count":prints}
+
+func restore_limiter(raw: Variant) -> void:
+	reset_run()
+	if not raw is Dictionary: return
+	for key: String in ["elapsed","last","count"]:
+		if not raw.get(key) is float and not raw.get(key) is int: return
+		if not is_finite(float(raw[key])): return
+	elapsed=clampf(float(raw.elapsed),0.0,1.0e9)
+	last_print=clampf(float(raw.last),-1200.0,elapsed)
+	prints=clampi(int(raw.count),0,3)

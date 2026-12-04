@@ -151,6 +151,7 @@ func _ready() -> void:
 	var home_actions := HBoxContainer.new()
 	home_actions.add_theme_constant_override("separation", 12)
 	home.add_child(home_actions)
+	GlassSurface.attach(home_actions)
 	var create_page := _button(home_actions, "创建房间", func() -> void: select_page("create"), "CreatePage")
 	var join_page := _button(home_actions, "加入房间", func() -> void: select_page("join"), "JoinPage")
 	for action: Button in [create_page, join_page]:
@@ -313,6 +314,7 @@ func _ready() -> void:
 	_label(_details, "休息、上车和逃离由各自决定。队友可继续探索；小游戏独立进行，照片只留本机。规则怪谈由房主建房时选择。")
 	_actions = HBoxContainer.new()
 	column.add_child(_actions)
+	GlassSurface.attach(_actions)
 	ready_button = CheckButton.new()
 	ready_button.text = "准备好了"
 	ready_button.custom_minimum_size.y = 50
@@ -322,6 +324,7 @@ func _ready() -> void:
 	start_button = _button(_actions, "开始合作", func() -> void: start_requested.emit(), "StartCoop")
 	var footer := HBoxContainer.new()
 	column.add_child(footer)
+	GlassSurface.attach(footer)
 	_back = _button(footer, "返回", _go_back, "Back")
 	_confirm_button = _button(footer, "确认", _confirm_action, "ConfirmRoomAction")
 	_leave = _button(footer, "离开房间", _ask_leave, "LeaveRoom")

@@ -95,18 +95,18 @@ class Board extends Control:
 		if game == null:
 			return
 		var n := SnakeGame.N
-		draw_rect(Rect2(0, 0, n * CELL, n * CELL), Color("#0a1210"))
+		draw_rect(Rect2(0, 0, n * CELL, n * CELL), UISkin.SHADE)
 		for g in n + 1:
 			draw_line(Vector2(g * CELL, 0), Vector2(g * CELL, n * CELL), Color(0.47, 0.78, 0.67, 0.1))
 			draw_line(Vector2(0, g * CELL), Vector2(n * CELL, g * CELL), Color(0.47, 0.78, 0.67, 0.1))
 		draw_rect(Rect2(game.food.x * CELL + 3, game.food.y * CELL + 3, CELL - 6, CELL - 6), Color("#c8554a"))
 		for i in game.body.size():
 			var b: Vector2i = game.body[i]
-			draw_rect(Rect2(b.x * CELL + 1, b.y * CELL + 1, CELL - 2, CELL - 2), Color("#5a9a7a") if i > 0 else Color("#79c8a4"))
+			draw_rect(Rect2(b.x * CELL + 1, b.y * CELL + 1, CELL - 2, CELL - 2), Color("#5a9a7a") if i > 0 else UISkin.ACCENT)
 		var font := get_theme_default_font()
 		if game.cd > 0.0:
 			draw_rect(Rect2(0, 0, n * CELL, n * CELL), Color(0, 0, 0, 0.6))
-			draw_string(font, Vector2(0, n * CELL / 2.0 + 22), str(ceili(game.cd)), HORIZONTAL_ALIGNMENT_CENTER, n * CELL, 64, Color("#dff5ea"))
+			draw_string(font, Vector2(0, n * CELL / 2.0 + 22), str(ceili(game.cd)), HORIZONTAL_ALIGNMENT_CENTER, n * CELL, 64, UISkin.INK)
 			draw_string(font, Vector2(0, n * CELL / 2.0 + 50), "准备", HORIZONTAL_ALIGNMENT_CENTER, n * CELL, 11, Color("#9fe3c2"))
 		if game.dead:
 			draw_rect(Rect2(0, 0, n * CELL, n * CELL), Color(0, 0, 0, 0.72))

@@ -124,6 +124,7 @@ func _ready() -> void:
 	_build_touch_tools()
 	_build_death()
 	_style_hud()
+	select_hud_slot(0)
 	var hard := Button.new()
 	hard.name = "HardGame"
 	hard.text = "梦魇 · 新游戏"
@@ -254,6 +255,9 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and _mode=="play": glass.camera_motion(event.relative)
 	if event is InputEventScreenDrag and _mode=="play": glass.camera_motion(event.relative)
 	_handle_ending_input(event)
+	if _mode=="play" and not event.is_echo():
+		for i in 2:
+			if event.is_action_pressed("hot_%d"%(i+1)): select_hud_slot(i)
 	if not event is InputEventJoypadMotion:
 		_last_input_ms = Time.get_ticks_msec()
 	if event is InputEventScreenTouch and event.pressed and not _touch_enabled:
@@ -1370,6 +1374,20 @@ func show_search(progress: float) -> void:
 
 
 ## The two hot slots: key cap, the item's picture and its name (empty slots say so).
+func select_hud_slot(index: int) -> void:
+	if not is_instance_valid(_hot_icons): return
+	for i in _hot_icons.get_child_count():
+		var slot:=_hot_icons.get_child(i) as PanelContainer
+		var edge:=slot.get_theme_stylebox("panel") as StyleBoxFlat
+		edge.bg_color=Color.TRANSPARENT if i==index else Color(0.64,0.68,0.66,0.13)
+		edge.border_color=Color(UISkin.INK,0.58 if i==index else 0.14)
+		if i==index:
+			var surface:=_hot_icons.get_meta(&"glass_surface",null) as GlassSurface
+			if surface!=null:
+				var rect:=slot.get_rect().grow(-3.0)
+				surface.parameter(&"selected_rect",Vector4(rect.position.x,rect.position.y,rect.size.x,rect.size.y))
+
+
 func show_hot(text: String, ids: Array = [], names: Array = []) -> void:
 	_hot_label.text = text
 	for i in 2:
@@ -2204,8 +2222,12 @@ func _build_touch_tools() -> void:
 			match spec[1]:
 				"Manual": manual_requested.emit()
 				"Torch": torch_requested.emit()
-				"Hot1": hot_requested.emit(0)
-				"Hot2": hot_requested.emit(1)
+				"Hot1":
+					select_hud_slot(0)
+					hot_requested.emit(0)
+				"Hot2":
+					select_hud_slot(1)
+					hot_requested.emit(1)
 			)
 		touch_controls.add_child(b)
 		b.style_glass()
