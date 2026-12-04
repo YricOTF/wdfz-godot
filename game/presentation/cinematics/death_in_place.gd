@@ -12,6 +12,7 @@ const PAGE := Color("5a5750")      # paper under a room light: lit, never the br
 const INK_DARK := Color("1e2023")
 const CHALK := Color("bdbbb1")
 const STEEL := Color("5d6264")
+const Double := preload("res://game/presentation/cinematics/death_double.gd")
 var clearance := REACH
 var _eye := Transform3D.IDENTITY
 var _borrowed: Array[Dictionary] = []
@@ -59,12 +60,12 @@ func present(t: float) -> void:
 	_reset_borrowed()
 	_pose(t)
 	call("_show_"+layout+"_here",t)
-	# The campus remains visible through the contact beat; darkness only closes
-	# the shot at its end, rather than concealing a replacement set at the start.
-	c.shade(.94*c.ss(t,.82,1))
-	c.cue("establish",t,.04,func() -> void: c.snd("scene.hum",{"k":.3}))
-	c.cue("contact",t,.56,func() -> void: c.snd("event.bigBell" if layout=="bell" else "threat.sting",{"k":.7}))
-	c.cue("close",t,.88,func() -> void: c.snd("foley.vanish"))
+	c.shade(.18*c.ss(t,.72,.86))
+
+
+func present_aftermath(_t: float, _full: bool) -> bool:
+	# Family scenes supplying a physical coda override this in the next phase.
+	return false
 
 
 func _pose(_t: float, pitch: float = 0, yaw: float = 0, _lift: float = 0, roll: float = 0, zoom: float = 0) -> void:
@@ -72,7 +73,25 @@ func _pose(_t: float, pitch: float = 0, yaw: float = 0, _lift: float = 0, roll: 
 	c.cam.rotate_object_local(Vector3.RIGHT,pitch*c.shk)
 	c.cam.rotate_object_local(Vector3.UP,yaw*c.shk)
 	c.cam.rotate_object_local(Vector3.BACK,roll*c.shk)
-	c.cam.fov = c._camera_fov + zoom*c.shk
+	c.cam.fov = c._camera_fov + (clampf(zoom,-10,10) if c.distortion>=2 else 0.0)
+
+
+func sound_position() -> Vector3:
+	if is_instance_valid(_attacker): return _attacker.global_position+Vector3.UP*1.4
+	if is_instance_valid(_gaze) and _gaze.is_visible_in_tree(): return _gaze.global_position
+	return focus.global_position if is_instance_valid(focus) else root.to_global(Vector3(0,0,1))
+
+
+func _player_double(at: Vector3, parent: Node3D = null) -> StudentAvatar:
+	var actor := Double.make(c.character)
+	(parent if parent != null else root).add_child(actor)
+	actor.position = at
+	return actor
+
+
+func _pose_double(figure: StudentAvatar, clip: String, seconds: float, glance: Vector3) -> void:
+	if figure is Double: figure.sample(clip,seconds,glance.y)
+	else: super._pose_double(figure,clip,seconds,glance)
 
 
 func _remember(node: Node3D) -> Dictionary:

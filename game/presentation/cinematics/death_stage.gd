@@ -12,6 +12,12 @@ var on := false
 ## Live deaths keep their surroundings; archives and previews author their own sets.
 var live_scene := false
 var character := StudentCast.DEFAULT
+var options: GameSettings
+var reduced_flash := false
+var distortion := 2
+var subtitles := true
+var low_detail := false
+var ambience_enabled := true
 var fx := ""
 var k := 0.0
 var dur := 3.0
@@ -71,7 +77,12 @@ func begin(cause: String, player: PlayerController, world: Node3D, ui: GameUI, d
 	_world_was_visible = world.visible
 	_ui = ui
 	cam = player.camera if camera_override == null else camera_override
-	shk = 0.0 if reduce_shake else 1.0
+	reduced_flash = reduce_shake if options == null else options.get_int("reduce_flash") != 0
+	shk = (0.0 if reduce_shake else 1.0) if options == null else float(options.get_int("shake") != 0)
+	distortion = 2 if options == null else options.get_int("distortion")
+	subtitles = options == null or options.get_int("sub") >= 1
+	low_detail = options != null and options.get_int("quality") <= 1
+	ambience_enabled = options == null or options.get_int("amb") != 0
 	rand.seed = hash(cause)
 	_original_random_state = 7
 	for ch in cause.length():
