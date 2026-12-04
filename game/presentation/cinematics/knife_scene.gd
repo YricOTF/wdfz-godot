@@ -4,7 +4,9 @@ extends Node3D
 const CAPTIONS := ["（压在头顶的手停住了。）","「管制刀具。」","门外是正常的日光。登记单上盖了章，刀锁进了柜子。","上课铃响了。东西被收走了。你还在这里。"]
 var stages: Array[Node3D]=[]
 var blade: MeshInstance3D
-var hand: MeshInstance3D
+var hand: Node3D
+var clock: Node3D
+var writing: Array[MeshInstance3D] = []
 var form: Node3D
 var stamp: MeshInstance3D
 var last_stage := -1
@@ -21,7 +23,7 @@ static func frame(k: float) -> Dictionary:
 			from=Vector3(0,1.5,.15)
 			to=Vector3(.05,1.25,-1)
 			out["blade_y"]=1.12+.1*minf(1,t/1.2)
-			out["hand_y"]=1.85+.04*maxf(0,t-1.5)
+			out["hand_y"]=lerpf(1.93,1.745,smoothstep(0,1.05,t))
 		1:
 			from=Vector3(40,1.45,.6)
 			to=Vector3(40,1.25,-.6)
@@ -97,7 +99,11 @@ func begin() -> void:
 		_person(stages[i],Vector3(0,0,-1.2 if i==0 else -1.1))
 	blade=_box(stages[0],Vector3(.02,.16,.012),"#c9ced2",Vector3(.12,1.2,-.55))
 	_box(stages[0],Vector3(.03,.1,.02),"#2a2522",Vector3(.12,1.08,-.55))
-	hand=_box(stages[0],Vector3(.16,.05,.2),"#1a1d20",Vector3(0,1.85,-.3))
+	hand=HorrorKit.hand({"tone":"wax","arm":.24,"long":1.03})
+	stages[0].add_child(hand)
+	hand.position = Vector3(0,1.93,-.34)
+	hand.rotation.x = -.17
+	HorrorKit.pose_hand(hand,.26,.14)
 	_box(stages[1],Vector3(.22,.3,.03),"#dfe8ea",Vector3(-.25,1.25,-.6),.35)
 	_box(stages[1],Vector3(.02,.16,.012),"#c9ced2",Vector3(-.25,1.25,-.6))
 	form=_form(stages[1],["管制刀具登记","姓名：（已填好）","班级：高二（二）班","处理："],Vector2(.42,.56),Vector3(.22,1.2,-.55))
@@ -109,7 +115,9 @@ func begin() -> void:
 	_box(c,Vector3(.8,1.8,.5),"#6d7472",Vector3(1,.9,-2.1))
 	_box(c,Vector3(.78,1.76,.03),"#7d8482",Vector3(1,.9,-1.83))
 	stamp=_box(c,Vector3(.08,.08,.08),"#a02424",Vector3(0,1.35,-.6))
-	_form(c,["管制刀具登记","处理：留校"],Vector2(.42,.3),Vector3(0,1.1,-.6)).rotation.x=-1.2
+	var sheet := _form(c,["管制刀具登记","处理："],Vector2(.42,.3),Vector3(0,1.1,-.6))
+	sheet.rotation.x=-.75
+	_write_strokes(sheet)
 	var d:=stages[3]
 	_box(d,Vector3(8,.05,8),"#3c3a35",Vector3.ZERO)
 	_box(d,Vector3(8,3,.1),"#55574f",Vector3(0,1.5,-3))
@@ -118,6 +126,24 @@ func begin() -> void:
 	_box(d,Vector3(.3,.03,.4),"#3f6c8c",Vector3(.1,.8,.02))
 	_form(d,["姓名：　　　","留校"],Vector2(.3,.2),Vector3(-.22,.787,.05)).rotation.x=-PI/2
 	_box(d,Vector3(2.4,1.2,.05),"#9fb3bd",Vector3(1.5,1.7,-2.94))
+	clock = RealityWake.wall_clock(d,Vector3(0,1.73,-2.89))
+
+
+func _write_strokes(form_node: Node3D) -> void:
+	# Stroke order is explicit so a cut or a seek produces the same partly written form.
+	var glyphs := [
+		[[4,0,1,1],[1,1,1,5],[1,5,4,4],[3,2,5,5],[6,1,10,1],[10,1,9,5],[7,1,5,5],
+		[1,6,1,11],[1,6,9,6],[9,6,9,11],[2,8,8,8],[5,6,5,11],[1,11,9,11]],
+		[[0,4,4,4],[2,0,2,11],[2,4,0,8],[2,5,4,7],[7,0,8,2],[5,3,11,3],[7,4,5,6],
+		[8,4,11,6],[6,6,10,10],[10,6,8,9],[8,9,5,11],[8,9,11,11]]]
+	for g in glyphs.size():
+		for stroke: Array in glyphs[g]:
+			var origin := Vector3(-.025+g*.069,.012,.005)
+			var a := origin + Vector3(stroke[0],-stroke[1],0)*.005
+			var b := origin + Vector3(stroke[2],-stroke[3],0)*.005
+			var pen := _box(form_node,Vector3(a.distance_to(b),.0023,.0018),"#563d38",(a+b)*.5)
+			pen.rotation.z = atan2(b.y-a.y,b.x-a.x)
+			writing.append(pen)
 
 
 func apply(k: float, camera: Camera3D) -> Dictionary:
@@ -127,6 +153,16 @@ func apply(k: float, camera: Camera3D) -> Dictionary:
 	if f.has("hand_y"): hand.position.y=f["hand_y"]
 	if f.has("form_x"): form.position.x=f["form_x"]
 	if f.has("stamp_y"): stamp.position.y=f["stamp_y"]
+	var t := k*16
+	for i in writing.size():
+		var part := clampf((t-7.65)*writing.size()/1.8-i,0,1)
+		writing[i].visible = part > 0
+		writing[i].scale.x = maxf(.001,part)
+	clock.rotation.z = -TAU*(14.0 if t>=15.04 else 15.0)/60.0
+	if t > 13.9:
+		var clue := smoothstep(13.9,14.94,t)
+		f["from"] = (f["from"] as Vector3).lerp(Vector3(120,1.64,-1.8),clue)
+		f["to"] = (f["to"] as Vector3).lerp(Vector3(120,1.73,-2.89),clue)
 	camera.global_position=f["from"]
 	camera.look_at(f["to"],Vector3.UP)
 	if last_stage!=int(f["stage"]):

@@ -2619,6 +2619,9 @@ var _card_texture: Texture2D
 var _card_memory := ""
 var _ending_elapsed := 0.0
 var _ending_tag_text := ""
+var _card_film: SubViewport
+var _card_top: InceptionScene
+var _card_cam: Camera3D
 
 
 func set_wuda_armed(armed: bool, tell: bool = false) -> void:
@@ -2741,6 +2744,7 @@ func show_ending(title: String, tag: String, lines: Array, meta: String, achieve
 	matte.set_shader_parameter("grain",.06 if cold else .024)
 	matte.set_shader_parameter("ink",Color("#081820") if cold else Color("#211910"))
 	_ending_art.hide()
+	if ending_id == "inception" and DisplayServer.get_name() != "headless": _start_card_top()
 	_ending_results.visible = result_note == "rated"
 	_ending_note.text = "调试局 · 不评级，不进通关记录" if result_note == "debug" else ""
 	_ending_note.visible = result_note == "debug"
@@ -2795,6 +2799,22 @@ func set_card_frame(id: String, texture: Texture2D) -> void:
 	_card_texture = texture
 
 
+func _start_card_top() -> void:
+	if is_instance_valid(_card_film): return
+	_card_film = SubViewport.new()
+	_card_film.size = Vector2i(640,360)
+	_card_film.own_world_3d = true
+	_card_film.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	_ending_backdrop.add_child(_card_film)
+	_card_cam = Camera3D.new()
+	_card_film.add_child(_card_cam)
+	_card_top = InceptionScene.new()
+	_card_film.add_child(_card_top)
+	_card_top.begin()
+	_card_top.apply(.94,_card_cam,0)
+	_ending_backdrop.texture = _card_film.get_texture()
+
+
 func _type_ending(delta: float) -> void:
 	_ending_elapsed += delta
 	var typed := floori(_ending_elapsed/.035)
@@ -2803,6 +2823,7 @@ func _type_ending(delta: float) -> void:
 	_ending_text.visible_characters = mini(typed,n)
 	_ending_evidence.visible_characters = clampi(typed-n,0,extra)
 	if _ending_elapsed >= (n+extra)*.035+.5: _ending_tag.text = _ending_tag_text
+	if is_instance_valid(_card_top): _card_top.apply(.94,_card_cam,delta)
 
 
 func _handle_ending_input(event: InputEvent) -> void:
@@ -2815,6 +2836,10 @@ func _handle_ending_input(event: InputEvent) -> void:
 
 
 func hide_ending() -> void:
+	if is_instance_valid(_card_film):
+		_card_film.queue_free()
+		_card_film = null
+		_card_top = null
 	if is_instance_valid(_ending_backdrop):
 		_ending_backdrop.hide()
 		_ending_backdrop.texture = null

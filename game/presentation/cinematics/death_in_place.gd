@@ -1175,13 +1175,20 @@ func _build_details() -> void:
 				if not space.intersect_ray(PhysicsRayQueryParameters3D.create(_eye.origin,end,1,[c._player.get_rid()])).is_empty(): continue
 				var figure := _silhouette("person",0,0,false,{"mouth":"none","eyes":"none","skew":.12})
 				p.circle_mates.append([figure,az,i])
-		"liftdoor":
+		"liftdoor","rules_knock":
 			p["leaves"] = []
 			for side in [-1,1]:
 				p.leaves.append(_box(Vector3(.76,1.95,.052),Vector3(side*.44,-.52,1.35),Color("454847")))
-			p["fingers"] = []
-			for i in 4:
-				p.fingers.append(_rod(Vector3(-.045,.03-i*.045,1.28),Vector3(.105,.025-i*.045,1.26),.014,SKIN))
+			if c.fx == "rules_knock":
+				for side in [-1,1]:
+					var shoe := _box(Vector3(.105,.08,.22),Vector3(side*.10,-1.28,1.33),INK)
+					p["foot%d" % side] = shoe
+				_box(Vector3(.36,.13,.022),Vector3(0,.16,1.30),PAGE)
+				p["ink_line"] = _box(Vector3(.025,.06,.012),Vector3(-.12,.16,1.27),INK)
+			else:
+				p["fingers"] = []
+				for i in 4:
+					p.fingers.append(_rod(Vector3(-.045,.03-i*.045,1.28),Vector3(.105,.025-i*.045,1.26),.014,SKIN))
 		"car_chase":
 			p["wiper"] = _anchor(Vector3(.40,-.32,.70))
 			_rod(Vector3.ZERO,Vector3(-.58,.12,0),.008,INK,p.wiper)
@@ -1278,14 +1285,21 @@ func _show_details(t: float) -> void:
 			_pose(t,0,0,-.6*c.ss(t,0,.3))
 		"drown":
 			_pose(t,.20*c.ss(t,.58,.83),0,-.30*c.ss(t,.45,.75))
-		"liftdoor":
+		"liftdoor","rules_knock":
 			var gap := .04+.13*(1-c.ss(t,.04,.36))+.19*(c.ss(t,.43,.64)-c.ss(t,.79,.89))
 			for i in 2: p.leaves[i].position.x = (i*2-1)*(.38+gap)
 			p.peek.visible = c.fx=="liftdoor" and t>.65 and t<.83
 			p.visitor.visible = c.fx=="liftdoor" and t>.47 and t<.78
-			for i in 4:
-				p.fingers[i].visible = t > .30+i*.045 and t<.84
-				p.fingers[i].position.x = -.19+.14*c.ss(t,.30+i*.045,.41+i*.045)
+			if c.fx == "rules_knock":
+				var seconds := t*7.
+				for side in [-1,1]: p["foot%d"%side].visible = seconds>2
+				p.ink_line.scale.x = 1+11*c.ss(seconds,4,5.6)
+				p.ink_line.position.x = -.12+.11*c.ss(seconds,4,5.6)
+				_pose(t,-.05 if seconds<2 else (-.55*c.ss(seconds,2,2.8) if seconds<4 else .12*c.ss(seconds,4,4.6)),0,-.5*(1-c.ss(seconds,1.7,2.2)))
+			else:
+				for i in 4:
+					p.fingers[i].visible = t > .30+i*.045 and t<.84
+					p.fingers[i].position.x = -.19+.14*c.ss(t,.30+i*.045,.41+i*.045)
 		"car_chase":
 			p.wiper.rotation.z = .90*sin(PI*c.ss(t,.41,.62))
 			p.clock.visible = t > .56
@@ -1413,6 +1427,6 @@ func subjective_mask(t: float) -> Vector2:
 				var blink := .5-.5*cos(TAU*(t-.64)/.07)
 				return Vector2(5,(.22 if c.reduced_flash else .6)*blink)
 			return Vector2(5,.84*(1-c.ss(t,.86,.90))+.3)
-		"liftdoor": return Vector2(8,.78*c.ss(t,.70,.90))
+		"liftdoor","rules_knock": return Vector2(8,.78*c.ss(t,.70,.90))
 		"trap_wall": return Vector2(4,.72*c.ss(t,.56,.86))
 	return Vector2.ZERO

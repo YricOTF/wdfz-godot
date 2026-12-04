@@ -26,7 +26,8 @@ static func frame(k: float) -> Dictionary:
 			out["spin_b"]=24.0
 		2:
 			var v: float=(t-9)/6
-			out["from"]=Vector3(78.4,.7+v*.6,-1.6+v*.4)
+			var rise := RealityWake.lift(t-9.0)
+			out["from"]=Vector3(78.4,.70+rise*.47+v*.13,-1.6+rise*.26+v*.14)
 			out["to"]=Vector3(80.4,1.4,-2.6)
 		3:
 			var w: float=(t-15)/5

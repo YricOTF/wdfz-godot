@@ -792,7 +792,11 @@ func _event(e: Dictionary) -> void:
 		"invert", "invert_end", "shadow_show", "shadow_hide":
 			_sync_maze_fx()
 			if is_instance_valid(_maze_fx): _maze_fx.event(e)
-		"notice", "wake":
+		"protection":
+			if not _spectating: app._show_protection(String(e.get("by","")),String(e.get("source","")))
+		"wake":
+			if not _spectating: app._present_dream_wake(int(e.get("left",0)),String(e.get("text","")))
+		"notice":
 			app.ui.show_notice(String(e.get("text", "")))
 			if panel.visible: panel.feedback(String(e.get("text", "")))
 		"sound": app.audio.play(String(e.get("cue", "dread.steps")), e.get("options", {}))
@@ -1166,7 +1170,7 @@ func _present(dt: float) -> void:
 
 func _sync_input() -> void:
 	if not playing(): return
-	var blocked: bool = app.opening_busy() or bool(current.get("exam_pending", false)) or _paused or _lost or _spectating or network.room.phase != "playing" or app.ui.loading() or network.room.paused_left > 0 or app.story().over() or app.ui._mode != "play"
+	var blocked: bool = (is_instance_valid(app._dream_wake) and app._dream_wake.on) or app.opening_busy() or bool(current.get("exam_pending", false)) or _paused or _lost or _spectating or network.room.phase != "playing" or app.ui.loading() or network.room.paused_left > 0 or app.story().over() or app.ui._mode != "play"
 	blocked = blocked or app.ui.bag_open() or app.ui.choice_open() or app.ui.terminal_open() or app.phone_open() or app.snake_open() or app.knife_flow.captured() or app._paper_owns_input() or not current.get("choice", {}).is_empty() or bool(current.get("terminal", false)) or bool(current.get("vehicle", false)) or app.body().fall != null
 	for view: Control in [app.ui.map_panel, app.ui.notes_panel, _mic]:
 		if is_instance_valid(view) and view.visible: blocked = true

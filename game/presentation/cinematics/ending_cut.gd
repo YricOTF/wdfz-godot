@@ -10,12 +10,11 @@ const ClassroomScene := preload("res://game/presentation/cinematics/ending_class
 const DEFS := {
 	"face": {"dur":14.0,"outdoor":true}, "car": {"dur":10.0,"outdoor":false}, "car_tail": {"dur":9.0,"outdoor":false},
 	"portal": {"dur":14.0,"outdoor":false}, "cyber": {"dur":19.0,"outdoor":false}, "dismissal": {"dur":21.0,"outdoor":false},
-	"international": {"dur":23.0,"outdoor":true}, "false_normal": {"dur":11.0,"outdoor":false}, "beast": {"dur":9.0,"outdoor":false},
+	"international": {"dur":23.0,"outdoor":true}, "false_normal": {"dur":11.0,"outdoor":false}, "beast": {"dur":12.0,"outdoor":false},
 	"knife": {"dur":16.0,"outdoor":false}, "inception": {"dur":20.0,"outdoor":false}}
 const STAGED := ["false_normal", "inception","knife","dismissal","portal","cyber","car","car_tail"]
 const PAPER_REVIEW := "paper_review"
 const PAPER_SECONDS := 6.0
-const SC := 2.0
 
 var on := false
 var kind := ""
@@ -38,7 +37,7 @@ var _dis_gate := Vector3.ZERO
 var _dis_teach := Transform3D.IDENTITY
 var _campus_env: Environment
 var _campus_light: CampusLighting
-var _cy_base := Vector3.ZERO
+var _cy_facade := Transform3D.IDENTITY
 var _cy_monitor: Dictionary = {}
 var _car_switch: Callable          # the app's world switch for the car intro (garage -> outside the gate)
 var _car_tsec := 0.0
@@ -106,6 +105,7 @@ var _portal_borrowed: Node3D
 var _false_room: ClassroomScene
 var _false_teacher: StudentAvatar
 var _tail: CarTailScene
+var _beast_campus: Node3D
 var _room_models: Dictionary = {}
 var _portal_figures: Node3D
 
@@ -449,7 +449,7 @@ func _apply(kk: float) -> void:
 		return
 	var norm := _normal_before
 	if kind=="beast":
-		norm = phase(kk,.5,.95)
+		norm = smoothstep(9.0,11.6,seconds) if seconds >= 9.0 else 0.35 * smoothstep(4.5,8.5,seconds)
 	elif kind=="portal":
 		norm=phase(kk,.6,.95)
 	elif kind=="cyber":
@@ -462,7 +462,24 @@ func _apply(kk: float) -> void:
 		_live_lighting.update(0,_cut_clock,cam)
 		_ui.scene_post().parameter("exposure",_live_lighting.post_exposure)
 	if kind == "beast":
-		var state := _beast.apply(kk,cam,_player.view_motion.shake_enabled)
+		if seconds >= 9.0:
+			if not is_instance_valid(_beast_campus):
+				_beast_campus = CampusData.instantiate_model("out")
+				if _beast_campus != null:
+					_root.add_child(_beast_campus)
+					_beast_campus.position.y = -380
+			var facade := DayBanner.facade(CampusData.layout("out")).translated(Vector3.DOWN*380)
+			_look(facade*Vector3(0,1.65,5),facade*Vector3(sin((seconds-9)*.28)*12,2.4,38))
+			_ui.cut_fade(maxf(1-smoothstep(9.0,9.45,seconds),smoothstep(11.55,12.0,seconds)))
+			_cue("outside","campus.bird",.62)
+			return
+		if seconds < .6 and not _events.has("still"):
+			_events["still"] = true
+			if is_instance_valid(audio): audio.duck(.6)
+		elif seconds >= 3.6:
+			_cue("run","dread.run")
+			_cue("breath","threat.breath",.44)
+		var state := _beast.apply(seconds/9.0,cam,_player.view_motion.shake_enabled)
 		_ui.cut_fade(state["fade"])
 		return
 	if kind == "international":
@@ -1366,8 +1383,7 @@ func _setup_cyber() -> void:
 	_arch = _screen(c, "archive", 768 if portrait else 1280, 1280 if portrait else 768, Vector2(sw,sh), Vector3(0,my,-.75+.019))
 	_arch.portrait = portrait
 	# The last stage is the real campus at dawn, in front of the teaching building (the world comes back for it).
-	var base := CampusGeometry.to_scene(null, Vector2(560.0, 1008.0) * SC)
-	_cy_base = Vector3(base.x, 0.0, base.y)
+	_cy_facade = DayBanner.facade(CampusData.layout("out"))
 	var lit: Variant = _world.get("lighting")
 	if lit is CampusLighting:
 		_campus_env = (lit as CampusLighting).env
@@ -1456,7 +1472,7 @@ func _apply_cyber(kk: float) -> void:
 			_campus_light.world_normal=_ui.scene_post().world_normal
 			_campus_light.update(0.0, (6.0 + 1.1 * clampf((t - 11.2) / 4.8, 0.0, 1.0)) * 60.0, cam)
 			_ui.scene_post().parameter("exposure",_campus_light.post_exposure)
-		_look(_cy_base + Vector3(2.0 * rise, 1.5 + 8.5 * rise, 6.0 + 12.0 * rise), _cy_base + Vector3(0.0, 3.0 + 19.0 * rise, -28.0))
+		_look(_cy_facade * Vector3(2.0*rise,1.5+8.5*rise,7.5+12*rise),_cy_facade*Vector3(0,3.0+9.0*rise,0))
 
 
 static func cy_monitor(aspect: float) -> Dictionary:
@@ -1608,7 +1624,7 @@ func _setup_car() -> void:
 	_thing.rotation.y = 0.0          # faces -z, towards the car
 	a.add_child(_thing)
 	var b := Node3D.new()
-	b.position.x = 60.0
+	b.position = gate_scene(_campus,"n")
 	_root.add_child(b)
 	_st.append(b)
 	_box(b, 80, 0.05, 120, Color("#3b3e3a"), 0, 0, -20)
@@ -1652,11 +1668,11 @@ func _apply_car(kk: float) -> void:
 		_sky_mat.albedo_color = Color(0.02, 0.025, 0.035)
 		return
 	var t := clampf((kk - 0.36) / 0.64, 0.0, 1.0)
-	var gx := 60.0
+	var gate: Vector3 = _st[1].position
 	var z := lerpf(-2.0, -30.0, ease_k(t))
 	var sway := sin(kk * 34.0) * 0.025
-	var cam_pos := Vector3(gx + sway, 1.25, z)
-	_look(cam_pos, Vector3(gx, 1.8, 24.0))
+	var cam_pos := gate+Vector3(sway,1.25,z)
+	_look(cam_pos,gate+Vector3(0,1.8,24.0))
 	var i := 0
 	for f: OtherworldFigure in _walk:
 		var side := 1.0 if i % 2 == 1 else -1.0
@@ -1664,7 +1680,7 @@ func _apply_car(kk: float) -> void:
 		var c := clampf((t - 0.12 - float(i) * 0.03) / 0.7, 0.0, 1.0)
 		f.visible = c > 0.0
 		f.position = Vector3(side * (0.5 + row * 0.28) * (1.0 - 0.4 * c), 0.0, lerpf(3.0, z + 5.0 + row * 1.5, c * 0.92))
-		f.rotation.y = atan2(f.position.x + gx - cam_pos.x, f.position.z - cam_pos.z)
+		f.rotation.y = atan2(f.position.x+gate.x-cam_pos.x,f.position.z+gate.z-cam_pos.z)
 		if f.visible: FigureGait.sample_clip(f.animation, "walk", kk * _dur * 2.2 + i * .16)
 		i += 1
 	_sky_mat.albedo_color = Color(0.03, 0.035, 0.05)

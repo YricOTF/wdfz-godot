@@ -614,6 +614,8 @@ func _run_features() -> void:
 	presentation._test_ending_cut()
 	print("CASE: presentation.test_cinematic_cast")
 	await presentation.test_cinematic_cast()
+	print("CASE: presentation.test_ending_direction")
+	await presentation.test_ending_direction()
 	print("CASE: presentation._test_death_cg")
 	presentation._test_death_cg()
 	print("CASE: presentation._test_day_banner")

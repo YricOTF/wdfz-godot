@@ -392,6 +392,8 @@ var _lift_crowd_fx: LiftCrowdFx
 
 ## The prologue: the game waits (paused) until the pages are read or skipped.
 var _opening_cut: OpeningCut
+var _dream_wake: DreamWakeCut
+var _protection_cue: SurvivalEffect
 var _ending_cut: EndingCut
 
 
@@ -1037,6 +1039,13 @@ func resume_game() -> void:
 
 
 func _cancel_cinematics() -> void:
+	if is_instance_valid(_dream_wake):
+		_dream_wake.cancel()
+		_dream_wake.queue_free()
+		_dream_wake = null
+	if is_instance_valid(_protection_cue):
+		_protection_cue.queue_free()
+		_protection_cue = null
 	exam_flow.cancel()
 	_clear_plane()
 	if is_instance_valid(archive_flow): archive_flow.stop()
@@ -2201,6 +2210,7 @@ func kill(msg: String, fx: String, source: String) -> void:
 	var immune := not elixir and not fate.dead and talent() != null and talent().prevent_death()
 	var result := fate.kill(msg, fx, source, {"day": school().day if school() != null else 1, "has_elixir": elixir, "immune": immune})
 	if result.has("protected"):
+		_show_protection(String(result.protected),source)
 		if result["protected"] == "elixir":
 			bag.remove("elixir")
 		fact({"kind": "protect", "by": String(result["protected"])})
@@ -2336,13 +2346,41 @@ func _death_step(delta: float) -> void:
 		_finish_death()
 
 
+func _show_protection(kind: String, source: String) -> void:
+	if DisplayServer.get_name() == "headless": return
+	if is_instance_valid(_protection_cue): _protection_cue.queue_free()
+	_protection_cue = SurvivalEffect.new()
+	ui.get_node("Root").add_child(_protection_cue)
+	var world := _campus_world()
+	var face := SurvivalEffect.visible_face(world,source,player.camera)
+	_protection_cue.begin(kind,face,player.camera,settings.get_int("reduce_flash") == 1,audio)
+
+
+func _present_dream_wake(left: int, notice := "") -> void:
+	var run := session
+	var resume_waking := func() -> void:
+		if session != run: return
+		_death_phase = ""
+		player.enabled = true
+		ui.show_notice(notice if not notice.is_empty() else "……我猛地抬起头，后背全是汗。我还坐在自己的位子上。\n刚才那些——是梦吗？可我记得每一条走廊。\n" +
+			("预知梦 · 还能再醒 %d 次" % left if left > 0 else "预知梦 · 下一次，不会再醒了"))
+	if DisplayServer.get_name() == "headless":
+		resume_waking.call()
+		return
+	_death_phase = "dream_wake"
+	_dream_wake = DreamWakeCut.new()
+	add_child(_dream_wake)
+	_dream_wake.finished.connect(resume_waking,CONNECT_ONE_SHOT)
+	_dream_wake.finished.connect(_dream_wake.queue_free,CONNECT_ONE_SHOT)
+	_dream_wake.begin(player,ui,audio,left,not lan.playing(),settings.get_int("reduce_flash") == 1)
+
+
 func _finish_death() -> void:
 	_stop_death_cg()
 	var fate := story()
 	if fate.wake_pending:
 		var left := fate.finish_wake()
 		fact({"kind": "wake"})
-		audio.play("foley.wake")
 		if phone() != null:
 			phone().dream()
 		ui.hide_terminal()
@@ -2363,10 +2401,9 @@ func _finish_death() -> void:
 		var seated := school().start_seated("teach1")
 		travel("teach1", seated, false)
 		player.seated = true
-		player.enabled = true
+		player.enabled = false
 		ui.hide_death()
-		ui.show_notice("……我猛地抬起头，后背全是汗。我还坐在自己的位子上。\n刚才那些——是梦吗？可我记得每一条走廊。\n" +
-			("预知梦 · 还能再醒 %d 次" % left if left > 0 else "预知梦 · 下一次，不会再醒了"))
+		_present_dream_wake(left)
 		return
 	_death_phase = "card"
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE

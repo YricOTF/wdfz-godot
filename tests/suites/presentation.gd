@@ -627,3 +627,61 @@ func _test_duty_roster_lifecycle() -> void:
 		"tier zero hides the rewritten boards and cancels pending work")
 	roster.queue_free()
 	await _frames(3)
+
+
+func test_ending_direction() -> void:
+	var stage := Node3D.new()
+	root.add_child(stage)
+	var world := CampusWorld.new()
+	world.archive_backdrop = true
+	stage.add_child(world)
+	var ui: GameUI = preload("res://game/presentation/ui/game_ui.tscn").instantiate()
+	stage.add_child(ui)
+	var player: PlayerController = preload("res://game/presentation/actors/player.tscn").instantiate()
+	stage.add_child(player)
+	for id: String in RealityWake.ROUTES:
+		var cut := EndingCut.new()
+		stage.add_child(cut)
+		cut.begin(id,world,CampusData.campus(),player,ui,Callable(),{"character":"xu"})
+		cut.tick(float(EndingCut.DEFS[id].dur)-1.38)
+		check(is_instance_valid(cut._wake) and cut._wake.visible and cut._wake._name == OpeningStory.student_name("xu"), "each true ending reaches its own selected student's classroom")
+		check(cut._wake.clock.rotation.z < 0 and cut._wake.students.size() > 0, "a working clock and normally posed classmates share the afternoon classroom")
+		cut.end(true)
+		check(not cut.on and player.camera.current and world.visible, "skipping the reality scene restores the player camera and original world")
+		cut.queue_free()
+		await _frames(1)
+	var dream := DreamWakeCut.new()
+	stage.add_child(dream)
+	dream.begin(player,ui,null,0,true,true)
+	check(paused and not player.enabled and dream.camera.current, "dream wake holds the world clock and input while its local camera is active")
+	dream.apply_frame(2.07)
+	var tremor := dream.hands[0].position.x
+	dream.apply_frame(2.16)
+	check(dream.hands[0].visible and not is_equal_approx(tremor,dream.hands[0].position.x), "the last dream leaves a visible tremor")
+	dream.finish()
+	check(not paused and player.camera.current and not dream.on, "dream skip returns control through the normal completion callback")
+	player.enabled = true
+	var save_pose := player.capture_pose()
+	var protection := SurvivalEffect.new()
+	ui.add_child(protection)
+	protection.begin("elixir",null,player.camera,true,null)
+	protection._process(.25)
+	check(not paused and player.enabled and player.capture_pose() == save_pose and protection.mouse_filter == Control.MOUSE_FILTER_IGNORE, "taking a protected hit leaves the clock, pose and inputs alone")
+	ui.show_death_card("最后一声铃响了。","名单上又少了一个名字。","错过了点名。",PackedStringArray(),PackedStringArray(),"","patrol",true)
+	var entry := {}
+	for row: Dictionary in CampusData.archive().deaths:
+		if row.id == "patrol": entry = row
+	if not entry.is_empty(): check(ui._death_text.text.contains(entry.d) and ui._death_title.text == entry.n, "the personal account and heading come from the earned entry")
+	check(ui._death_badge.visible and ui._death_review.text.contains("你可能错过的信号") and not ui._death_review.text.contains("提示　"), "the first death displays its omen and keeps repeat-only hints hidden")
+	ui.hide_death()
+	var card := RoutesModule.card("false_normal")
+	ui.show_ending(card.title,card.tag,card.lines,"",PackedStringArray(),"","false_normal")
+	check(ui._ending_text.visible_characters == 0 and not ui._ending_tag.text.contains("假"), "the false tag is withheld when the ending card opens")
+	var full_duration := ui._ending_text.text.length()*.035
+	ui._type_ending(full_duration+.1)
+	check(ui._ending_text.visible_characters == ui._ending_text.text.length() and not ui._ending_tag.text.contains("假"), "the final line appears before the false tag")
+	ui._type_ending(.5)
+	check(ui._ending_tag.text.contains("假"), "the false tag appears after a half-second")
+	ui.hide_ending()
+	stage.queue_free()
+	await _frames(2)

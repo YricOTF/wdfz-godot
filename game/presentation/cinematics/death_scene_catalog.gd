@@ -141,6 +141,7 @@ const PRECUE := {
 	"crowd": "楼层数字跳动的时候，蜂鸣声已经响了。",
 	"void_fall": "脚下的白线在边缘断开了。",
 	"x.rules.knock": "熄灯后，门外响了三声。",
+	"rules_knock": "熄灯后，门外响了三声。",
 }
 # Fraction of the original shot at which the single impact occurs.
 const JOLTS := {"patrol":.50,"car_entry":.55,"car_chase":.40,"liftdoor":.40,"neck":.48,

@@ -3358,6 +3358,38 @@
      "db": -22.06
     }
    ]
+  },
+  "scene.swallow": {
+   "cat": "scene",
+   "len": 0.38,
+   "stereo": false,
+   "vary": {
+    "p": 0,
+    "g": 0
+   },
+   "wet": 0.12,
+   "files": [
+    {
+     "file": "scene.swallow.0.ogg",
+     "db": -23.22
+    }
+   ]
+  },
+  "scene.relay": {
+   "cat": "scene",
+   "len": 0.08,
+   "stereo": false,
+   "vary": {
+    "p": 0,
+    "g": 0
+   },
+   "wet": 0.12,
+   "files": [
+    {
+     "file": "scene.relay.0.ogg",
+     "db": -29.25
+    }
+   ]
   }
  },
  "beds": {

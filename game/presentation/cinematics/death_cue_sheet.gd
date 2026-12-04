@@ -96,6 +96,10 @@ const ACTIONS := {
 	"trap_out":[[1.90,"foley.door",.35],[3.52,"foley.door",.31]],
 	"trap_wall":[[1.50,"step.road",.36],[2.42,"step.road",.35]],
 	"trap_beg":[[2.11,"dread.whisper",.36]],
+	"void":[[2.83,"void.ping",.3]],
+	"crowd":[[.42,"event.liftOverload",.34],[2.23,"threat.breath",.41]],
+	"abyss":[[3.04,"ui.click",.32]],
+	"rules_knock":[[.30,"dread.whisper",.30],[.48,"dread.knock",.40],[.96,"dread.knock",.42],[2.13,"threat.breath",.35],[4.20,"world.chalkScratch",.4]],
 }
 
 static func script_for(id: String) -> Array:
@@ -116,6 +120,8 @@ static func script_for(id: String) -> Array:
 	for extra: Array in ACTIONS.get(family,[]):
 		var time := float(extra[0])/float(DeathSceneCatalog.SCENES[family][2])
 		var opts := {"k":extra[2],"ambient":extra[1] != "death2.patrol.strike"}
+		if id == "rules_knock" and extra[0]==.30: opts["subtitle"] = "门外：「在。」——是我的声音。"
+		if id == "rules_knock" and extra[0]==4.20: opts["subtitle"] = "门牌上的名字，被人又描了一遍。"
 		rows.append([time,extra[1],opts])
 	rows.sort_custom(func(a: Array,b: Array) -> bool: return a[0]<b[0])
 	return rows

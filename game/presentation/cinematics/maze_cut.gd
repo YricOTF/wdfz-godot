@@ -16,6 +16,8 @@ var cabin: Node3D
 var lights: Array[MeshInstance3D] = []
 var walls: Array[MeshInstance3D] = []
 var doors: Array[MeshInstance3D] = []
+const DISPLAY_SEGMENTS := {"a":[0,.5,.8,.12],"b":[.36,.25,.12,.5],"c":[.36,-.25,.12,.5],"d":[0,-.5,.8,.12],"e":[-.36,-.25,.12,.5],"f":[-.36,.25,.12,.5],"g":[0,0,.8,.12],"h":[0,0,1.15,.1],"i":[0,0,1.15,.1]}
+const IMPOSSIBLE_DIGIT := "abcdefhi"
 var digit: Dictionary = {}
 var exit: Dictionary = {}
 var panel: MeshInstance3D
@@ -160,9 +162,8 @@ func _build_cabin() -> void:
 	display.rotation.y = PI
 	display.scale = Vector3.ONE * 0.12
 	cabin.add_child(display)
-	var segments := {"a":[0,.5,.8,.12],"b":[.36,.25,.12,.5],"c":[.36,-.25,.12,.5],"d":[0,-.5,.8,.12],"e":[-.36,-.25,.12,.5],"f":[-.36,.25,.12,.5],"g":[0,0,.8,.12],"h":[0,0,1.15,.1],"i":[0,0,1.15,.1]}
-	for id: String in segments:
-		var s: Array = segments[id]
+	for id: String in DISPLAY_SEGMENTS:
+		var s: Array = DISPLAY_SEGMENTS[id]
 		var part := _box(display, Vector3(s[2],s[3],0.02), Vector3(s[0],s[1],0), Color("#2a0806"))
 		if id in ["h", "i"]:
 			part.rotation.z = 1.05 if id == "h" else -1.05
@@ -195,7 +196,7 @@ func _input(ev: InputEvent) -> void:
 func _sound(key: String, id: String) -> void:
 	if not _sounds.has(key):
 		_sounds[key] = true
-		stage.audio.play(id)
+		if stage.audio: stage.audio.play(id,{"owner":"maze_cut"})
 
 
 func apply_frame(value: float) -> void:
@@ -207,7 +208,7 @@ func apply_frame(value: float) -> void:
 
 
 func _entry_frame() -> void:
-	var glyph: String = {"1":"bc", "2":"abged", "3":"abgcd", "4":"fgbc", "5":"afgcd"}.get(str(floor_num), "bc") if k < 0.06 else "abcdefhi"
+	var glyph: String = {"1":"bc", "2":"abged", "3":"abgcd", "4":"fgbc", "5":"afgcd"}.get(str(floor_num), "bc") if k < 0.06 else IMPOSSIBLE_DIGIT
 	for id: String in digit:
 		digit[id].material_override.albedo_color = Color("#ff3a20") if glyph.contains(id) and not (k > .06 and k < .09) else Color("#2a0806")
 	var lit := 0
@@ -215,6 +216,7 @@ func _entry_frame() -> void:
 		var enabled := k < 0.14 + i * 0.08
 		lights[i].material_override.albedo_color = Color("#f4f1e6") if enabled else Color("#2b2d2e")
 		lit += 1 if enabled else 0
+		if not enabled and k < .34: _sound("relay%d"%i,"scene.relay")
 	var opacity := 1.0 - phase(k,.86,.92)
 	for mesh: Node in cabin.find_children("*", "MeshInstance3D", true, false):
 		var mat: BaseMaterial3D = mesh.material_override
@@ -239,8 +241,13 @@ func _entry_frame() -> void:
 	cam.look_at_from_position(pos+Vector3(0,1.65+sway,0), Vector3(pos.x+cos(a)*3,look_y,pos.z+sin(a)*3))
 	var inversion := phase(k,.18,.46) * (1.0-phase(k,.5,.66))
 	screen.show_effect(0.9 * inversion, 1.0 - 0.62 * phase(k,.18,.46), 0, -.22, 1-k/.03 if k < .03 else 0.0)
-	if k > .16:
-		_sound("fall", "void.fall")
+	if k > .16 and k < .385: _sound("fall","void.fall")
+	if k >= .385 and k < .46 and not _sounds.has("quiet"):
+		_sounds["quiet"] = true
+		if stage.audio:
+			stage.audio.stop_owned("maze_cut")
+			stage.audio.duck(.5)
+	if k > .56: _sound("land","void.moan")
 	if k > .5:
 		_sound("ping", "void.ping")
 
@@ -269,6 +276,17 @@ func _transfer_once() -> void:
 	var dir: Vector2 = frame["out"]
 	strip.position = Vector3(dc.x+dir.x*.1,2.42,dc.y+dir.y*.1)
 	strip.rotation.y = atan2(dir.x,dir.y)
+	var floor_label := Label3D.new()
+	floor_label.name = "ArrivalFloor"
+	var arrived := maxi(1,int(room.get("floor",1)))
+	floor_label.text = str(arrived)
+	floor_label.pixel_size = .003
+	floor_label.font_size = 26
+	floor_label.outline_size = 0
+	floor_label.modulate = Color("#eab778")
+	floor_label.position = Vector3(.28,0,.016)
+	strip.add_child(floor_label)
+	floor_label.hide()
 	for i in 5:
 		leds.append(_box(strip,Vector3(.05,.05,.015),Vector3((i-2)*.1,0,0),Color("#ffb04a")))
 	cam.make_current()
@@ -296,7 +314,9 @@ func _exit_frame() -> void:
 	var pos := Vector3(p[0],p[1],p[2]).lerp(_hall_end,turn)
 	var a := ang+PI*turn
 	cam.look_at_from_position(pos+Vector3.UP*1.65,pos+Vector3(cos(a)*3,1.65+.3*turn,sin(a)*3))
-	var gone := floori(phase(k,.78,.96)*5.999)
+	var gone := floori(phase(k,.78,.96)*4.999)
+	var floor_label := leds[0].get_parent().get_node_or_null("ArrivalFloor") as Label3D
+	if floor_label: floor_label.visible = gone == 4
 	for i in 5:
 		leds[i].material_override.albedo_color = Color("#ffb04a") if i < 5-gone else Color("#6a5a46")
 	screen.show_effect(0,-.2,(1-recede)*flash,recede*.75,(k-.97)/.03*.6 if k > .97 else 0.0)
@@ -316,6 +336,7 @@ func finish() -> void:
 
 
 func cancel() -> void:
+	if stage and stage.audio: stage.audio.stop_owned("maze_cut")
 	on = false
 	_move = Callable()
 	if is_instance_valid(screen):

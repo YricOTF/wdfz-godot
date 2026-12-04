@@ -6,6 +6,7 @@ extends DeathStage
 static var CAUSES: Array = DeathSceneCatalog.SCENES.keys()
 static var LENGTH: Dictionary = DeathSceneCatalog.lengths()
 const CueSheet := preload("res://game/presentation/cinematics/death_cue_sheet.gd")
+const Double := preload("res://game/presentation/cinematics/death_double.gd")
 var shots: DeathShots
 var variant := "full"
 var _cue_rows: Array
@@ -58,17 +59,42 @@ func _build_scene() -> void:
 	match fx:
 		"crowd": CrowdDeath.build(self)
 		"void": MazeDeath.build_lost(self)
-		"abyss": MazeDeath.build_fall(self)
+		"abyss":
+			MazeDeath.build_fall(self)
+			if live_scene:
+				var body := Double.make(character)
+				var previous: Node3D = d["man"]
+				d["pad"].add_child(body)
+				body.transform = previous.transform
+				previous.hide()
+				d["man"] = body
 		_:
 			shots = DeathShots.new(self)
 			shots.build()
 
 func _present_scene(time: float) -> void:
 	var t := DeathSceneCatalog.sample_time(fx,time,variant) if live_scene else clampf(time / maxf(.1,dur),0,1)
+	var source_time := t * float(LENGTH[fx]) if live_scene else time
 	match fx:
-		"crowd": CrowdDeath.update(self,t*4.2 if live_scene else time)
-		"void": MazeDeath.update_lost(self,t*3.6 if live_scene else time)
-		"abyss": MazeDeath.update_fall(self,t*3.6 if live_scene else time)
+		"crowd":
+			CrowdDeath.update(self,t*4.2 if live_scene else time)
+			if live_scene:
+				var end_phase := ss(t,.70,.86)
+				for i in d.hands.size():
+					if i >= 6 or t<.40+i*.039 or t>.78: d.hands[i].hide()
+				d.full.visible = t < .20
+				d.lamp.visible = t < .76
+				if reduced_flash:
+					d.panel_light.light_energy = lerpf(2.5,7,end_phase)
+					shade(.15+.47*ss(t,.30,.62)-.21*end_phase)
+		"void":
+			MazeDeath.update_lost(self,t*3.6 if live_scene else time)
+			if live_scene: _direct_lost(t)
+		"abyss":
+			MazeDeath.update_fall(self,t*3.6 if live_scene else time)
+			if live_scene:
+				d.man.sample("idle",source_time)
+				if _ui != null: _ui.cut_flash(0 if reduced_flash else .14*ss(t,.79,.83)*(1-ss(t,.84,.90)))
 		_:
 			if shots != null: shots.present(t)
 	if live_scene:
@@ -101,6 +127,46 @@ func _present_scene(time: float) -> void:
 
 	if is_instance_valid(_skip_button):
 		_skip_button.visible = time >= .6
+
+func _direct_lost(t: float) -> void:
+	var corridor: MultiMeshInstance3D = d.doors[1]
+	# White leaks through each door before every sign becomes identical.
+	var m := corridor.material_override as StandardMaterial3D
+	if m != null:
+		var gleam := ss(t,0,.12)*(1-ss(t,.13,.32))
+		m.albedo_color = Color(.18,.19,.19).lerp(Color(.83,.85,.84),gleam)
+	for i in MazeDeath.DOORS.size():
+		var door: Array = MazeDeath.DOORS[i]
+		var angle := PI if door[0]=="f" else (0.0 if door[0]=="b" else (-PI/2 if door[0]=="l" else PI/2))
+		var x := 1.30 if door[0]=="l" else (-1.30 if door[0]=="r" else 0.0)
+		var z := 9.0 if door[0]=="f" else (-9.0 if door[0]=="b" else float(door[1]))
+		var open := 1.0-ss(t,.60+i*.033,.69+i*.033)
+		for j in 3:
+			var part: Array = MazeDeath.PARTS[j]
+			set_i(d.doors[j],i,Vector3(x+float(part[4])*sin(angle),part[3],z+float(part[4])*cos(angle)),Vector3(0,angle,0),Vector3(maxf(.001,open),1,1))
+
+	if not d.has("door_marks"):
+		d["door_marks"] = []
+		for coords: Array in MazeDeath.DOORS:
+			var mark := Node3D.new()
+			var side := String(coords[0])
+			put(mark,1.16 if side=="l" else (-1.16 if side=="r" else 0.0),1.65,8.92 if side=="f" else (-8.92 if side=="b" else coords[1]))
+			mark.rotation.y = PI/2 if side=="l" else (-PI/2 if side=="r" else (PI if side=="f" else 0.0))
+			for key: String in MazeCut.DISPLAY_SEGMENTS:
+				if not MazeCut.IMPOSSIBLE_DIGIT.contains(key): continue
+				var seg: Array = MazeCut.DISPLAY_SEGMENTS[key]
+				var bar := box(seg[2]*.20,seg[3]*.20,.008,Color("aaa9a2"),-1,0,0,0)
+				bar.reparent(mark,false)
+				bar.position = Vector3(seg[0]*.20,seg[1]*.20,0)
+				if key in ["h","i"]: bar.rotation.z = 1.05 if key=="h" else -1.05
+			d.door_marks.append(mark)
+	for i in d.door_marks.size():
+		var mark: Node3D = d.door_marks[i]
+		var intensity := ss(t,.38,.54)*(1-ss(t,.68+i*.025,.75+i*.025))
+		mark.scale = Vector3.ONE*maxf(.001,intensity)
+	# Long, deliberate turn. The legacy frame function remains available to migration tests.
+	view(t,2.25*ss(t,.12,.67),-.04+.14*ss(t,.5,.7),-.55*ss(t,.45,.8))
+	if reduced_flash: shade(.18*ss(t,0,.22)+.55*ss(t,.62,.94))
 
 func _direct_audio(t: float, seconds: float) -> void:
 	var newest := -1

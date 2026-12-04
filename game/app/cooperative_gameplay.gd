@@ -169,7 +169,7 @@ func personal(a: CooperativeActor, dt: float) -> void:
 	if a.fate().dead:
 		a.death_elapsed += dt
 		if a.fate().wake_pending and a.death_elapsed >= DeathCG.duration(DeathCG.resolve(a.fate().death_source,a.fate().death_fx),StoryModule.duration(a.fate().death_fx)):
-			a.fate().finish_wake()
+			var left := a.fate().finish_wake()
 			a.school().dream_wake_reset()
 			a.school().tsec = sim.calendar.tsec
 			a.school().day = sim.calendar.day
@@ -177,7 +177,7 @@ func personal(a: CooperativeActor, dt: float) -> void:
 			(a.feature(&"anomaly.world") as AnomalyModule).dream_wake()
 			sim.travel(a, "teach1", a.school().start_seated("teach1"))
 			a.school().start_seated("teach1")
-			a.event("wake", {"text": "预知梦 · 我回到了自己的座位，队友仍在继续行动。"})
+			a.event("wake", {"left":left, "text": "预知梦 · 我回到了自己的座位，队友仍在继续行动。"})
 		return
 	if a.fate().ended != "": return
 	if sim.room.members[a.id]["connected"]:
@@ -803,6 +803,7 @@ func kill(a: CooperativeActor, message: String, fx: String, source: String, capt
 		if sim.patrol.target == a.id: sim.patrol.main.rescued()
 		if source.begins_with("garage") or source == "car_entry": (a.feature(&"garage.world") as GarageModule).rescued()
 		(a.feature(&"anomaly.world") as AnomalyModule).end_now()
+		a.event("protection",{"by":String(result.protected),"source":source})
 		a.event("notice", {"text": result["notice"]})
 		return
 	a.death_elapsed = 0.0
