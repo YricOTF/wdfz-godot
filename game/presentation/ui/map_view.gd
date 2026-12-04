@@ -20,6 +20,11 @@ var room: Dictionary = {}
 var seen: PackedByteArray
 var label_of: Callable           # (room, c, r) -> String, for the dynamic marks (open, locked, left behind)
 var me := Vector2.ZERO           # world position and facing on this sketch
+var appearance_offset := Vector2.ZERO:
+	set(value):
+		if appearance_offset != value:
+			appearance_offset = value
+			queue_redraw()
 var ang := 0.0
 var here := false
 var cell := 12.0
@@ -104,6 +109,13 @@ func player_pixel() -> Vector2:
 		return (Vector2(plan.get("me", Vector2.INF)) - aerial_bounds(plan).position) * plan_scale
 	if room.is_empty() or not here: return Vector2.INF
 	return (me - Vector2(room["ox"], room["oy"])) / Vector2(room["tw"], room["th"]) * cell
+
+
+## Scrolling and navigation always use player_pixel(). Only the ink shifts.
+func displayed_player_pixel() -> Vector2:
+	var at := player_pixel()
+	if not at.is_finite() or appearance_offset == Vector2.ZERO: return at
+	return (at + appearance_offset).clamp(Vector2.ONE * 8.0, size.max(Vector2.ONE * 16.0) - Vector2.ONE * 8.0)
 
 
 static func pointer(at: Vector2, angle: float, length: float) -> PackedVector2Array:
@@ -194,8 +206,9 @@ func _draw() -> void:
 		var dp := Vector2((dwp.x - float(room["ox"])) / float(room["tw"]), (dwp.y - float(room["oy"])) / float(room["th"])) * cell
 		draw_circle(dp, cell * (0.35 + minf(float(dw["r"]), 4.0) * 0.18), Color(0.85, 0.28, 0.24, 0.28))
 	if here:
-		var px := (me.x - float(room["ox"])) / float(room["tw"]) * cell
-		var py := (me.y - float(room["oy"])) / float(room["th"]) * cell
+		var ink := displayed_player_pixel()
+		var px := ink.x
+		var py := ink.y
 		var L := maxf(9.0, cell * 0.9)
 		var pts := PackedVector2Array([Vector2(px, py) + Vector2(cos(ang), sin(ang)) * L, Vector2(px, py) + Vector2(cos(ang + 2.45), sin(ang + 2.45)) * L * 0.62,
 			Vector2(px, py) + Vector2(cos(ang - 2.45), sin(ang - 2.45)) * L * 0.62])
@@ -295,7 +308,7 @@ func _draw_plan() -> void:
 		draw_circle(pin, 9, Color(0.06, 0.10, 0.12, 0.85))
 		draw_arc(pin, 8, 0, TAU, 24, TARGET_PIN, 2.0, true)
 		draw_circle(pin, 2.5, TARGET_PIN)
-	var at := player_pixel()
+	var at := displayed_player_pixel()
 	if not at.is_finite(): return
 	draw_circle(at, 10, Color(0.06, 0.10, 0.12, 0.94))
 	draw_colored_polygon(pointer(at, float(plan["ang"]), 9.0), PLAYER_PIN)

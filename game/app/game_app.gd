@@ -2878,6 +2878,8 @@ func _atmos_safe() -> bool:
 func _atmos_permits(cue: Dictionary) -> bool:
 	if _atmos_blocked() or (cue.id in AtmosDirector.STRONG and _atmos_safe()): return false
 	var surface := _atmos_surface()
+	if cue.id == "F4": return surface == AtmosDirector.PHONE and AtmosDirector.clock_safe(school().tsec)
+	if cue.id == "F5": return surface == AtmosDirector.MAP
 	return surface == AtmosDirector.WORLD
 
 
@@ -3722,12 +3724,18 @@ func _phone_copy() -> String:
 	return copy
 
 
+func _phone_clock() -> void:
+	if not phone_open() or phone() == null: return
+	var d: Dictionary = phone().device
+	_phone_panel.status.text = "%s · 电量 %d%% · %s%s" % [SchoolClock.fmt_clock(atmosphere_view.clock_minutes(school().tsec)), floori(float(d["battery"])), "学校网络已连接" if d["network"] else "尚未联网", " · 耗电 ×2" if talent() != null and talent().has("tech") else ""]
+
+
 func _phone_paint() -> void:
 	var net := phone()
 	if net == null or not phone_open():
 		return
 	var d: Dictionary = net.device
-	_phone_panel.status.text = "电量 %d%% · %s%s" % [floori(float(d["battery"])), "学校网络已连接" if d["network"] else "尚未联网", " · 耗电 ×2" if talent() != null and talent().has("tech") else ""]
+	_phone_clock()
 	_phone_panel.copy.text = _phone_copy() if net.page != "plane" else ""
 	var action := ""
 	var label := ""

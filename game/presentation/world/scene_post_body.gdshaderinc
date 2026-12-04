@@ -19,6 +19,7 @@ uniform float gaze=0.0;
 uniform float red=0.0;
 uniform float hurt=0.0;
 uniform float atmos_light = 0.0;
+uniform float atmos_ripple = 0.0;
 uniform float night_vision=0.0;
 uniform bool lite=false;
 
@@ -48,6 +49,7 @@ void fragment(){
 		vec2 w=vec2(sin(p.y*6.0+t*.9)+.6*sin((p.x+p.y)*4.1-t*.7),sin(p.x*5.2-t*.8)+.6*sin((p.x-p.y)*3.7+t*1.1));
 		p+=w*.0125*warp*smoothstep(.03,.22,r)*fx;uv=p/asp+.5;
 	}
+	uv += dc * sin(e * 29.0 - atmos_ripple * 4.0) * .006 * atmos_ripple;
 	uv=clamp(uv,vec2(.001),vec2(.999));
 	float bpx=(mix(3.2*blur*blur,13.0*blur,smoothstep(.15,.85,e))+4.5*focus)*fx;
 	vec3 col=scene(uv);

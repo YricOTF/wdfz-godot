@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "digest": "1fd7251f6d8b8139d8a69bd352fcfd0f0bf0225e0514807c4c7317f6af2550fc",
+  "digest": "40e61ee9c3a3c17ee5d79330be9495301f63b2813b50abe818c98ce12e7245c3",
   "files": {
     "assets/campus/architecture/courtyard_collision.tscn": "6ee93d9e1cc3a3181e225918af93939b1b0535de5f219f6efeaeeb5f662ac523",
     "assets/campus/archive.json": "542c7b9b76bac2a772366438dc137f9a9a9bce5b3d939ba0e900f1724dd63394",
@@ -65,7 +65,7 @@
     "game/app/cooperative_validation.gd": "19bb10a0d8e44e20af7e690738eea3292c0274f7ce08c7c10781ca9da553f4fd",
     "game/app/debug_flow.gd": "2e1d08d04a81a3a5262ed27f23c9cd97348167113a2d9b01973f792b57e1b1fd",
     "game/app/entrance_exam_flow.gd": "02fd863b713eb4ea936acf50678aca3d467c71d5a09e4e9810564ae656d055dc",
-    "game/app/game_app.gd": "bc9577423461ee8757c6f5b613689db28c7d957aca09ce3c9c561a16e26e612b",
+    "game/app/game_app.gd": "7ae24a4054b24cfc3f1c83fa730a165d6de2df6757de74cce015e779c467a88a",
     "game/app/inception_flow.gd": "8701b5c5eb77f0cec5ab5993057e3d4cd5bc4ff9af4d2dfb965b9556ba693a0e",
     "game/app/knife_flow.gd": "b6d97c7256ed90281aa4eb8b8cf27c86bac8c435e2e6cd4a76230d0e7ee64270",
     "game/app/lan_flow.gd": "83d523e5b4aa973333730d7895f8e5d539b30169fdd909d65838ae7a05502606",
@@ -136,7 +136,7 @@
     "game/features/school/school_module.gd": "dbe3dfbeb0debb9438621b03b6ec2d5d5116020a267cc5bd66d5bc7935b4c523",
     "game/features/school/sensory_rules.gd": "2dcb0c31cb7d75f9281b91403c9794be2e4eaab6740d1d8446e0618a89a92ace",
     "game/features/story/archive_rules.gd": "8acce7fcddb193c955a3e6fe863dc2ceb4d2332462b826bff7e5dec455aa6626",
-    "game/features/story/atmos_director.gd": "315c6b7531cd80c88a620ff6135815265a66fd24e115697c9a9656d2fff55165",
+    "game/features/story/atmos_director.gd": "89c2620ff3ce4fa9e793b74a8a2bd7d4b14e63f1d9458ff7ba4b03bbcb20470b",
     "game/features/story/atmos_module.gd": "3afd7bf77cd6f6c82051de1d5b4fad57ec03470d5a2e624a8d0889761b005f3d",
     "game/features/story/broadcast_module.gd": "1f4771dbd5be08989fa7e39bb18dfb5859e6a61c42c11d43b0fc02c1bfebe17f",
     "game/features/story/death_archive.gd": "d799d366bd07cefe2faf553bb000f250ff9ee38f9e39a8c03c38e3c7ae01d0c9",
@@ -175,7 +175,7 @@
     "game/presentation/actors/player_controller.gd": "7cd6adb15f51b9f802638241d9105a192ee8bdb4f851eeb81582d3e0f56db930",
     "game/presentation/actors/remote_students.gd": "48a5253ecf22b5a834202b9bbbe74dd77780cbfd850982fc467b8321bb3cae0e",
     "game/presentation/actors/student_avatar.gd": "664ee38086eef99973352f1e5b81ee45eaa02b769454f5d2e3274eeb0452191c",
-    "game/presentation/world/atmos_presentation.gd": "5707c5b0813b6c3b6445a908abb721e98c29bf3b18a74bc2116cd8f209baba1a",
+    "game/presentation/world/atmos_presentation.gd": "97abbf64cc79818df20ba96185076653cbe0b607c79079448a52c8e33a911035",
     "game/presentation/world/campus/anomaly_fx.gd": "c51b69496f95c1d2fdefa4cf0ed4c1805f59dc59556f388359b2df6fac862289",
     "game/presentation/world/campus/anomaly_props.gd": "86a1cb7c56a9275f672386bb99f9ae9f2be313e1d9a2e816f80dfbc794077de4",
     "game/presentation/world/campus/anomaly_writing.gd": "b24de8628bb59ff4720ff3ee29feaab4380f27c884fcefeefdaa9c44db132032",
@@ -228,7 +228,7 @@
     "game/presentation/world/lift_crowd_fx.gd": "f04892239974ce0f6971f6e74e247ce3e7ce9aa4a035dceeb706e1ebb27842ea",
     "game/presentation/world/render_materials.gd": "2affa781d3a67a6ec12556d55e11a6ea92746158686b1682cdd0a0dcc15edea1",
     "game/presentation/world/render_quality.gd": "3538a596af63da38388c51f3828650caa292b1cbafcd1affa3ac20cd8006610f",
-    "game/presentation/world/scene_post.gd": "658fb30fa012108922002578578fd0828b7fb028107bdfa65f4d570fb0a39535",
+    "game/presentation/world/scene_post.gd": "5e108a0c3d4978fb970e5b9111b4806bf2dc397bbd00a7ae82e233cc79153af8",
     "game/presentation/world/top_model.gd": "b3c47745cbee9d5c97e603a2fccf9d3071691dd3007c6db02767f01faaabdf98",
     "game/presentation/world/world_definition.gd": "5005e6ac7814e4c57a3afca9b450d67318223636fff0317d154277bfa9ef9dce",
     "game/presentation/world/world_router.gd": "2b27b18fedcb39505426cea6a396851f61337908f069921399e38b818ee3dc59"
