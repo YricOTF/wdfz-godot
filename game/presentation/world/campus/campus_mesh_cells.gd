@@ -10,6 +10,20 @@ const CACHE_LIMIT := 48
 static var _cache: Dictionary = {}
 
 
+class CellSurface:
+	var remap: Dictionary[int, int] = {}
+	var vertices := PackedInt32Array()
+	var indices := PackedInt32Array()
+
+	func add_corner(original: int) -> void:
+		var mapped := int(remap.get(original, -1))
+		if mapped == -1:
+			mapped = vertices.size()
+			remap[original] = mapped
+			vertices.append(original)
+		indices.append(mapped)
+
+
 static func _pieces(mesh: Mesh, cache: bool = true) -> Array[ArrayMesh]:
 	if mesh is ArrayMesh and mesh.get_blend_shape_count()>0: return []
 	var id := mesh.get_instance_id()
@@ -37,29 +51,35 @@ static func _pieces(mesh: Mesh, cache: bool = true) -> Array[ArrayMesh]:
 			var cell := Vector3i(floori(center.x/CELL),floori(center.y/CELL),floori(center.z/CELL))
 			if not buckets.has(cell): buckets[cell] = {}
 			var surfaces: Dictionary = buckets[cell]
-			if not surfaces.has(s): surfaces[s] = {"map": {}, "vertices": PackedInt32Array(), "indices": PackedInt32Array()}
-			var buffer: Dictionary = surfaces[s]
-			for original: int in [a,b,c]:
-				if not buffer.map.has(original):
-					buffer.map[original] = buffer.vertices.size()
-					buffer.vertices.append(original)
-				buffer.indices.append(buffer.map[original])
+			var buffer := surfaces.get(s) as CellSurface
+			if buffer == null:
+				buffer = CellSurface.new()
+				surfaces[s] = buffer
+			buffer.add_corner(a)
+			buffer.add_corner(b)
+			buffer.add_corner(c)
 	if buckets.size() <= 1: return []
 	var pieces: Array[ArrayMesh] = []
 	for surfaces: Dictionary in buckets.values():
 		var builder := ImporterMesh.new()
 		for s: int in surfaces:
 			var arrays := surface_arrays[s]
-			var buffer: Dictionary = surfaces[s]
+			var buffer: CellSurface = surfaces[s]
 			var output := []
 			output.resize(Mesh.ARRAY_MAX)
 			for attribute in [Mesh.ARRAY_VERTEX,Mesh.ARRAY_NORMAL,Mesh.ARRAY_TANGENT,Mesh.ARRAY_COLOR,Mesh.ARRAY_TEX_UV,Mesh.ARRAY_TEX_UV2]:
-				if arrays[attribute] == null: continue
-				var data: Variant = arrays[attribute].duplicate()
-				data.resize(0)
+				var source: Variant = arrays[attribute]
+				if source == null: continue
 				var stride := 4 if attribute == Mesh.ARRAY_TANGENT else 1
+				# Allocate only this cell's stream. Cloning the entire floor for
+				# every cell can exhaust memory when the native exterior is unavailable.
+				var data: Variant = source.slice(0, 0)
+				data.resize(buffer.vertices.size() * stride)
+				var at := 0
 				for original: int in buffer.vertices:
-					for component in stride: data.append(arrays[attribute][original*stride+component])
+					for component in stride:
+						data[at] = source[original * stride + component]
+						at += 1
 				output[attribute] = data
 			output[Mesh.ARRAY_INDEX] = buffer.indices
 			builder.add_surface(Mesh.PRIMITIVE_TRIANGLES,output,[],{},mesh.surface_get_material(s))

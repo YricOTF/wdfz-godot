@@ -1,6 +1,5 @@
 class_name GameUI
 extends CanvasLayer
-signal archive_omen_requested(id: String)
 
 const BASE_THEME: Theme = preload("res://content/ui/theme.tres")
 
@@ -252,9 +251,9 @@ var _last_input_ms := 0
 
 
 func _input(event: InputEvent) -> void:
+	_handle_ending_input(event)
 	if event is InputEventMouseMotion and _mode=="play": glass.camera_motion(event.relative)
 	if event is InputEventScreenDrag and _mode=="play": glass.camera_motion(event.relative)
-	_handle_ending_input(event)
 	if _mode=="play" and not event.is_echo():
 		for i in 2:
 			if event.is_action_pressed("hot_%d"%(i+1)): select_hud_slot(i)
@@ -265,12 +264,12 @@ func _input(event: InputEvent) -> void:
 
 
 func _process(delta: float) -> void:
+	if is_instance_valid(ending_panel) and ending_panel.visible: _type_ending(delta)
 	if _sound_seconds > 0.0:
 		_sound_seconds -= delta
 		if _sound_seconds <= 0.0 or _mode != "play" or opening_on():
 			_sound_caption.hide()
 			_sound_seconds = 0.0
-	if is_instance_valid(ending_panel) and ending_panel.visible: _type_ending(delta)
 	tick_opening(delta)
 	if _mode=="menu" and is_instance_valid(menu_preview) and menu_preview.orbit and menu_preview.texture!=null:
 		var preview:=menu_preview
@@ -1575,7 +1574,9 @@ func show_death_scene(fx: String, progress: float, veil: int = -1, gentle: bool 
 		return
 	mat.set_shader_parameter("style",_death_mask_style)
 	mat.set_shader_parameter("gentle",gentle)
-	mat.set_shader_parameter("tint", info[1])
+	var tint: Color = info[1] if veil<0 else Color("#050709")
+	if veil==1: tint = Color("#071014")
+	mat.set_shader_parameter("tint",tint)
 	mat.set_shader_parameter("progress", clampf(progress, 0.0, 1.0))
 	_death_fade.visible = progress > 0.0
 

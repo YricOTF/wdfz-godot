@@ -141,7 +141,15 @@ func _run() -> void:
 	_check(app.session != null and app.session.world_id == "teach1", "cannot start the campus")
 	await RenderingServer.frame_post_draw
 	_check(not root.get_texture().get_image().is_empty(), "exported campus did not render a frame")
-	_check(CampusData.room_ids().size() == 42, "dynamic layout JSON or models missing")
+	var catalog := CampusData.room_ids()
+	var expected_rooms: Array[String] = []
+	for definition: WorldDefinition in app.router.worlds:
+		if definition.scene == preload("res://game/presentation/world/campus/campus_world.tscn") and definition.world_id != &"out":
+			expected_rooms.append(String(definition.world_id))
+	_check(not catalog.is_empty() and catalog.size() == expected_rooms.size()
+		and expected_rooms.all(func(id: String) -> bool: return catalog.has(id))
+		and (CampusSpace.BRIDGES + CampusSpace.DORM_PASSAGES).all(func(id: String) -> bool: return catalog.has(id)),
+		"dynamic layout JSON or models missing for registered campus rooms")
 	_check(CampusData.tiers_available() == [0,1,2,3], "supported model tiers missing")
 	_check(FileAccess.file_exists("res://assets/package_policy.json"), "lossless export plugin did not run")
 	_check(FileAccess.file_exists("res://assets/audio/index.json"), "audio index missing")

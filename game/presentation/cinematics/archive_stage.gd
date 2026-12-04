@@ -24,7 +24,7 @@ var _reading_paper := false
 # sightline in degrees. Outdoor anchors below follow the active campus layout.
 const ROOM_SITES := {
 	"misread":Vector3(28.4,4.5,20), "patrol":Vector3(25.5,17.5,90),
-	"garage":Vector3(42.5,13.5,90), "car_entry":Vector3(37.8,6.4,0),
+	"garage":Vector3(42.5,13.5,90), "car_entry":Vector3(35.9,6.55,0),
 	"san":Vector3(13.5,13.5,0), "assimilation":Vector3(15.7,13.5,0),
 	"trash":Vector3(5.5,8.4,0), "liftdoor":Vector3(12.5,18.2,180),
 	"an:rite":Vector3(18.5,7.5,30), "an:twin":Vector3(16.5,10.5,0),
@@ -81,6 +81,7 @@ func begin(entry: Dictionary, worlds: Array[WorldDefinition], view: GameUI, opti
 	player = PLAYER.instantiate()
 	add_child(player)
 	player.enabled = false
+	player.view_motion.shake_enabled = settings.get_int("shake") == 1
 	player.set_physics_process(false)
 	RenderQuality.apply_torch(player.camera.get_node("Torch"),settings.get_int("lighting_detail"),settings.graphics())
 	player.camera.make_current()
@@ -172,7 +173,8 @@ func begin(entry: Dictionary, worlds: Array[WorldDefinition], view: GameUI, opti
 		ending.audio = audio
 		ending.finished.connect(func(_skipped: bool) -> void: _done())
 		if kind == "portal": (router.world_instance() as CampusWorld).show_portal(true)
-		var opts := {"tsec":_clock, "paper_exit":entry.get("end") == "facePaper", "character":character}
+		var opts := {"tsec":_clock, "paper_exit":entry.get("end") == "facePaper", "character":character,
+			"reduce_flash":settings.get_int("reduce_flash") == 1}
 		if opts["paper_exit"]:
 			opts["card_backdrop"] = true
 			(router.world_instance() as CampusWorld).show_west_trial(1)

@@ -108,7 +108,7 @@ static func watcher_position(watcher: PatrolModule, scene: String, campus_space:
 	var target := Vector2(p.x, p.y)
 	if p.scene == scene: return target
 	if campus_space == null or not campus_space.contains(p.scene) or not campus_space.contains(scene): return null
-	var rooms := CampusData.rooms()
+	var rooms := campus_space.rooms
 	var local := CampusGeometry.to_scene(rooms.get(p.scene), target)
 	var at := campus_space.frame(scene).affine_inverse() * (campus_space.frame(p.scene) * Vector3(local.x, p.fy, local.y))
 	return CampusGeometry.to_world(rooms.get(scene), at.x, at.z)

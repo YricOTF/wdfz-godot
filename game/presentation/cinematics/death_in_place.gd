@@ -383,7 +383,7 @@ func _build_backseat_here() -> void:
 	(glass.material_override as StandardMaterial3D).roughness = .12
 	p["reflection"] = HorrorKit.head({"tone":SKIN,"mouth":"closed","skew":.3,"socket":1.0,"eyes":"hollow","hair":true})
 	mirror.add_child(p["reflection"])
-	(p["reflection"] as Node3D).position = Vector3(.07,-.006,.012)
+	(p["reflection"] as Node3D).position = Vector3(.07,-.006,-.026)
 	(p["reflection"] as Node3D).scale = Vector3.ONE*.24
 	p["passenger"] = _face_at(.5,.9,{"mouth":"closed","skew":.35})
 	# The hand comes over your shoulder from behind: back of the hand to the eye, fingers hanging down over
@@ -401,7 +401,7 @@ func _show_backseat_here(t: float) -> void:
 	var lean := c.ss(t,.2,.55)
 	var reflection: Node3D = p["reflection"]
 	reflection.visible = t>.12
-	reflection.position = Vector3(lerpf(.07,.0,lean),-.006-.006*lean,.012)
+	reflection.position = Vector3(lerpf(.07,.0,lean),-.006-.006*lean,-.026)
 	reflection.scale = Vector3.ONE*lerpf(.2,.3,lean)
 	reflection.rotation.z = .3*c.ss(t,.4,.55)
 	var passenger: Node3D = p["passenger"]
@@ -414,7 +414,7 @@ func _show_backseat_here(t: float) -> void:
 	p["grip"].visible = t>.4
 	p["grip"].position = Vector3(lerpf(-.55,-.24,grip),lerpf(-.08,-.2,grip),lerpf(.32,.38,grip))
 	HorrorKit.pose_hand(p["hand"],.45+.35*c.ss(t,.62,.8),.25)
-	_pose(t,0,.025*near,0,.025*grip,-4*near)
+	_pose(t,.09*lean,-.10*lean+.025*near,0,.025*grip,-4*near)
 
 
 func _build_classroom_here() -> void:
@@ -1113,6 +1113,9 @@ func _build_details() -> void:
 	match c.fx:
 		"car_entry":
 			p["dome"] = _soft("disc",Vector2(1.15,.42),Color(.83,.71,.45,.25),Vector3(.02,.55,.85))
+			var dome := c.motive_light(Vector3(.05,.40,.47),Color(1,.80,.52),0,2.4,root)
+			dome.light_cull_mask = PROP_LAYER
+			p["dome_light"] = dome
 		"garage","shadow":
 			p["exit_lamp"] = _ink("出口",Vector3(-.43,.25,1.64),.06,Color("608f77"))
 		"follow","trap_wall":
@@ -1224,7 +1227,9 @@ func _show_details(t: float) -> void:
 			p.speaker.visible = t>.31
 			p.speaker.scale = Vector3.ONE*(1+.008*sin(t*130)*c.ss(t,.52,.78))
 		"car_entry":
-			p.dome.visible = t<.75
+			var warmth := c.ss(t,0,.13)*(1-c.ss(t,.68,.79))
+			p.dome.visible = warmth>.01
+			(p.dome_light as OmniLight3D).light_energy = .88*warmth
 			p.passenger.visible = t>.32 and t<.72
 			p.grip.visible = t>=.49 and t<.74
 		"campus_fall":

@@ -16,6 +16,13 @@ func _test_patrol_rules() -> void:
 		check(not nav.grid(passage).is_empty() and nav.nodes.has(passage + ":north") and nav.nodes.has(passage + ":south"), "the connection has a traversable navigation grid: " + passage)
 	var low: Dictionary = nav.nodes["out:terrace_bottom"]
 	var high: Dictionary = nav.nodes["out:terrace_top"]
+	var top_cell := nav.cell("out", high)
+	var host_nav := CampusData.make_patrol_nav()
+	var flat_nav := PatrolNav.new({"geometry": {"out": data.geometry.out}})
+	check(nav != host_nav and is_equal_approx(nav.cell_world("out", top_cell.x, top_cell.y).fy, high.fy)
+		and is_equal_approx(host_nav.cell_world("out", top_cell.x, top_cell.y).fy, high.fy)
+		and is_zero_approx(flat_nav.cell_world("out", top_cell.x, top_cell.y).fy),
+		"single-player and independent host grids use the terrace height while a terrain-free offline grid stays flat")
 	var climb := nav.path(low, high)
 	check(not climb.is_empty() and absf(high.fy - low.fy - 1.6) < .001, "the outdoor route crosses the half-storey at its west stair")
 	var a: Dictionary = nav.nodes["teach1:stairs"]

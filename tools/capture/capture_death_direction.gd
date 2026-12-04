@@ -1,7 +1,8 @@
 extends SceneTree
 ## Runtime archive route, with actual maps, scene assets, settings and physical camera.
-## -- --out=/path --from=1 --to=28 --mobile --reduced
+## -- --out=/path --from=1 --to=28 --mobile --reduced --verify-flash
 const UI := preload("res://game/presentation/ui/game_ui.tscn")
+const CHECKPOINTS := [.25,.45,.72,.90,1.0]
 func _initialize() -> void: call_deferred("_run")
 
 func _run() -> void:
@@ -12,6 +13,8 @@ func _run() -> void:
 	var last := 28
 	var reduced := false
 	var mobile := false
+	var verify_flash := false
+	var failures := 0
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--extras="): extras = arg.trim_prefix("--extras=")
 		if arg.begins_with("--only="): only = arg.trim_prefix("--only=").split(",",false)
@@ -20,13 +23,14 @@ func _run() -> void:
 		if arg.begins_with("--to="): last = arg.trim_prefix("--to=").to_int()
 		if arg == "--reduced": reduced = true
 		if arg == "--mobile": mobile = true
-	root.size = Vector2i(844,390) if mobile else Vector2i(1280,720)
+		if arg == "--verify-flash": verify_flash = true
+	root.size = Vector2i(320,180) if verify_flash else (Vector2i(844,390) if mobile else Vector2i(1280,720))
 	root.content_scale_size = root.size
 	DirAccess.make_dir_recursive_absolute(output)
 	if extras != "": DirAccess.make_dir_recursive_absolute(extras)
 	var settings := GameSettings.new("user://capture-death-direction/settings.json")
 	settings.set_value("quality",1)
-	settings.set_value("reduce_flash",int(reduced))
+	settings.set_value("reduce_flash",int(verify_flash or reduced))
 	settings.set_value("glass",3)
 	var ui: GameUI = UI.instantiate()
 	root.add_child(ui)
@@ -45,20 +49,24 @@ func _run() -> void:
 		stage.set_process(false)
 		stage._skip.hide()
 		var death := stage.death
-		var sheet: Dictionary = DeathSceneCatalog.BEATS[death.fx]
-		var number := 0
-		for beat: String in DeathSceneCatalog.PHASES:
-			number += 1
-			if (reduced or mobile) and beat != "loss": continue
-			var span: Array = sheet[beat]
-			death.update(lerpf(span[0],span[1],.63)*death.dur)
+		if verify_flash:
+			var maximum := await _luminance_step(death)
+			print("D%02d max screen luminance step %.4f / 0.1s" % [i+1,maximum])
+			if maximum>.25: failures += 1
+			stage.cancel()
+			stage.queue_free()
+			await process_frame
+			continue
+		for number in CHECKPOINTS.size():
+			if (reduced or mobile) and number != 2: continue
+			death.update(CHECKPOINTS[number]*death.dur)
 			await process_frame
 			await RenderingServer.frame_post_draw
-			var path := "%s/D%02d-%02d.jpg" % [output,i+1,number]
+			var path := "%s/D%02d-%02d.jpg" % [output,i+1,number+1]
 			var image := root.get_texture().get_image()
 			if image.is_empty() or image.save_jpg(path,.85) != OK: push_error(path); quit(1); return
 		if extras != "":
-			var midpoint := lerpf(sheet.loss[0],sheet.loss[1],.63)*death.dur
+			var midpoint := float(CHECKPOINTS[2])*death.dur
 			death.reduced_flash = true
 			death.update(midpoint)
 			await process_frame
@@ -80,4 +88,25 @@ func _run() -> void:
 	ui.queue_free()
 	await process_frame
 	CampusData.clear_caches()
-	quit()
+	quit(1 if failures>0 else 0)
+
+func _luminance_step(death: DeathCG) -> float:
+	var previous := PackedFloat32Array()
+	var maximum := 0.0
+	for i in ceili(death.dur*10)+1:
+		death.update(minf(i*.1,death.dur))
+		await process_frame
+		await RenderingServer.frame_post_draw
+		var image := root.get_texture().get_image()
+		image.resize(32,18,Image.INTERPOLATE_LANCZOS)
+		var sample := PackedFloat32Array()
+		sample.resize(32*18)
+		var delta := 0.0
+		for y in 18:
+			for x in 32:
+				var at := y*32+x
+				sample[at] = image.get_pixel(x,y).srgb_to_linear().get_luminance()
+				if not previous.is_empty(): delta += absf(previous[at]-sample[at])
+		maximum = maxf(maximum,delta/sample.size())
+		previous = sample
+	return maximum

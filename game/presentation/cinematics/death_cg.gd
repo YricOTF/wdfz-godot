@@ -77,16 +77,8 @@ func _present_scene(time: float) -> void:
 	var source_time := t * float(LENGTH[fx]) if live_scene else time
 	match fx:
 		"crowd":
-			CrowdDeath.update(self,t*4.2 if live_scene else time)
-			if live_scene:
-				var end_phase := ss(t,.70,.86)
-				for i in d.hands.size():
-					if i >= 6 or t<.40+i*.039 or t>.78: d.hands[i].hide()
-				d.full.visible = t < .20
-				d.lamp.visible = t < .76
-				if reduced_flash:
-					d.panel_light.light_energy = lerpf(2.5,7,end_phase)
-					shade(.15+.47*ss(t,.30,.62)-.21*end_phase)
+			if live_scene: _direct_crowd(t)
+			else: CrowdDeath.update(self,time)
 		"void":
 			MazeDeath.update_lost(self,t*3.6 if live_scene else time)
 			if live_scene: _direct_lost(t)
@@ -122,11 +114,29 @@ func _present_scene(time: float) -> void:
 		if distortion == 0: cam.fov = _camera_fov
 		if shk == 0: cam.rotation.z = 0
 		if options == null and reduced_flash and shots is DeathInPlace:
-			cam.transform.basis = _camera_transform.basis
+			cam.transform = _camera_transform
 			cam.fov = _camera_fov
 
 	if is_instance_valid(_skip_button):
 		_skip_button.visible = time >= .6
+
+func _direct_crowd(t: float) -> void:
+	var coda := float(DeathSceneCatalog.BEATS[fx].coda[0])
+	var cabin_time := 3.24*t/coda if t < coda else lerpf(3.31,4.2,(t-coda)/(1-coda))
+	CrowdDeath.update(self,cabin_time)
+	for i in d.hands.size():
+		if i >= 6 or t<.40+i*.039 or t>.78: d.hands[i].hide()
+	d.full.visible = t<.20
+	d.lamp.visible = t<.76
+	if reduced_flash:
+		d.panel_light.light_energy = lerpf(2.5,7,ss(t,.70,.86))
+		shade(.15+.47*ss(t,.30,.62)-.21*ss(t,.70,.86))
+	if t>=coda and variant=="full":
+		var card: Node3D = d.card
+		var seat := F.to_global(Vector3(-.16,.75,.06))
+		cam.global_transform = Transform3D(Basis.IDENTITY,seat).looking_at(card.global_position,Vector3.UP)
+		cam.fov = _camera_fov
+		shade(.04)
 
 func _direct_lost(t: float) -> void:
 	var corridor: MultiMeshInstance3D = d.doors[1]

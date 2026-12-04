@@ -3,9 +3,14 @@ extends "res://tests/support/test_suite.gd"
 
 func _test_campus_rules() -> void:
 	var rooms := CampusData.rooms()
+	var registered := PackedStringArray()
+	for filename: String in ResourceLoader.list_directory("res://content/worlds/campus"):
+		if filename.ends_with(".tres") and filename != "out.tres": registered.append(filename.get_basename())
 	var passages: Array = CampusSpace.BRIDGES + CampusSpace.DORM_PASSAGES
-	check(rooms.size() == 42 + passages.size() - 2 and passages.all(func(id: String) -> bool: return rooms.has(id))
-		and not CampusData.layout("out").is_empty(), "all original interiors, new connecting floors and the exterior are exported")
+	check(registered.size() == rooms.size() and not rooms.is_empty()
+		and Array(registered).all(func(id: String) -> bool: return rooms.has(id))
+		and passages.all(func(id: String) -> bool: return rooms.has(id))
+		and not CampusData.layout("out").is_empty(), "every registered interior, connecting floor and the exterior have a layout")
 	var campus := CampusData.make_module()
 	campus.reset()
 	check(campus.start_world() == "teach1", "run starts in teach1 like the Web version")

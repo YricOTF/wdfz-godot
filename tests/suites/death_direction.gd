@@ -95,3 +95,51 @@ func test_camera_and_restoration() -> void:
 	check(DeathAftermath.place(Transform3D.IDENTITY,Vector3.UP,space,exclude).is_empty(),"unusable physical site falls back to black")
 	site.queue_free()
 	await _frames(2)
+
+func test_archive_omen() -> void:
+	var app: GameApp = APP.instantiate()
+	app.saves = SaveStore.new(_test_path.get_base_dir()+"/death-omen/slot.json")
+	app.settings = GameSettings.new(app.saves.side_path("settings.json"))
+	root.add_child(app)
+	await _frames(2)
+	# Opening the menu normally restarts its ambient mix. Keep the live clock
+	# stationary to measure the replay's own effects on the gameplay RNG.
+	app.set_physics_process(false)
+	var flow := app.archive_flow
+	var snapshots := preload("res://tests/suites/archive.gd").new(_runner)
+	var entries: Array = CampusData.archive().deaths.duplicate()
+	entries.append(ArchiveFlow.KNOCK)
+	for entry: Dictionary in entries:
+		check(not flow.play(entry.id,true),"an unopened record cannot expose its omen: "+String(entry.id))
+	flow.rules.grant(["patrol",ArchiveFlow.KNOCK.id])
+	check(not flow.play("patrol",true) and not flow.play(ArchiveFlow.KNOCK.id,true),"a direct grant has no witnessed omen")
+	for entry: Dictionary in CampusData.archive().deaths:
+		flow.rules.record(entry.id,entry.fx,false,false,null,1780000000000)
+	app._write_side("rules_records.json",{"rules.h.reply":{"at":1780000000000,"ver":"1.0.0"}})
+	flow.store.write(flow.rules)
+	var bytes := snapshots.files(app.saves.path.get_base_dir())
+	var original_pose := app.player.capture_pose().duplicate(true)
+	var original_audio := app.audio._rng.state
+	for entry: Dictionary in entries:
+		var id := String(entry.id)
+		app.ui.archive_omen_requested.emit(id)
+		var stage := flow.stage
+		check(is_instance_valid(stage) and flow.active(),"the actual archive button opens "+id)
+		if not is_instance_valid(stage): continue
+		stage.set_process(false)
+		var cause := DeathCG.resolve(id,entry.fx)
+		var onsite := DeathSceneCatalog.uses_live_world(cause)
+		var world := stage.router.world_instance() as CampusWorld
+		var seconds := ArchiveStage.seconds_for(entry)*float(DeathSceneCatalog.BEATS[cause].omen[1])
+		check(world.scene_id==entry.stage and world.has_node("Model")==onsite and world.has_node("Collision")==onsite,"source uses its own map geometry during the omen: "+id)
+		check(stage.player!=app.player and app.session==null and is_equal_approx(stage.duration,seconds) and stage.death.variant=="full","only the first beat is scheduled in the separate archive world: "+id)
+		stage._process(seconds-.01)
+		check(flow.active(),"the full omen remains visible before the beat boundary: "+id)
+		stage._process(.011)
+		check(not flow.active() and app.ui.ach_panel.visible and app.player.camera.current,"the first beat returns directly to the archive: "+id)
+		await _frames(1)
+		check(same_json(app.player.capture_pose(),original_pose),"replay preserves the live pose: "+id)
+		check(app.audio._rng.state==original_audio,"replay preserves the gameplay audio RNG: "+id)
+		check(snapshots.files(app.saves.path.get_base_dir())==bytes,"replay preserves every profile file: "+id)
+	app.queue_free()
+	await _frames(2)

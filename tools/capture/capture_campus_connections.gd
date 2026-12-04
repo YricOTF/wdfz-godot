@@ -8,6 +8,8 @@ var camera: Camera3D
 var lighting: CampusLighting
 var space: CampusSpace
 var stage: Node3D
+var facades: Dictionary
+const DETAIL_IDS := ["admin1", "link1_1", "lab1", "stair_garage", "garage1"]
 
 
 func _initialize() -> void:
@@ -35,6 +37,7 @@ func _capture() -> void:
 		quit(1)
 		return
 	stage.add_child(exterior)
+	facades = exterior.get_meta("facades", {})
 	camera = Camera3D.new()
 	camera.fov = 68
 	camera.far = 385
@@ -43,13 +46,13 @@ func _capture() -> void:
 	lighting = CampusLighting.new()
 	stage.add_child(lighting)
 	lighting.setup("out", null, exterior, 0)
-	for id: String in ["admin1", "link1_1", "lab1", "stair_garage", "garage1"]:
+	for id: String in DETAIL_IDS:
 		var region := _model(id)
 		stage.add_child(region)
 		region.transform = space.frame(id)
 	var bridge := space.frame("link1_1")
 	var half_length := space.local_bounds("link1_1").size.y / 2
-	await _shot("11-行政楼一楼连廊门槛.jpg", bridge * Vector3(-.55, 1.62, -half_length-1.25), bridge * Vector3(.30,1.40,half_length-2.0))
+	await _shot("11-行政楼一楼连廊门槛.jpg", bridge * Vector3(.12, 1.62, -half_length-1.25), bridge * Vector3(.12,1.45,half_length-2.0))
 	var shaft := space.frame("stair_garage")
 	var street := -shaft.origin.y
 	await _shot("12-地下车库人行入口.jpg",shaft * Vector3(-1.8,street+1.67,-8.1),shaft * Vector3(.25,street+.76,-1.75))
@@ -62,6 +65,7 @@ func _model(id: String) -> Node3D:
 	var world := CampusWorld.new()
 	world.scene_id = id
 	world.resident = true
+	world.streamed_detail = not CampusResident.permanent_model(id)
 	world.space = space
 	world.layout = CampusData.layout(id)
 	var model := world._prepare_visual(2, CampusData.instantiate_model(id,2))
@@ -70,6 +74,11 @@ func _model(id: String) -> Node3D:
 
 
 func _shot(name: String, eye: Vector3, subject: Vector3) -> void:
+	# Street views retain facades; the occupied detailed room hides its own outside skin.
+	for id: String in DETAIL_IDS:
+		if not facades.has(id) or id.begins_with("stair_"): continue
+		var local := space.frame(id).affine_inverse() * eye
+		facades[id].visible = local.y < 0 or local.y >= space.floor_height(id) or not space.local_bounds(id).has_point(Vector2(local.x, local.z))
 	camera.position = eye
 	camera.look_at(subject, Vector3.UP)
 	for frame in 9:

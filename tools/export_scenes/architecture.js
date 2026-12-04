@@ -92,6 +92,18 @@ window.NativeCampus = (() => {
       grid[row][col] = 'L';
     }
   }
+  // A ground-floor link meets the south gallery at grade. Keep the exterior
+  // column and its matching collision box outside the complete bridge deck.
+  function galleryColumns(host, px, pz, width, depth) {
+    const scale = window.SC * window.U2M;
+    const groundDecks = layout.bridges.filter(bridge =>
+      bridge.decks.some(([, north, , floor]) => floor === 1 && north === host + '1'));
+    return window.colonnadeColumns(px, pz, width, depth).filter(column =>
+      groundDecks.every(({id}) => {
+        const bridge = layout.buildings[id];
+        return column.x + .31 < bridge.x * scale || column.x - .31 > (bridge.x + bridge.w) * scale;
+      }));
+  }
   function teachingColumns(px, pz, width, depth) {
     const shape = window.teachSouth(px, pz, width, depth);
     const x = shape.x0 + (layout.entrances.teach1.at + .5) * shape.t;
@@ -266,5 +278,5 @@ window.NativeCampus = (() => {
   }
   return {depth, partition, bounds, frame, leaves, spansOutside, stairOpenings, bridgeOpenings, entryOpening,
     exteriorWalls, bridgeWalls, stairExterior, placeBuildings, entryApproaches, entryDoors, doorPoint, retiredDoors,
-    bridgePairs, bridgeApproaches, outsidePort, decks, addPassages, teachingColumns, teachingTowerBounds};
+    bridgePairs, bridgeApproaches, outsidePort, decks, addPassages, galleryColumns, teachingColumns, teachingTowerBounds};
 })();

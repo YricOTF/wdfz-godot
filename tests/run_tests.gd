@@ -175,6 +175,8 @@ func _run_features() -> void:
 	direction.test_sheets()
 	print("CASE: death_direction.test_camera_and_restoration")
 	await direction.test_camera_and_restoration()
+	print("CASE: death_direction.test_archive_omen")
+	await direction.test_archive_omen()
 	var onsite_death := preload("res://tests/suites/death_in_place.gd").new(self)
 	print("CASE: death_in_place.test_modes_and_geometry")
 	await onsite_death.test_modes_and_geometry()

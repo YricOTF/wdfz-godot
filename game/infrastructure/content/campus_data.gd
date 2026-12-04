@@ -234,6 +234,8 @@ static func lift_geometry() -> ElevatorModule:
 	return _lift_geometry
 
 
+const NIGHTMARE_TUNING = preload("res://game/features/patrol/nightmare_rules.tres")
+static var _patrol_space: CampusSpace
 static var _patrol_data: Dictionary = {}
 static var _patrol_nav: PatrolNav
 
@@ -246,9 +248,13 @@ static func patrol_data() -> Dictionary:
 	return _patrol_data
 
 
+static func make_patrol_nav() -> PatrolNav:
+	return PatrolNav.new(patrol_data(), rooms(), campus(), maze_geometry(), layout("out"))
+
+
 static func patrol_nav() -> PatrolNav:
 	if _patrol_nav == null:
-		_patrol_nav = PatrolNav.new(patrol_data(), rooms(), campus(), maze_geometry())
+		_patrol_nav = make_patrol_nav()
 	return _patrol_nav
 
 
@@ -257,7 +263,9 @@ static func make_anomaly() -> AnomalyModule:
 
 
 static func make_patrol() -> PatrolModule:
-	return PatrolModule.new(patrol_nav(), rooms(), patrol_data())
+	if _patrol_space == null:
+		_patrol_space = CampusSpace.new(rooms(), layout("out"), campus())
+	return PatrolModule.new(patrol_nav(), rooms(), patrol_data(), NIGHTMARE_TUNING.make_rules(_patrol_space))
 
 
 ## Drop the shared module/navigation instances (called when the app or a test run ends).
@@ -268,6 +276,7 @@ static func clear_caches() -> void:
 	_lift_geometry = null
 	_maze_geometry = null
 	_patrol_nav = null
+	_patrol_space = null
 	_patrol_data = {}
 	_cache.clear()
 

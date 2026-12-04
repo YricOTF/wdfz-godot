@@ -46,7 +46,7 @@ func setup(state: CooperativeRoom, seed_value: int, new_game: bool = true) -> vo
 		slot += 1
 	patrol.main = CampusData.make_patrol()
 	# Authority navigation must never share mutable door callbacks with the host's replica.
-	patrol.main.nav = PatrolNav.new(CampusData.patrol_data(), CampusData.rooms(), CampusData.campus(), CampusData.maze_geometry())
+	patrol.main.nav = CampusData.make_patrol_nav()
 	for a: CooperativeActor in actors.values(): a.watcher().nav = patrol.main.nav
 	(shared[&"story.exchange"] as ExchangeModule)._nav = patrol.main.nav
 	(shared[&"story.broadcast"] as BroadcastModule)._nav = patrol.main.nav

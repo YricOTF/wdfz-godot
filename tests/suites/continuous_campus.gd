@@ -74,6 +74,16 @@ func test_collision() -> void:
 				"the bridge and its room share the same physical threshold: " + id)
 			for d: float in [-.8,0,.8]:
 				free_at(space.frame(id)*Vector3(p.x+port.n.x*d,.92,p.y+port.n.y*d),"bridge "+id+" "+str(d))
+	# Ground-floor galleries originally left a street column inside a bridge,
+	# beyond the doorway itself. Sweep the approaches and the complete deck.
+	for id: String in ["link1_1", "link2_1"]:
+		var deck := space.local_bounds(id)
+		for offset: float in [-.85, -.28, 0, .28, .85]:
+			var from := space.frame(id) * Vector3(offset, 1.5, deck.position.y - .45)
+			var to := space.frame(id) * Vector3(offset, 1.5, deck.end.y + .45)
+			var ray := PhysicsRayQueryParameters3D.create(from, to, 1)
+			check(root.world_3d.direct_space_state.intersect_ray(ray).is_empty(),
+				"the ground-floor bridge stays open along its full length at %s/%s" % [id, offset])
 	for host: String in ["teach1", "gear1", "admin1", "lab1", "dorm1", "dorm4", "canteen1"]:
 		var center := space.frame(host).origin
 		var previous := {"position":[center.x, .05, center.z], "yaw":.4, "pitch":.1}
@@ -306,7 +316,7 @@ func test_runtime() -> void:
 			var progress := app.router.resident.regions.size() / 10
 			if progress != reported:
 				reported = progress
-				print("CASE: resident preparation ", app.router.resident.regions.size(), "/40")
+				print("CASE: resident preparation ", app.router.resident.regions.size(), "/", app.router.resident.space.frames.size())
 		await _frames(1)
 	print("CAMPUS LOAD: ",Time.get_ticks_msec()-loading_at," ms")
 	app.set_physics_process(false)
@@ -367,9 +377,10 @@ func test_runtime() -> void:
 	check(entry.get("world") == "canteen1" and Vector3(returned[0], returned[1], returned[2]).distance_to(
 		Vector3(expected[0], expected[1], expected[2])) < .0001 and absf(float(entry.pose.yaw) - float(inward.yaw)) < .0001,
 		"the west courtyard door restores the dining hall's local position and facing")
-	for id: String in ["teach2","stair_teach_w","garage1","lift_teach","teach1"]:
+	var initial_builds := school.builds
+	for id: String in ["teach2", "link1_4", "stair_teach_w", "dorm_link3", "garage1", "lift_teach", "teach1"]:
 		app.travel(id,CampusData.rules().default_spawn(id),false)
-		check(school.builds==40,"visiting "+id+" creates no geometry")
+		check(school.builds == initial_builds, "visiting " + id + " reuses its existing physical region")
 	check(app._campus_world().get_node("Model")==model and app._campus_world().get_node("Collision")==collision,"returning retains original mesh and collider objects")
 	var lift:=app.elevator()
 	lift.reset()

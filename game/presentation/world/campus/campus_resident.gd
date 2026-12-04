@@ -16,7 +16,8 @@ var space: CampusSpace
 var configure: Callable
 var active := ""
 var builds := 0
-var nearby_visuals := OS.get_name() == "Android"
+## Direct joins and cold teleports use the same nearby visual set as menu loads.
+var nearby_visuals := true
 var mobile_streaming := OS.get_name() == "Android"
 var _low_memory := false
 var _memory_events: Object
