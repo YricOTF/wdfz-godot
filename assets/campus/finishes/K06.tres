@@ -1,0 +1,15 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/campus/finishes/maps/K06.png" id="1"]
+
+[resource]
+resource_name = "WDFZ_REF_K06"
+albedo_texture = ExtResource("1")
+roughness = 0.56
+metallic = 0.7
+texture_filter = 3
+metadata/reference_orm = true
+metadata/reference_id = "K06"
+metadata/reference_name = "压铸锌锁体"
+metadata/reference_span_m = 0.105
+metadata/reference_relief_mm = 0.53

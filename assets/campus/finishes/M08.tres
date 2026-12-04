@@ -1,0 +1,18 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/campus/finishes/maps/M08.png" id="1"]
+
+[resource]
+resource_name = "WDFZ_REF_M08"
+albedo_texture = ExtResource("1")
+roughness = 0.79
+metallic = 0.0
+texture_filter = 3
+emission_enabled = true
+emission_texture = ExtResource("1")
+emission = Color(0, 0, 0, 1)
+emission_energy_multiplier = 0.45
+metadata/reference_id = "M08"
+metadata/reference_name = "电流花屏"
+metadata/reference_span_m = 0.38
+metadata/reference_relief_mm = 0.0

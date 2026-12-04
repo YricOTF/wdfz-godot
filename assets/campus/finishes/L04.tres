@@ -1,0 +1,21 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/campus/finishes/maps/L04.png" id="1"]
+
+[resource]
+resource_name = "WDFZ_REF_L04"
+albedo_texture = ExtResource("1")
+roughness = 0.27
+metallic = 0.05
+texture_filter = 3
+transparency = 1
+albedo_color = Color(1, 1, 1, 0.91)
+cull_mode = 2
+emission_enabled = true
+emission_texture = ExtResource("1")
+emission = Color(0, 0, 0, 1)
+emission_energy_multiplier = 0.47
+metadata/reference_id = "L04"
+metadata/reference_name = "红色指示灯透明罩"
+metadata/reference_span_m = 0.18
+metadata/reference_relief_mm = 1.45

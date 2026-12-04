@@ -1,147 +1,291 @@
 class_name HandsView
 extends Node3D
-## The first-person hands and what they hold (hands.js, reference wd-fz.github.io@0bf508a), hung on the
-## camera: the umbrella in the left hand, the torch in the right, the phone in whichever hand is free (both
-## busy: it goes back in the pocket). The models are the old build's own geometry (tools/export_scenes
-## --only hands); the places are its HAND_PLACE. Drawn over the world (no depth test) so a wall never
-## cuts the hand, as the old separate hand scene did. They sway a little with the steps.
+## Camera-local wrists and articulated fingers. A character keeps the same two
+## hand rigs while tools change. World models, film and live input share poses.
+const Rig := preload("res://game/presentation/actors/articulated_hand.gd")
+const Gestures := preload("res://game/presentation/actors/hand_gestures.gd")
+const SIZE := {"lin":1.0, "shen":1.0391, "qiao":.9665, "xu":.9218}
 
-const PLACE := {"torch": {"p": [0.17, -0.24, -0.40], "r": [0.40, -0.05, 0.35]}, "brolly": {"p": [0.21, -0.27, -0.40], "r": [1.22, -0.05, 0.1]},
-	"phone": {"p": [0.09, -0.16, -0.32], "r": [1.2, 0.0, 2.8]}}
+var _hands := {}
+var _holding := {"L":"", "R":""}
+var _character := StudentCast.DEFAULT
+var _phase := 0.
+var _action := ""
+var _elapsed := 0.
+var _item := ""
+var _contact := Vector3.INF
+var _support := Transform3D(Basis.IDENTITY,Vector3.INF)
+var _ground_pose := Transform3D.IDENTITY
+var _has_ground_pose := false
+var _last_held_pose := Transform3D(Basis.IDENTITY,Vector3.INF)
+var _driving := false
+var _steering := 0.
+var _crouched := false
+var _brace := Transform3D(Basis.IDENTITY,Vector3.INF)
+var _brace_origin := Vector3.INF
+var _brace_facing := Vector3.FORWARD
+var _shown := false
+var _fill: OmniLight3D
+var _lens: Array[StandardMaterial3D] = []
 
-var _hands := {}              # "L" / "R" → Node3D (current)
-var _holding := {"L": "", "R": ""}
-var _cache := {}
-var _phase := 0.0
-var _fill: OmniLight3D        # the hand scene's own near light (hands.js HANDS.near)
-var _lens: Array[StandardMaterial3D] = []   # the torch's lens and bulb, to light and darken with the torch
 
-
-## What is held now, from the state: torch lit, umbrella up, phone open.
 static func uses(torch_on: bool, brolly_up: bool, phone_open: bool, shown: bool) -> Dictionary:
-	var left := ""
-	var right := ""
-	if shown:
-		if brolly_up:
-			left = "brolly"
-		if torch_on:
-			right = "torch"
-		if phone_open:
-			if left == "":
-				left = "phone"
-			elif right == "":
-				right = "phone"
-	return {"L": left, "R": right}
+	var left := "brolly" if shown and brolly_up else ""
+	var right := "torch" if shown and torch_on else ""
+	if phone_open and shown:
+		if left.is_empty(): left = "phone"
+		elif right.is_empty(): right = "phone"
+	return {"L":left,"R":right}
 
 
-func _make(item: String, side: String) -> Node3D:
-	var key := item + "_" + side
-	var path := "res://assets/campus/hands/%s.glb" % key
-	var root := Node3D.new()
-	root.name = "Hand_" + key
-	if not ResourceLoader.exists(path):
-		return root
-	if not _cache.has(key):
-		_cache[key] = load(path)
-	var inst := (_cache[key] as PackedScene).instantiate() as Node3D
-	if item == "torch":
-		_lens.clear()
-	root.add_child(inst)
-	for mi: Node in inst.find_children("*", "MeshInstance3D", true, false):
-		var m := mi as MeshInstance3D
-		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		m.layers = CampusLighting.HAND_LAYER    # only the ambient and this hand's own fill light touch it
-		for s in m.mesh.get_surface_count():
-			var src := m.get_active_material(s)
-			if src is BaseMaterial3D:
-				var mat := (src as BaseMaterial3D).duplicate() as BaseMaterial3D
-				mat.no_depth_test = true
-				mat.render_priority = 20
-				mat.disable_fog = true
-				RenderMaterials.set_surface_override(m, s, mat)
-				if item == "torch" and mat.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED and not mat.vertex_color_use_as_albedo:
-					_lens.append(mat)     # the lens (m3, 0xfff2c8) and the bulb (m4, white) are the unshaded ones
-	return root
+static func make_world_hand(character_id: String, side: String, pose: String = "relax") -> Node3D:
+	var hand := Rig.new()
+	hand.build(character_id,side,false)
+	hand.fingers(pose,pose,1.)
+	return hand
 
 
-func _set_place(h: Node3D, item: String, sign: float) -> void:
-	var pl: Dictionary = PLACE[item]
-	var p: Array = pl["p"]
-	var r: Array = pl["r"]
-	h.position = Vector3(sign * float(p[0]), float(p[1]), float(p[2]))
-	h.basis = Basis.from_euler(Vector3(float(r[0]), sign * float(r[1]), sign * float(r[2])), EULER_ORDER_XYZ)
-	h.set_meta("base", h.position)
+func set_character(id: String) -> void:
+	var character := StudentCast.resolve(id)
+	if _character == character: return
+	_character = character
+	_lens.clear()
+	for model: Node in _hands.values(): model.free()
+	_hands.clear()
 
 
-## The hand light: 0.35 of the camera fill plus 0.45 more with the torch on (hands.js handsTick), same colour as the fill.
-static func fill_energy(cam_energy: float, torch_on: bool) -> float:
-	return cam_energy * 0.35 + (0.45 * CampusLighting.ENERGY_POINT * 9.0 if torch_on else 0.0)
+func set_driving(active: bool, steering: float = 0.) -> void:
+	_driving = active
+	_steering = clampf(steering,-1,1)
 
 
-func _ensure_fill() -> void:
-	if _fill != null and is_instance_valid(_fill):
-		return
-	_fill = OmniLight3D.new()
-	_fill.name = "HandFill"
-	_fill.light_cull_mask = CampusLighting.HAND_LAYER
-	_fill.omni_range = 3.0
-	_fill.omni_attenuation = 1.5
-	_fill.position = Vector3(0.1, 0.25, 0.1)
-	_fill.shadow_enabled = false
-	add_child(_fill)
+func release_pose() -> Transform3D:
+	return _last_held_pose
 
 
-## Light the hands from the world's camera fill: its colour, a share of its energy, plus the torch's.
-func light(cam_energy: float, cam_color: Color, torch_on: bool) -> void:
-	_ensure_fill()
-	_fill.light_color = cam_color
-	_fill.light_energy = fill_energy(cam_energy, torch_on)
-	_fill.visible = _holding["L"] != "" or _holding["R"] != ""
-	# The lens shines and the bulb is white while it is lit; dark grey when the torch is off.
-	for i in _lens.size():
-		if is_instance_valid(_lens[i]):
-			_lens[i].albedo_color = (Color("#fff2c8") if i == 0 else Color.WHITE) if torch_on else (Color("#30343a") if i == 0 else Color("#3a3e44"))
+func set_pickup_origin(world_pose: Transform3D) -> void:
+	_ground_pose = world_pose
+	_contact = world_pose * Rig.pickup_point(_item)
+	_has_ground_pose = true
 
 
-func update(delta: float, torch_on: bool, brolly_up: bool, phone_open: bool, shown: bool, moving: bool, running: bool) -> void:
-	var u := uses(torch_on, brolly_up, phone_open, shown)
-	for side: String in ["L", "R"]:
-		var item := String(u[side])
-		if item != String(_holding[side]):
-			if _hands.has(side) and is_instance_valid(_hands[side]):
-				_release_materials(_hands[side])
-				(_hands[side] as Node3D).queue_free()
-				_hands.erase(side)
-			_holding[side] = item
-			if item != "":
-				var h := _make(item, side)
-				add_child(h)
-				_set_place(h, item, -1.0 if side == "L" else 1.0)
-				_hands[side] = h
-	_phase += delta * (9.0 if running else 6.0 if moving else 1.2)
-	var amp := 0.018 if running else (0.009 if moving else 0.002)
-	var i := 0
-	for side: String in ["L", "R"]:
-		if _hands.has(side) and is_instance_valid(_hands[side]):
-			var h2 := _hands[side] as Node3D
-			var b: Vector3 = h2.get_meta("base")
-			var q := _phase + float(i)
-			h2.position = b + Vector3(sin(q) * amp, absf(cos(q)) * amp, 0.0)
-		i += 1
+func set_crouched(active: bool, world_contact: Vector3 = Vector3.INF) -> void:
+	if not active:
+		_brace.origin = Vector3.INF
+		_brace_origin = Vector3.INF
+	elif is_inside_tree() and (not _crouched or world_contact.is_finite() or global_position.distance_to(_brace_origin)>.17 or _brace_facing.dot(-global_basis.z)<.94):
+		_brace_origin = global_position
+		_brace_facing = -global_basis.z
+		_brace = _support_surface(world_contact)
+	_crouched = active
+
+
+func cancel_action() -> void:
+	_action = ""
+	_item = ""
+	_elapsed = 0.
+	_contact = Vector3.INF
+
+
+static func grip_seconds(action: String) -> float:
+	return float(Gestures.LENGTH.get(action,0.)) * float(Gestures.GRIP_PHASE.get(action,0.))
+
+
+func has_transferred() -> bool:
+	return Gestures.GRIP_PHASE.has(_action) and _elapsed >= grip_seconds(_action)
+
+
+func action_name() -> String:
+	return _action
+
+
+func hand_node(side: String) -> Node3D:
+	if not _hands.has(side):
+		var hand := Rig.new()
+		hand.build(_character,side,true)
+		add_child(hand)
+		_hands[side] = hand
+	return _hands[side]
+
+
+func _support_surface(hint: Vector3) -> Transform3D:
+	var missing := Transform3D(Basis.IDENTITY,Vector3.INF)
+	if not is_inside_tree(): return missing
+	var at := hint
+	if not at.is_finite():
+		var forward := -global_transform.basis.z
+		forward.y = 0
+		var head := global_position+forward.normalized()*.42
+		var query := PhysicsRayQueryParameters3D.create(head+Vector3.UP*.07,head+Vector3.DOWN*.90)
+		query.collide_with_areas = false
+		var hit := get_world_3d().direct_space_state.intersect_ray(query)
+		if hit.is_empty() or (hit.normal as Vector3).dot(Vector3.UP)<.83: return missing
+		at = hit.position
+		var local := to_local(at)
+		if local.z>-.12 or local.y<-.34 or local.y>.09: return missing
+	var right := global_transform.basis.x
+	right.y = 0
+	right = right.normalized()
+	return Transform3D(Basis(right,Vector3.UP,right.cross(Vector3.UP)),at+.002*Vector3.UP)
+
+
+func play_action(action: String, item: String = "", world_contact: Vector3 = Vector3.INF) -> void:
+	if not Gestures.LENGTH.has(action): return
+	_action = action
+	_item = item
+	_elapsed = 0.
+	_contact = world_contact
+	_support = _support_surface(world_contact) if action=="medkit" else Transform3D(Basis.IDENTITY,Vector3.INF)
+	_has_ground_pose = false
+	_last_held_pose = Transform3D(Basis.IDENTITY,Vector3.INF)
+
+
+## Sample a film keyframe without ticking a game clock or queueing input.
+func pose_at(action: String, phase: float, item: String = "", world_contact: Vector3 = Vector3.INF) -> void:
+	play_action(action,item,world_contact)
+	if _action.is_empty(): return
+	_elapsed = clampf(phase,0,1)*float(Gestures.LENGTH[_action])
+	_shown = true
+	_draw(clampf(phase,0,1),false,false)
+	if not _fill:
+		light(1.12,Color("#c8caca"),_holding.R=="torch")
 
 
 func held(side: String) -> String:
-	return String(_holding.get(side, ""))
+	return String(_holding.get(side,""))
 
 
-func _release_materials(hand: Node3D) -> void:
-	# Keep each old material alive until the renderer drops the surface dependency.
-	for node: Node in hand.find_children("*", "MeshInstance3D", true, false):
-		var mesh := node as MeshInstance3D
-		for surface in mesh.get_surface_override_material_count():
-			RenderMaterials.set_surface_override(mesh, surface, null)
+func update(delta: float, torch_on: bool, brolly_up: bool, phone_open: bool, shown: bool, moving: bool, running: bool) -> void:
+	_shown = shown
+	_holding = uses(torch_on,brolly_up,phone_open,shown)
+	if _action != "":
+		_elapsed += delta
+		if _elapsed >= float(Gestures.LENGTH[_action]): cancel_action()
+	_phase += delta * (9. if running else 6. if moving else 1.2)
+	_draw(_elapsed / float(Gestures.LENGTH[_action]) if not _action.is_empty() else 0., moving, running)
 
 
-func _exit_tree() -> void:
-	for hand: Node3D in _hands.values():
-		if is_instance_valid(hand): _release_materials(hand)
+func _gesture(side: String, t: float, ratio: float, target: Vector3, held_item: String) -> Dictionary:
+	var left := side == "L"
+	var base := Gestures.wheel(left,_steering,ratio,_character) if _driving else Gestures.equipped(held_item,left,ratio)
+	if _action.is_empty():
+		if base.is_empty() and left and _crouched:
+			var surface := global_transform.affine_inverse()*_brace if _brace.origin.is_finite() else _brace
+			return Gestures.crouch(surface,ratio)
+		return base
+	match _action:
+		"phone_tap":
+			# One occupied hand stays on its tool; two occupied hands keep both.
+			if _holding.L=="brolly" and _holding.R=="torch": return base
+			var phone_left: bool = _holding.L != "brolly"
+			if left==phone_left: return Gestures.equipped("phone",left,ratio)
+			if not held_item.is_empty(): return base
+			var tap := Gestures.pose(Vector3(.12,-.16,-.32),"pinch","reach","press",.96,left)
+			var phone := Gestures.equipped("phone",phone_left,ratio)
+			var screen: Transform3D = phone.prop
+			var phone_at: Vector3 = phone.position + (phone.basis as Basis)*(screen*Vector3(0,.019,.008))
+			Gestures.anchored(tap,phone_at,Gestures.finger(ratio,left,Vector3(-.032,.158,-.046)))
+			return Gestures.mix_pose(Gestures.rest(left),tap,Gestures.window(t,.01,.38,.60,.96))
+		"radio":
+			if left: return Gestures.wheel(true,_steering,ratio,_character) if _driving else base
+			var dial := Gestures.pose(Vector3(.16,-.16,-.37),"reach","reach","pinch",Gestures.window(t,.08,.36,.67,.95),false)
+			Gestures.anchored(dial,Vector3(.218,-.185,-.50),Vector3(-.029,.113,-.056)*ratio)
+			var start := Gestures.wheel(false,_steering,ratio,_character) if _driving else Gestures.rest(false)
+			return Gestures.mix_pose(start,dial,Gestures.window(t,0,.4,.67,1))
+		"inspect", "wake", "cover", "watch", "map", "pill", "snack", "medkit":
+			if _action == "inspect" and not _item.is_empty() and _item != side: return {}
+			var surface := global_transform.affine_inverse()*_support if _support.origin.is_finite() else _support
+			var both := Gestures.together(_action,t,left,ratio,_character,surface)
+			return base if both.is_empty() else both
+		"card":
+			if _item == "receipt":
+				var use_left: bool = _holding.L != "brolly"
+				if left != use_left: return base
+				var present := Gestures.pose(Vector3(.126,-.124,-.365),"page","page","pinch",.95,left)
+				var card_axes := Gestures.axes(Vector3.RIGHT,Vector3(0,.96,.27))
+				var center := Gestures.looked_at(target,Vector3(.015,.018,-.46))
+				# The card goes into the horizontal slit edge-first, while its
+				# near corner stays between the thumb and index fingertip.
+				center -= card_axes*Vector3(0,.002,-.032)
+				var thumb := Gestures.finger(ratio,left,Vector3(-.029,.113,-.056))
+				var corner := Vector3(-.037 if left else .037,.003,.020)
+				Gestures.anchored(present,center+card_axes*corner,thumb)
+				Gestures.put(present,"card",thumb,(present.basis as Basis).inverse()*card_axes,corner)
+				return Gestures.mix_pose(Gestures.rest(left),present,Gestures.window(t,0,.31,.68,1))
+			else:
+				if left: return base
+				var read := Gestures.pose(Vector3(.082,-.154,-.333),"palm","reach","pinch",.97,false)
+				Gestures.held_small(read,"card",ratio,false)
+				return Gestures.mix_pose(Gestures.rest(false),read,Gestures.window(t,0,.23,.78,1))
+	if left: return base
+	return Gestures.reaching(_action,t,_item,target,left,ratio,global_basis.inverse()*Vector3.UP)
+
+
+func _draw(t: float, moving: bool, running: bool) -> void:
+	var ratio: float = SIZE[_character]
+	var contact := Vector3.INF
+	if _contact.is_finite() and is_inside_tree(): contact = to_local(_contact)
+	var visible_hands := false
+	_lens.clear()
+	for side: String in ["L","R"]:
+		var state := _gesture(side,t,ratio,contact,_holding[side]) if _shown else {}
+		if state.is_empty():
+			if _hands.has(side):
+				var hidden_hand: Rig = _hands[side]
+				hidden_hand.hide()
+				hidden_hand.object("",Transform3D.IDENTITY)
+			continue
+		visible_hands = true
+		var hand := hand_node(side) as Rig
+		hand.set_quality(CampusData.tier)
+		hand.show()
+		var pos: Vector3 = state.position
+		var b: Basis = state.basis
+		var braced: bool = side=="L" and _action.is_empty() and _crouched and _brace.origin.is_finite() and not _driving and _holding.L==""
+		if _action.is_empty() and not _driving and not braced:
+			var q := _phase+(1. if side=="L" else 0.)
+			var amp := .017 if running else .0065 if moving else .0018
+			pos += Vector3(sin(q)*amp,absf(cos(q))*amp,-.006 if running else 0.)
+			b = Basis(Vector3.RIGHT,sin(q)*(.11 if running else .035 if moving else .006))*b
+		# Away from a reachable world object, pull the complete rig toward the
+		# eye uniformly. Hands/props keep their natural mutual depth and outline.
+		var near_scale := 1. if _driving or braced or contact.is_finite() or (_action=="medkit" and _support.origin.is_finite()) else .82
+		hand.transform = Transform3D(b.scaled(Vector3.ONE*near_scale),pos*near_scale)
+		var sign_x := -1. if side=="L" else 1.
+		var shoulder := Vector3(sign_x*.178,-.218,.040)
+		var pole := Vector3(sign_x*.40,-.41,-.078)
+		if _action=="cover": pole = Vector3(sign_x*.30,-.19,-.103)
+		hand.bend_arm(b.inverse()*(shoulder-pos),b.inverse()*(pole-pos))
+		hand.fingers(state["from"],state.to,state.blend)
+		var prop: Transform3D = state.prop
+		if _action=="medkit" and side=="L" and _support.origin.is_finite() and not String(state.object).is_empty():
+			prop = hand.global_transform.affine_inverse()*_support
+		if _action == "pickup" and _has_ground_pose and not String(state.object).is_empty():
+			var initial := hand.global_transform.affine_inverse() * _ground_pose
+			prop = initial.interpolate_with(prop,smoothstep(float(Gestures.GRIP_PHASE.pickup),.63,t))
+		hand.object(state.object,prop)
+		if _action == "drop" and not String(state.object).is_empty() and side=="R" and hand.is_inside_tree():
+			_last_held_pose = hand.global_transform * prop
+		if not hand.lens.is_empty(): _lens.assign(hand.lens)
+	if _fill: _fill.visible = visible_hands
+
+
+static func fill_energy(camera_energy: float, torch_on: bool) -> float:
+	return camera_energy*.35 + (.45*CampusLighting.ENERGY_POINT*9. if torch_on else 0.)
+
+
+func light(camera_energy: float, camera_color: Color, torch_on: bool) -> void:
+	if not _fill:
+		_fill = OmniLight3D.new()
+		_fill.name = "HandFill"
+		_fill.light_cull_mask = CampusLighting.HAND_LAYER
+		_fill.omni_range = 3.
+		_fill.omni_attenuation = 1.5
+		_fill.position = Vector3(.1,.25,.1)
+		_fill.shadow_enabled = false
+		add_child(_fill)
+	_fill.light_color = camera_color
+	_fill.light_energy = fill_energy(camera_energy,torch_on)
+	_fill.visible = _hands.values().any(func(h: Node3D) -> bool: return h.visible)
+	for i in _lens.size():
+		_lens[i].albedo_color = (Color("#fff2c8") if i==0 else Color.WHITE) if torch_on else (Color("#30343a") if i==0 else Color("#3a3e44"))

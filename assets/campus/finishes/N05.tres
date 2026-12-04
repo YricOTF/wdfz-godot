@@ -1,0 +1,15 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/campus/finishes/maps/N05.png" id="1"]
+
+[resource]
+resource_name = "WDFZ_REF_N05"
+albedo_texture = ExtResource("1")
+roughness = 0.93
+metallic = 0.0
+texture_filter = 3
+metadata/reference_orm = true
+metadata/reference_id = "N05"
+metadata/reference_name = "脚垫防滑胶"
+metadata/reference_span_m = 0.19
+metadata/reference_relief_mm = 2.4

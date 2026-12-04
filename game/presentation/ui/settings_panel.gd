@@ -34,7 +34,7 @@ const PAGES := [
 	]],
 	["数据", []],
 ]
-const QUALITY_NOTES := ["桌面 360p，移动端 480p。双线性放大，最多两盏局部灯，无实时阴影。", "600p 像素预算，最多三盏局部灯，无实时阴影。", "720p 像素预算，保留太阳与手电阴影，最多四盏局部灯。", "900p 像素预算，较精细的模型与 2× 抗锯齿。", "1080p 像素预算与 2× 抗锯齿；不额外叠加光影特效。", "自定义：独立调整清晰度、模型与必要的光影；帧率单独保存。"]
+const QUALITY_NOTES := ["桌面 360p，移动端 480p。双线性放大，最多两盏局部灯，无实时阴影。", "600p 像素预算，最多三盏局部灯，无实时阴影。", "720p 像素预算，保留太阳与手电阴影，最多四盏局部灯。", "900p 像素预算，较精细的模型与 2× 抗锯齿。", "1080p 像素预算。桌面 Forward+ 使用 4× 抗锯齿和室内反弹光，移动端使用 2× 抗锯齿。", "自定义：独立调整清晰度、模型与必要的光影；帧率单独保存。"]
 const PRESET_ROW := ["quality","画质预设","可从预设开始，再逐项调整。保留帧率上限、垂直同步与舒适设置。",[["流畅",0],["均衡",1],["精细",2],["高清",3],["极清",4],["自定义",5]]]
 const GRAPHICS_SECTIONS := [
 	["显示",[
@@ -53,11 +53,11 @@ const GRAPHICS_SECTIONS := [
 		["model_detail","模型细节","独立选择建筑与陈设细节，切换时需要重新准备场景。",[["低",0],["标准",1],["精细",2],["高",3]]],
 		["lod_detail","远处模型细节","保留远处细节会增加模型绘制负载。",[["节省性能",0],["标准",1],["精细",2]]],
 		["particle_detail","异象与粒子细节","调整雨滴、蛾群和异象装饰的表现数量；危险判定不变。",[["低",0],["较低",1],["中",2],["高",3],["最高",4]]],
-		["msaa","多重采样抗锯齿","平滑几何边缘；最高 2×，避免过多重复采样。",[["关闭",0],["2×",1]]],
+		["msaa","多重采样抗锯齿","平滑栏杆、桌腿等几何边缘。桌面 Forward+ 最高 4×，移动端最高 2×。",[["关闭",0],["2×",1],["4×",2]]],
 		["fxaa","快速抗锯齿","以较低开销平滑边缘；多重采样开启时暂停使用。",[]],
 	]],
 	["光影",[
-		["lighting_detail","局部光照","调整附近灯的数量与明暗层次；所有档位使用哑光材质。",[["低",0],["较低",1],["中",2],["高",3],["最高",4]]],
+		["lighting_detail","局部光照","调整灯光、表面法线与粗糙度细节。桌面高档增加接触阴影，最高档增加室内近距离漫反射。",[["低",0],["较低",1],["中",2],["高",3],["最高",4]]],
 		["sun_shadows","太阳与月光阴影","绘制室外与建筑的方向光投影。",[]],
 		["sun_shadow_detail","太阳阴影精度","室内单张阴影图，室外最多两级。",[["1024",0],["2048",1]]],
 		["shadow_resolution","手电阴影分辨率","只供手电使用，普通灯具不再重复投影。",[["关闭",0],["1024",1],["2048",2]]],
@@ -536,6 +536,7 @@ func set_values(current: Dictionary) -> void:
 	values = current.duplicate()
 	for key: String in controls:
 		var value := int(values.get(key, GameSettings.DEFAULTS[key]))
+		if key == "msaa" and mobile_renderer: value = mini(value, 1)
 		var control: Variant = controls[key]
 		var unavailable:=_unavailable(key)
 		if control is SpinBox:
@@ -555,7 +556,7 @@ func set_values(current: Dictionary) -> void:
 		else:
 			for option: int in control:
 				control[option].set_pressed_no_signal(option == value)
-				control[option].disabled=unavailable or (key=="upscaler" and option==1 and mobile_renderer)
+				control[option].disabled=unavailable or (key=="upscaler" and option==1 and mobile_renderer) or (key=="msaa" and option==2 and mobile_renderer)
 	_quality_note.text = QUALITY_NOTES[clampi(int(values.get("quality",2)),0,5)] + ("\n界面玻璃当前生效 · " + actual_glass if not actual_glass.is_empty() else "")
 	_graphics_summary.text = "画质 · %s" % GameSettings.QUALITY_LABELS[clampi(int(values.get("quality", 2)), 0, 5)]
 	var scale := float(values.get("text",100)) / 100.0

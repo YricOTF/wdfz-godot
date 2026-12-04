@@ -1,0 +1,15 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/campus/finishes/maps/H01.png" id="1"]
+
+[resource]
+resource_name = "WDFZ_REF_H01"
+albedo_texture = ExtResource("1")
+roughness = 0.61
+metallic = 0.0
+texture_filter = 3
+metadata/reference_orm = true
+metadata/reference_id = "H01"
+metadata/reference_name = "林澈面部肤质"
+metadata/reference_span_m = 0.062
+metadata/reference_relief_mm = 0.16

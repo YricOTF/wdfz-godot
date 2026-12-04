@@ -59,6 +59,51 @@ func _flat(m: Material, w: float, d: float, x: float, z: float, rot: float, y: f
 	_box(m, w, 0.004, d, x, y, z, rot)
 
 
+func _mark(id: String, size: Vector2, pos: Vector3, angle: Vector3, suspended := 0.0) -> void:
+	var mark := MeshInstance3D.new()
+	var quad := QuadMesh.new()
+	quad.size = size
+	mark.mesh = quad
+	var finish := ReferenceFinishes.material(id, CampusData.tier)
+	if suspended > 0:
+		var veil := ShaderMaterial.new()
+		veil.shader = preload("res://game/presentation/world/campus/suspended_moisture.gdshader")
+		veil.set_shader_parameter("moisture", finish.albedo_texture)
+		veil.set_shader_parameter("strength", suspended)
+		RenderMaterials.set_override(mark, veil)
+	elif id == "M03":
+		var transfer := finish.duplicate() as StandardMaterial3D
+		transfer.resource_name = finish.resource_name
+		transfer.albedo_color.a = .32+.12*sin(pos.x*13.)
+		if sin(pos.x*11.) < 0.:
+			transfer.uv1_scale.x = -1
+			transfer.uv1_offset.x = 1
+		RenderMaterials.set_override(mark, transfer)
+	else:
+		RenderMaterials.set_override(mark, finish)
+	mark.name = "Trace_" + id
+	mark.set_meta("reference_id", id)
+	mark.position = pos
+	mark.rotation = angle
+	mark.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mark)
+	_count += 1
+
+
+func _crack(pos: Vector3) -> void:
+	var crack := MeshInstance3D.new()
+	crack.mesh = SchoolObjectModels.raw_mesh("concrete_fracture", SchoolObjectModels.FIXTURES)
+	crack.name = "ConcreteJoint"
+	crack.position = pos
+	crack.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var plaster := ReferenceFinishes.material("M05", CampusData.tier).duplicate() as StandardMaterial3D
+	plaster.albedo_color = Color("#5a5c54")
+	plaster.cull_mode = BaseMaterial3D.CULL_DISABLED
+	RenderMaterials.set_override(crack, plaster)
+	add_child(crack)
+	_count += 1
+
+
 func _footprints(m: Material, x: float, z: float, a: float, n: int, gap: float) -> void:
 	for i in n:
 		var fx := x + cos(a) * float(i) * gap
@@ -156,11 +201,11 @@ func _leftover(t: Dictionary, idx: int, room: Variant, dark: Material, wet: Mate
 			_footprints(dark, p.x, p.y, float(t.get("a", 0.0)), 9, 0.6)
 		"paper":
 			for j in 7:
-				_flat(pale, 0.18, 0.12, p.x + (_hash2(idx, j) - 0.5) * 1.6, p.y + (_hash2(j, idx) - 0.5) * 1.6, _hash2(j, idx + 1) * 6.0)
-			_flat(_mat(Color("#3a1210"), 0.7), 0.16, 0.012, p.x, p.y, 0.4, 0.02)
+				_flat(ReferenceFinishes.material("J01", CampusData.tier), 0.18, 0.12, p.x + (_hash2(idx, j) - 0.5) * 1.6, p.y + (_hash2(j, idx) - 0.5) * 1.6, _hash2(j, idx + 1) * 6.0)
+			_mark("M09", Vector2(.18,.10), Vector3(p.x,.021,p.y), Vector3(-PI/2,0,.40))
 		"handprint":
 			for j in 3:
-				_flat(wet, 0.14, 0.18, p.x + float(j) * 0.35, p.y + float(j % 2) * 0.2, 0.3 * float(j))
+				_mark("M03", Vector2(.18,.22), Vector3(p.x + j*.35,.019,p.y + (j%2)*.2), Vector3(-PI/2, 0, .3*j))
 		"fence":
 			for j in 6:
 				_box(dark, 0.02, 0.18, 0.14, p.x + 0.02, 0.6 + _hash2(idx, j) * 0.7, p.y - 1.5 + float(j) * 0.6)
@@ -208,14 +253,20 @@ func build(scene_id: String, room: Variant, dynamic: Array = []) -> void:
 		var h := 0.0
 		match String(t["k"]):
 			"scratch":
-				var sm := _mat(Color("#3a302c"), 0.85)
+				var sm := ReferenceFinishes.material("M04", CampusData.tier)
+				_mark("M01", Vector2(.56,.25), Vector3(p.x-.012,.16,p.y+.2), Vector3(0,-PI/2,0))
 				for j in 5:
 					_box(sm, 0.012, 0.9 - float(j) * 0.08, 0.02, p.x, 1.1 + float(j) * 0.03, p.y + float(j) * 0.07)
 			"drag":
+				_crack(Vector3(p.x+2,.018,p.y-.42))
+				if CampusData.tier >= 2:
+					_mark("M07", Vector2(5.8,.64), Vector3(p.x+4,.35,p.y+.18), Vector3(0,.18,0), .19)
+					_mark("M06", Vector2(1.8,2.1), Vector3(p.x+4.8,1.41,p.y-.73), Vector3(0,-.13,-.24), .47)
 				for j in 26:
 					_flat(dark, 0.12, 0.42, p.x + float(j) * 0.55, p.y - 0.2, PI / 2.0)
 					_flat(dark, 0.12, 0.42, p.x + float(j) * 0.55, p.y + 0.2, PI / 2.0)
 			"wetfeet":
+				_mark("M01", Vector2(1.0,.43), Vector3(p.x-.27,.018,p.y+.04), Vector3(-PI/2,0,.34))
 				_footprints(dark, p.x, p.y, PI, 10, 0.58)
 			"outline":
 				var seg := [[0.0, 0.95, 0.5, 0.0], [0.0, 0.1, 0.06, 0.5], [-0.22, -0.4, 0.06, 0.9], [0.22, -0.4, 0.06, 0.9], [-0.42, 0.45, 0.06, 0.7], [0.42, 0.45, 0.06, 0.7]]
@@ -232,9 +283,22 @@ func build(scene_id: String, room: Variant, dynamic: Array = []) -> void:
 				_box(_mat(Color("#e8e8e2"), 1.0), 0.11, 0.09, 0.27, p.x, 0.045, p.y, 0.7)
 				_box(_mat(Color("#6a1a14"), 1.0), 0.11, 0.01, 0.27, p.x, 0.093, p.y, 0.7)
 			"hands":
-				var hm := _mat(Color("#8a9aa0"), 0.5)
+				# The lab's internal partition was moved. Put the disturbed glass
+				# at the nearest real external window, as the gaze event does.
+				var panes := WindowGazeModule.new(CampusData.rooms()).windows(scene_id)
+				if panes.is_empty(): continue
+				var nearest: Dictionary = panes[0]
+				var distance := INF
+				for candidate: Dictionary in panes:
+					var site := CampusGeometry.to_scene(room, candidate.p)
+					if site.distance_squared_to(p)<distance:
+						nearest = candidate
+						distance = site.distance_squared_to(p)
+				var centre := CampusGeometry.to_scene(room, nearest.p)
+				var nz := float(nearest.nz)
 				for j in 4:
-					_box(hm, 0.14, 0.18, 0.01, p.x - 0.6 + float(j) * 0.38, 1.2 + float(j % 2) * 0.3, p.y)
+					_mark("M03", Vector2(.151+.010*(j%2),.197+.012*sin(j)), Vector3(centre.x-.46+j*.30,1.42+(j%2)*.21,centre.y+nz*.12), Vector3(0,0,-.38+.23*j))
+				_mark("M02", Vector2(.56,.29), Vector3(centre.x+.28,.79,centre.y+nz*.105), Vector3.ZERO)
 		h += 0.0
 	for idx in dynamic.size():
 		var t: Dictionary=dynamic[idx]

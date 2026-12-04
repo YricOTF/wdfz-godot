@@ -70,6 +70,7 @@ func _ready() -> void:
 	_clock.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_clock_mat = ShaderMaterial.new()
 	_clock_mat.shader = CLOCK
+	_clock_mat.set_shader_parameter("cover", ReferenceFinishes.material("P06",0).albedo_texture)
 	_clock.material = _clock_mat
 	add_child(_clock)
 	_column = VBoxContainer.new()

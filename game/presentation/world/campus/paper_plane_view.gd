@@ -28,10 +28,11 @@ func build() -> void:
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = points
 	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_TEX_UV] = PackedVector2Array([Vector2(.5,0),Vector2(0,1),Vector2(.5,.9),Vector2(.5,0),Vector2(.5,.9),Vector2(1,1)])
 	arrays[Mesh.ARRAY_INDEX] = PackedInt32Array([0,2,1,3,5,4])
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
 	plane.mesh = mesh
-	var paper := _material("f1eee4","2a2924")
+	var paper := ReferenceFinishes.material("J01", CampusData.tier).duplicate() as StandardMaterial3D
 	paper.cull_mode = BaseMaterial3D.CULL_DISABLED
 	RenderMaterials.set_override(plane, paper)
 	add_child(plane)

@@ -94,9 +94,10 @@ func _figure_horror(hex: String, p: Vector3, type: String, size: float, opts: Di
 	matte.set_shader_parameter("gloss",0.0)
 	matte.set_shader_parameter("rim_emit",0.0)
 	matte.set_shader_parameter("rim_strength",.3)
-	for mi: Node in head.find_children("*","MeshInstance3D",true,false):
-		if mi.name=="Face": RenderMaterials.set_override((mi as MeshInstance3D), matte)
-		(mi as MeshInstance3D).cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for mi: MeshInstance3D in head.find_children("*","MeshInstance3D",true,false):
+		if mi.name == "Face" and not mi.has_meta(&"reference_finish"):
+			RenderMaterials.set_override(mi, matte)
+		mi.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	head.rotation.y=PI
 	head.scale=Vector3.ONE*size*head_size*1.3 # the kit head is a little smaller than the model's own
 	head.position=(spec[1] as Vector3)*size
@@ -238,7 +239,6 @@ func build(id: String, d: Dictionary, room: Variant, feet: Vector3, facing: Vect
 			for i in 6:
 				var pupil := OtherworldFigure.make("person")
 				pupil.position = p+Vector3(-5+i*2,0,.3 if i%2 else -.3)
-				pupil.scale = Vector3(.98,1.39,.98)
 				add_child(pupil)
 				items.append(pupil)
 				pupil.exercise_pose(0,i,Vector2(feet.x-pupil.position.x,feet.z-pupil.position.z))
@@ -336,10 +336,15 @@ func build(id: String, d: Dictionary, room: Variant, feet: Vector3, facing: Vect
 			items.append(words)
 		"stare": _gaze(room,feet,facing,tier)
 		"necker":
-			var x: float=CampusData.campus()["bound_map"]["x1"]*AnomalyModule.SC+16
+			var x: float=CampusData.campus()["bound_map"]["x1"]*AnomalyModule.SC+3.7
 			var at:=CampusGeometry.to_scene(null,Vector2(x,feet.z/CampusGeometry.U2M))
 			var floor_y := CampusGeometry.outdoor_height(CampusData.layout("out"), at)
-			_figure_horror("121619",Vector3(at.x,floor_y,at.y),"neck",1.4,{"mouth":"closed","skew":.6},1.15)
+			var watcher := OtherworldFigure.make("perimeter")
+			watcher.position = Vector3(at.x, floor_y, at.y)
+			watcher.at_wall()
+			add_child(watcher)
+			items.append(watcher)
+			_visage = watcher.face
 		"twin": _figure_horror("141a1d",_point(room,d) if d.has("x") else p,"tall",1.0,{"mouth":"closed","skew":.4})
 		"shadow":
 			# The painted court and track sit above the collision floor, at different heights.
@@ -744,8 +749,8 @@ func advance(dt: float, d: Dictionary, room: Variant, feet: Vector3, acc: float 
 		"necker":
 			items[0].position.z+=(feet.z-items[0].position.z)*minf(1,dt*.9)
 			items[0].position.y=CampusGeometry.outdoor_height(CampusData.layout("out"),Vector2(items[0].position.x,items[0].position.z))
-			items[0].rotation.y=atan2(feet.x-items[0].position.x,feet.z-items[0].position.z)
-			items[0].rotation.z=sin(time*1.3)*.05
+			items[0].rotation.y=atan2(items[0].position.x-feet.x,items[0].position.z-feet.z)
+			items[0].rotation.z=sin(time*1.3)*.018
 			_visage.rotation.z=-.18-.12*sin(time*.75)
 		"raindots": items[0].material_override.albedo_color.a=minf(.85,time*.12)
 		"rite":

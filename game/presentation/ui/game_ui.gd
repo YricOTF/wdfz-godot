@@ -626,7 +626,7 @@ func show_patrol_radar(offset: Variant = null) -> void:
 		_patrol_radar.offset_top = 78.0
 		_patrol_radar.offset_bottom = 196.0
 		hud.add_child(_patrol_radar)
-		GlassSurface.attach(_patrol_radar,GlassSurface.CLEAR,48.0)
+		GlassSurface.attach(_patrol_radar,GlassSurface.CLEAR,48.0).hud_glass()
 	_patrol_radar.track(offset)
 	_patrol_radar.show()
 
@@ -671,7 +671,7 @@ func _style_hud() -> void:
 	foot.add_child(_status_glyph)
 	_status_card.resized.connect(_fit_status_glass)
 	get_viewport().size_changed.connect(_fit_status_glass)
-	GlassSurface.attach(_status_card).live_priority=40
+	GlassSurface.attach(_status_card).hud_glass().live_priority=40
 	_fit_status_glass()
 	var spacer := Control.new()
 	spacer.name = "TopSpacer"
@@ -711,11 +711,11 @@ func _style_hud() -> void:
 	hud.add_child(pills)
 	hud.move_child(pills,0)
 	pills.bind(prompt,_hot_icons)
-	GlassSurface.attach(_guidance)
-	GlassSurface.attach(%PauseButton,GlassSurface.THIN,24.0)
+	GlassSurface.attach(_guidance).hud_glass()
+	GlassSurface.attach(%PauseButton,GlassSurface.THIN,24.0).hud_glass()
 	%PauseButton.custom_minimum_size.y=48
 	_fit_toast()
-	GlassSurface.attach(%Toast,GlassSurface.THIN,18.0).live_priority=24
+	GlassSurface.attach(%Toast,GlassSurface.THIN,18.0).hud_glass().live_priority=24
 	GlassSurface.attach(choice_panel,GlassSurface.THICK,18.0)
 	var cross := hud.get_node("Crosshair") as Label
 	cross.text = "·"
@@ -2237,7 +2237,7 @@ func _build_touch_tools() -> void:
 	%TouchSprint.theme_type_variation = "TouchButton"
 	%TouchInteract.style_glass()
 	%TouchSprint.style_glass()
-	GlassSurface.attach(stick,GlassSurface.CLEAR,999.0)
+	GlassSurface.attach(stick,GlassSurface.CLEAR,999.0).hud_glass()
 	%TouchInteract.focus_mode = Control.FOCUS_NONE
 	%TouchSprint.focus_mode = Control.FOCUS_NONE
 	look_pad.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)

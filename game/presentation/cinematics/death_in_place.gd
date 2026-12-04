@@ -212,7 +212,8 @@ func _face_at(x: float = 0, z: float = 1.8, opts: Dictionary = {}) -> Node3D:
 	var look := {"mouth":"wide","open":0.0,"skew":.2,"eyes":"hollow","tone":Color(.16,.15,.14),"glow":.0,"body":.5,"cloth":Color("14161a")}
 	look.merge(opts,true)
 	var bust := HorrorKit.bust(look)
-	HorrorKit.dress(bust.get_meta("horror_bust")["torso"],_fig_cloth(Color("161a24"),"jacket",.25))
+	if not (bust.get_meta("horror_bust")["torso"] as Node3D).has_meta(&"reference_finish"):
+		HorrorKit.dress(bust.get_meta("horror_bust")["torso"],_fig_cloth(Color("161a24"),"jacket",.25))
 	bust.scale = Vector3.ONE*1.9
 	head.add_child(bust)
 	head.set_meta("bust",bust)

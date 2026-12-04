@@ -21,7 +21,7 @@ godot --headless --path . --import
 
 运行时不依赖这些 Python 包；只有重新生成模型的人需要。
 
-平面窗户剪影单独保留 `assets/campus/figures/window_shadow.glb`：它是 `59ea7bb` 的原 `person.glb`，用于保持投影轮廓与原参考样本一致。重建脚本不会覆盖该文件；普通与怪异立体人物仍使用六种新网格。第一人称手经用户确认保留现有模型，不属于本工具输出。
+平面窗户剪影单独保留 `assets/campus/figures/window_shadow.glb`：它是 `59ea7bb` 的原 `person.glb`，用于保持投影轮廓与原参考样本一致。重建脚本不会覆盖该文件；普通与怪异立体人物仍使用六种新网格。四名主角的左右手由 `first_person_hands.py` 和 `blender_hand_surface.py` 生成，带有腕骨和分节的手指骨骼。
 
 ## 穿衣人形（`dress.py`）
 
@@ -37,11 +37,11 @@ godot --headless --path . --import
 
 ## 四名可选学生
 
-`student_model.py` 按 16–17 岁的人体比例生成林澈、乔禾、沈墨和许棠，先把皮肤、眼睛、头发与校服贴合到各自的身体，再将四人绑定到游戏里的动作骨架。校服图案和领口在 `student_uniforms.py`，社团配件在 `student_gear.py`。每个 GLB 自带贴图，许棠的百褶裙使用 36 根独立的裙片控制骨。[美术来源与许可](../../third_party/makehuman/README.md)
+`student_model.py` 按 16–17 岁的人体比例生成林澈、乔禾、沈墨和许棠，先把皮肤、眼睛、头发与校服贴合到各自的身体，再将四人绑定到游戏里的动作骨架。`student_blender.py` 用 Blender 形态键拟合每人的脸部。`student_groom.py` 与发束生成器在头皮上建立个人发型。校服图案和领口在 `student_uniforms.py`，社团配件在 `student_gear.py`。每个 GLB 自带贴图，许棠的百褶裙使用 36 根独立的裙片控制骨。[美术来源与许可](../../third_party/makehuman/README.md)
 
 `student_rig.py` 读取每个人的锁骨、肩、肘、腕、髋、膝和踝关节点。整个人体使用同一长度单位，摆回自然站姿时保留各自的骨段长度，并以实际鞋底对齐地面。坐下时按本人的大腿和小腿长度计算骨盆下降距离。校服的拼色、相机带和挎包带都贴合各自的衣片。[同机位体型对照](../../pictures/合作角色/四人体型前后对照.webp)
 
-在仓库根目录运行以下命令。Python 生成步骤需要 NumPy 和 Pillow，头像拍摄使用 Godot 的有窗口渲染。首次生成会把校验过的原始资源缓存在 `build/student-art/`。可传入 `--base /path/to/hm08.obj` 和 `--asset-pack /path/to/makehuman_system_assets_cc0.zip` 复用本地资源。
+在仓库根目录运行以下命令。人物生成需要可在命令行调用的 Blender、NumPy 和 Pillow。传入 `--blend-dir build/student-projects` 可保留七人的完整骨架、材质和正侧脸形态键工程。头像拍摄使用 Godot 的有窗口渲染。首次生成会把校验过的原始资源缓存在 `build/student-art/`。可传入 `--base /path/to/hm08.obj` 和 `--asset-pack /path/to/makehuman_system_assets_cc0.zip` 复用本地资源。
 
 ```bash
 python3 tools/remodel/student_cast.py
@@ -51,6 +51,10 @@ godot --path . --script res://tools/capture/capture_student_portraits.gd
 
 ## 里世界人物与字迹
 
-运行 `python3 tools/remodel/otherworld.py` 生成坐姿同学、站姿同学、教师、巡察者与车库人影。可传入 `--base /path/to/hm08.obj` 离线重建。脚本复用选角模型的骨架和步态，以固定的 HM08 网格雕出眼窝、面颊和嘴唇。每人显示一个身体和一张独立转动的脸，共用一个不透明材质。坐姿已经烘焙，走动和做操的人物使用骨骼动画。模型位于 `assets/campus/figures/otherworld/`。
+运行 `python3 tools/remodel/otherworld.py` 可重建 `assets/campus/figures/otherworld/` 里的 X01–X09 实体。Python 使用 NumPy、SciPy、Pillow 和选角工具的 CC0 人体、权重与服装源文件生成基础网格，再调用 Blender 4.3 及以上版本精修并输出游戏使用的 GLB。`--base` 可指定同一缓存目录中的 `hm08.obj`。
+
+运行 `python3 tools/remodel/otherworld.py --blend-dir build/otherworld-projects patroller roam` 可单独重建巡察者和车库黑影，另存包含骨架、蒙皮及独立材质的可编辑 Blender 工程。打开工程中的 `Editable spline guides` 集合可调整绷带散线、碎发或皮肤裂边的贝塞尔曲线。已有基础网格时，`otherworld_blender.py` 文件开头列有单独运行精修的命令。
+
+巡察者原身高 1.83 米，车库黑影原身高 1.80 米。游戏将两者的整套骨架、面部和衣物分别等比放大 1.12 和 1.15 倍。同学有可行走、做操的站姿和静态烘焙的坐姿。演出头部有独立下颌，还可以挂接衣领和肩部。演出手部用连续皮肤网格跟随指关节。裂纹、磨损、绷带和织物材质由生成器烘焙。
 
 运行 `python3 tools/remodel/anomaly_prints.py` 生成值日黑板、晚自习点名册、字形图集和地面人影。依赖 NumPy、Pillow 和 Noto Sans CJK Regular 字体集，`--font` 可指定该字体集的位置。游戏根据异象记录的时刻、经过秒数与当前角色，在场景里写字和划名。

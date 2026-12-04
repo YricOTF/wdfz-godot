@@ -527,7 +527,7 @@ func observed(id: String) -> String:
 func capture() -> Dictionary:
 	for a: CooperativeActor in actors.values(): inventory.reconcile(a)
 	var people := {}
-	for id: String in actors: people[id] = actors[id].capture()
+	for id: String in actors: people[id] = actors[id].capture(true)
 	return {"format": "wdfz-godot-coop", "version": 1, "map_version": SaveSchema.MAP_VERSION, "room": room.public_state(), "calendar": calendar.capture(), "actors": people,
 		"items": inventory.capture(), "patrol": patrol.capture(), "gameplay": gameplay.capture(), "leases": leases.duplicate(), "lease_info": lease_info.duplicate(true), "seconds": _seconds}
 

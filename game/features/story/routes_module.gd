@@ -197,21 +197,22 @@ func tick(dt: float) -> void:
 
 # ---- terminals (interact.js useTerminal / useData, WhitelistSync) ----
 
-func use_terminal(scene: String, has_usb: bool, day: int) -> void:
+func use_terminal(scene: String, has_access: bool, day: int, physical_usb: bool = true) -> void:
 	if scene != "lab3":
 		_say("我：这台终端连不上。")
 		return
 	if hacked:
 		_say("我：白名单里已经有我那一行了。光标还在闪，像在等我再写点什么。")
 		return
-	if not has_usb:
+	if not has_access:
 		_say("我：屏幕上是一串我看不懂的东西。旁边贴着一张便签：「门禁 U 盘插这里」。")
 		_clue("usb", day)
 		return
 	hacked = true
+	_emit("hand_action", {"action": "usb" if physical_usb else "keyboard", "item": "usb" if physical_usb else ""})
 	_emit("record", {"id": "whitelistWritten", "text": "网络中心已经写入我的学号。后台记录里，同一个名字对应着不同时期的照片。下一步要到行政楼三楼同步数据。", "kind": "验证", "source": "实验楼三楼 · 网络中心"})
 	_clue("comp", day)
-	_say("我：U 盘插进去，屏幕自己跳出一个窗口，光标在最后一行闪。我输了自己的学号。机柜同时闪了一下。")
+	_say("我：U 盘插进去，屏幕自己跳出一个窗口，光标在最后一行闪。我输了自己的学号。机柜同时闪了一下。" if physical_usb else "我：维护窗口打开了。我敲入自己的学号，机柜同时闪了一下。")
 	_delayed.append({"t": 5.2, "text": "我：还得去行政楼三楼，把数据同步过去。"})
 
 
@@ -238,6 +239,7 @@ func sync(source: String) -> bool:
 		return true
 	data_synced = true
 	data_source = source
+	if source == "terminal": _emit("hand_action", {"action": "keyboard"})
 	_emit("record", {"id": "whitelistSynced", "text": "白名单同步完成：门禁认的是学号与照片。西小门现在认得我了。", "kind": "验证", "source": "手机 · 门禁同步" if source == "phone" else "行政楼三楼 · 门禁机"})
 	_say("我：同步完成。照片底下写着：已登记。西小门现在认得我了。")
 	return true
@@ -301,6 +303,7 @@ func return_paper(paper: RollcallCard, choice: Dictionary, index: int, world_id:
 	var note := paper.answer_gate(choice["reference"], index, at)
 	if not note.is_empty(): _say(note)
 	if before == 0 and paper.clearance == 1:
+		_emit("hand_action", {"action": "card", "item": "receipt", "contact": {"fixture":"west_reader"}})
 		_emit("gate_chime")
 		_emit("save")
 

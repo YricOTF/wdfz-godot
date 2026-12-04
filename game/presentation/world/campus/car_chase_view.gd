@@ -1,15 +1,13 @@
 class_name CarChaseView
 extends Node3D
-## Placeholder presentation of the drive out of school (the Web version's car-chase view is not
-## ported): a straight night road along -Z, the barriers at their distances and lateral positions,
-## the two forks with their signs, and the camera at the driver's seat. Unlit primitives; it only
-## reads the chase state.
+## First-person drive out of the school. The road, fork signs and pursuit read the chase state.
 
 const STAGE_ORIGIN := Vector3(0, 400.0, 0)
 const ROAD_W := 9.0
 const EYE := 1.25
 
-var _cam_target := Vector3.ZERO
+var _wheel: Node3D
+var _steering := 0.0
 
 
 var camera := Camera3D.new()
@@ -33,7 +31,8 @@ func _ready() -> void:
 			_box(Vector3(side * (ROAD_W * 0.5 + 0.3), 0.6, -z), Vector3(0.12, 1.2, 0.12), Color(0.8, 0.8, 0.75))
 		z += 8.0
 	for o: Array in CarChaseRules.OBSTACLES:
-		_box(Vector3(float(o[1]), 0.5, -float(o[0])), Vector3(2.2, 1.0, 0.5), Color(0.95, 0.45, 0.1))
+		var barrier := _box(Vector3(float(o[1]), 0.5, -float(o[0])), Vector3(2.2, 1.0, 0.5), Color(0.95, 0.45, 0.1))
+		RenderMaterials.set_override(barrier, ReferenceFinishes.material("N08", CampusData.tier))
 		_box(Vector3(float(o[1]), 0.75, -float(o[0]) + 0.26), Vector3(2.2, 0.18, 0.02), Color(0.95, 0.95, 0.9))
 	for f: Array in CarChaseRules.FORKS:
 		var right := int(f[1]) > 0
@@ -63,37 +62,114 @@ func _ready() -> void:
 	add_child(lamp)
 
 
-## The dashboard and the rear-view mirror (fx/car-chase-view.js): dashboard, steering wheel, mirror; in the mirror black shadows — the
-## closer the pursuit, the more of them and the larger. Everything unlit; it follows the driver's eye.
+## The dashboard follows the eye. Moving shades in the mirror report pursuit.
 var _dash: Node3D
 var _shades: Array[MeshInstance3D] = []
+
+
+static func build_cabin(parent: Node3D, night_drive := false) -> Node3D:
+	var dash := _cabin_part("dashboard", night_drive)
+	parent.add_child(dash)
+	var column := Node3D.new()
+	column.name = "SteeringColumn"
+	column.position = Vector3(0, -.218, -.45)
+	column.rotation.x = atan2(-.455, .89)
+	parent.add_child(column)
+	var wheel := _cabin_part("driver_rim", night_drive)
+	column.add_child(wheel)
+	return wheel
+
+
+static func _cabin_part(id: String, night_drive: bool) -> MeshInstance3D:
+	var part := SchoolObjectModels.make(id, SchoolObjectModels.VEHICLE)
+	for slot in part.mesh.get_surface_count():
+		var surface := part.get_active_material(slot) as StandardMaterial3D
+		var finish := String(surface.get_meta("reference_id",""))
+		if finish not in ["N02","N03","N04","P04","K04","L02","L04","K06"]: continue
+		if id == "driver_rim" and finish in ["N02","N03"]:
+			var graphite := ShaderMaterial.new()
+			graphite.shader = preload("res://game/presentation/world/campus/cockpit_leather.gdshader")
+			graphite.set_shader_parameter("hide_grain",surface.albedo_texture)
+			if night_drive:
+				# The escape scene has an additional night adaptation pass. The gauges spill
+				# a little light across the wheel's lip after the surrounding road goes dark.
+				graphite.set_shader_parameter("graphite", Color("#454945"))
+				graphite.set_shader_parameter("sidelight", Color("#a3aaa0"))
+			graphite.resource_name = surface.resource_name
+			RenderMaterials.set_surface_override(part,slot,graphite)
+			continue
+		var material := surface.duplicate() as StandardMaterial3D
+		material.resource_name = surface.resource_name
+		var rim := id == "driver_rim"
+		var luminous := finish == "P04"
+		# Instrument spill is visible even after the night camera adapts. The diffuse
+		# finish avoids a round point-light hotspot directly beneath the gauges.
+		material.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+		material.emission_enabled = true
+		material.emission_texture = material.albedo_texture
+		material.emission = Color("#202925") if rim else Color("#29332f")
+		material.emission_energy_multiplier = .30 if rim else .62
+		if finish in ["N02","N03","N04","K04"]:
+			material.albedo_color = Color("#838b83") if finish == "N03" else Color("#787e78")
+			material.emission_energy_multiplier = .59 if night_drive else .32
+			if night_drive: material.albedo_color = Color("#bbc1b9")
+		if luminous:
+			material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			material.albedo_color = Color("#493c32")
+		elif finish in ["L02","L04"]:
+			material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			material.albedo_texture = null
+			material.albedo_color = Color("#d6a266") if finish == "L02" else Color("#e0924d")
+		RenderMaterials.set_surface_override(part, slot, material)
+	return part
+
+
+func set_steering(value: float) -> void:
+	_steering = clampf(value, -1.0, 1.0)
+	if _wheel: _wheel.rotation.z = -deg_to_rad(24.0) * _steering
 
 
 func _build_dash() -> void:
 	_dash = Node3D.new()
 	_dash.name = "Dash"
-	add_child(_dash)
-	var body := _box(Vector3(0, -0.58, -1.1), Vector3(2.4, 0.42, 0.45), Color("#353e3f"))
-	body.get_parent().remove_child(body)
-	_dash.add_child(body)
-	var wheel := MeshInstance3D.new()
-	var tm := TorusMesh.new()
-	tm.inner_radius = 0.165
-	tm.outer_radius = 0.215
-	wheel.mesh = tm
-	var wm := StandardMaterial3D.new()
-	wm.albedo_color = Color("#77817c")
-	wm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	RenderMaterials.set_override(wheel, wm)
-	wheel.position = Vector3(0, -0.49, -0.88)
-	wheel.rotation.x = PI / 2.0 - 0.5
-	_dash.add_child(wheel)
-	var mirror := _box(Vector3(0, 0.47, -1.15), Vector3(0.9, 0.18, 0.04), Color("#515b59"))
+	camera.add_child(_dash)
+	_wheel = build_cabin(_dash, true)
+	var cabin_light := OmniLight3D.new()
+	cabin_light.name = "InstrumentLight"
+	cabin_light.position = Vector3(-.18, .17, -.19)
+	cabin_light.omni_range = 1.2
+	cabin_light.light_color = Color("#becdc9")
+	cabin_light.light_energy = .13
+	cabin_light.light_specular = .08
+	cabin_light.shadow_enabled = false
+	_dash.add_child(cabin_light)
+	set_steering(_steering)
+	var mirror := _box(Vector3(.15, .145, -.67), Vector3(.31, .076, .016), Color("#515b59"))
+	RenderMaterials.set_override(mirror, ReferenceFinishes.material("L06", CampusData.tier))
 	mirror.get_parent().remove_child(mirror)
 	_dash.add_child(mirror)
+	var shade := SphereMesh.new()
+	shade.radius = .015
+	shade.height = .042
+	shade.radial_segments = 12
+	shade.rings = 6
+	var backing := ShaderMaterial.new()
+	backing.shader = preload("res://game/presentation/world/campus/mirror_shadow.gdshader")
+	backing.set_shader_parameter("darkness", ReferenceFinishes.material("O04",0).albedo_texture)
+	var red_rim := ReferenceFinishes.material("O03",0)
+	backing.set_shader_parameter("rim_profile", red_rim.albedo_texture)
 	for i in 5:
-		var sh := _box(Vector3(float(i - 2) * 0.15, 0.46, -1.12), Vector3(0.06, 0.08, 0.02), Color("#080a0a"))
-		sh.get_parent().remove_child(sh)
+		var sh := MeshInstance3D.new()
+		sh.mesh = shade
+		sh.position = Vector3(.15+float(i-2)*.052,.127,-.654)
+		sh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		RenderMaterials.set_override(sh, backing)
+		var head := MeshInstance3D.new()
+		head.mesh = shade
+		head.position = Vector3(0,.023,.001)
+		head.scale = Vector3(.54,.49,.5)
+		RenderMaterials.set_override(head, backing)
+		sh.add_child(head)
 		sh.visible = false
 		_dash.add_child(sh)
 		_shades.append(sh)
@@ -128,7 +204,6 @@ static func eye(d: Dictionary) -> Vector3:
 func update(d: Dictionary) -> void:
 	camera.position = eye(d)
 	if _dash != null:
-		_dash.position = eye(d)
 		var near := float(d.get("pursuit", 0.0)) / CarChaseRules.PURSUIT_LIMIT
 		var t := Time.get_ticks_msec() / 1000.0
 		for i in _shades.size():
@@ -136,4 +211,4 @@ func update(d: Dictionary) -> void:
 			_shades[i].visible = bool(st["visible"])
 			_shades[i].scale = st["scale"]
 	var lamp := get_node("Headlights") as SpotLight3D
-	lamp.position = eye(d) + Vector3(0, -0.3, -0.5)
+	lamp.position = eye(d) + Vector3(0, -.53, -1.45)

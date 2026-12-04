@@ -30,7 +30,12 @@ static func apply_resolution(vp: Viewport, mobile: bool, options: Dictionary) ->
 static func apply(vp: Viewport, q: int, mobile: bool, options: Dictionary = {}) -> Dictionary:
 	var config := GraphicsProfile.preset(clampi(q, 0, 4)).merged(options, true)
 	var result := apply_resolution(vp, mobile, config)
-	vp.msaa_3d = Viewport.MSAA_2X if int(config.msaa) > 0 else Viewport.MSAA_DISABLED
+	var forward_plus := not mobile and RenderingServer.get_current_rendering_method() == "forward_plus"
+	vp.msaa_3d = clampi(int(config.msaa), Viewport.MSAA_DISABLED, Viewport.MSAA_4X if forward_plus else Viewport.MSAA_2X) as Viewport.MSAA
+	var anisotropy := Viewport.ANISOTROPY_DISABLED
+	if forward_plus and int(config.lighting_detail) >= 3:
+		anisotropy = Viewport.ANISOTROPY_8X if int(config.lighting_detail) >= 4 else Viewport.ANISOTROPY_4X
+	vp.anisotropic_filtering_level = anisotropy
 	var atlas: int = [0, 1024, 2048][clampi(int(config.shadow_resolution), 0, 2)]
 	vp.positional_shadow_atlas_size = atlas
 	vp.positional_shadow_atlas_16_bits = true

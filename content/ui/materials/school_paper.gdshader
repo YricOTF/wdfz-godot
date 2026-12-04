@@ -3,6 +3,7 @@ render_mode unshaded;
 uniform vec2 sheet_size=vec2(400.0,300.0);
 uniform int stock=0;
 uniform bool reduced=false;
+uniform sampler2D fibre : source_color, repeat_enable, filter_linear;
 void fragment(){
 	vec2 p=UV*sheet_size;
 	float speck=fract(sin(dot(floor(p),vec2(21.17,78.49)))*13467.251)-0.5;
@@ -24,6 +25,16 @@ void fragment(){
 	} else {
 		float scan=sin((p.y+(reduced ? 0.0:TIME*2.0))*2.094);
 		col=vec3(0.027,0.061,0.050)+vec3(0.004*scan);
+	}
+	vec3 stock_grain=texture(fibre,p/vec2(224.0,244.0)).rgb;
+	float fleck=dot(stock_grain,vec3(.22,.66,.12));
+	if(stock==5){
+		col += vec3(.015,.038,.026)*fleck;
+	} else {
+		vec2 edges=min(p,sheet_size-p);
+		float foxing=1.0-smoothstep(1.0,18.0,min(edges.x,edges.y));
+		col *= .93+.085*fleck;
+		col = mix(col,vec3(.48,.38,.25),foxing*.09);
 	}
 	COLOR=vec4(col+speck*(stock==5 ? 0.005:0.022),1.0)*COLOR;
 }

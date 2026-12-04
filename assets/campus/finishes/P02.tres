@@ -1,0 +1,17 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/campus/finishes/maps/P02.png" id="1"]
+
+[resource]
+resource_name = "WDFZ_REF_P02"
+albedo_texture = ExtResource("1")
+roughness = 0.25
+metallic = 0.04
+texture_filter = 3
+transparency = 1
+albedo_color = Color(1, 1, 1, 0.42)
+cull_mode = 2
+metadata/reference_id = "P02"
+metadata/reference_name = "HUD 轻透玻璃"
+metadata/reference_span_m = 0.35
+metadata/reference_relief_mm = 0.13

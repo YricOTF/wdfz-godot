@@ -18,6 +18,8 @@ uniform float crack = 0.0;
 uniform float inscription = 0.0;
 uniform vec4 tint : source_color = vec4(0.0);
 uniform bool grouped = false;
+uniform sampler2D ground_glass : source_color, repeat_enable, filter_linear;
+uniform sampler2D edge_light : source_color, repeat_disable, filter_linear;
 uniform vec4 pill_a;
 uniform vec4 pill_b;
 uniform float joint = 0.0;
@@ -91,6 +93,11 @@ vec4 window_color(vec2 uv, vec3 back, float bright, bool sampled, bool opaque, f
 		float seam=abs(sin(atan(q.y,q.x)*6.0+sin(length(q)*25.0)*0.38));
 		body=mix(body,vec3(0.40,0.36,0.32),(1.0-smoothstep(0.0,0.08,seam))*crack*permitted*0.6);
 	}
+	if (!opaque && clean < .99) {
+		vec3 ground = texture(ground_glass, p / 238.0).rgb;
+		float bloom = dot(ground, vec3(.22,.65,.13));
+		body += vec3(.095,.107,.105) * bloom * (edge_band+.35*fog) * permitted;
+	}
 	body+=vec3(wipe)*fog*permitted;
 	body+=vec3((paper_hash(floor(p))-0.5)*grain*(1.0-clean))*permitted;
 	body=mix(body,tint.rgb,tint.a);
@@ -98,7 +105,10 @@ vec4 window_color(vec2 uv, vec3 back, float bright, bool sampled, bool opaque, f
 	if (glass_variant==1) { rim=mix(rim,vec3(0.47,0.15,0.14),danger); }
 	float shine=(glass_variant==2 ? 0.22 : (glass_variant==1 ? 0.18:0.12));
 	shine+=(pressure*0.34+inscription*0.12);
-	body=mix(body,rim,edge*shine*(1.0-dark_battery*0.6));
+	// P08: a polished bevel picks up the cold upper/left edge and warm lower edge separately.
+	float edge_tone = texture(edge_light, vec2(.012, .20+uv.x*.60)).g;
+	float bevel = (1.0-smoothstep(.5,2.8,abs(-d-2.5)))*(1.0-uv.y)*(.55+.45*uv.x);
+	body=mix(body,rim,(edge*shine+bevel*(.095+.08*edge_tone)*(1.0-clean)*float(!opaque))*(1.0-dark_battery*0.6));
 	if (glass_variant==1) {
 		body=mix(body,rim,(1.0-smoothstep(0.4,1.6,p.y))*0.18);
 		body*=1.0-(1.0-smoothstep(0.4,1.6,pane_size.y-p.y))*0.35;

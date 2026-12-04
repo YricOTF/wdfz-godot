@@ -67,7 +67,8 @@ static func build(c: DeathStage) -> void:
 	c.d["out"]=c.box(1.6,2.3,.01,Color("#b9b6a8"),-1,0,1.15,D+.9,false)
 	RenderMaterials.set_override(c.d["out"], c._mat_lit(Color("8a877c"),-1,false,.9,false))
 	c.d["card"]=c.box(.12,.004,.078,Color("#e9e4d6"),-1,.04,.004,D-.42)
-	c.d["photo"]=c.box(.03,.005,.04,Color("#47515a"),-1,.058,.005,D-.43)
+	c.d["photo"]=c.put(SchoolObjectModels.make("campus_print"),.058,.006,D-.43)
+	RenderMaterials.set_override(c.d["card"], ReferenceFinishes.material("J07", CampusData.tier))
 	c.d["card"].rotation.y=.5
 	c.d["photo"].rotation.y=.5
 	c.d["hands"]=[]

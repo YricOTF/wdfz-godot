@@ -8,6 +8,7 @@ var remaining := 0
 var time := 0.0
 var camera: Camera3D
 var hands: Array[Node3D] = []
+var _student_hands: HandsView
 var _player: PlayerController
 var _ui: GameUI
 var _audio: AudioFx
@@ -19,7 +20,7 @@ var _reduced := false
 var _heard := {}
 
 
-func begin(actor: PlayerController, ui: GameUI, audio: AudioFx, left: int, freeze: bool, reduced: bool) -> void:
+func begin(actor: PlayerController, ui: GameUI, audio: AudioFx, left: int, freeze: bool, reduced: bool, character: String = StudentCast.DEFAULT) -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_player = actor
 	_ui = ui
@@ -38,11 +39,12 @@ func begin(actor: PlayerController, ui: GameUI, audio: AudioFx, left: int, freez
 	camera.near = actor.camera.near
 	add_child(camera)
 	camera.make_current()
-	for side: float in [-1,1]:
-		var hand := HorrorKit.hand({"side":side,"tone":Color("#ac8c79"),"long":.98,"arm":.17})
-		camera.add_child(hand)
-		hands.append(hand)
-		HorrorKit.pose_hand(hand,.2,.16)
+	_student_hands = HandsView.new()
+	camera.add_child(_student_hands)
+	_student_hands.set_character(character)
+	_student_hands.pose_at("wake", 0.0)
+	for side: String in ["L", "R"]:
+		hands.append(_student_hands.hand_node(side))
 	if _audio: _audio.duck(SECONDS)
 	ui.cut_mode(true)
 	on = true
@@ -63,12 +65,12 @@ func apply_frame(t: float) -> void:
 	camera.global_rotation = Vector3(lerpf(-1.05,-.04,rise)-.82*smoothstep(2,2.35,t),_yaw+glance,0)
 	_ui.cut_fade(1.0-smoothstep(.4,.64,t))
 	_ui.cut_flash(0 if _reduced else .33*smoothstep(.4,.54,t)*(1-smoothstep(.54,1.18,t)))
-	for i in hands.size():
-		var side := -1. if i == 0 else 1.
-		var shake := sin(t*68+i)*.006 if remaining == 0 else 0.
-		hands[i].visible = t >= 2
-		hands[i].position = Vector3(side*.095+shake,lerpf(-.38,-.105,smoothstep(2,2.34,t)),-.31)
-		hands[i].rotation.z = side*.20+shake*3
+	_student_hands.visible = t >= 2.0
+	if _student_hands.visible:
+		_student_hands.pose_at("wake", .12 + .50 * smoothstep(2.0, 2.34, t))
+		if remaining == 0:
+			for i in hands.size():
+				hands[i].position.x += sin(t * 68.0 + i) * .004
 	if t >= .4:
 		_sound("rise","foley.wake",.65)
 		_sound("breath","threat.breath",.47)

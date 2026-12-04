@@ -10,8 +10,10 @@ func test_material_lifecycle() -> void:
 		var view := ClassmatesView.new()
 		root.add_child(view)
 		view.build(CampusData.layout("teach1"), [Vector2i(8, 8), Vector2i(9, 8)])
-		var shared: Material = (view.figures[0].actor as OtherworldFigure).face.material_override
-		check(shared!=null and (view.figures[1].actor as OtherworldFigure).face.material_override==shared,"the two desks share an opaque skin material")
+		var shared := (view.figures[0].actor as OtherworldFigure).face.get_active_material(0) as BaseMaterial3D
+		var other := (view.figures[1].actor as OtherworldFigure).face.get_active_material(0)
+		check(shared != null and shared.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED and shared == other,
+			"the two desks share the opaque surface of their faces")
 		view.set_normal(true)
 		for data: Dictionary in view.figures: view._pose(data,"person")
 		await _frames(1)
@@ -19,7 +21,9 @@ func test_material_lifecycle() -> void:
 		view.set_normal(false)
 		for data: Dictionary in view.figures: view._pose(data,"sit")
 		await _frames(1)
-		check(view.figures.all(func(d: Dictionary) -> bool: return d.actor.visible and d.civilian==null and d.actor.face.material_override==shared and d.actor.animation==null),"reseated witnesses reuse the material and need no skeleton")
+		check(view.figures.all(func(d: Dictionary) -> bool:
+			return d.actor.visible and d.civilian == null and d.actor.face.get_active_material(0) == shared and d.actor.animation == null),
+			"reseated witnesses reuse the material and need no skeleton")
 		view.queue_free()
 		await _frames(2)
 	camera.queue_free()

@@ -176,6 +176,11 @@ func show_west_trial(stage: int) -> void:
 	_west_display.modulate = Color("#8ef4b1") if stage == 1 else Color("#e0d4ad")
 
 
+func west_paper_slot() -> Vector3:
+	var marker := get_node_or_null("FixedProps/WestGateReader/Reader/PaperSlot/OfferPoint") as Marker3D
+	return marker.global_position if marker else Vector3.INF
+
+
 ## A cut set in the physical school keeps the architecture and lighting. Return
 ## only what this call hid so skipping the cut restores the previous visibility.
 func hide_run_props() -> Array[Node3D]:
@@ -475,10 +480,11 @@ static func build_visual(id: String, quality: int) -> Node3D:
 		if mesh.has_meta("extras") and (mesh.get_meta("extras") as Dictionary).has("wdfz_instances"):
 			_to_multimesh(mesh)
 	SceneMaterials.apply(model, quality)
+	if id == "garage1": SchoolObjectModels.refit_garage(model, CampusData.layout(id), CampusData.tier)
 	if id != "garage1":
 		CampusBatches.optimize(model)
 		CampusMeshCells.apply(model)
-	if id == "out": CampusArchitecture.add_courtyard(model, false)
+	if id == "out": CampusArchitecture.add_courtyard(model, false, quality)
 	return model
 
 
@@ -655,6 +661,8 @@ func _visual_models() -> Array[Node3D]:
 ## Update surfaces even when the selected quality keeps the current model tier.
 func apply_material_quality() -> void:
 	for model: Node3D in _visual_models():
+		if model.has_meta(&"campus_tree_detail"):
+			CampusArchitecture.set_tree_bark(model, CampusData.tier, material_quality())
 		SceneMaterials.apply(model, material_quality())
 
 
@@ -742,7 +750,11 @@ func _load_visual_source(tier: int) -> Node3D:
 ## Processes a detached model; the background loader never touches a live World3D.
 func _prepare_visual(tier: int, model: Node3D = null) -> Node3D:
 	if model == null: model = _load_visual_source(tier)
-	if model == null or model.has_meta(BakedExterior.FACADES): return model
+	if model == null: return null
+	if model.has_meta(BakedExterior.FACADES):
+		SceneMaterials.apply(model, material_quality())
+		CampusArchitecture.set_tree_bark(model, tier, material_quality())
+		return model
 	model = CampusArchitecture.refit(model, scene_id)
 	for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
 		if mesh.has_meta("extras") and (mesh.get_meta("extras") as Dictionary).has("wdfz_instances"):
@@ -760,6 +772,7 @@ func _prepare_visual(tier: int, model: Node3D = null) -> Node3D:
 	if resident and scene_id == "teach6":
 		CampusShell.carve_box(model, AABB(Vector3(-2.85,0,7.5),Vector3(1.7,4,3)))
 	SceneMaterials.apply(model, material_quality())
+	if scene_id == "garage1": SchoolObjectModels.refit_garage(model, layout, tier)
 	if streamed_detail and model.has_node("Furnishings"):
 		CampusBatches.optimize(model.get_node("Furnishings"))
 	# The open garage has almost no hidden geometry from its normal view. Profiling
@@ -788,7 +801,7 @@ func _prepare_visual(tier: int, model: Node3D = null) -> Node3D:
 					CampusBatches.add_occluder(facade)
 		else:
 			CampusBatches.add_occluder(model)
-	if scene_id == "out": CampusArchitecture.add_courtyard(model, resident)
+	if scene_id == "out": CampusArchitecture.add_courtyard(model, resident, material_quality())
 	return model
 
 
@@ -1964,9 +1977,6 @@ func _car_leaves(model: Node3D) -> void:
 		var box := BoxMesh.new()
 		box.size = Vector3(.47,2.4,.06)
 		leaf.mesh = box
-		var mat := StandardMaterial3D.new()
-		mat.albedo_color = Color(.22,.25,.27)
-		mat.roughness = .85
-		RenderMaterials.set_override(leaf,mat)
+		RenderMaterials.set_override(leaf, ReferenceFinishes.material("N06", CampusData.tier))
 		holder.add_child(leaf)
 		model.add_child(holder)

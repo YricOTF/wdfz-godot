@@ -169,6 +169,13 @@ func _app() -> GameApp:
 	return app
 
 
+func _wait_for_handoff(app: GameApp) -> void:
+	for _frame in 90:
+		if app._ground_handoff.is_empty(): break
+		await _frames(1)
+	check(app._ground_handoff.is_empty(), "the item passes between hand and floor within the gesture")
+
+
 func test_app() -> void:
 	var old_size := root.size
 	var old_scale := root.content_scale_size
@@ -217,12 +224,12 @@ func test_app() -> void:
 	check(confirm.is_visible_in_tree() and root.get_visible_rect().encloses(confirm.get_global_rect()), "portrait confirmation fits on the screen")
 	await _tap(confirm)
 	check(bag.hot[0] == null, "confirming a touch drop releases the hot slot")
-	await _frames(3)
+	await _wait_for_handoff(app)
 	var world := app._campus_world()
 	check(not bag.has("torch") and bag.ground.size() == 1 and String(bag.ground[0]["world"]) == "teach1", "dropping in a classroom leaves the item on the floor")
 	check(world.ground_items.count() == 1 and world.ground_items.find_child("Ground_0_torch", true, false) != null, "the scene shows the dropped item")
-	var art := world.ground_items.find_child("Art", true, false) as Sprite3D
-	check(art != null and art.texture == UIArt.item("torch") and art.axis == Vector3.AXIS_Y, "the dropped item lies flat with its own illustration")
+	var art := world.ground_items.find_child("Art", true, false) as MeshInstance3D
+	check(art != null and art.mesh != null and art.mesh.get_aabb().size.y > .04 and art.mesh.get_surface_count() >= 3, "the dropped torch has a barrel, lens and switch above the floor")
 	check(world.ground_items.get_children().all(func(n: Node) -> bool: return n.find_children("*", "CollisionObject3D", true, false).is_empty()), "dropped items carry no collision")
 	await _tap(app.ui.bag_panel.find_child("BagClose", true, false))
 	check(not app.ui.bag_open() and app.ui.touch_controls.is_visible_in_tree(), "closing the bag restores touch interactions")
@@ -245,7 +252,7 @@ func test_app() -> void:
 	check(bag.ground.size() == 1 and world.ground_items.count() == 1, "the item on the floor survives save and load")
 	app.ui.set_touch_enabled(true)
 	await _tap(app.ui.get_node("%TouchInteract"))
-	await _frames(3)
+	await _wait_for_handoff(app)
 	check(bag.has("torch") and bag.ground.is_empty() and world.ground_items.count() == 0, "touch interaction picks the saved item back up once and clears the floor")
 	app._open_bag()
 	var pill_slot := app.ui.bag_panel.find_child("Slot_pill", true, false) as Button

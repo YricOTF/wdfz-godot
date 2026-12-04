@@ -18,6 +18,7 @@ const SIGNAL_NOISE := preload("res://game/presentation/world/atmos_signal_noise.
 var _parameters: Dictionary = {}
 var _mipmaps := false
 var _direct_scene: bool
+var _signal_grain: Texture2D
 var _signal_overlay: ColorRect
 
 func _init(direct_scene: bool = OS.has_feature("android")) -> void:
@@ -62,6 +63,8 @@ func signal_disturbance(amount: float, side: float, distortion: bool, reduced: b
 	if not _direct_scene:
 		parameter("atmos_signal", amount if sample_scene else 0.0)
 		if sample_scene and amount > 0.0:
+			if _signal_grain == null: _signal_grain = ReferenceFinishes.material("M08",0).albedo_texture
+			parameter("signal_grain",_signal_grain)
 			parameter("signal_side", side)
 			parameter("signal_reduced", reduced)
 	var approx := amount > 0.0 and not sample_scene
@@ -72,6 +75,7 @@ func signal_disturbance(amount: float, side: float, distortion: bool, reduced: b
 		_signal_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		var shader := ShaderMaterial.new()
 		shader.shader = SIGNAL_NOISE
+		shader.set_shader_parameter("static_grain", ReferenceFinishes.material("M08",0).albedo_texture)
 		_signal_overlay.material = shader
 		add_child(_signal_overlay)
 	if is_instance_valid(_signal_overlay):

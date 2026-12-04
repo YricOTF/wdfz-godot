@@ -20,6 +20,8 @@ static func attach(host: Control, kind: int = ARCHIVE) -> PaperSurface:
 	sheet.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	sheet._ink.shader = SHADER
 	sheet._ink.set_shader_parameter(&"stock",kind)
+	var stock_id: String = ["J02","J08","P03","P03","M04","P04"][clampi(kind, NOTEBOOK, CRT)]
+	sheet._ink.set_shader_parameter(&"fibre", ReferenceFinishes.material(stock_id, 0).albedo_texture)
 	sheet.material = sheet._ink
 	mount.add_child(sheet)
 	var fit := func() -> void:

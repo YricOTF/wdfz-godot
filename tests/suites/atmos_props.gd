@@ -72,23 +72,23 @@ func test_window() -> void:
 		camera.position = Vector3(p[0],p[1],p[2])
 		camera.rotation.y = sample["yaw"]
 		var looking := fx.show_window(record,camera)
-		check(near(fx._fig.position,sample["position"]) and near(fx._fig.scale,sample["scale"]),record["cls"]+" original projected window position and scale")
+		var figure := fx._fig as WindowGazeView
+		check(figure != null and near(figure.position + Vector3.UP * 1.18, sample["position"]), record["cls"]+" original projected window anchor")
 		check(looking==sample["looking"],record["cls"]+" original observation cone")
-		var bounds := AABB()
-		var first := true
-		var parts := fx._fig.find_children("*","MeshInstance3D",true,false)
-		for part: MeshInstance3D in parts:
-			var b: AABB = part.global_transform*part.mesh.get_aabb()
-			bounds = b if first else bounds.merge(b)
-			first = false
-			var m := part.material_override as BaseMaterial3D
-			check(m.albedo_color.to_html(false)=="101315" and absf(m.albedo_color.a-.82)<.00001 and not m.vertex_color_use_as_albedo and m.disable_fog and m.depth_draw_mode==BaseMaterial3D.DEPTH_DRAW_DISABLED,"window person uses the original transparent silhouette material")
-		check(not parts.is_empty() and near(bounds.position,sample["bounds"][0]) and near(bounds.end,sample["bounds"][1]),"original standing-person silhouette geometry, flattened on the window")
 		last = record
+		if figure == null: continue
+		var glass := figure.find_children("*", "MeshInstance3D", false, false).filter(func(part: MeshInstance3D) -> bool:
+			var surface := part.material_override as ShaderMaterial
+			var pane := part.mesh as QuadMesh
+			return (surface != null and surface.shader == WindowGazeView.CONDENSATION
+				and pane != null and pane.size.is_equal_approx(Vector2(.83, 1.74))))
+		check(glass.size() == 1, "the window apparition has a single translucent condensation pane")
+		check(figure.pupil != null and figure.pupil.position.z < 0 and figure.pupil.find_child("Skeleton3D", true, false) != null,
+			"the rigged pupil stands behind the glass at the original apparition anchor")
 	camera.position.x += 3
 	last["seen"] = .5
 	fx.show_window(last,camera)
-	check(near(fx._fig.position,data["stable"]) and same_json(data["stable"],data["before"]),"observing and moving the camera keeps the same window record anchored")
+	check(fx._fig != null and near(fx._fig.position + Vector3.UP * 1.18, data["stable"]) and same_json(data["stable"],data["before"]),"observing and moving the camera keeps the same window record anchored")
 	last["gone"] = true
 	check(not fx.show_window(last,camera) and not fx._fig.visible,"a disappeared silhouette is hidden and no longer observed")
 	fx.clear()

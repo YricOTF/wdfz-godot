@@ -62,7 +62,7 @@ func _label(text: String, w: float, h: float, pos: Vector3, color: Color = Color
 	var q := QuadMesh.new()
 	q.size = Vector2(w, h)
 	plate.mesh = q
-	RenderMaterials.set_override(plate, _mat(Color("#171f1e")))
+	RenderMaterials.set_override(plate, ReferenceFinishes.material("J06", CampusData.tier))
 	n.add_child(plate)
 	var l := Label3D.new()
 	l.text = text
@@ -99,6 +99,9 @@ func build(room: Dictionary) -> void:
 			_label("广播站\n钥匙：夜间保安岗", 1.1, 0.45, Vector3(p.x, 2.35, p.y + 0.54))
 		var s := _point(STATION)
 		_box(0.30, 0.20, 0.24, Color("#253731"), s.x + 0.3, 1.08, s.y - 0.1)
+		var latch := SchoolObjectModels.make("cabinet_latch")
+		latch.position = Vector3(s.x+.405, 1.08, s.y+.023)
+		add_child(latch)
 		_box(0.29, 0.035, 0.012, Color("#b75538"), s.x + 0.3, 1.12, s.y + 0.027)
 		_box(0.1, 0.025, 0.1, Color("#161b1c"), s.x - 0.2, 0.98, s.y)
 		var neck := MeshInstance3D.new()

@@ -406,6 +406,7 @@ func command(a: CooperativeActor, data: Dictionary) -> Dictionary:
 		"seat_card":
 			var offer := a.school().read_seat_card(a.location(), ctx["w"])
 			if offer.is_empty(): return {"ok": false, "error": "坐回自己的座位，才够得着桌上的名牌。"}
+			a.hand_action("card", "seat_card")
 			var notebook := a.feature(&"story.investigation") as InvestigationModule
 			if notebook.open_desk(): drain(a, "investigation")
 			_choice(a, "seat_card", offer)
@@ -504,6 +505,11 @@ func apply_result(a: CooperativeActor, result: Dictionary) -> void:
 		notebook.observe(site)
 		drain(a, "investigation")
 		return
+	if result.has("hand_action"):
+		a.hand_action(result.hand_action, result.hand_action)
+	if result.has("door"):
+		var key_item := String(result.door.get("item", ""))
+		a.hand_action("key" if not key_item.is_empty() else "door", key_item, {"door": result.door})
 	for key: String in ["notice", "toast"]:
 		if result.has(key): a.event("notice", {"text": result[key]})
 	if result.has("pose"): a.pose = result["pose"].duplicate(true)
@@ -546,8 +552,8 @@ func apply_result(a: CooperativeActor, result: Dictionary) -> void:
 	var routes := a.feature(&"story.routes") as RoutesModule
 	if result.has("terminal"):
 		if a.location() == "admin3": routes.use_data(a.location())
-		else: routes.use_terminal(a.location(), a.bag().has("usb") or a.talent().has("code"), a.school().day)
-		drain(a, "routes")
+		else: routes.use_terminal(a.location(), a.bag().has("usb") or a.talent().has("code"), a.school().day, a.bag().has("usb"))
+		drain(a, "routes", {"cell": result.cell} if result.has("cell") else {})
 	if result.has("gate"):
 		if result["gate"] == "n" and cyber_unlocked:
 			finish_route(a, "cyber")
@@ -684,18 +690,23 @@ func choose(a: CooperativeActor, index: int) -> void:
 	if a.choice.is_empty() and source not in ["garage", "broadcast", "exchange", "phone"]: sim.release_source(source, a.id)
 
 
-func drain(a: CooperativeActor, source: String) -> void:
+func drain(a: CooperativeActor, source: String, hand_contact: Dictionary = {}) -> void:
 	if not SOURCES.has(source): return
 	if source in ["knife", "inception", "maze", "paper", "gaze", "tales", "rules"]:
 		stories.flush(a, source)
 		return
 	var m := a.feature(SOURCES[source])
-	for e: Dictionary in m.call("take_events"): apply_event(a, source, e)
+	for e: Dictionary in m.call("take_events"):
+		if e.kind == "hand_action" and not hand_contact.is_empty(): e.contact = hand_contact
+		apply_event(a, source, e)
 	release_finished(a, source)
 
 
 func apply_event(a: CooperativeActor, source: String, e: Dictionary) -> void:
 	match String(e["kind"]):
+		"hand_action": a.hand_action(e.action, e.get("item", ""), e.get("contact", {}))
+		"map":
+			if source == "facilities": a.hand_action("map", "map")
 		"stair_promise": a.school().seat_card.stair_promise = true
 		"paper_gate": _choice(a, "paper_gate", e)
 		"gate_chime": a.event("sound", {"cue": "ui.beep"})
@@ -768,6 +779,9 @@ func apply_event(a: CooperativeActor, source: String, e: Dictionary) -> void:
 			drain(a, "routes")
 		"terminal": a.terminal = true
 		"fact":
+			if source == "marks" and e.has("sym"):
+				var marks := a.feature(&"campus.marks") as MarksModule
+				a.hand_action("chalk", "chalk", {"mark": marks.marks.back()})
 			if source == "facilities" and e.get("key") == "pc": a.activities.start("snake", new_offer_id())
 		"rest_pc":
 			(a.feature(&"campus.facilities") as FacilitiesModule).rest("pc")
@@ -992,7 +1006,7 @@ func _enter_vehicle(a: CooperativeActor) -> void:
 	cancel_actor_jobs(a)
 	a.travel(a.location(), a.pose)
 	a.vehicle = true
-	a.event("drive", {"driver": driver})
+	a.event("drive", {"driver": driver, "scene": a.scene_version})
 
 
 func _disembark() -> Array:

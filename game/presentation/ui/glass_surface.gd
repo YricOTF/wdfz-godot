@@ -9,7 +9,11 @@ const LIVE_SHADER := preload("res://content/ui/glass/glass_surface.gdshader")
 var variant := THIN
 var corner_radius := 14.0
 var live_priority := 0
-var menu_surface := true
+var _hud_stock := false
+var menu_surface := true:
+	set(value):
+		menu_surface = value
+		if is_node_ready(): _glass_stock()
 var phone_system := false
 var is_pause_rail := false
 var wiped_rects: Array[Rect2] = []
@@ -55,6 +59,7 @@ func _init() -> void:
 
 func _ready() -> void:
 	set_pipeline(FROSTED)
+	_glass_stock()
 	parameter(&"glass_variant", variant)
 	parameter(&"corner_radius", corner_radius)
 	if host != null:
@@ -124,6 +129,17 @@ func set_wipes(rects: Array[Rect2]) -> void:
 		packed[i] = Vector4(r.position.x,r.position.y,r.size.x,r.size.y)
 	parameter(&"wiped_rects",packed)
 	parameter(&"wipe_count",wiped_rects.size())
+
+func hud_glass() -> GlassSurface:
+	_hud_stock = true
+	if is_node_ready(): _glass_stock()
+	return self
+
+
+func _glass_stock() -> void:
+	parameter(&"ground_glass", ReferenceFinishes.material("P01" if menu_surface and not _hud_stock else "P02", 0).albedo_texture)
+	parameter(&"edge_light", ReferenceFinishes.material("P08", 0).albedo_texture)
+
 
 func set_pipeline(next: int) -> void:
 	if pipeline == next: return

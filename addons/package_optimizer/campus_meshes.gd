@@ -3,7 +3,11 @@ extends EditorScenePostImport
 ## Record immutable geometry while the imported arrays are available. Runtime
 ## clipping creates new meshes and automatically uses the uncached path.
 
+const SLOTS := preload("res://game/presentation/world/campus/campus_surface_slots.gd")
+
 func _post_import(scene: Node) -> Object:
+	if get_source_file().get_base_dir().ends_with("/scenes"):
+		SLOTS.prepare(scene, get_source_file())
 	var nodes := scene.find_children("*", "MeshInstance3D", true, false)
 	var source := get_source_file().get_file()
 	if source == "out.glb": _share_outdoor_props(nodes)

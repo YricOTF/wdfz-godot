@@ -1,7 +1,12 @@
 class_name CampusArchitecture
 extends RefCounted
 ## Shared art for the playable campus, streamed neighbours and menu photograph.
-const COURTYARD := preload("res://assets/campus/architecture/courtyard.glb")
+const COURTYARD_PATH := "res://assets/campus/architecture/courtyard.glb"
+const COURTYARD_LOW_PATH := "res://assets/campus/architecture/courtyard_low.glb"
+const TREE_BARK_PATH := "res://assets/campus/architecture/tree_bark.glb"
+const TEACHER_COMPUTER := "res://assets/campus/props/teacher_computer.glb"
+const TERMINAL_CONTROLS := "res://assets/campus/props/terminal_controls.glb"
+const TEACHER_TABLETOP := Vector3(-.055,.93,.155)
 const GALLERY := preload("res://assets/campus/architecture/gallery.glb")
 const ORANGE_WALK := preload("res://assets/campus/architecture/orange_walk.glb")
 const FURNITURE := preload("res://assets/campus/architecture/furnishings.glb")
@@ -9,9 +14,7 @@ const COURTYARD_COLLISION := preload("res://assets/campus/architecture/courtyard
 # The desk moves towards the board so a seated student's sleeves clear the near edge.
 const DESK_SETBACK := .14
 const DESK_DEPTH := .44
-const RENDER_FINISH := preload("res://assets/campus/textures/17dd50066a40793f.png")
-# The source export uses content-addressed albedo maps at three texture resolutions.
-const MASONRY := ["a7cd8310", "f46d9424", "efacbb1c"]
+const SURFACE_SLOTS := preload("res://game/presentation/world/campus/campus_surface_slots.gd")
 
 
 static func bridge_scene(id: String) -> PackedScene:
@@ -19,6 +22,10 @@ static func bridge_scene(id: String) -> PackedScene:
 
 
 static func refit(model: Node3D, id: String) -> Node3D:
+	# A raw GLB recovered on Android bypasses the Godot editor importer.
+	var source := model.scene_file_path
+	if source == "": source = CampusData.MOBILE_SCENE_DIR + id + ".glb"
+	SURFACE_SLOTS.prepare(model, source)
 	if id in CampusSpace.BRIDGES and id != "link2_1":
 		var bridge := bridge_scene(id).instantiate() as Node3D
 		# Keep the game's two ceiling-mounted emergency signs and their live faces.
@@ -32,49 +39,14 @@ static func refit(model: Node3D, id: String) -> Node3D:
 			bridge.add_child(old)
 		model.free()
 		return bridge
-	if id == "out":
-		_finish_walls(model)
-	elif id.begins_with("teach") or id.begins_with("dorm") or id in ["lab1", "lab2", "lab3", "canteen1"]:
+	if id.begins_with("teach") or id.begins_with("dorm") or id in ["lab1", "lab2", "lab3", "canteen1", "trash1"]:
 		_fit_furniture(model, id)
+	if id in ["lab3","admin3"]:
+		for frame: Transform3D in _grid_frames(CampusData.layout(id),"D").values():
+			var controls := (load(TERMINAL_CONTROLS) as PackedScene).instantiate() as Node3D
+			controls.transform = frame
+			model.add_child(controls)
 	return model
-
-
-static func _finish_walls(model: Node3D) -> void:
-	var footprints: Array[Rect2] = []
-	var finishes: Array[Color] = []
-	var palette := {"teach":"f3b29b","lab":"e4a48f","admin":"ecb09b",
-		"dormN":"ede3cc","dormS":"ede3cc","canteen":"d8dcd0"}
-	var outside := CampusData.layout("out")
-	var scale_m := float(outside.SC) * float(outside.U2M)
-	for obj: Dictionary in outside.objects:
-		if not palette.has(obj.id): continue
-		footprints.append(Rect2(obj.x*scale_m, obj.y*scale_m, obj.w*scale_m, obj.h*scale_m).grow(.6))
-		finishes.append(Color(palette[obj.id]).srgb_to_linear())
-	for node: MeshInstance3D in model.find_children("outdoor_m*", "MeshInstance3D", true, false):
-		var mesh := node.mesh
-		if mesh == null or mesh.get_surface_count() != 1: continue
-		var old := mesh.surface_get_material(0) as BaseMaterial3D
-		if old == null or old.albedo_texture == null: continue
-		if old.albedo_texture.resource_path.get_file().left(8) not in MASONRY: continue
-		var arrays := mesh.surface_get_arrays(0)
-		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-		var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
-		for i in vertices.size():
-			var point := Vector2(vertices[i].x, vertices[i].z)
-			for j in footprints.size():
-				if footprints[j].has_point(point):
-					var shade := .86 + .14 * clampf(colors[i].get_luminance(), 0, 1)
-					colors[i] = Color(finishes[j] * shade, 1.0)
-					break
-		arrays[Mesh.ARRAY_COLOR] = colors
-		var plaster := StandardMaterial3D.new()
-		plaster.resource_name = "CampusRoughcast"
-		plaster.albedo_texture = RENDER_FINISH
-		plaster.vertex_color_use_as_albedo = true
-		var skin := ArrayMesh.new()
-		skin.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-		skin.surface_set_material(0, plaster)
-		node.mesh = skin
 
 
 ## The exported furniture is split by material and render cell. Components of a
@@ -90,7 +62,14 @@ static func _fit_furniture(model: Node3D, id: String) -> void:
 		var extras: Dictionary = source.get_meta("extras", {})
 		if not extras.has("wdfz_instances"): continue
 		var xf := Marshalls.base64_to_raw(extras.wdfz_instances).to_float32_array()
-		var kind := _furniture_at(room, Vector3(xf[9], xf[10], xf[11]))
+		var first := Vector3(xf[9], xf[10], xf[11])
+		if id.begins_with("dorm") and (absf(first.y-.3)<.02 or absf(first.y-1.38)<.02):
+			var material := source.mesh.surface_get_material(0) as BaseMaterial3D
+			# The old pack placed the mattress/quilt separately above each bed frame.
+			if material and material.get_meta(SURFACE_SLOTS.SLOT,"") in ["G01","G02"] and _furniture_at(room,Vector3(first.x,0,first.z)) == "Bunk":
+				source.free()
+				continue
+		var kind := _furniture_at(room, first)
 		if kind.is_empty(): continue
 		if kind == "CanteenTable":
 			var old := source.mesh.surface_get_material(0) as BaseMaterial3D
@@ -104,8 +83,16 @@ static func _fit_furniture(model: Node3D, id: String) -> void:
 		source.free()
 	if id == "canteen1":
 		_complete_canteen(model, room, groups, table_textures)
+	elif id == "trash1":
+		var station := Vector3(-4.92, 0, 2.80)
+		groups["CleaningStation"] = {station: Transform3D(Basis(Vector3.UP,PI*.5), station)}
 	elif id == "lab3":
 		groups["Workstation"] = _grid_frames(room, "n")
+		for frame: Transform3D in _grid_frames(room, "K").values():
+			var computer := (load(TEACHER_COMPUTER) as PackedScene).instantiate() as Node3D
+			computer.name = "TeacherComputer"
+			computer.transform = frame.translated_local(TEACHER_TABLETOP)
+			fittings.add_child(computer)
 	if groups.has("ChemistryBench"):
 		var hoods := {}
 		for at: Vector3 in groups["ChemistryBench"]:
@@ -153,6 +140,22 @@ static func _grid_frames(room: Dictionary, tile: String) -> Dictionary:
 	return places
 
 
+## Keyboard cap or USB mouth on the specific piece of furniture addressed by
+## the rules. The student desktop, teacher's bench and door-access kiosk differ.
+static func computer_contact(room: Dictionary, world_point: Vector2, action: String) -> Vector3:
+	var offset: Vector3
+	match CampusGeometry.tile_at(room,world_point):
+		"D":
+			offset = Vector3(.27,.80,.311) if action=="usb" else Vector3(.031,1.069,.1355)
+		"n": offset = Vector3(.246,.361,.167) if action=="usb" else Vector3(.026,.782,.090)
+		"K":
+			if room.id!="lab3" or action!="keyboard": return Vector3.INF
+			offset = TEACHER_TABLETOP+Vector3(.026,.032,.090)
+		_: return Vector3.INF
+	var centre := CampusGeometry.to_scene(room,world_point)
+	return Vector3(centre.x,0,centre.y)+offset
+
+
 ## Small export cells have individual dining tables baked into a static mesh.
 ## Remove their original triangles before fitting the same benches as the batched cells.
 static func _complete_canteen(model: Node3D, room: Dictionary, groups: Dictionary, textures: Dictionary) -> void:
@@ -167,27 +170,31 @@ static func _complete_canteen(model: Node3D, room: Dictionary, groups: Dictionar
 	if not holes.is_empty():
 		for node: MeshInstance3D in model.find_children("canteen1_m*", "MeshInstance3D", true, false):
 			var mesh := node.mesh
-			var mat := mesh.surface_get_material(0) as BaseMaterial3D
-			if mat == null or not textures.has(mat.albedo_texture): continue
-			var arrays := mesh.surface_get_arrays(0)
-			var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-			var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
-			var kept := PackedInt32Array()
-			for i in range(0,indices.size(),3):
-				var a := verts[indices[i]]
-				var hole: AABB = holes.get(Vector2i(floori(a.x),floori(a.z)), AABB())
-				if hole.has_volume() and hole.has_point(a) and hole.has_point(verts[indices[i+1]]) and hole.has_point(verts[indices[i+2]]): continue
-				kept.append(indices[i])
-				kept.append(indices[i+1])
-				kept.append(indices[i+2])
-			if kept.size() == indices.size(): continue
-			if kept.is_empty():
-				node.free()
-				continue
 			var rest := ArrayMesh.new()
-			rest.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, CampusShell._compact(arrays,kept))
-			rest.surface_set_material(0,mat)
-			node.mesh = rest
+			var changed := false
+			for surface in mesh.get_surface_count():
+				var mat := mesh.surface_get_material(surface) as BaseMaterial3D
+				var arrays := mesh.surface_get_arrays(surface)
+				if mat != null and textures.has(mat.albedo_texture):
+					var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+					var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+					var kept := PackedInt32Array()
+					for i in range(0,indices.size(),3):
+						var a := verts[indices[i]]
+						var hole: AABB = holes.get(Vector2i(floori(a.x),floori(a.z)), AABB())
+						if hole.has_volume() and hole.has_point(a) and hole.has_point(verts[indices[i+1]]) and hole.has_point(verts[indices[i+2]]): continue
+						kept.append(indices[i])
+						kept.append(indices[i+1])
+						kept.append(indices[i+2])
+					if kept.size() != indices.size():
+						changed = true
+						if kept.is_empty(): continue
+						arrays = CampusShell._compact(arrays,kept)
+				rest.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+				rest.surface_set_material(rest.get_surface_count()-1,mat)
+			if changed:
+				if rest.get_surface_count() == 0: node.free()
+				else: node.mesh = rest
 	groups["CanteenTable"] = tables
 	var kitchen := _grid_frames(room,"k")
 	var bays := {}
@@ -218,7 +225,7 @@ static func _furniture_at(room: Dictionary, p: Vector3) -> String:
 	return ""
 
 
-static func add_courtyard(model: Node3D, resident: bool) -> void:
+static func add_courtyard(model: Node3D, resident: bool, quality: int = 2) -> void:
 	if not resident:
 		var space := CampusSpace.new(CampusData.rooms(), CampusData.layout("out"), CampusData.campus())
 		# Resident worlds do this in CampusShell.partition and display the actual bridge regions.
@@ -226,12 +233,33 @@ static func add_courtyard(model: Node3D, resident: bool) -> void:
 		for id: String in CampusSpace.BRIDGES:
 			var bridge := CampusData.instantiate_model(id) if id == "link2_1" else bridge_scene(id).instantiate() as Node3D
 			if bridge == null: continue
-			SceneMaterials.apply(bridge, 0)
+			SceneMaterials.apply(bridge, quality)
 			bridge.transform = space.frame(id)
 			model.add_child(bridge)
-	var courtyard := COURTYARD.instantiate()
-	SceneMaterials.apply(courtyard, 0)
+	var use_low := CampusData.tier < 2 and ResourceLoader.exists(COURTYARD_LOW_PATH)
+	var asset := load(COURTYARD_LOW_PATH if use_low else COURTYARD_PATH) as PackedScene
+	var courtyard := asset.instantiate()
+	SceneMaterials.apply(courtyard, quality)
 	model.add_child(courtyard)
+	set_tree_bark(model, CampusData.tier, quality)
+
+
+## Raised bark only resolves at walking distance. Each tree has its own Godot
+## visibility range; the low geometry tiers never load the additional mesh.
+static func set_tree_bark(model: Node3D, tier: int, quality: int) -> void:
+	model.set_meta(&"campus_tree_detail", true)
+	var bark := model.get_node_or_null("BarkRelief") as Node3D
+	if tier < 3 or quality < 3 or RenderingServer.get_current_rendering_method() != "forward_plus":
+		if bark: bark.free()
+		return
+	if bark: return
+	bark = (load(TREE_BARK_PATH) as PackedScene).instantiate()
+	bark.name = "BarkRelief"
+	for tree: MeshInstance3D in bark.find_children("*", "MeshInstance3D", true, false):
+		tree.visibility_range_end = 6.5
+		tree.visibility_range_end_margin = .7
+	SceneMaterials.apply(bark, quality)
+	model.add_child(bark)
 
 
 static func add_courtyard_collision(body: StaticBody3D) -> void:

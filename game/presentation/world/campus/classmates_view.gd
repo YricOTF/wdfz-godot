@@ -165,6 +165,8 @@ static func seated_pupil(index: int) -> MeshInstance3D:
 				if part.mesh != null:
 					RenderMaterials.apply_character_palette(part.mesh)
 					_uniforms.append(part.mesh)
+			# SeatedBoy / SeatedGirl (formerly SeatedLin / SeatedQiao) follow the standing variants.
+			_uniforms.sort_custom(func(a: Mesh, b: Mesh) -> bool: return a.resource_name < b.resource_name)
 			extras.free()
 		if _uniforms.is_empty(): CampusEntryLog.resource_issue("同学模型缺少可用网格 · classmates.glb")
 	if _uniforms.is_empty(): return null
@@ -192,7 +194,7 @@ func _show_mode(data: Dictionary) -> void:
 			civilian = staff
 		else:
 			var student := StudentAvatar.new()
-			student.dress(StudentCast.IDS[int(data.seat) % StudentCast.IDS.size()])
+			student.dress_classmate(int(data.seat))
 			student.advance("idle", 0.0)
 			civilian = student
 		(data.node as Node3D).add_child(civilian)

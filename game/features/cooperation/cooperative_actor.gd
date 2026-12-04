@@ -100,6 +100,11 @@ func event(kind: String, data: Dictionary = {}) -> void:
 	while events.size() > 64: events.pop_front()
 
 
+## Cosmetic events follow the same per-player sequence as the underlying accepted command.
+func hand_action(action: String, item: String = "", contact: Dictionary = {}) -> void:
+	event("hand_action", {"action": action, "item": item, "contact": contact, "scene": scene_version})
+
+
 func clear_input() -> void:
 	_inputs.clear()
 	_buffer_wait = 0
@@ -188,7 +193,8 @@ func travel(world: String, at: Dictionary, seamless: bool = false) -> void:
 	enter_cool = 1.0
 
 
-func capture() -> Dictionary:
+func capture(checkpoint: bool = false) -> Dictionary:
+	var history := events.filter(func(e: Dictionary) -> bool: return e.kind != "hand_action") if checkpoint else events
 	var runtime := {}
 	for key: String in RUNTIME_FIELDS:
 		var m := feature(StringName(key))
@@ -198,7 +204,7 @@ func capture() -> Dictionary:
 	return {"session": session.capture(pose), "scene": scene_version, "seamless": seamless_from >= 0, "seat": own_seat, "input_seq": input_sequence, "command_seq": command_sequence,
 		"life": {"dead": fate().dead, "ended": fate().ended, "fx": fate().death_fx, "msg": fate().death_msg, "source": fate().death_source,
 			"wake": fate().wake_pending, "elapsed": death_elapsed, "id": death_id, "retargeted": fate().death_retargeted},
-		"choice": choice.duplicate(true), "terminal": terminal, "mic": mic, "activities": activities.capture(), "phone_uid": phone_uid, "special_return": special_return.duplicate(true), "hidden_history": hidden_history.duplicate(), "tunnel_return": tunnel_return.duplicate(true), "locker": {"t": locker.t, "stage": locker.stage}, "vehicle": vehicle, "events": events.duplicate(true), "event_seq": event_sequence,
+		"choice": choice.duplicate(true), "terminal": terminal, "mic": mic, "activities": activities.capture(), "phone_uid": phone_uid, "special_return": special_return.duplicate(true), "hidden_history": hidden_history.duplicate(), "tunnel_return": tunnel_return.duplicate(true), "locker": {"t": locker.t, "stage": locker.stage}, "vehicle": vehicle, "events": history.duplicate(true), "event_seq": event_sequence,
 		"search": bag()._job.duplicate(true), "pending": pending.duplicate(true), "runtime": runtime.duplicate(true), "rest_cool": rest_cool.duplicate()}
 
 

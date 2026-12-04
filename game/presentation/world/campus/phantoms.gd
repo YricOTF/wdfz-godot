@@ -33,8 +33,8 @@ func _init() -> void:
 	_rng.seed = 777
 
 
-func _figure(kind: String) -> Node3D:
-	var f := FigureModel.make(kind, Color(0.012, 0.016, 0.02), true, 1.05 if kind == "tall" else 1.0)
+func _figure(_kind: String) -> Node3D:
+	var f := OtherworldFigure.make("corridor")
 	f.visible = false
 	add_child(f)
 	return f
@@ -149,8 +149,9 @@ func show_smile(mode: String, cam: Vector3, ang: float) -> void:
 	bust.rotation.y = PI
 	bust.position = Vector3(0, 1.68, .58) if jump else Vector3(0, 1.66, 0)
 	bust.scale = Vector3.ONE * (1.8 if jump else 1.0)
-	HorrorKit.dress(bust.get_meta("horror_bust")["torso"], HorrorKit._cloth(Color("14161a")))
-	(bust.get_meta("horror_bust")["torso"] as Node3D).scale.x = 1.2  # broader shoulders: a person in a blazer, not a bell
+	if not (bust.get_meta("horror_bust")["torso"] as Node3D).has_meta(&"reference_finish"):
+		HorrorKit.dress(bust.get_meta("horror_bust")["torso"], HorrorKit._cloth(Color("14161a")))
+		(bust.get_meta("horror_bust")["torso"] as Node3D).scale.x = 1.2
 	_smile_head = bust.get_meta("horror_bust")["head"]
 	_smile_head.rotation.z = .22 if jump else .12
 	# A soft fill from in front and below, well away from the face, so the torch does not bleach it.

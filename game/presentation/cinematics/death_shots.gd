@@ -16,7 +16,6 @@ const TUBE := Color("d6ded4")       # a fluorescent tube's pool
 const WALL := Color("8b8a82")       # school plaster; the green dado below it is _room's
 const FOG_TONE := Color("0d1113")   # fog and sky floor: never pure black
 const GRADE_SKIP := ["flood"]       # sets whose water/dark is their own light logic
-const UNIFORM := {"person":Color("181e2b"),"sit":Color("181e2b"),"teacher":Color("131416"),"roam":Color("131416")}   # dark matte clothes on the dressed figures (tools/remodel/dress.py): a dark navy school uniform, the adults near black. The plain mesh had no clothes and read as a painted mannequin when lit; the garments carry hems, collar and zip now, but stay dark
 const SKIN := Color(.17,.16,.15)   # far darker than a living face: under the stage lights anything lighter reads as a white mask
 ## Fog density of the stage dark; long or open sets keep their far subject (an exit, a road, a facade) readable.
 const FOG := {"corridor":.035,"crash":.02,"flood":.05,"fall":.012,"assembly":.04,"banquet":.04,"garage":.035,"fence":.06,"classroom":.05}
@@ -287,8 +286,6 @@ func _fig_head(opts: Dictionary, at: Vector3, size: float = 1.0, parent: Node3D 
 	opts["socket"]=1.0
 	if not opts.has("eyes"): opts["eyes"]="hollow"
 	var head := HorrorKit.head(opts)
-	var face := head.get_node_or_null("Skull/Face") as MeshInstance3D
-	if face != null: RenderMaterials.set_override(face, _fig_skin(opts.get("tone","wax"),float(opts.get("rim",.25)),true))
 	var neck := head.get_node_or_null("Skull/Neck") as MeshInstance3D
 	if neck != null: RenderMaterials.set_override(neck, _fig_skin(opts.get("tone","wax"),float(opts.get("rim",.25)),true))
 	head.rotation_order=EULER_ORDER_YXZ
@@ -297,36 +294,27 @@ func _fig_head(opts: Dictionary, at: Vector3, size: float = 1.0, parent: Node3D 
 	head.position=at
 	return head
 
-## A person of the old build with a HorrorKit head on its neck. Like _person it faces +z (away from the
-## eye; turn it PI to face the eye); its head (meta "head") is turned to match and can turn on its own.
-func _fig(at: Vector3, kind: String, scale: float, tone: Variant, head: Dictionary = {}, rim: float = .3, parent: Node3D = null) -> Node3D:
+## Cinematic actors face +Z. Keep the animated head pivot in that convention while using the
+## classroom's actual clothing, expressions and body proportions in every camera cut.
+func _fig(at: Vector3, kind: String, scale: float, _tone: Variant, head: Dictionary = {}, _rim: float = .3, parent: Node3D = null) -> Node3D:
 	var actor := Node3D.new()
-	actor.rotation_order=EULER_ORDER_YXZ
-	var dressed: Variant = tone
-	var swapped := tone is Color and (tone as Color).get_luminance()<.18
-	if swapped: dressed=UNIFORM.get(kind,UNIFORM["person"])
-	var body := MeshInstance3D.new()
-	body.name="Body"
-	body.mesh=_fig_body(kind)
-	var skin_tone: Variant = SKIN if swapped else tone
-	for i in (body.mesh.get_surface_count() if body.mesh != null else 0):
-		var garment := (body.mesh as ArrayMesh).surface_get_name(i)
-		var mat: Material
-		if garment=="body": mat=_fig_skin(dressed,rim)
-		elif garment=="skin": mat=_fig_skin(_skin_tone(skin_tone),rim,true)
-		else: mat=_fig_cloth(dressed if dressed is Color else UNIFORM["person"],garment,rim)
-		body.set_surface_override_material(i,mat)
-	body.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	body.scale=Vector3.ONE*scale
+	actor.rotation_order = EULER_ORDER_YXZ
+	var body := OtherworldFigure.garage_shadow() if kind == "roam" else OtherworldFigure.make(kind)
+	body.name = "Body"
+	body.rotation.y = PI
+	body.scale = Vector3.ONE * scale
 	actor.add_child(body)
 	(parent if parent != null else root).add_child(actor)
-	actor.position=at
-	var opts := head.duplicate()
-	if not opts.has("tone"): opts["tone"]=SKIN if swapped else tone
-	var skull := _fig_head(opts,(_FIG_NECK[kind][1] as Vector3)*scale,scale*float(head.get("size",1.12)),actor)
-	skull.name="Head"
-	skull.rotation.y=PI
-	actor.set_meta("head",skull)
+	actor.position = at
+	var skull := Node3D.new()
+	skull.name = "Head"
+	var joint := body.face.get_parent()
+	joint.add_child(skull)
+	skull.transform = body.face.transform * Transform3D(Basis(Vector3.UP, PI), Vector3.ZERO)
+	body.face.reparent(skull, false)
+	body.face.transform = Transform3D(Basis(Vector3.UP, PI), Vector3.ZERO)
+	skull.set_meta("horror_head", {"visage":body.face,"mouth":head.get("mouth", "closed")})
+	actor.set_meta("head", skull)
 	return actor
 
 ## A HorrorKit hand with the matte skin (nails keep theirs).
@@ -336,7 +324,7 @@ func _fig_hand(opts: Dictionary, parent: Node3D = null) -> Node3D:
 	var hand := HorrorKit.hand(opts)
 	var mat := _fig_skin(opts.get("tone","wax"),float(opts.get("rim",.3)),true)
 	for mi: Node in hand.find_children("*","MeshInstance3D",true,false):
-		if mi.name!="Nail" or HorrorKit.is_dark(opts.get("tone","wax")): RenderMaterials.set_override((mi as MeshInstance3D), mat)
+		if not mi.has_meta(&"reference_finish") and (mi.name!="Nail" or HorrorKit.is_dark(opts.get("tone","wax"))): RenderMaterials.set_override((mi as MeshInstance3D), mat)
 	hand.rotation_order=EULER_ORDER_YXZ
 	(parent if parent != null else root).add_child(hand)
 	return hand
@@ -907,7 +895,6 @@ func _show_classroom(t: float) -> void:
 		var row:=floori(i/3.0)
 		student.position=Vector3((i%3-1)*1.9,-1.6,_CLASS_ROW[row]-.75)
 		student.rotation=Vector3.ZERO
-		head.position=(_FIG_NECK["sit"][1] as Vector3)
 		head.rotation=Vector3(0,PI,0)
 		HorrorKit.pose_head(head,0)
 		var front:=i==1

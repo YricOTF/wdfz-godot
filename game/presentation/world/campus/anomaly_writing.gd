@@ -21,6 +21,7 @@ func build(kind: String, data: Dictionary, student: String) -> void:
 	surface.set_shader_parameter("sheet", PAPER if register_sheet else BOARD)
 	surface.set_shader_parameter("ink", INK)
 	surface.set_shader_parameter("register_sheet", register_sheet)
+	surface.set_shader_parameter("chalk_grain", ReferenceFinishes.material("O05", CampusData.tier).albedo_texture)
 	surface.set_shader_parameter("student_row", float(StudentCast.IDS.find(StudentCast.resolve(student))))
 	surface.set_shader_parameter("forecast", forecast)
 	if forecast:

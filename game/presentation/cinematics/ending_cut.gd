@@ -270,7 +270,7 @@ func begin(id: String, world: Node3D, campus: Dictionary, player: PlayerControll
 		_set_world_visible(true)
 		_tail = CarTailScene.new()
 		_root.add_child(_tail)
-		_tail.begin(gate_scene(campus,"n"),world)
+		_tail.begin(gate_scene(campus,"n"),world,_character)
 		snd("scene.engine")
 		_apply(0)
 		return

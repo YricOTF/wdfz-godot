@@ -1,0 +1,17 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/campus/finishes/maps/Q05.png" id="1"]
+
+[resource]
+resource_name = "WDFZ_REF_Q05"
+albedo_texture = ExtResource("1")
+roughness = 0.25
+metallic = 0.02
+texture_filter = 3
+transparency = 1
+albedo_color = Color(1, 1, 1, 0.74)
+cull_mode = 2
+metadata/reference_id = "Q05"
+metadata/reference_name = "饮水桶浅蓝 PC"
+metadata/reference_span_m = 0.36
+metadata/reference_relief_mm = 0.46

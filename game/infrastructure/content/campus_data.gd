@@ -72,17 +72,25 @@ static func instantiate_loaded_model(packed: PackedScene, id: String, model_tier
 ## The opening uses actors immediately after the world is ready. Keep a successfully
 ## decoded fallback scene so a classroom of pupils does not decode the same rig repeatedly.
 static var _recovered_actors: Dictionary = {}
+static var _recovery_lock := Mutex.new()
 
 
 static func actor_scene(path: String) -> PackedScene:
-	if _recovered_actors.has(path): return _recovered_actors[path]
+	_recovery_lock.lock()
+	var cached := _recovered_actors.get(path) as PackedScene
+	_recovery_lock.unlock()
+	if cached: return cached
 	var scene := ResourceLoader.load(path, "PackedScene") as PackedScene
 	if _has_mesh(scene): return scene
 	var source := path + ".source"
 	if FileAccess.file_exists(source):
 		scene = decode_actor(FileAccess.get_file_as_bytes(source), source)
 		if scene != null:
-			_recovered_actors[path] = scene
+			_recovery_lock.lock()
+			cached = _recovered_actors.get(path) as PackedScene
+			if not cached: _recovered_actors[path] = scene
+			_recovery_lock.unlock()
+			if cached: return cached
 			CampusEntryLog.resource_issue("开场人物已从原始 glTF 恢复 · " + path)
 			return scene
 	CampusEntryLog.resource_issue("开场人物读取失败 · " + path)

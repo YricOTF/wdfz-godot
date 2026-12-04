@@ -17,6 +17,13 @@ const WORLD_LIGHT_MASK := 0xFFFFF & ~HAND_LAYER
 const ENERGY_AMBIENT := 0.9
 const ENERGY_DIR := 0.8
 const LAMP_POOL := 4
+const RADIANCE_SHADER := preload("res://game/presentation/world/campus/campus_radiance.gdshader")
+const RADIANCE_COLORS := [
+	[Vector3(.008,.015,.027), Vector3(.028,.038,.046), Vector3(.003,.004,.006)],
+	[Vector3(.042,.055,.08), Vector3(.12,.093,.083), Vector3(.012,.011,.012)],
+	[Vector3(.18,.23,.27), Vector3(.35,.39,.42), Vector3(.038,.045,.047)],
+]
+static var _outdoor_skies: Dictionary[int, Sky] = {}
 
 var scene_id := "out"
 var room: Variant = null
@@ -100,7 +107,7 @@ func setup(id: String, room_data: Variant, model: Node, stair_rise: float, prima
 	env.fog_mode = Environment.FOG_MODE_EXPONENTIAL
 	# Android grades the 3D target before the transparent sensory overlay.
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES if OS.has_feature("android") else Environment.TONE_MAPPER_LINEAR
-	# The old sky is only a gradient backdrop (makeSky); a flat colour avoids a radiance Sky per scene.
+	# Gameplay owns the visible horizon and fog throughout the clock and weather cycle.
 	env.background_mode = Environment.BG_COLOR
 	sun_light = DirectionalLight3D.new()
 	sun_light.light_cull_mask = WORLD_LIGHT_MASK
@@ -152,14 +159,57 @@ func set_primary(value: bool) -> void:
 	cam_light.visible = value
 
 
-## There are no per-window projectors, omni shadow maps, SSAO, bloom or volumetric
-## passes. Shared sky/ambient, bounded local fill and one sun supply campus lighting.
+## The shared outdoor sky contributes specular only. Indoor practicals and the
+## highest tier's near-field diffuse bounce follow the actual room lamps.
+static func _outdoor_sky(phase: int) -> Sky:
+	if not _outdoor_skies.has(phase):
+		var mat := ShaderMaterial.new()
+		mat.shader = RADIANCE_SHADER
+		mat.set_shader_parameter("zenith", RADIANCE_COLORS[phase][0])
+		mat.set_shader_parameter("horizon", RADIANCE_COLORS[phase][1])
+		mat.set_shader_parameter("ground", RADIANCE_COLORS[phase][2])
+		var sky := Sky.new()
+		sky.radiance_size = Sky.RADIANCE_SIZE_64
+		sky.process_mode = Sky.PROCESS_MODE_QUALITY
+		sky.sky_material = mat
+		_outdoor_skies[phase] = sky
+	return _outdoor_skies[phase]
+
+
 func apply_quality(camera: Camera3D = null) -> void:
 	if env == null:
 		return
 	var q := _detail()
-	env.ssao_enabled = false
-	env.glow_enabled = false
+	var high := q >= 3 and not mobile_renderer and RenderingServer.get_current_rendering_method() == "forward_plus"
+	env.ssao_enabled = high
+	env.ssao_radius = .56 if q == 4 else .42
+	env.ssao_intensity = 1.35
+	env.ssao_power = 1.45
+	env.ssao_detail = .48
+	env.ssao_horizon = .085
+	env.ssao_light_affect = .12
+	# Short-range diffuse bounce reads in enclosed rooms; rain and the broad
+	# open grounds use the sky reflection and their actual street lights.
+	env.ssil_enabled = high and q == 4 and not _open_air()
+	env.ssil_radius = 1.15
+	env.ssil_intensity = .46
+	env.ssil_sharpness = .85
+	env.ssil_normal_rejection = .85
+	env.glow_enabled = high and q == 4
+	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_ADDITIVE
+	# A bright point in a rain streak can occupy less than one MSAA sample.
+	# Bound its HDR contribution before downsampling so it stays a wet glint.
+	env.glow_hdr_threshold = 1.4
+	env.glow_hdr_scale = .85
+	env.glow_hdr_luminance_cap = 2.4
+	env.glow_bloom = 0.0
+	env.glow_strength = .65
+	env.glow_intensity = .018 if _open_air() else .032
+	for level in 7:
+		env.set_glow_level(level, [0.0, .5, .18, .04, 0.0, 0.0, 0.0][level])
+	if not high:
+		env.sky = null
+		env.reflected_light_source = Environment.REFLECTION_SOURCE_BG
 	env.volumetric_fog_enabled = false
 	sun_light.shadow_enabled = bool(options.get("sun_shadows", shadows_on))
 	sun_light.shadow_blur = 1.0
@@ -171,7 +221,7 @@ func apply_quality(camera: Camera3D = null) -> void:
 		for l: OmniLight3D in room_lights:
 			l.position.y = float(l.get_meta("rest_y", l.position.y)) - (LAMP_DROP if q >= 2 else 0.0)
 	for l: OmniLight3D in room_lights + lamp_pool:
-		l.light_specular = 0.0
+		l.light_specular = (.60 if q == 4 else .45) if high else 0.0
 		l.shadow_enabled = false
 		l.distance_fade_enabled = true
 		l.distance_fade_begin = 12.0
@@ -180,7 +230,7 @@ func apply_quality(camera: Camera3D = null) -> void:
 	for mats: Array in live_mats.values():
 		for mat: BaseMaterial3D in mats:
 			if mat.emission_enabled:
-				mat.emission_energy_multiplier = float(Q_EMIT_GAIN[q])
+				mat.emission_energy_multiplier = float(Q_EMIT_GAIN[q]) * float(mat.get_meta(&"campus_lamp_emission", 1.0))
 	_select_local_lights(camera)
 
 
@@ -343,6 +393,13 @@ func update(dt: float, tsec: float, camera: Camera3D) -> void:
 	ac = Color(ac.r * float(tint[0]), ac.g * float(tint[1]), ac.b * float(tint[2]))
 	dc = Color(dc.r * float(tint[0]), dc.g * float(tint[1]), dc.b * float(tint[2]))
 	var dim := 0.0 if not blackout else (float(indoor) if shelter < 0.0 else shelter)
+	if env.ssao_enabled:
+		var outdoor_reflections := not indoor and shared_sky and depth < .25
+		var sky_phase := 0 if day < .12 else (2 if day > .65 else 1)
+		var reflection_sky: Sky = _outdoor_sky(sky_phase) if outdoor_reflections else null
+		if env.sky != reflection_sky:
+			env.sky = reflection_sky
+			env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY if reflection_sky else Environment.REFLECTION_SOURCE_BG
 	amb *= lerpf(1.0, 0.16, dim)
 	hemi *= lerpf(1.0, 0.16, dim)
 	dirv *= lerpf(1.0, 0.12, dim)
@@ -393,6 +450,8 @@ func update(dt: float, tsec: float, camera: Camera3D) -> void:
 		env.fog_light_color = Color(float(fog["r"]), float(fog["g"]), float(fog["b"]))
 		env.background_color = env.fog_light_color
 		env.fog_density = float(fog["density"])
+		env.fog_height = .28
+		env.fog_height_density = .095
 	env.adjustment_enabled = false
 	env.adjustment_brightness = 1.0
 	# lighting.js dayExpo: outdoors the picture is pressed down to 0.6 at noon (DAY_K).
@@ -428,9 +487,9 @@ func update(dt: float, tsec: float, camera: Camera3D) -> void:
 		var lb := bc.b * 0.84
 		room_lights[i].light_color = Color(lr + (1.0 - lr) * patrol_red, lg * (1.0 - 0.92 * patrol_red), lb * (1.0 - 0.95 * patrol_red))
 	var k := clampf(sum / room_lights.size(), 0.2, 1.0) if not room_lights.is_empty() else 1.0
-	_set_live("emit", Color(k, k, k))
+	_set_live("emit", Color(k, k, k), 1.0 - dim)
 	var dk := 0.3 if reduce_flash else dying_tube(time)
-	_set_live("emitDying", Color(dk, dk * 0.97, dk * 0.97))
+	_set_live("emitDying", Color(dk, dk * 0.97, dk * 0.97), 1.0 - dim)
 	var lcfg: Dictionary = campus.get("light_cfg", {})
 	if camera != null:
 		cam_light.global_position = camera.global_position
@@ -563,10 +622,11 @@ static func dying_tube(tt: float) -> float:
 
 func _lamps(dt: float, night: float, camera: Camera3D, sky: Array[Color], day: float) -> void:
 	var lamp_col := Color(0.36, 0.40, 0.42).lerp(Color(1.0, 0.86, 0.62), smooth01(0.15, 0.7, night))
-	_set_live("lampHead", lamp_col)
+	_set_live("lampHead", lamp_col, smooth01(0.15, 0.7, night))
 	var sk := sky[2] * (0.55 + 0.45 * day)
 	_set_live("winSky", sk)
-	_set_live("winLit", Color(0.20, 0.27, 0.31).lerp(Color(0.95, 0.78, 0.48), smooth01(0.2, 0.8, night)))
+	var window_light := smooth01(0.2, 0.8, night)
+	_set_live("winLit", Color(0.20, 0.27, 0.31).lerp(Color(0.95, 0.78, 0.48), window_light), 0.0 if blackout else window_light)
 	if lamp_pool.is_empty():
 		return
 	if night < 0.05 or lamps.is_empty() or camera == null:
@@ -620,11 +680,11 @@ func _collect_live(model: Node) -> void:
 				live_mats[key].append(mat)
 
 
-func _set_live(key: String, c: Color) -> void:
+func _set_live(key: String, c: Color, emission_power: float = 1.0) -> void:
 	for mat: BaseMaterial3D in live_mats.get(key, []):
 		mat.albedo_color = c
 		if mat.emission_enabled:
-			mat.emission = c
+			mat.emission = Color(c.r * emission_power, c.g * emission_power, c.b * emission_power)
 
 
 func live_count() -> int:

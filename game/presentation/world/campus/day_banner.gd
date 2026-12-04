@@ -33,9 +33,7 @@ func setup(layout: Dictionary) -> void:
 	if transform == Transform3D.IDENTITY: return
 	_banner = MeshInstance3D.new()
 	_banner.name = "Banner"
-	var q := QuadMesh.new()
-	q.size = Vector2(13.0, 1.1)
-	_banner.mesh = q
+	_banner.mesh = SchoolObjectModels.raw_mesh("anniversary_cloth", SchoolObjectModels.FIXTURES)
 	_banner.position = HANG_POSITION
 	_banner.visible = false
 	add_child(_banner)
@@ -95,6 +93,8 @@ func texture() -> Texture2D:
 class Sheet extends Control:
 	func _draw() -> void:
 		draw_rect(Rect2(0, 0, 1024, 96), Color("#b3121b"))
+		var cloth := ReferenceFinishes.material("J09", CampusData.tier)
+		draw_texture_rect(cloth.albedo_texture, Rect2(0,0,1024,96), true, Color(1,1,1,.58))
 		draw_rect(Rect2(0, 0, 1024, 6), Color("#8a0d14"))
 		draw_rect(Rect2(0, 90, 1024, 6), Color("#8a0d14"))
 		var font := get_theme_default_font()

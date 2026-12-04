@@ -5,12 +5,13 @@ extends RefCounted
 ## so an immediate dependency refresh cannot inspect an already freed material.
 
 
-## The ordinary school uniforms, skin and hair share one authored vertex-colour material.
+## The jacket hardware and the seated pupils' atlases both carry authored vertex colours.
 static func apply_character_palette(mesh: Mesh) -> void:
 	if mesh == null: return
 	for surface in mesh.get_surface_count():
 		var material := mesh.surface_get_material(surface) as BaseMaterial3D
-		if material != null and material.resource_name == "CampusCloth" and not material.vertex_color_use_as_albedo:
+		if material == null or material.vertex_color_use_as_albedo: continue
+		if material.resource_name in ["CampusCloth", "SeatedBoyTwill", "SeatedGirlTwill"]:
 			material.vertex_color_use_as_albedo = true
 
 

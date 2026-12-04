@@ -14,7 +14,7 @@ extends RefCounted
 ## The Web "graphics mode" (WebGL / WebGPU) is replaced by Godot's renderer. Touch layout is
 ## stored separately from numeric settings and from gameplay saves.
 
-const VERSION := 6
+const VERSION := 7
 const DEFAULTS := {"glass": 0, "vol": 70, "amb": 1, "sub": 1, "distortion": 2, "reduce_flash": 0, "bright": 100, "grain": 1,
 	"mouse": 100, "touch": 100, "text": 100, "touch_size": 100, "quality": 2, "auto_land": 1, "full_screen": 0, "shake": 1,
 	"fps_limit":60, "vsync":1, "render_scale":100, "render_budget":2, "model_detail":2, "lighting_detail":2,
@@ -25,14 +25,14 @@ const LIMITS := {"vol": [0,100], "bright": [50,150], "mouse": [25,250], "touch":
 	"fps_limit":[0,360], "render_scale":[50,100], "grain_strength":[0,100]}
 const CHOICES := {"glass":3, "amb":2, "sub":3, "distortion":3, "reduce_flash":2, "grain":2, "quality":6, "auto_land":2, "full_screen":2, "shake":2,
 	"vsync":2, "render_budget":7, "model_detail":4, "lighting_detail":5, "particle_detail":5, "upscaler":2,
-	"msaa":2, "fxaa":2, "lod_detail":3, "sun_shadows":2, "sun_shadow_detail":2,
+	"msaa":3, "fxaa":2, "lod_detail":3, "sun_shadows":2, "sun_shadow_detail":2,
 	"shadow_resolution":3, "shadow_filter":2, "torch_shadows":2, "post_detail":2, "menu_orbit":2}
 const QUALITY_LABELS := ["流畅", "均衡", "精细", "高清", "极清", "自定义"]
 ## Compatibility helpers for UI/tests. RenderQuality applies the actual pixel budget;
-## no preset supersamples or requests more than 2x MSAA.
+## desktop Forward+ offers 4x MSAA on the highest preset.
 const QUALITY_SCALE := [1.0, 1.0, 1.0, 1.0, 1.0]
-const QUALITY_MSAA := [0, 0, 0, 1, 1]
-## Default 精细 (2) retains tier-2 geometry; higher tiers do not add physical-lighting passes.
+const QUALITY_MSAA := [0, 0, 0, 1, 2]
+## Default 精细 (2) retains tier-2 geometry.
 const QUALITY_SHADOW := [false, false, true, true, true]
 const SUB_MULT := [0.6, 1.0, 1.6]
 
@@ -79,6 +79,7 @@ static func normalize(raw: Dictionary, platform_name: String = OS.get_name()) ->
 			out[k] = clampi(v, int(LIMITS[k][0]), int(LIMITS[k][1]))
 		elif CHOICES.has(k):
 			out[k] = v if v >= 0 and v < int(CHOICES[k]) else out[k]
+	if platform_name in ["Android", "iOS"]: out.msaa=mini(out.msaa,1)
 	if out.fps_limit>0: out.fps_limit=maxi(20,out.fps_limit)
 	if int(out.quality)<GraphicsProfile.CUSTOM:
 		var preset:=GraphicsProfile.preset(out.quality, platform_name)
@@ -112,10 +113,15 @@ func load_file(touch_device: bool = false) -> bool:
 		var tier: Variant = raw.get("quality", 2)
 		if (tier is int or tier is float) and is_finite(float(tier)) and int(tier) in range(5):
 			raw.merge(GraphicsProfile.preset(int(tier), platform), true)
+	elif int(version) < 7 and raw.get("quality", 2) == 4:
+		raw = raw.duplicate()
+		raw.msaa = GraphicsProfile.preset(4, platform).msaa
 	if int(version) < 4:
 		for key: String in ["msaa", "model_detail", "lod_detail", "sun_shadow_detail", "shadow_resolution", "shadow_filter"]:
 			if raw.get(key) is int or raw.get(key) is float:
-				if is_finite(float(raw[key])): raw[key] = clampi(int(raw[key]), 0, int(CHOICES[key]) - 1)
+				if is_finite(float(raw[key])):
+					var cap := 1 if key == "msaa" and raw.get("quality", 2) == GraphicsProfile.CUSTOM else int(CHOICES[key]) - 1
+					raw[key] = clampi(int(raw[key]), 0, cap)
 		# Version 3 defaulted to unlimited, which drives 120/144 Hz phones continuously.
 		# Apply the new 60 FPS default once; version 4 still accepts an explicit unlimited choice.
 		if raw.get("fps_limit", 0) == 0: raw["fps_limit"] = 60

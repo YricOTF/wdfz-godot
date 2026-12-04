@@ -14,6 +14,7 @@ var on := false
 var elapsed := 0.0
 var duration := 0.0
 var _lift: ElevatorModule
+var _film: CanvasLayer
 var _skip: CanvasLayer
 var _stop: Button
 var _clock := 700.0
@@ -206,6 +207,17 @@ func begin(entry: Dictionary, worlds: Array[WorldDefinition], view: GameUI, opti
 	if is_instance_valid(cut):
 		cut.set_process_input(false)
 		cut.set_process_unhandled_input(false)
+	_film = CanvasLayer.new()
+	_film.layer = -1
+	add_child(_film)
+	var film := ColorRect.new()
+	film.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	film.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var grain := ShaderMaterial.new()
+	grain.shader = preload("res://game/presentation/cinematics/archive_projection.gdshader")
+	grain.set_shader_parameter("grain", ReferenceFinishes.material("P09", 0).albedo_texture)
+	film.material = grain
+	_film.add_child(film)
 	_skip = CanvasLayer.new()
 	_skip.layer = 20
 	add_child(_skip)
@@ -270,6 +282,7 @@ func _done() -> void:
 			(cut as EndingCut).end(true)
 			return
 		_reading_paper = true
+		if is_instance_valid(_film): _film.hide()
 		if is_instance_valid(_skip): _skip.hide()
 		ui.cut_mode(false)
 		ui.show_ending(String(_paper_file.get("n","旧版片段")),"旧版片段",[_paper_file.get("d","")],"",PackedStringArray(),"","facePaper",{},_done)
@@ -285,6 +298,7 @@ func cancel() -> void:
 	if is_instance_valid(cut): cut.cancel()
 	if is_instance_valid(death): death.finish()
 	if is_instance_valid(audio): audio.stop_all()
+	if is_instance_valid(_film): _film.hide()
 	if is_instance_valid(_skip): _skip.hide()
 	if is_instance_valid(player) and is_instance_valid(player.camera) and player.camera.current:
 		if is_instance_valid(_previous_camera) and _previous_camera.is_inside_tree(): _previous_camera.make_current()

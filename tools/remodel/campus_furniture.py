@@ -2,6 +2,7 @@
 from math import cos, pi, sin
 
 from campus_mesh import Part
+from campus_reference_details import custodial, kitchen_curtain, shutters
 
 STEEL, CHROME, FOOT, WOOD = '839094', 'b5bec0', '454d4c', 'c9aa7e'
 BLUE, YELLOW = '56829c', 'd7af48'
@@ -23,8 +24,68 @@ def plate(p, x,y,z, w,h,d, radius, top, edge):
         p.face([lower[i],upper[i],upper[j],lower[j]],edge)
 
 
+def basin(p, x,y,z,w,d,depth):
+    def ring(scale, yy):
+        return [(x+xx*w*scale*.5, yy, z+zz*d*scale*.5)
+                for xx,zz in [(-.84,-1),(.84,-1),(1,-.80),(1,.80),(.84,1),(-.84,1),(-1,.80),(-1,-.80)]]
+    levels=[ring(1,y),ring(.91,y+.002),ring(.85,y-.009),ring(.69,y-depth)]
+    for layer,(outer,inner) in enumerate(zip(levels, levels[1:])):
+        for i in range(8):
+            j=(i+1)%8
+            if depth>.05 and layer==2 and i==0:
+                # Leave a real overflow slot in the back slope, with a short
+                # glazed return around a recessed, shadowed cavity.
+                def wall(u,v):
+                    a=tuple(outer[i][k]+u*(outer[j][k]-outer[i][k]) for k in range(3))
+                    b=tuple(inner[i][k]+u*(inner[j][k]-inner[i][k]) for k in range(3))
+                    return tuple(a[k]+v*(b[k]-a[k]) for k in range(3))
+                for a,b in ((0,.39),(.39,.61),(.61,1)):
+                    for c,d0 in ((0,.22),(.22,.33),(.33,1)):
+                        if a==.39 and c==.22: continue
+                        p.face([wall(a,c),wall(a,d0),wall(b,d0),wall(b,c)], 'd2d2be')
+                rim=[wall(.39,.22),wall(.39,.33),wall(.61,.33),wall(.61,.22)]
+                back=[(xx,yy,zz-.005) for xx,yy,zz in rim]
+                for side in range(4):
+                    next_side=(side+1)%4
+                    p.face([rim[side],back[side],back[next_side],rim[next_side]], 'd2d2be')
+                old=p.finish; p.finish=None
+                p.face(back,'202624');p.finish=old
+            else:
+                p.face([outer[i],inner[i],inner[j],outer[j]], 'd2d2be')
+    p.face(levels[-1][::-1], 'a8b1a4')
+    if depth>.05:
+        old=p.finish
+        p.finish='G04'
+        p.disk(x,y-depth+.001,z,.014,.002,'838983',sides=12)
+        p.finish=old
+
+
+def glass_tube(p, x,y,z,r,h):
+    # Open tube with rolled borosilicate lip and a visible interior wall.
+    rings=[(r*.42,0),(r,.015),(r,h-.006),(r*1.12,h-.003),
+           (r*1.12,h),(r*.86,h),(r*.83,.018)]
+    from math import tau
+    for j,((r0,y0),(r1,y1)) in enumerate(zip(rings,rings[1:])):
+        for i in range(12):
+            a,b=tau*i/12,tau*(i+1)/12
+            p.face([(x+rr*cos(an),y+yy,z+rr*sin(an))
+                    for rr,yy,an in [(r0,y0,b),(r1,y1,b),(r1,y1,a),(r0,y0,a)]],'bacdcb',
+                   [(cos(an),.16 if j in (2,3) else 0,sin(an)) for an in (b,b,a,a)])
+
+
+def textile(p, x0,x1,z0,z1,y):
+    from math import tau
+    def folded(t,z,drop):
+        return (x0+(x1-x0)*t, y+.007*cos(t*tau*4.2+z*2)-drop,z)
+    for i in range(16):
+        a,b=i/16,(i+1)/16
+        for za,zb,da,db in ((z0,z1,0,0),(z1,z1+.012,0,.019),(z1+.012,z1+.009,.019,.076),
+                             (z1+.009,z1+.013,.076,.081)):
+            p.face([folded(a,za,da),folded(a,zb,db),folded(b,zb,db),folded(b,za,da)],'82929b')
+
+
 def chair(tint):
-    p=Part()
+    p=Part(finishes={STEEL:'F04', CHROME:'F04'})
     for x in (-.145,.145):
         for z in (-.138,.14):
             p.tube((x*1.15,.017,z*1.19),(x,.417,z),.014,.013,CHROME,8)
@@ -50,8 +111,19 @@ def chair(tint):
 
 
 def desk():
-    p=Part()
-    plate(p,0,.761,0,.78,.037,.44,.035,'dfcda5','aa8c65')
+    p=Part(finishes={STEEL:'F04', CHROME:'F04', 'bbc3bc':'F04', 'b1b9b4':'F04'})
+    # The veneer chips back at one corner, exposing the staggered end-grain plies.
+    p.finish='F01'
+    plate(p,0,.761,0,.774,.005,.434,.032,'dfcda5','aa8c65')
+    plate(p,0,.756,0,.780,.027,.440,.032,'c19e73','a98a67')
+    plate(p,0,.729,0,.771,.005,.431,.030,'c9aa7e','b5a080')
+    p.finish=None
+    for y,width in ((.752,.706),(.745,.70),(.738,.694)):
+        p.beam((-.352,y,.2202),(-.352+width,y,.2202),.0014,.0015,'785a42')
+    for offset in range(4):
+        x=.377-offset*.004
+        p.face([(x,.757,.184+offset*.004),(x-.046,.744+offset*.003,.2209),
+                (x+.009,.742+offset*.003,.212)],'c8aa81')
     for x in (-.31,.31):
         p.block((x,.58,0),(.032,.28,.38),STEEL)
         for z in (-.18,.18):
@@ -64,13 +136,22 @@ def desk():
 
 
 def lab(chemistry):
-    p=Part()
-    p.block((0,.435,-.035),(.81,.78,.59),'c5d5cc')
+    p=Part(finishes={STEEL:'F04', CHROME:'G04', 'c5d5cc':'F08', 'b3c6ba':'F08'})
+    p.block((0,.402,-.035),(.81,.714,.59),'c5d5cc')
     p.block((0,.057,-.035),(.75,.07,.52),'52615c')
     for x in (-.20,.20):
         p.block((x,.44,.265),(.382,.71,.021),'b3c6ba')
         p.block((x+.125,.69,.285),(.035,.10,.025),STEEL)
-    plate(p,0,.92,0,.93,.065,.75,.027,'417967','2c5c50')
+    p.finish='F06'
+    if chemistry:
+        # Four pieces form one continuous phenolic worktop around a real opening.
+        for x,z,w,d in [(0,-.255,.93,.24),(0,.268,.93,.214),
+                        (-.4265,.013,.077,.296),(.2115,.013,.507,.296)]:
+            p.block((x,.888,z),(w,.064,d),'2d3533')
+    else:
+        plate(p,0,.92,0,.93,.058,.75,.029,'333835','242a2a')
+        plate(p,0,.862,0,.919,.007,.739,.025,'292b2b','202725')
+    p.finish=None
     # Circular blue laboratory stool on the same footprint as the original.
     xx,zz=.02,.46
     p.disk(xx,.415,zz,.146,.036,'548aa6',sides=16)
@@ -78,14 +159,24 @@ def lab(chemistry):
     for dx,dz in ((-.085,-.076),(.085,-.076),(0,.096)):
         p.tube((xx+dx*1.25,.015,zz+dz*1.25),(xx+dx,.397,zz+dz),.012,.012,STEEL,6)
     if chemistry:
-        plate(p,-.21,.926,.015,.29,.013,.24,.036,'a1b4b1',CHROME)
-        plate(p,-.21,.93,.015,.24,.006,.19,.026,'435955','778a85')
+        # Enamel basin slopes down to a separate drain below the rim.
+        p.finish='F07'
+        basin(p,-.215,.923,.013,.345,.296,.111)
+        p.finish=None
         p.tube((-.34,.92,-.16),(-.34,1.16,-.16),.014,.014,CHROME,8)
         p.tube((-.34,1.16,-.16),(-.22,1.16,-.10),.014,.014,CHROME,8)
         p.tube((-.22,1.16,-.10),(-.22,1.10,-.10),.013,.013,CHROME,8)
-        p.block((.21,.96,-.23),(.32,.08,.16),'e0d8c8')
-        for x in (.13,.23,.30):
-            p.disk(x,.997,-.23,.025,.112,'8cadad',sides=8)
+        p.finish='F03'
+        for xx in (.066,.338):
+            p.block((xx,.965,-.23),(.016,.083,.110),'a59476')
+        for yy in (.927,.990):
+            for zz in (-.263,-.197):
+                p.block((.202,yy,zz),(.289,.011,.026),'b6a080')
+        p.finish=None
+        p.finish='F09'
+        for x,h in ((.13,.119),(.23,.151),(.30,.106)):
+            glass_tube(p,x,.936,-.23,.020,h+.062)
+        p.finish=None
     else:
         p.block((-.17,.985,-.13),(.32,.13,.22),'e3dcca')
         p.block((-.17,1.007,-.011),(.19,.064,.009),'414f4d')
@@ -109,11 +200,12 @@ def extractor():
         p.tube((x-.059,y,z),(x+.059,y,z),.078,.078,'a3a6a0',12)
     p.tube(end,(.21,1.78,-.08),.065,.176,'e5e2d4',20)
     p.disk(.21,1.774,-.08,.15,.008,'7a837d',sides=20)
+    shutters(p,0,2.885,-.039,.18,.11)
     return p
 
 
 def bunk():
-    p=Part()
+    p=Part(finishes={CHROME:'F04','98a6a3':'F04','83918e':'F04'})
     for x in (-.405,.405):
         for z in (-.667,.667):
             p.tube((x,.014,z),(x,1.845,z),.024,.024,'98a6a3',10)
@@ -125,8 +217,15 @@ def bunk():
             p.block((0,y,z),(.83,.078,.037),'83918e')
         for i in range(8):
             p.block((0,y+.035,(i-3.5)*.16),(.785,.044,.155),('c6a16e','bf996b','d0ab79')[i%3])
-        plate(p,-.008,y+.079,-.18,.71,.022,.81,.035,'b5c3b4','8fa597')
-        plate(p,-.006,y+.128,-.46,.50,.056,.22,.045,'e7e3ce','d4cfba')
+        p.finish='G01'
+        plate(p,0,y+.122,0,.772,.065,1.28,.035,'b5c3b4','8fa597')
+        for xx in (-.385,.385):
+            p.tube((xx,y+.112,-.60),(xx,y+.112,.60),.005,.005,'c0b8a2',6)
+        p.finish='G02'
+        # The hem folds over the near rail, and each fold changes the silhouette.
+        textile(p,-.37,.37,.08,.605,y+.134)
+        plate(p,-.008,y+.167,-.441,.55,.047,.231,.040,'e7e3ce','d4cfba')
+        p.finish=None
     for x in (-.41,.41):
         for y in (1.51,1.68):
             p.tube((x,y,-.64),(x,y,.22),.015,.015,CHROME,8)
@@ -139,10 +238,15 @@ def bunk():
 
 
 def canteen():
-    p=Part()
+    p=Part(finishes={STEEL:'F04', CHROME:'F04'})
     plate(p,0,.758,0,.86,.04,.80,.04,'e3e5d8','9cafae')
     for z in (-.52,.52):
-        plate(p,0,.445,z,.78,.043,.257,.049,'acc8ca','819fa3')
+        p.finish='G06'
+        plate(p,0,.445,z,.78,.052,.257,.049,'766159','503b36')
+        plate(p,0,.398,z,.773,.009,.251,.046,'715350','604342')
+        p.finish=None
+        for zz in (z-.123,z+.123):
+            p.tube((-.333,.424,zz),(.333,.424,zz),.0038,.0038,'a09783',6)
         for x in (-.28,.28):
             p.block((x,.223,z),(.027,.403,.03),STEEL)
             p.block((x,.065,z*.72),(.032,.038,.34),STEEL)
@@ -153,12 +257,24 @@ def canteen():
 
 
 def serving_bay():
-    p=Part()
+    p=Part(finishes={CHROME:'G04'})
     for x in (-.455,.455):
         p.block((x,1.57,-.14),(.052,1.18,.055),CHROME)
     p.block((0,2.14,-.14),(.965,.23,.13),'a4cbd1')
     p.block((0,2.265,-.14),(.985,.025,.15),'ecede1')
+    kitchen_curtain(p,-.423,2.017,-.15,.158,.632)
     p.block((0,1.02,.15),(.965,.047,.24),CHROME)
+    # A stamped tray has a turned rim and three separate recessed food wells.
+    p.finish='G04'
+    for xx,zz,w,d in ((-.27,.13,.11,.17),(-.098,.084,.156,.078),(-.098,.178,.156,.078)):
+        basin(p,xx,1.077,zz,w,d,.024)
+    p.finish='G07'
+    p.disk(.17,1.044,.14,.080,.012,'d5cfb1',.103,24)
+    p.disk(.17,1.056,.14,.102,.008,'e3dfbf',.098,24)
+    p.finish='G05'
+    plate(p,.363,1.068,.14,.151,.020,.132,.014,'d8d9c9','b1b2a5')
+    plate(p,.363,1.083,.14,.146,.013,.128,.014,'e5e4d7','c6c6ba')
+    p.finish=None
     return p
 
 
@@ -170,10 +286,44 @@ def workstation():
         p.block((x,1.325,-.03),(.038,.025,.59),'6c8d92')
     p.block((0,1.10,-.31),(.92,.59,.029),'c6d1cb')
     p.block((0,1.40,-.31),(.95,.024,.040),'62858a')
+    # Keys sit on the real computer-desk keyboard. Each cap tapers to its
+    # finger face and the home keys have separate, raised orientation marks.
+    p.finish='F05'
+    for row in range(4):
+        z=.030+row*.030
+        for column in range(13):
+            if row==3 and 3<=column<=7: continue
+            x=-.172+column*.0285
+            wide=.134 if row==3 and column==2 else .023
+            if wide>.1: x+=.055
+            outline=[(-1,-1),(1,-1),(1,1),(-1,1)]
+            bottom=[(x+a*wide*.5,.7761,z+b*.0100) for a,b in outline]
+            top=[(x+a*(wide*.5-.0014),.782,z+b*.0082) for a,b in outline]
+            p.face(top[::-1],'2e3333')
+            for i in range(4):
+                j=(i+1)%4
+                p.face([bottom[i],top[i],top[j],bottom[j]],'24272a')
+            if row==2 and column in (3,6):
+                p.block((x,.7825,z+.003),(.0047,.001,.0014),'777c78')
+    # Folded USB receptacles protrude ahead of the original case panel. The
+    # dark inset and internal tongue sit behind the rim at each contact point.
+    p.finish=None
+    for x in (.219,.246):
+        p.block((x,.361,.1638),(.0145,.0065,.0014),'171b1c')
+        for y in (.3577,.3643):
+            p.block((x,y,.1654),(.0156,.0014,.0045),'828886')
+        for dx in (-.00714,.00714):
+            p.block((x+dx,.361,.1654),(.0013,.006,.0045),'777e7d')
+        p.block((x,.3616,.1652),(.0098,.0012,.003),'3e4b54')
+    p.finish='Q07'
+    for i in range(2):
+        y=1.29-i*.017
+        p.tube((-.30,y,-.291),(-.36,y-.09,-.282),.0045,.0045,'484946',6)
+        p.tube((-.36,y-.09,-.282),(-.38,.77,-.282),.0045,.0045,'484946',6)
     return p
 
 
 def furniture():
     return {'Desk':desk(), 'BlueChair':chair(BLUE), 'LanguageChair':chair(YELLOW),
             'PhysicsBench':lab(False), 'ChemistryBench':lab(True), 'Extractor':extractor(),
-            'Bunk':bunk(), 'CanteenTable':canteen(), 'ServingBay':serving_bay(), 'Workstation':workstation()}
+            'Bunk':bunk(), 'CanteenTable':canteen(), 'ServingBay':serving_bay(), 'Workstation':workstation(), 'CleaningStation':custodial()}

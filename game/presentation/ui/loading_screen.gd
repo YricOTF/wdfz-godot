@@ -123,6 +123,7 @@ void fragment() {
 	_clock.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var clock_mat := ShaderMaterial.new()
 	clock_mat.shader = CLOCK
+	clock_mat.set_shader_parameter("cover", ReferenceFinishes.material("P06",0).albedo_texture)
 	clock_mat.set_shader_parameter("u_light", 0.78)
 	_clock.material = clock_mat
 	clock_row.add_child(_clock)

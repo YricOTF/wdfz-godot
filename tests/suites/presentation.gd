@@ -314,9 +314,11 @@ func _test_traces() -> void:
 	var tr := Traces.new()
 	root.add_child(tr)
 	tr.build("garage1", CampusData.rooms()["garage1"])
-	check(tr.count() == 52, "the drag marks are 26 pairs of shoe prints (%d)" % tr.count())
+	var prints := tr.get_children().filter(func(n: Node) -> bool: return n is MeshInstance3D and n.mesh is BoxMesh)
+	check(prints.size() == 52 and tr.has_node("ConcreteJoint"), "26 pairs of shoe prints run alongside the garage crack")
 	tr.build("teach1", CampusData.rooms()["teach1"])
-	check(tr.count() == 5, "five scratches by the toilet door")
+	var scratches := tr.get_children().filter(func(n: Node) -> bool: return n is MeshInstance3D and n.visible and n.mesh is BoxMesh)
+	check(scratches.size() == 5 and tr.has_node("Trace_M01"), "five scratches and a moisture mark by the toilet door")
 	tr.queue_free()
 
 
@@ -428,8 +430,11 @@ func _test_portal_device() -> void:
 	dev.build(16)
 	check(is_equal_approx(dev.ring_y, 0.935 + 0.05 + 0.06 + 0.62), "the ring centre stands above the bench top (%.3f)" % dev.ring_y)
 	check(not dev._inner.visible and not (dev._parts["coil"] as Node3D).visible and (dev._sockets["coil"] as Node3D).visible, "base: sockets only, nothing inside the ring")
+	var lamp := (dev._leds["lens"] as MeshInstance3D).material_override as StandardMaterial3D
+	var idle_glow := lamp.emission_energy_multiplier
 	dev.set_state("ready")
-	check(((dev._leds["lens"] as MeshInstance3D).material_override as StandardMaterial3D).albedo_color == Color("#ffb347") and not (dev._parts["lens"] as Node3D).visible, "ready: the socket lamps are on")
+	check(lamp.emission_enabled and lamp.emission_texture != null and lamp.emission_energy_multiplier > idle_glow and not (dev._parts["lens"] as Node3D).visible,
+		"ready: the textured socket lamps are on")
 	dev.set_state("charge", 0.4)
 	var closed := 0
 	for r: MeshInstance3D in dev._rails:

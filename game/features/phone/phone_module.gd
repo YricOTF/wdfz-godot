@@ -182,6 +182,7 @@ func toggle_wireless() -> void:
 			w["target"] = 180.0 + _rng.randf() * 420.0
 			w["elapsed"] = 0.0
 		w["status"] = "running"
+	_emit("hand_action", {"action": "phone_tap", "item": "phone"})
 	_emit("save")
 
 
@@ -320,6 +321,7 @@ func open_terminal(x: float, y: float) -> bool:
 	if (puzzle["history"] as Array).is_empty():
 		puzzle["history"].append("模拟维护环境已连接。输入 help 或 cat /school/README。")
 	_emit("terminal")
+	_emit("hand_action", {"action": "keyboard", "contact": {"computer": [connection.x, connection.y]}})
 	return true
 
 
@@ -332,6 +334,7 @@ func run_line(line: String) -> String:
 		return ""
 	if line.strip_edges() == "":
 		return ""
+	_emit("hand_action", {"action": "keyboard", "contact": {"computer": [connection.x, connection.y]}})
 	var result := CampusTerminal.run(puzzle, line)
 	if result.get("request") == "shutdown" and not _submit():
 		result = {"text": "请求未被接受，请重新校验。", "error": true}

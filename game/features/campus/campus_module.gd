@@ -527,7 +527,7 @@ func interact_at(world_id: String, pose: Dictionary) -> Dictionary:
 		"P":
 			return {"notice": "", "seat": [hit["c"], hit["r"]]}
 		"D":
-			return {"notice": "", "terminal": true}
+			return {"notice": "", "terminal": true, "cell": [hit.c, hit.r]}
 		"X":
 			return {"notice": "", "trash": true}
 		"V":
@@ -574,7 +574,9 @@ func _toggle_door(r: Dictionary, hit: Dictionary, me: Vector2) -> Dictionary:
 		var line: String = OPEN_LINES[_line % OPEN_LINES.size()]
 		_line += 1
 		door_changed.emit(key, true)
-		return {"notice": line, "door": {"key": key, "open": true}}
+		var opened := {"key": key, "open": true}
+		if locks.has(key): opened["item"] = String(locks[key]["item"])
+		return {"notice": line, "door": opened}
 	_open_doors.erase(key)
 	door_changed.emit(key, false)
 	return {"notice": "", "door": {"key": key, "open": false}}
