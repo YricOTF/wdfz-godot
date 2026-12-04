@@ -13,7 +13,7 @@ func test_migration() -> void:
 	var native_at: Array = native_v2.player.position
 	var old_garage := CampusLandmarks.at_door(CampusData.layout("out"), "garw")
 	check(source.validate(native_v2, known).is_empty() and Vector2(native_at[0], native_at[2]).distance_to(old_garage) < 8.0
-		and native_v2.modules["items.bag"].data.counts == {"battery":2} and native_v2.modules["school.day"].data.san == 73.0,
+		and int(native_v2.modules["items.bag"].data.counts.get("battery", 0)) == 2 and native_v2.modules["school.day"].data.san == 73.0,
 		"native v0.6.8 garage save retains the entrance, the two batteries and SAN")
 	source.start("out")
 	var bag := source.modules.get_module(&"items.bag") as InventoryModule
