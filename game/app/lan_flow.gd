@@ -23,6 +23,10 @@ var _installed := false
 var _preparing_epoch := ""
 var _loading_snapshot: Dictionary = {}
 var _death_t := 0.0
+var _local_death_duration := 0.0
+var _death_card_shown := false
+var _first_local_death := false
+var _observed_causes := {}
 var _death_seen := false
 var _ended_seen := false
 var _last_connection: Dictionary = {}
@@ -638,11 +642,20 @@ func _snapshot(data: Dictionary) -> void:
 	if app.story().dead and app.story().ended.is_empty() and not _death_seen:
 		_death_seen = true
 		_death_t = 0.0
+		_death_card_shown = false
+		if app.ui.has_method("crack_glass"): app.ui.call("crack_glass")
 		app.player.enabled = false
 		app.player.clear_input()
 		_reset_local_modals()
-		app.audio.death(app.story().death_fx)
-		app._start_death_cg(DeathCG.resolve(app.story().death_source, app.story().death_fx))
+		var identity := DeathCG.resolve(app.story().death_source,app.story().death_fx)
+		var prior := int(app._read_death_log().get("sources",{}).get(app.story().death_source,0))
+		var cause := app.story().death_source
+		prior += int(_observed_causes.get(cause,0))
+		_first_local_death = prior == 0
+		_observed_causes[cause] = int(_observed_causes.get(cause,0))+1
+		var variant := DeathSceneCatalog.variant_for(identity,prior+1)
+		_local_death_duration = DeathSceneCatalog.SHORT_SECONDS if variant=="short" else DeathCG.duration(identity,StoryModule.duration(app.story().death_fx))
+		app._start_death_cg(identity,variant)
 	elif not app.story().dead and _death_seen:
 		_death_seen = false
 		app._stop_death_cg()
@@ -757,6 +770,15 @@ func _event(e: Dictionary) -> void:
 	match e["kind"]:
 		"atmosphere":
 			if not _spectating: app.atmosphere_view.show_event(app, e)
+		"death_echo":
+			if String(e.world) != app.session.world_id or app.story().over(): return
+			var p: Array = e.position
+			var id := DeathCG.resolve(String(e.source),String(e.fx))
+			if id == "": return
+			var owner := "peer_death_%d" % Time.get_ticks_usec()
+			var tail: Array = DeathCueSheet.script_for(id).back()
+			app.audio.play(String(tail[1]),{"k":.43,"owner":owner,"pos":Vector3(p[0],p[1]+1.4,p[2]),"lp":.45})
+			get_tree().create_timer(1.2).timeout.connect(app.audio.stop_owned.bind(owner))
 		"seat_witness":
 			if app.session.world_id != "teach1" or app.story().over(): return
 			var left := minf(6.0, float(e["expires"]) - app.school().active_seconds)
@@ -1130,9 +1152,10 @@ func _present(dt: float) -> void:
 	if _death_seen and not _spectating and not _ended_seen:
 		_death_t += dt
 		if is_instance_valid(app._death_cg): app._death_cg.tick(dt)
-		if _death_t >= StoryModule.duration(app.story().death_fx) and not app.story().wake_pending:
+		if not _death_card_shown and _death_t >= _local_death_duration and not app.story().wake_pending:
+			_death_card_shown = true
 			app._stop_death_cg()
-			app.ui.show_death_card(app.story().death_msg, app.story().epitaph(), app.story().cause(), PackedStringArray(), PackedStringArray(), "队友仍在继续；可从队伍窗口查看状态。", app.story().death_source)
+			app.ui.show_death_card(app.story().death_msg, app.story().epitaph(), app.story().cause(), PackedStringArray(), PackedStringArray(), "队友仍在继续；可从队伍窗口查看状态。", app.story().death_source, _first_local_death, true)
 			_watch.visible = not network.room.alive_ids().is_empty()
 	var online := network.room.members.values().filter(func(m: Dictionary) -> bool: return m["connected"] and m["state"] != "departed").size()
 	_team.text = "队伍 %d/%d%s" % [online, network.room.capacity, " · 全队暂停" if network.room.paused_left > 0 else ""]

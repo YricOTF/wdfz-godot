@@ -1385,6 +1385,7 @@ func show_hot(text: String, ids: Array = [], names: Array = []) -> void:
 ## Death: a dark red fade while the (not yet ported) death scene would play, then the record
 ## card with message, epitaph, cause and repeated-death hints (old #die panel).
 var _death_fade: ColorRect
+var _death_mask_style := 0
 var death_panel: PanelContainer
 var _death_text: Label
 var _death_art: TextureRect
@@ -1394,7 +1395,7 @@ func _build_death() -> void:
 	_death_fade = ColorRect.new()
 	_death_fade.name = "DeathFade"
 	_death_fade.color = Color(1, 1, 1, 1)
-	_death_fade.material = _death_material()
+	if DisplayServer.get_name() != "headless": _death_fade.material = _death_material()
 	_death_fade.visible = false
 	_death_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_death_fade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -1504,8 +1505,12 @@ void fragment() {
 func show_death_scene(fx: String, progress: float, veil: int = -1, gentle: bool = false) -> void:
 	if not is_instance_valid(_death_fade): return
 	var info := death_style(fx)
+	_death_mask_style = int(info[0]) if veil < 0 else veil
 	var mat := _death_fade.material as ShaderMaterial
-	mat.set_shader_parameter("style", int(info[0]) if veil < 0 else veil)
+	if mat == null:
+		_death_fade.visible = progress > 0
+		return
+	mat.set_shader_parameter("style",_death_mask_style)
 	mat.set_shader_parameter("gentle",gentle)
 	mat.set_shader_parameter("tint", info[1])
 	mat.set_shader_parameter("progress", clampf(progress, 0.0, 1.0))
@@ -1513,10 +1518,10 @@ func show_death_scene(fx: String, progress: float, veil: int = -1, gentle: bool 
 
 
 func death_scene_style() -> int:
-	return int((_death_fade.material as ShaderMaterial).get_shader_parameter("style"))
+	return _death_mask_style
 
 
-func show_death_card(message: String, epitaph: String, cause: String, hints: PackedStringArray, achieved: PackedStringArray = PackedStringArray(), score_line: String = "", source: String = "") -> void:
+func show_death_card(message: String, epitaph: String, cause: String, hints: PackedStringArray, achieved: PackedStringArray = PackedStringArray(), score_line: String = "", source: String = "", first := false, coop := false) -> void:
 	_death_art.texture = UIArt.memory(source)
 	_death_art.visible = _death_art.texture != null
 	var lines := [message]

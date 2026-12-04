@@ -168,7 +168,7 @@ func _atmosphere(a: CooperativeActor, ctx: Dictionary, dt: float) -> void:
 func personal(a: CooperativeActor, dt: float) -> void:
 	if a.fate().dead:
 		a.death_elapsed += dt
-		if a.fate().wake_pending and a.death_elapsed >= StoryModule.duration(a.fate().death_fx):
+		if a.fate().wake_pending and a.death_elapsed >= DeathCG.duration(DeathCG.resolve(a.fate().death_source,a.fate().death_fx),StoryModule.duration(a.fate().death_fx)):
 			a.fate().finish_wake()
 			a.school().dream_wake_reset()
 			a.school().tsec = sim.calendar.tsec
@@ -810,6 +810,9 @@ func kill(a: CooperativeActor, message: String, fx: String, source: String, capt
 	(a.feature(&"dlc.campus_rules") as RulesDlcModule).fact({"kind": "death", "source": source})
 	stories.flush(a, "rules")
 	a.event("death", {"fx": fx, "source": source, "text": message})
+	for other: CooperativeActor in sim.active_actors():
+		if other != a and not other.fate().over() and other.location() == a.location():
+			other.event("death_echo",{"source":source,"fx":fx,"world":a.location(),"position":a.pose.position})
 	if not a.fate().wake_pending:
 		sim.room.death(a.id)
 		sim.inventory.recover(a)

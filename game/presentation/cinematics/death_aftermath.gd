@@ -15,7 +15,8 @@ static func place(site: Transform3D, focus: Vector3, space: PhysicsDirectSpaceSt
 	probe.exclude = exclude
 	for offset: Vector3 in [away*2.45+right*.85, right*2.1, -right*2.15, -away*1.85]:
 		var eye := focus + offset + Vector3.UP * .65
-		if site.origin.distance_to(eye) > 4.0 or eye.distance_to(focus) < 1.6: continue
+		var travel := site.origin.distance_to(eye)
+		if travel < 1.6 or travel > 4.0 or eye.distance_to(focus) < 1.6: continue
 		probe.transform = Transform3D(Basis(),eye)
 		if not space.intersect_shape(probe,1).is_empty(): continue
 		var approach := PhysicsRayQueryParameters3D.create(site.origin,eye,1,exclude)

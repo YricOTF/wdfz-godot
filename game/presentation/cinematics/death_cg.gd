@@ -13,7 +13,9 @@ var _furthest := -1.0
 var _voice_owner := ""
 var _caption := ""
 var _quiet := false
+var _prior_cut := false
 var _saved_duck := 0.0
+var _duck_end := 0.0
 var _skip_layer: CanvasLayer
 var _skip_button: Button
 var _skip_mouse_mode := Input.MOUSE_MODE_VISIBLE
@@ -38,13 +40,17 @@ func begin_live(cause: String, player: PlayerController, world: Node3D, ui: Game
 
 func _build_scene() -> void:
 	if live_scene:
+		if is_instance_valid(_ui):
+			_prior_cut = _ui._cut_active
+			_ui.cut_mode(true)
 		_cue_rows = CueSheet.script_for(fx)
 		_furthest = -1.0
 		_quiet = false
 		_voice_owner = "death_%d" % get_instance_id()
 		if is_instance_valid(audio):
-			_saved_duck = maxf(0,audio._duck_until - audio._t)
+			_saved_duck = audio._duck_until
 			audio.duck(dur)
+			_duck_end = audio._duck_until
 	if live_scene and DeathSceneCatalog.uses_live_world(fx):
 		shots = DeathInPlace.new(self)
 		shots.build()
@@ -59,7 +65,6 @@ func _build_scene() -> void:
 
 func _present_scene(time: float) -> void:
 	var t := DeathSceneCatalog.sample_time(fx,time,variant) if live_scene else clampf(time / maxf(.1,dur),0,1)
-	
 	match fx:
 		"crowd": CrowdDeath.update(self,t*4.2 if live_scene else time)
 		"void": MazeDeath.update_lost(self,t*3.6 if live_scene else time)
@@ -80,7 +85,13 @@ func _present_scene(time: float) -> void:
 			var close := ss(t,start,start + maxf(.8 if reduced_flash else .35, (1-start)*float(LENGTH[fx]))/float(LENGTH[fx]))
 			if has_still and sheet.aftermath != "": close = 0.0
 			if coda and variant == "short": close = ss(t,sheet.coda[0],1.0)
-			_ui.show_death_scene(fx,close,int(sheet.veil),reduced_flash)
+			var style := int(sheet.veil)
+			if shots is DeathInPlace and not has_still:
+				var mask: Vector2 = shots.subjective_mask(t)
+				if mask.y > close:
+					style = int(mask.x)
+					close = mask.y
+			_ui.show_death_scene(fx,close,style,reduced_flash)
 		_direct_audio(t,time)
 		if distortion == 0: cam.fov = _camera_fov
 		if shk == 0: cam.rotation.z = 0
@@ -111,7 +122,7 @@ func _direct_audio(t: float, seconds: float) -> void:
 			snd(String(row[1]),opts)
 	var caption := ""
 	for row: Array in _cue_rows:
-		if t >= float(row[0]) and (t-float(row[0]))*float(LENGTH[fx]) <= 1.25:
+		if row[2].has("subtitle") and t >= float(row[0]) and (t-float(row[0]))*float(LENGTH[fx]) <= 1.25:
 			caption = String(row[2].get("subtitle",""))
 	if seconds >= dur-.3:
 		caption = ""
@@ -146,11 +157,12 @@ func _restore() -> void:
 	if not _restored and live_scene:
 		if is_instance_valid(_ui):
 			_ui.show_death_scene(fx,0)
+			_ui.cut_mode(_prior_cut)
 			if _caption != "": _ui.cut_caption("")
 		_caption = ""
 		if is_instance_valid(audio):
 			audio.stop_owned(_voice_owner)
-			audio._duck_until = audio._t + _saved_duck
+			if is_equal_approx(audio._duck_until,_duck_end): audio._duck_until = _saved_duck
 	if shots != null: shots.restore()
 	super._restore()
 	if _owns_mouse:

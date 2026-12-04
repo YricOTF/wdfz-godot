@@ -47,6 +47,30 @@
   }
  },
  "sfx": {
+  "death2.patrol.strike": {
+   "cat": "foley",
+   "len": 0.73,
+   "stereo": false,
+   "vary": {
+    "p": 0.045,
+    "g": 0.08
+   },
+   "wet": 0.22,
+   "files": [
+    {
+     "file": "death2.patrol.strike.0.ogg",
+     "db": -22.69
+    },
+    {
+     "file": "death2.patrol.strike.1.ogg",
+     "db": -23.24
+    },
+    {
+     "file": "death2.patrol.strike.2.ogg",
+     "db": -22.03
+    }
+   ]
+  },
   "anomaly.base": {
    "cat": "event",
    "len": 2.95,

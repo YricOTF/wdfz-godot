@@ -18,13 +18,20 @@ const MAZE = /^(void\.|step\.void$|death\.(void|abyss)$)/;
 const ONLY_MAZE = process.argv.includes('--maze-only');
 const ONLY_CROWD = process.argv.includes('--crowd-only');
 const ONLY_BELL_TAILS = process.argv.includes('--bell-tails-only');
+const ONLY_DEATH_DIRECTION = process.argv.includes('--death-direction-only');
 
 // ---- load the old data unchanged ----
 const pub = {};
 const ctx = {GameModules: {imports: () => new Proxy({}, {get: (t, k) => pub[k]}), publish: (f, o) => { for (const k in o) pub[k] = o[k].get(); }}, Math, console};
 vm.createContext(ctx);
 for (const f of ['sound-bank.js', 'sound-levels.js']) vm.runInContext(fs.readFileSync(path.join(SRC, f), 'utf8'), ctx);
-const BANK = pub.SOUND_BANK, CATS = pub.SOUND_CATS, LEVELS = pub.SOUND_LEVELS;
+const BANK = {...pub.SOUND_BANK}, CATS = pub.SOUND_CATS, LEVELS = pub.SOUND_LEVELS;
+// One pen stroke across a hardback register, using the same noise, envelope
+// and loudness calibration as the original pencil and chalk recipes.
+BANK['death2.patrol.strike'] = {cat:'foley', vary:{p:.045,g:.08}, wet:.22, layers:[
+  {t:'noise',f:[1600,2200],type:'bandpass',q:2.4,dur:.38,g:.18,atk:.025,am:[33,.45,'sine']},
+  {t:'noise',f:[2300,2800],type:'bandpass',q:2.0,dur:.07,g:.11,atk:.004},
+]};
 
 // ---- sound-player.js resolution ----
 const CAT_WET = {ui: 0.04, step: 0.22, foley: 0.3, world: 0.6, distant: 0.6, threat: 0.4, event: 0.5, death: 0.4, scene: 0.35, music: 0.45, void: 0.9};
@@ -168,10 +175,10 @@ const check = {};
 
 // ---- one-shots ----
 fs.mkdirSync(path.join(OUT, 'sfx'), {recursive: true});
-const index = ONLY_MAZE || ONLY_CROWD || ONLY_BELL_TAILS ? JSON.parse(fs.readFileSync(path.join(OUT, 'index.json'), 'utf8')) : {rate: SR, cats: {}, sfx: {}, beds: {}};
+const index = ONLY_DEATH_DIRECTION || ONLY_MAZE || ONLY_CROWD || ONLY_BELL_TAILS ? JSON.parse(fs.readFileSync(path.join(OUT, 'index.json'), 'utf8')) : {rate: SR, cats: {}, sfx: {}, beds: {}};
 for (const c in CATS) index.cats[c] = {target: CATS[c].target, wet: CAT_WET[c] || 0.3};
 for (const id of Object.keys(BANK).sort()) {
-  if (ONLY_BELL_TAILS || (ONLY_MAZE && !MAZE.test(id)) || (ONLY_CROWD && !CROWD.test(id))) continue;
+  if ((ONLY_DEATH_DIRECTION && id !== 'death2.patrol.strike') || ONLY_BELL_TAILS || (ONLY_MAZE && !MAZE.test(id)) || (ONLY_CROWD && !CROWD.test(id))) continue;
   const D = BANK[id], vars = []; let stereo = false, len = 0;
   // Every play re-rolls the recipe's ranges in the Web version; here short sounds get three baked
   // takes, middle ones two and long ones (bells, scenes) one, plus pitch and gain variation at play time.
@@ -195,7 +202,7 @@ for (const id of Object.keys(BANK).sort()) {
 
 // Atmos.bellTune changes only note 8, preserving the first seven note frequencies and times.
 // Store these as variants of the original event, not extra player-facing sound IDs.
-if (!ONLY_MAZE && !ONLY_CROWD) {
+if (!ONLY_DEATH_DIRECTION && !ONLY_MAZE && !ONLY_CROWD) {
   const id='event.bellEnd', layer=BANK[id].layers[0];
   rng=mulberry(1000);
   const baseLength=render(id,{},true,null)+.35;
@@ -218,6 +225,7 @@ if (!ONLY_MAZE && !ONLY_CROWD) {
 // ---- continuous beds (audio.js buildLayers), baked as seamless loops ----
 fs.mkdirSync(path.join(OUT, 'beds'), {recursive: true});
 function loopBake(name, seconds, rate, gen) {
+  if (ONLY_DEATH_DIRECTION) return;
   if (ONLY_CROWD || ONLY_BELL_TAILS) return;
   const fade = Math.min(1.5, seconds * 0.25), n = Math.round(seconds * rate), m = Math.round(fade * rate), raw = new Float32Array(n + m);
   for (let k = 0; k < n + m; k++) raw[k] = gen(k / rate);
