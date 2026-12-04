@@ -63,7 +63,9 @@ func _present_scene(time: float) -> void:
 	match fx:
 		"crowd": CrowdDeath.update(self,t*4.2 if live_scene else time)
 		"void": MazeDeath.update_lost(self,t*3.6 if live_scene else time)
-		"abyss": MazeDeath.update_fall(self,t*3.6 if live_scene else time)
+		"abyss":
+			MazeDeath.update_fall(self,t*3.6 if live_scene else time)
+			if not d.mark.visible: d.mark.transform = Transform3D.IDENTITY
 		_:
 			if shots != null: shots.present(t)
 	if live_scene:

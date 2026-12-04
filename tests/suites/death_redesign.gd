@@ -7,7 +7,10 @@ func test_catalog() -> void:
 		var scene:=DeathCG.resolve(id,String(entry["fx"]))
 		check(DeathCG.has(scene),"recorded death has a source-specific presentation: "+id)
 	for id: String in DeathCG.CAUSES:
-		check(DeathCG.title(id)!=id and DeathCG.duration(id,0)>=3.6 and DeathCG.duration(id,0)<=6,"named, bounded death shot: "+id)
+		var duration := DeathCG.duration(id,0)
+		var authored_end := float(DeathSceneCatalog.SCENES[id][2])
+		check(DeathCG.title(id)!=id and is_equal_approx(duration,authored_end) and duration>=3.6 and duration<=7,"named shot preserves its authored running time: "+id)
+	check(is_equal_approx(DeathCG.duration("assimilation",0),6.4) and is_equal_approx(DeathCG.duration("rules_knock",0),7.0),"long classroom and seven-second DLC shots retain their entire coda")
 	check(DeathCG.resolve("patrol","grip")=="patrol" and DeathCG.resolve("garage","grip")=="garage" and DeathCG.resolve("car_entry","grip")=="car_entry" and DeathCG.resolve("car_chase","shatter")=="car_chase","shared gameplay effects no longer collapse distinct deaths into a grip")
 	check(DeathCG.resolve("an:moth","grip")=="swarm" and DeathCG.resolve("void_lost","vignette")=="void" and DeathCG.resolve("x.rules.knock","vignette")=="rules_knock","anomaly, maze and DLC records resolve to their live scene")
 	check(DeathCG.resolve("extension","vignette")=="vignette" and DeathCG.resolve("extension","unknown")=="","extensions retain the documented fallback")
