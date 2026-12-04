@@ -2,6 +2,7 @@ class_name GlassBackdrop
 extends Node2D
 ## Owns the single shared screen copy. Menus switch to a small immutable image on entry.
 signal quality_changed
+signal frozen_changed(texture: Texture2D)
 const COVER := preload("res://assets/ui/menu_key_art_blur.jpg")
 const PANORAMA := preload("res://assets/ui/menu_panorama_blur.jpg")
 var state := HorrorGlassState.new()
@@ -15,6 +16,7 @@ var overlay := false
 var orbit := false
 var grain := 0.03
 var still: Texture2D
+var _freeze_id := 0
 var copies := 0
 var live_count := 0
 var last_ms := 0.0
@@ -32,10 +34,13 @@ var _over_budget := 0
 var _time_spent := 0
 var _sample_frames := 0
 var _probe_done := false
+var _calibrating := false
 var _brightness_probe: SubViewport
 var _probe_age := 0.0
 var _read_light := false
 var _velocity := Vector2.ZERO
+var _weather_key := PackedFloat32Array()
+var panorama_transform := Vector4(1,1,0,0)
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -93,11 +98,14 @@ func actual_label() -> String:
 
 func set_mode(next: String) -> void:
 	var changed := mode!=next
+	if changed and next!="pause": _freeze_id+=1
 	if changed and next=="pause":
 		freeze()
 		state.pause_open()
 	if next=="menu": still = PANORAMA if orbit else COVER
-	elif next=="play" and changed: still=null
+	elif next=="play" and changed:
+		still=null
+		frozen_changed.emit(null)
 	mode = next
 	overlay = false
 	queue_layout()
@@ -106,23 +114,42 @@ func set_overlay(open: bool) -> void:
 	if overlay==open: return
 	if open and mode=="play": freeze()
 	overlay = open
-	if not open and mode=="play": still=null
+	if not open and mode=="play":
+		_freeze_id+=1
+		still=null
 	queue_layout()
 
 func freeze() -> void:
+	_freeze_id+=1
 	if preference==2 or DisplayServer.get_name()=="headless" or not is_inside_tree(): return
-	var texture := get_viewport().get_texture()
-	if texture==null: return
-	var capture := texture.get_image()
+	var generation:=_freeze_id
+	var viewport:=get_viewport()
+	var target:=SubViewport.new()
+	var dimensions:=Vector2(get_window().size)
+	target.size=Vector2i((dimensions*minf(1.0,160.0/maxf(dimensions.x,dimensions.y))).round()).max(Vector2i.ONE)
+	target.disable_3d=true
+	target.render_target_update_mode=SubViewport.UPDATE_ONCE
+	add_child(target)
+	var picture:=TextureRect.new()
+	picture.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+	picture.size=Vector2(target.size)
+	picture.texture=viewport.get_texture()
+	target.add_child(picture)
+	# Only this thumbnail crosses the GPU/CPU boundary, including on high-DPI Android.
+	await RenderingServer.frame_post_draw
+	if not is_instance_valid(target): return
+	if generation!=_freeze_id or (mode!="pause" and not overlay):
+		target.queue_free()
+		return
+	var capture:=target.get_texture().get_image()
+	target.queue_free()
 	if capture==null or capture.is_empty(): return
-	# One read on opening. Reduce immediately, twice with a box filter, and release the full image.
-	var extent := Vector2(capture.get_size())
-	var factor := minf(1.0,160.0/maxf(extent.x,extent.y))
-	var small := Vector2i((extent*factor).round()).max(Vector2i.ONE)
-	capture.resize(small.x,small.y,Image.INTERPOLATE_LANCZOS)
-	capture.resize(maxi(1,small.x/2),maxi(1,small.y/2),Image.INTERPOLATE_BILINEAR)
-	still = ImageTexture.create_from_image(capture)
-	_target_brightness = float(_sample_light(capture)>0.6)
+	capture.resize(maxi(1,capture.get_width()/2),maxi(1,capture.get_height()/2),Image.INTERPOLATE_BILINEAR)
+	still=ImageTexture.create_from_image(capture)
+	_target_brightness=float(_sample_light(capture)>0.6)
+	frozen_changed.emit(still)
+	queue_layout()
+
 
 func _refresh() -> void:
 	_queued = false
@@ -137,14 +164,16 @@ func _refresh() -> void:
 		var pipe := GlassSurface.FROSTED
 		if effective==2: pipe = GlassSurface.SOLID
 		elif mode=="play" and not overlay:
-			if capable and effective==0 and s.live_priority>0 and s.variant!=GlassSurface.CLEAR and live_count<3:
+			if capable and not _calibrating and effective==0 and s.live_priority>0 and s.variant!=GlassSurface.CLEAR and live_count<3:
 				pipe = GlassSurface.LIVE
 				live_count += 1
 		elif still!=null and s.menu_surface and frozen_count<4 and s.variant!=GlassSurface.CLEAR:
 			pipe = GlassSurface.FROZEN
 			frozen_count += 1
 		s.set_pipeline(pipe)
-		if pipe==GlassSurface.FROZEN: s.parameter(&"still",still)
+		if pipe==GlassSurface.FROZEN:
+			s.parameter(&"still",still)
+			s.parameter(&"still_transform",panorama_transform if mode=="menu" and orbit else Vector4(1,1,0,0))
 		else: s.parameter(&"still",null)
 		_apply(s)
 	copies = int(live_count>0)
@@ -181,11 +210,26 @@ func _apply(s: GlassSurface) -> void:
 	s.parameter(&"brightness",brightness if s.pipeline in [GlassSurface.LIVE, GlassSurface.FROZEN] or s.variant==GlassSurface.CLEAR else 1.0)
 	if s.live_priority>0: s.parameter(&"lag_pixels",_velocity*state.lag_seconds())
 
+func environment_light(daylight: float, outdoors: bool) -> void:
+	# The already-rendered daylight signal provides darkening without reading the scene on low tiers.
+	if copies==0 and mode=="play" and not overlay:
+		_target_brightness=1.0 if outdoors and daylight>0.6 else 0.0
+
+
+func menu_pan(yaw: float, span: float, tall: float, centre: float) -> void:
+	var transform:=Vector4(span,tall,yaw-span*0.5,centre-tall*0.5)
+	if panorama_transform.is_equal_approx(transform): return
+	panorama_transform=transform
+	for surface in _shown:
+		if surface.pipeline==GlassSurface.FROZEN: surface.parameter(&"still_transform",transform)
+
+
 func camera_motion(turn: Vector2) -> void:
 	_velocity = turn.limit_length(32.0)
 
 func _process(delta: float) -> void:
 	var start := Time.get_ticks_usec()
+	var previous_brightness:=brightness
 	state.step(delta,mode=="play" and not overlay)
 	brightness = move_toward(brightness,_target_brightness,delta/0.4)
 	_velocity = _velocity.move_toward(Vector2.ZERO,delta*200.0)
@@ -199,14 +243,19 @@ func _process(delta: float) -> void:
 			_probe_age=0.0
 			_brightness_probe.render_target_update_mode=SubViewport.UPDATE_ONCE
 			_read_light=true
-	if state.full:
-		for s in _shown: _apply(s)
+	var current:=PackedFloat32Array([state.fog,float(state.raining),state.breath,state.clean,float(state.locked),state.crack_left,brightness,_velocity.x,_velocity.y])
+	if state.full and current!=_weather_key:
+		_weather_key=current
+		for surface in _shown: _apply(surface)
+	elif not is_equal_approx(previous_brightness,brightness):
+		for surface in _shown:
+			if surface.variant==GlassSurface.CLEAR: surface.parameter(&"brightness",brightness)
 	_time_spent += Time.get_ticks_usec()-start
 	_sample_frames += 1
 	_sample_accum += delta
 	if _sample_accum>=0.5:
 		last_ms = float(_time_spent)/maxi(1,_sample_frames)/1000.0+gpu_ms
-		if live_count>0 and last_ms>budget_ms: _over_budget+=1
+		if mode=="play" and not overlay and not _calibrating and effective<2 and not _shown.is_empty() and last_ms>budget_ms: _over_budget+=1
 		else: _over_budget=0
 		if _over_budget>=3:
 			_automatic = mini(2,effective+1)
@@ -240,6 +289,8 @@ func _make_light_probe() -> void:
 func _benchmark() -> void:
 	# Isolate the cost of the copy and three HUD panes from the world's variable 3D time.
 	if not is_inside_tree() or not capable or live_count==0: return
+	_calibrating=true
+	_refresh()
 	var viewport := SubViewport.new()
 	viewport.size = get_window().size.max(Vector2i(2,2))
 	viewport.disable_3d=true
@@ -276,6 +327,7 @@ func _benchmark() -> void:
 			if i>=5: group.append(RenderingServer.viewport_get_measured_render_time_gpu(viewport.get_viewport_rid()))
 		group.sort()
 		samples.append(group[2])
-	viewport.queue_free()
-	if live_count>0:
-		gpu_ms=maxf(0.0,samples[1]-samples[0])
+	viewport.free()
+	_calibrating=false
+	if effective==0 and mode=="play": gpu_ms=maxf(0.0,samples[1]-samples[0])
+	queue_layout()

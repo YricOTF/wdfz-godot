@@ -34,11 +34,11 @@ func clear() -> void:
 
 func _draw() -> void:
 	var centre := size * 0.5
-	var radius := minf(size.x, size.y) * 0.46
+	var radius := minf(size.x, size.y) * 0.49
 	var knob := centre + _value * radius * 0.56
-	draw_circle(centre, radius, Color(UISkin.SHADE, 0.48), true, -1.0, true)
+	if _finger>=0: draw_circle(centre,radius-2,Color(UISkin.ACCENT,0.7),false,5.0,true)
 	draw_circle(centre, radius, Color(UISkin.ACCENT, 0.44), false, 1.5, true)
 	for direction: Vector2 in [Vector2.UP, Vector2.RIGHT, Vector2.DOWN, Vector2.LEFT]:
 		draw_line(centre + direction * radius * 0.83, centre + direction * radius * 0.95,
 			Color(UISkin.ACCENT, 0.6), 1.5, true)
-	draw_circle(knob, radius * 0.37, Color(UISkin.ACCENT, 0.66 if _finger >= 0 else 0.44), true, -1.0, true)
+	draw_circle(knob, radius * (72.0/164.0), Color(UISkin.ACCENT, 0.66 if _finger >= 0 else 0.44), true, -1.0, true)

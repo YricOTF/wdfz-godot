@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "digest": "1caa1e4f3409de50f3ad1143bdb72faca1a35234cf3aaccb02531b91f24cea7f",
+  "digest": "d76957e1c5628e7065a7c2206c14517c9b83814477c24416c41d168e8bf9933c",
   "files": {
     "assets/campus/architecture/courtyard_collision.tscn": "6ee93d9e1cc3a3181e225918af93939b1b0535de5f219f6efeaeeb5f662ac523",
     "assets/campus/archive.json": "542c7b9b76bac2a772366438dc137f9a9a9bce5b3d939ba0e900f1724dd63394",
@@ -65,7 +65,7 @@
     "game/app/cooperative_validation.gd": "089abbe6de05f5234db91b3b72f199493e49eebdaadb2282a7691fa92475d4d8",
     "game/app/debug_flow.gd": "2e1d08d04a81a3a5262ed27f23c9cd97348167113a2d9b01973f792b57e1b1fd",
     "game/app/entrance_exam_flow.gd": "02fd863b713eb4ea936acf50678aca3d467c71d5a09e4e9810564ae656d055dc",
-    "game/app/game_app.gd": "f18683068f376756fbf9f5f9618925a1be239abcc62b3f0df7f5dc42c3824270",
+    "game/app/game_app.gd": "0f5ec06b3cf87cf7a2d0958cbd4ec6600b2e1ea65c85b1c1da8c1f368e4daf4d",
     "game/app/inception_flow.gd": "8701b5c5eb77f0cec5ab5993057e3d4cd5bc4ff9af4d2dfb965b9556ba693a0e",
     "game/app/knife_flow.gd": "b6d97c7256ed90281aa4eb8b8cf27c86bac8c435e2e6cd4a76230d0e7ee64270",
     "game/app/lan_flow.gd": "b9b031b82205a93e82bd4286912a5a88faa74c4d6aeac601e441f895c64dd9b4",
@@ -77,7 +77,7 @@
     "game/core/domain/run_clock.gd": "98e023f013059705034e2582ffb2e0632776ffaae41e54f2241e7626f72f5da7",
     "game/core/domain/save_schema.gd": "addd6ae4aa15c8cc7a51d94a98e376d3636b107bd0d67555af14fcc494efee50",
     "game/core/input/key_bindings.gd": "aa20b7f4680ccf059498141cb42a5d89e783533a901a3b367d9d7d577958780a",
-    "game/core/input/touch_layout.gd": "2e36dde53451fc198ca1bb3bf7267b7943473ea0f81c010657a7b5a7022ae063",
+    "game/core/input/touch_layout.gd": "9afa542130e3d105ea64922a81547dd14afcd4292ede0e0c13be47dbeb6ea4c5",
     "game/core/modules/feature_module.gd": "0f9f029e00931e706ba3be730a8d774b83d6c91a7549645511ae0a56633c8e6f",
     "game/core/modules/module_host.gd": "854eb511897686b00300fdf3520d08933ae9bd0c2fc101959744a405524a2c8b",
     "game/core/session/cooperative_room.gd": "b0217fe1465f1750acc96284342c09dbf9460bfc9ed99afdf4eba5f1b4b51532",

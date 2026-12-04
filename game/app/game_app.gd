@@ -682,6 +682,7 @@ func _continue_with_loading() -> void:
 
 
 func start_new_game(difficulty: String = "easy", talent_id: String = "none", character_id: String = StudentCast.DEFAULT) -> bool:
+	ui.glass.state.reset_run()
 	var candidate := _make_session()
 	if candidate == null:
 		return false
@@ -2536,6 +2537,7 @@ func _patrol_precursor_step(delta: float, watcher: PatrolModule) -> void:
 	var d := dread()
 	if watcher == null or d == null or story().dead or get_tree().paused:
 		patrol_precursor.step(delta, INF, false)
+		ui.glass.state.patrol(0,false)
 		return
 	var blinks := int(watcher.pat["nightmare"]["blinks"])
 	if blinks != _precursor_blinks:
@@ -2549,6 +2551,7 @@ func _patrol_precursor_step(delta: float, watcher: PatrolModule) -> void:
 		if not heard: _await_blink_sound = false
 	var metres := float(metric["distance"]) * CampusGeometry.U2M if not metric.is_empty() else INF
 	var cue := patrol_precursor.step(delta, metres, heard)
+	ui.glass.state.patrol(patrol_precursor.tier,watcher.local_threat() and bool(watcher.pat.get("locked",false)))
 	if cue.is_empty() or (cue["id"] == "dread.steps" and watcher.nightmare_ability() == "quiet" and metres > PatrolPrecursor.FAR_M * 0.5):
 		return
 	_await_blink_sound = false
@@ -2565,6 +2568,7 @@ func _audio_step(delta: float, watcher: PatrolModule, day_rules: SchoolModule, r
 		return
 	var weird := anomaly()
 	var an_id := weird.active_id() if weird != null else ""
+	ui.glass.state.weather(session.world_id=="out" and an_id in ["rain","raindots"],weird!=null and weird.under_roof(),day_rules.day)
 	var near := 0.0
 	var patrol_pos: Variant = null
 	if watcher != null and watcher.figure_visible():
@@ -2582,6 +2586,7 @@ func _audio_step(delta: float, watcher: PatrolModule, day_rules: SchoolModule, r
 	var night := 0.0
 	if cw != null and cw.lighting != null:
 		night = 1.0 - float(cw.lighting.sun_at(day_rules.tsec / 60.0)["day"])
+	ui.glass.environment_light(1.0-night,scene=="out")
 	var behind := false
 	if patrol_pos is Vector3:
 		var to_p: Vector3 = (patrol_pos as Vector3) - player.scene_camera_transform().origin

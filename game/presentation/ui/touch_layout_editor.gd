@@ -43,6 +43,7 @@ func _ready() -> void:
 	add_child(_grid)
 	for id: String in TouchLayout.IDS:
 		var h := Panel.new()
+		GlassSurface.attach(h,GlassSurface.THIN,999.0)
 		h.name = id.capitalize() + "Handle"
 		var label := Label.new()
 		label.text = TouchLayout.LABELS[id]
@@ -132,11 +133,11 @@ func _resized() -> void:
 
 func _style(id: String, on: bool) -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color(.13, .2, .26, .82) if id != "stick" else Color(.8, .87, .9, .12)
+	style.bg_color = Color.TRANSPARENT
 	style.border_color = ACCENT if on else Color(.6, .74, .82, .8)
 	style.set_border_width_all(3 if on else 2)
 	var rect: Rect2 = _rects.get(id, Rect2(0, 0, 60, 60))
-	style.set_corner_radius_all(int(rect.size.x * .5) if id == "stick" else 12)
+	style.set_corner_radius_all(100)
 	return style
 
 
@@ -166,7 +167,7 @@ func _draw_grid() -> void:
 	if not snap_on:
 		return
 	var view := get_viewport_rect().size
-	var c := Color(.55, .7, .8, .07)
+	var c := Color(1,1,1,0.1)
 	for i in range(0, 41):
 		var x := view.x * i / 40.0
 		var y := view.y * i / 40.0

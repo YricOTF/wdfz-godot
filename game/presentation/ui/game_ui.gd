@@ -238,6 +238,8 @@ var _last_input_ms := 0
 
 
 func _input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion and _mode=="play": glass.camera_motion(event.relative)
+	if event is InputEventScreenDrag and _mode=="play": glass.camera_motion(event.relative)
 	if not event is InputEventJoypadMotion:
 		_last_input_ms = Time.get_ticks_msec()
 	if event is InputEventScreenTouch and event.pressed and not _touch_enabled:
@@ -251,6 +253,7 @@ func _process(delta: float) -> void:
 			_sound_caption.hide()
 			_sound_seconds = 0.0
 	tick_opening(delta)
+	if is_instance_valid(_status_glyph): _status_glyph.set_level(2 if glass.state.locked else _status_signal)
 	if _sense != null and _sense.visible:
 		_sense.tick(delta)
 	if _bolt_rect != null and _bolt_level > 0.0:
@@ -572,6 +575,11 @@ var interact_key := "E"          ## the first key bound to interact (KeyBindings
 ## The main menu's keyboard hint follows the key bindings.
 func set_keys_hint(text: String) -> void:
 	if is_instance_valid(menu_screen): menu_screen.set_keys_hint(text)
+var _status_glyph := HudGlyph.new()
+var _status_layout: BoxContainer
+var _status_signal := 0
+var _choice_arc: HudGlyph
+var _search_arc := HudGlyph.new()
 var _status_style: StyleBoxFlat
 var _status_card: PanelContainer
 var _hud_actions: HBoxContainer
@@ -593,6 +601,7 @@ func show_patrol_radar(offset: Variant = null) -> void:
 		_patrol_radar.offset_top = 78.0
 		_patrol_radar.offset_bottom = 196.0
 		hud.add_child(_patrol_radar)
+		GlassSurface.attach(_patrol_radar,GlassSurface.CLEAR,48.0)
 	_patrol_radar.track(offset)
 	_patrol_radar.show()
 
@@ -617,7 +626,8 @@ func _style_hud() -> void:
 	_status_card.add_child(row)
 	_status_art.reparent(row, false)
 	_status_art.custom_minimum_size = Vector2(24, 24)
-	var status := VBoxContainer.new()
+	var status := BoxContainer.new()
+	_status_layout=status
 	status.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	status.add_theme_constant_override("separation", 0)
 	row.add_child(status)
@@ -626,6 +636,18 @@ func _style_hud() -> void:
 	runtime.add_theme_font_size_override("font_size", 18)
 	runtime.add_theme_color_override("font_color", UISkin.INK)
 	_status_line.reparent(status, false)
+	status.move_child(_status_line,0)
+	var foot := Node2D.new()
+	_status_card.add_child(foot,false,Node.INTERNAL_MODE_BACK)
+	_stamina.reparent(foot,false)
+	_stamina.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+	_stamina.custom_minimum_size=Vector2(0,3)
+	_stamina.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	foot.add_child(_status_glyph)
+	_status_card.resized.connect(_fit_status_glass)
+	get_viewport().size_changed.connect(_fit_status_glass)
+	GlassSurface.attach(_status_card).live_priority=40
+	_fit_status_glass()
 	var spacer := Control.new()
 	spacer.name = "TopSpacer"
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -660,6 +682,16 @@ func _style_hud() -> void:
 	prompt.grow_vertical = Control.GROW_DIRECTION_BOTH
 	prompt.add_theme_constant_override("shadow_outline_size", 0)
 	prompt.visible = false
+	var pills:=GlassGroup.new()
+	hud.add_child(pills)
+	hud.move_child(pills,0)
+	pills.bind(prompt,_hot_icons)
+	GlassSurface.attach(_guidance)
+	GlassSurface.attach(%PauseButton,GlassSurface.THIN,24.0)
+	%PauseButton.custom_minimum_size.y=48
+	_fit_toast()
+	GlassSurface.attach(%Toast,GlassSurface.THIN,18.0).live_priority=24
+	GlassSurface.attach(choice_panel,GlassSurface.THICK,18.0)
 	var cross := hud.get_node("Crosshair") as Label
 	cross.text = "·"
 	cross.add_theme_font_size_override("font_size", 26)
@@ -667,6 +699,13 @@ func _style_hud() -> void:
 	cross.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.6))
 	cross.add_theme_constant_override("outline_size", 3)
 
+
+func _fit_status_glass() -> void:
+	_status_layout.vertical=get_viewport().get_visible_rect().size.x<900
+	_status_layout.add_theme_constant_override("separation",0 if _status_layout.vertical else 12)
+	_status_glyph.size=Vector2(8,_status_card.size.y)
+	_stamina.position=Vector2(8,maxf(1,_status_card.size.y-3))
+	_stamina.size=Vector2(maxf(4,_status_card.size.x-16),3)
 
 func add_hud_action(button: Button) -> void:
 	_hud_actions.add_child(button)
@@ -741,6 +780,8 @@ func show_status(place: String, period: String, state: String, clock: String) ->
 	_status_line.visible = true
 	_status_line.text = "%s  ·  %s" % [place, period]
 	_status_art.texture = UIArt.nav("inspect" if period.contains("检查") else ("exam" if state == "exam" else ("warning" if state == "warn" else "notes")))
+	_status_signal=2 if state=="exam" else (1 if state=="warn" else 0)
+	_status_glyph.set_level(2 if glass.state.locked else _status_signal)
 	var color := UISkin.WARM if state == "warn" else (UISkin.DANGER if state == "exam" else UISkin.MUTED)
 	if _status_line.get_theme_color("font_color") != color:
 		_status_line.add_theme_color_override("font_color", color)
@@ -905,6 +946,11 @@ func _build_bag() -> void:
 	_search_ring.max_value = 1.0
 	_search_ring.visible = false
 	hud.add_child(_search_ring)
+	_search_ring.self_modulate.a=0.0
+	_search_arc.kind=HudGlyph.RING
+	_search_arc.size=Vector2(26,26)
+	_search_arc.position=Vector2(32,-8)
+	_search_ring.add_child(_search_arc)
 	# The text line stays as a hidden record of the slots; the cards below carry key, picture and name.
 	_hot_label = Label.new()
 	_hot_label.name = "HotSlots"
@@ -915,19 +961,21 @@ func _build_bag() -> void:
 	hud.add_child(_hot_label)
 	_hot_icons = HBoxContainer.new()
 	_hot_icons.name = "HotItemArt"
-	_hot_icons.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
-	_hot_icons.offset_left = 20
+	_hot_icons.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	_hot_icons.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_hot_icons.offset_left = -20
+	_hot_icons.offset_right = -20
 	_hot_icons.offset_top = -98
 	_hot_icons.offset_bottom = -20
 	_hot_icons.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	_hot_icons.add_theme_constant_override("separation", 8)
+	_hot_icons.add_theme_constant_override("separation", 2)
 	_hot_icons.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud.add_child(_hot_icons)
 	for i in 2:
 		var slot := PanelContainer.new()
 		slot.name = "HotSlot%d" % (i + 1)
 		slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var style := _slot_style(Color(0.03, 0.05, 0.06, 0.66), Color(0.92, 0.9, 0.85, 0.18), 1)
+		var style := _slot_style(Color(0.16,0.18,0.18,0.12),Color(0.92,0.9,0.85,0.14),1)
 		style.set_content_margin_all(6)
 		slot.add_theme_stylebox_override("panel", style)
 		_hot_icons.add_child(slot)
@@ -1069,6 +1117,7 @@ func _slot_size() -> float:
 
 ## One entry per occupied slot, with its quantity and optional hotkey.
 func show_bag(entries: Array, capacity: int = -1) -> void:
+	glass.set_overlay(true)
 	var next_capacity := capacity if capacity > 0 else _bag_capacity
 	if bag_open() and entries == _bag_entries and next_capacity == _bag_capacity: return
 	if not _bag_pending_drop.is_empty():
@@ -1257,6 +1306,7 @@ func show_bag_notice(text: String) -> void:
 
 
 func hide_bag() -> void:
+	glass.set_overlay(false)
 	_cancel_drop()
 	bag_panel.visible = false
 	_refresh_play_controls()
@@ -1276,6 +1326,7 @@ func bag_open() -> bool:
 func show_search(progress: float) -> void:
 	_search_ring.visible = progress > 0.0
 	_search_ring.value = progress
+	_search_arc.progress(clampf(progress,0.0,1.0))
 
 
 ## The two hot slots: key cap, the item's picture and its name (empty slots say so).
@@ -1292,9 +1343,8 @@ func show_hot(text: String, ids: Array = [], names: Array = []) -> void:
 			name_label.text = shown
 			name_label.add_theme_color_override("font_color", UISkin.INK if id != "" else UISkin.MUTED)
 		(_hot_icons.get_child(i) as Control).modulate.a = 1.0 if id != "" else 0.6
-		var button := _touch_buttons.get("hot%d" % (i + 1)) as Button
-		if button != null and button.icon != texture:
-			button.icon = texture
+		var button := _touch_buttons.get("hot%d" % (i + 1)) as TouchActionButton
+		if button!=null: button.set_art(texture)
 
 
 ## Death: a dark red fade while the (not yet ported) death scene would play, then the record
@@ -1828,6 +1878,9 @@ func cut_caption(text: String) -> void:
 		_cut_caption.add_theme_constant_override("outline_size", 6)
 		_cut_caption.process_mode = Node.PROCESS_MODE_ALWAYS
 		$Root.add_child(_cut_caption)
+		GlassSurface.attach(_cut_caption).visible=subtitle_mode==2
+		_cut_caption.add_theme_color_override("font_outline_color",UISkin.SHADE)
+		_cut_caption.add_theme_constant_override("outline_size",3)
 	_cut_caption.text = text
 	_cut_caption.visible = not text.is_empty()
 
@@ -1919,12 +1972,15 @@ func scene_post() -> ScenePost:
 
 
 func show_sensory(v: Dictionary, blink: float, t: float) -> void:
+	glass.state.uneasy = float(v.get("tunnel",0.0))>0.01 or float(v.get("warp",0.0))>0.01
 	scene_post().sensory(v,blink,t)
+	glass.state.clean=scene_post().normal()
 
 
 func set_normal_world(value: float) -> void:
 	var post := scene_post()
 	post.world_normal = clampf(value,0.0,1.0)
+	glass.state.clean = post.normal()
 	post.parameter("normal",post.normal())
 
 
@@ -2010,9 +2066,13 @@ func _build_touch_tools() -> void:
 				"Hot2": hot_requested.emit(1)
 			)
 		touch_controls.add_child(b)
+		b.style_glass()
 		_touch_buttons[spec[2]] = b
 	%TouchInteract.theme_type_variation = "TouchButton"
 	%TouchSprint.theme_type_variation = "TouchButton"
+	%TouchInteract.style_glass()
+	%TouchSprint.style_glass()
+	GlassSurface.attach(stick,GlassSurface.CLEAR,999.0)
 	%TouchInteract.focus_mode = Control.FOCUS_NONE
 	%TouchSprint.focus_mode = Control.FOCUS_NONE
 	look_pad.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -2052,10 +2112,10 @@ func _refit_touch() -> void:
 		c.position = rects[id].position
 		c.size = rects[id].size
 		c.modulate.a = alpha
-	UIArt.compact_button(_touch_buttons["manual"], UIArt.nav("notes"))
-	UIArt.compact_button(_touch_buttons["torch"], UIArt.item("torch"))
-	UIArt.compact_button(%TouchInteract, UIArt.nav(_prompt_art))
-	UIArt.compact_button(%TouchSprint, UIArt.nav("sprint"))
+	_touch_buttons["manual"].set_art(UIArt.nav("notes"))
+	_touch_buttons["torch"].set_art(UIArt.item("torch"))
+	%TouchInteract.set_art(UIArt.nav(_prompt_art))
+	%TouchSprint.set_art(UIArt.nav("sprint"))
 	_hot_icons.visible = not _touch_enabled
 
 
@@ -2301,6 +2361,10 @@ func _close_map() -> void:
 	if not is_instance_valid(map_panel) or not map_panel.visible: return
 	map_panel.hide()
 	documents_closed.emit()
+
+
+func crack_glass() -> void:
+	glass.state.crack_left = 0.15 if not glass.state.reduced else 0.0
 
 
 func sensory_on() -> bool:
@@ -2549,10 +2613,16 @@ var _choice_timer_label: Label
 func show_choice_timer(seconds: float) -> void:
 	if _choice_timer_label == null:
 		_choice_timer_label = Label.new()
-		_choice_timer_label.modulate = Color(0.85, 0.8, 0.6)
+		_choice_timer_label.add_theme_color_override("font_color",UISkin.INK)
+		_choice_arc=HudGlyph.new()
+		_choice_arc.kind=HudGlyph.TIMER
+		_choice_arc.size=Vector2(22,22)
+		_choice_timer_label.add_child(_choice_arc)
 		_choice_timer_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		_choice_text.get_parent().add_child(_choice_timer_label)
 	_choice_timer_label.visible = seconds > 0.0
+	_choice_arc.set_level(int(seconds<=3.0))
+	_choice_arc.progress(clampf(seconds/10.0,0.0,1.0))
 	_choice_timer_label.text = "剩余 %d 秒 · 超时随机选择" % int(ceil(seconds))
 
 
@@ -2899,11 +2969,14 @@ func show_sprint_available(value: bool) -> void:
 
 
 func _update_sprint_label() -> void:
+	%TouchSprint.exhausted=not _sprint_available
+	%TouchSprint.queue_redraw()
 	%TouchSprint.text = "奔跑：关" if not %TouchSprint.button_pressed else ("奔跑：开" if _sprint_available else "暂不能跑")
 	UIArt.compact_button(%TouchSprint, UIArt.nav("sprint"))
 
 
 func set_mode(mode: String) -> void:
+	glass.set_mode(mode)
 	var changed := _mode != mode
 	if changed:
 		show_notice("")
@@ -3006,10 +3079,12 @@ func _fit_toast() -> void:
 	var toast := %Toast as Label
 	if toast.theme_type_variation != "HudPill":
 		toast.theme_type_variation = "HudPill"
-		toast.anchor_left = 0.5
-		toast.anchor_right = 0.5
-		toast.anchor_top = 0.26
-		toast.anchor_bottom = 0.26
+		toast.anchor_left = 0.0
+		toast.anchor_right = 0.0
+		toast.anchor_top = 1.0
+		toast.anchor_bottom = 1.0
+		toast.max_lines_visible = 3
+		toast.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		toast.grow_horizontal = Control.GROW_DIRECTION_BOTH
 		toast.grow_vertical = Control.GROW_DIRECTION_END
 		toast.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -3030,17 +3105,20 @@ func _fit_toast() -> void:
 	for line: String in toast.text.split("\n"):
 		width = maxf(width, font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x)
 	width = minf(ceilf(width + margins + 2.0), screen.x * 0.62)
-	var center := screen.x * 0.5
-	var left := center - width * 0.5
-	if _guidance.is_visible_in_tree() and _guidance.get_rect().end.y > screen.y * toast.anchor_top:
+	var center := 0.0
+	var left := 20.0
+	if _guidance.is_visible_in_tree() and _guidance.get_rect().end.y > screen.y-88:
 		left = maxf(left, _guidance.get_rect().end.x + 8.0)
 		width = minf(width, screen.x - left - 20.0)
 	# An autowrapped label has almost no minimum width of its own: pin the width, the height follows the text.
 	toast.custom_minimum_size = Vector2(width, 0.0)
 	toast.offset_left = left - center
 	toast.offset_right = left + width - center
-	toast.offset_top = 0.0
-	toast.offset_bottom = 0.0
+	var bottom:=20.0
+	if _touch_enabled and stick.is_visible_in_tree(): bottom=maxf(bottom,screen.y-stick.position.y+8.0)
+	var lines:=clampi(toast.get_line_count(),1,3)
+	toast.offset_bottom=-bottom
+	toast.offset_top=-bottom-lines*toast.get_line_height()-16.0
 
 
 func toast_text() -> String:
@@ -3051,8 +3129,8 @@ var _prompt_art := "interact"
 
 
 func show_prompt(text: String, reading: bool = false) -> void:
-	_prompt_art = "stand" if text.contains("站起") or text.contains("起身") else ("sit" if text.contains("坐下") or text.contains("落座") else ("hiding" if text.contains("躲") else "interact"))
-	UIArt.compact_button(%TouchInteract, UIArt.nav(_prompt_art))
+	_prompt_art = "stand" if text.contains("站起") or text.contains("起身") else ("sit" if text.contains("坐下") or text.contains("落座") else ("hiding" if text.contains("躲") else ("door" if text.contains("门") else ("inspect" if text.contains("查看") or text.contains("观察") else "interact"))))
+	%TouchInteract.set_art(UIArt.nav(_prompt_art))
 	var anchor := 0.83 if reading else 0.60
 	%Prompt.anchor_top = anchor
 	%Prompt.anchor_bottom = anchor
