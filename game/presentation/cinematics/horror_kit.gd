@@ -56,6 +56,7 @@ uniform float shininess = 20.0;
 uniform float glow = 0.0;
 uniform float pores = 1.0;
 uniform float smudge = 1.0;
+uniform float fissure_amount = 0.0;
 uniform float cut_y = 1e6;
 uniform float ambient_lift = 0.0;
 uniform vec3 vein_stretch = vec3(1.0, 1.0, .22);
@@ -83,10 +84,14 @@ void fragment() {
 	// Baked shade is perceptual (like an sRGB value), so darken in linear light by its square-ish.
 	float shade = pow(mix(1.0, COLOR.r, vertex_shade), 2.2);
 	vec3 skin = mix(base_color, vein_color, clamp(vein + blot * mottle, 0.0, 1.0));
-	skin *= (1.0 - pore) * (1.0 - smear);
+	vec3 scales = obj * vec3(128.0, 97.0, 140.0);
+	float broken = abs(noise(scales + 1.7 * noise(scales * .43)) - .50);
+	float branches = abs(noise(scales * 2.5 + 3.1) - .51);
+	float cracks = (1.0-smoothstep(.012, .057, broken) + .44*(1.0-smoothstep(.008,.038,branches))) * smoothstep(.27,.73,noise(scales*.21)) * fissure_amount;
+	skin *= (1.0 - pore) * (1.0 - smear) * (1.0 - .69 * clamp(cracks,0.,1.));
 	ALBEDO = mix(deep_color * clamp(shade * 4.0, 0.0, 1.0), skin, shade);
-	ROUGHNESS = .9;
-	SPECULAR = .1;
+	ROUGHNESS = .9 - .30*clamp(cracks,0.,1.);
+	SPECULAR = .12 + .19*clamp(cracks,0.,1.);
 	float fres = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), rim_power);
 	EMISSION = rim_color * fres * rim_emit * shade + ALBEDO * (glow + ambient_lift);
 }
@@ -142,6 +147,7 @@ static func skin(tone: Variant = "wax", glow: float = 0.0, vertex_shade: bool = 
 		params = TONES.get(String(tone), TONES["wax"])
 	var m := _material(params)
 	m.set_shader_parameter("glow", glow)
+	m.set_shader_parameter("fissure_amount", .95 if tone is Color or str(tone) in ["wax", "shadow"] else 0.)
 	m.set_shader_parameter("vertex_shade", 1.0 if vertex_shade else 0.0)
 	_materials[key] = m
 	return m
@@ -253,7 +259,40 @@ static func hand(opts: Dictionary = {}) -> Node3D:
 	thumb_base.rotation = Vector3(.22, -.5 * side, -.7 * side)
 	wrist.add_child(thumb_base)
 	var thumb := _chain(thumb_base, [THUMB_LEN[0], THUMB_LEN[1] * long, THUMB_LEN[2] * (1.0 + (long - 1.0) * .6)], .0128 * flesh, thin, q, mat, nail)
-	root.set_meta("horror_hand", {"fingers": fingers, "thumb": thumb, "wrist": wrist, "side": side})
+	var controls := {"fingers": fingers, "thumb": thumb, "wrist": wrist, "side": side}
+	root.set_meta("horror_hand", controls)
+	var packed := CampusData.actor_scene(OtherworldFigure.DIRECTORY % "hand")
+	if packed != null:
+		var anatomical := packed.instantiate() as Node3D
+		var rig := anatomical.find_child("Skeleton3D",true,false) as Skeleton3D
+		if rig != null:
+			# Fading extensions in the unusually long-arm scares continue behind the real wrist.
+			for part: MeshInstance3D in root.find_children("*","MeshInstance3D",true,false):
+				if part.name == &"Forearm" and float(opts.get("arm",.26)) > .205:
+					part.position.z = .105
+				else: part.hide()
+			anatomical.scale.x = side
+			root.add_child(anatomical)
+			for part: MeshInstance3D in anatomical.find_children("*","MeshInstance3D",true,false):
+				part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				part.set_meta(&"reference_finish", true)
+				if is_dark(tone):
+					for i in part.mesh.get_surface_count():
+						var base := part.mesh.surface_get_material(i) as BaseMaterial3D
+						if base != null:
+							var shade := base.duplicate() as BaseMaterial3D
+							shade.albedo_color = Color("494b4a")
+							part.set_surface_override_material(i,shade)
+			controls["surface_rig"] = rig
+			var digits: Array = []
+			for finger in 5:
+				var bones: Array[int] = []
+				for phalanx in 3:
+					if extra and finger > 0 and phalanx == 2: bones.append(rig.find_bone("Digit%d_Fold" % (finger+1)))
+					bones.append(rig.find_bone("Digit%d_%d" % [finger + 1,phalanx + 1]))
+				digits.append(bones)
+			controls["digit_bones"] = digits
+		else: anatomical.free()
 	pose_hand(root, .15, .2)
 	return root
 
@@ -289,6 +328,15 @@ static func pose_hand(hand_node: Node3D, curl: float, spread: float, per_finger:
 			var a: float = float(angles[0 if j == 0 else (2 if j == chain.size() - 1 else 1)])
 			if entry is Array and j < (entry as Array).size(): a = float(entry[j])
 			(chain[j] as Node3D).rotation = Vector3(-a, yaw if j == 0 else 0.0, 0)
+			if rig.has("surface_rig"):
+				var joint_id: int = rig.digit_bones[f][j]
+				if joint_id >= 0:
+					var rotation := Quaternion.from_euler(Vector3(-a, yaw * side if j == 0 else 0., 0))
+					(rig.surface_rig as Skeleton3D).set_bone_pose_rotation(joint_id,rotation)
+	if rig.has("surface_rig"):
+		var surface := rig.surface_rig as Skeleton3D
+		var palm := surface.find_bone("Palm")
+		if palm >= 0: surface.set_bone_pose_rotation(palm,Quaternion.from_euler(Vector3(-wrist.x,wrist.y,0)))
 
 
 static func _part(parent: Node3D, name: String, shape: Mesh, mat: Material) -> MeshInstance3D:
@@ -547,6 +595,48 @@ static func _forearm(length: float, flesh: float, side: float, q: int, fade: Vec
 ## socket (.3..1: eye socket depth, 1 default), skew (0..1: the left eye sits higher, further out and smaller), neck (length of a neck below, m),
 ## hair (false: short black hair over the crown, back and sides), tone, glow, quality.
 static func head(opts: Dictionary = {}) -> Node3D:
+	var mouth := String(opts.get("mouth", "closed"))
+	var variant := "mouthless" if mouth == "none" else "wide" if mouth == "wide" else "offset"
+	var packed := CampusData.actor_scene(OtherworldFigure.DIRECTORY % variant)
+	if packed == null: return _fallback_head(opts)
+	var model := packed.instantiate() as Node3D
+	var skel := model.find_child("Skeleton3D", true, false) as Skeleton3D
+	if skel == null:
+		model.free()
+		return _fallback_head(opts)
+	model.name = "HorrorHead"
+	skel.name = "Skull"
+	var dark := is_dark(opts.get("tone", "wax"))
+	var hollow: bool = opts.get("eyes", "dull") == "hollow" or dark
+	for part: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+		OtherworldFigure.finish(part)
+		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if part.name == &"Face": part.set_meta(&"reference_finish", true)
+		if part.name in [&"EyeL", &"EyeR"]:
+			if hollow: part.free()
+			elif part.name == &"EyeL": part.position.y += .0065 * clampf(float(opts.get("skew",0.)),0.,1.)
+		elif part.name == &"Bodice":
+			part.visible = bool(opts.get("bust",false))
+			part.set_meta(&"reference_finish",true)
+		elif part.name == &"Hair" and opts.has("hair") and not bool(opts.hair):
+			part.visible = false
+		elif dark and part.name == &"Face":
+			for i in part.mesh.get_surface_count():
+				var base := part.mesh.surface_get_material(i) as BaseMaterial3D
+				if base != null:
+					var soot := base.duplicate() as BaseMaterial3D
+					soot.albedo_color = Color("494a48")
+					part.set_surface_override_material(i, soot)
+	var neck := float(opts.get("neck", 0.0))
+	if neck > 0:
+		var lower := _part(skel, "Neck", _neck(neck, tier(opts.get("quality",-1))), _face_skin(opts.get("tone","wax"), float(opts.get("glow",0.))))
+		lower.position = Vector3(0,-.06,.03)
+	model.set_meta("horror_head", {"skeleton":skel, "max":0. if mouth == "none" else .62 if mouth == "wide" else .4, "mouth":mouth})
+	pose_head(model,float(opts.get("open",0.)))
+	return model
+
+
+static func _fallback_head(opts: Dictionary) -> Node3D:
 	var q := tier(opts.get("quality", -1))
 	var mouth := String(opts.get("mouth", "closed"))
 	var skew := clampf(float(opts.get("skew", 0.0)), 0.0, 1.0)
@@ -591,6 +681,10 @@ static func head(opts: Dictionary = {}) -> Node3D:
 ## Open the jaw, 0 shut .. 1 as far as it goes (pure: sets the pose from scratch).
 static func pose_head(head_node: Node3D, open: float) -> void:
 	var rig: Dictionary = head_node.get_meta("horror_head")
+	if rig.has("visage"):
+		var visage: MeshInstance3D = rig.visage
+		if visage.get_blend_shape_count() > 0: visage.set_blend_shape_value(0, clampf(open, 0., 1.))
+		return
 	var skel: Skeleton3D = rig["skeleton"]
 	skel.set_bone_pose_rotation(1, Quaternion(Vector3.RIGHT, -clampf(open, 0.0, 1.0) * float(rig["max"])))
 
@@ -811,8 +905,15 @@ static func bust(opts: Dictionary = {}) -> Node3D:
 	root.name = "HorrorBust"
 	var hopts := opts.duplicate()
 	hopts.erase("neck")
+	hopts["bust"] = true
 	var hd := head(hopts)
 	root.add_child(hd)
+	var neckline := hd.find_child("Bodice",true,false) as MeshInstance3D
+	if neckline != null:
+		neckline.owner = null
+		neckline.reparent(root,false)
+		root.set_meta("horror_bust", {"head":hd,"torso":neckline})
+		return root
 	var neck := _part(root, "BustNeck", _neck(float(opts.get("neck", .1)), q, 1.35), _face_skin(opts.get("tone", "wax"), float(opts.get("glow", 0.0))))
 	neck.position = Vector3(0, -.065, .025)
 	var body := float(opts.get("body", .35))

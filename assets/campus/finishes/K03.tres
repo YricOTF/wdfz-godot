@@ -1,0 +1,15 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/campus/finishes/maps/K03.png" id="1"]
+
+[resource]
+resource_name = "WDFZ_REF_K03"
+albedo_texture = ExtResource("1")
+roughness = 0.36
+metallic = 0.72
+texture_filter = 3
+metadata/reference_orm = true
+metadata/reference_id = "K03"
+metadata/reference_name = "电池金属壳和标签膜"
+metadata/reference_span_m = 0.09
+metadata/reference_relief_mm = 0.22

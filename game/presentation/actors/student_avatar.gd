@@ -8,6 +8,7 @@ var skeleton: Skeleton3D
 var clip := ""
 var _goal := ""
 var _model: Node3D
+var _reading_book: Node3D
 var _props := {}
 var _bones := {}
 var _upper_tracks := {}
@@ -18,6 +19,10 @@ var _upper_time := 0.0
 func dress(id: String) -> void:
 	id = StudentCast.resolve(id)
 	_load_actor(id, float(StudentCast.PEOPLE[id]["height"]))
+
+
+func dress_classmate(seat: int) -> void:
+	_load_actor("class_boy" if seat % 2 == 0 else "class_girl", .96 + .016 * float(seat * 7 % 6))
 
 
 func dress_teacher() -> void:
@@ -34,6 +39,7 @@ func _load_actor(id: String, height: float) -> void:
 	_upper_tracks.clear()
 	_upper_action = ""
 	character = id
+	_reading_book = null
 	animation = null
 	skeleton = null
 	var scene := CampusData.actor_scene("res://assets/characters/%s.glb" % id)
@@ -41,6 +47,9 @@ func _load_actor(id: String, height: float) -> void:
 	if _model == null: return
 	for part: MeshInstance3D in _model.find_children("*", "MeshInstance3D", true, false):
 		RenderMaterials.apply_character_palette(part.mesh)
+	if id == "teacher":
+		_reading_book = _model.find_child("ReadingBook", true, false) as Node3D
+		if _reading_book != null: _reading_book.hide()
 	add_child(_model)
 	_model.scale = Vector3.ONE * height
 	animation = _model.get_node_or_null("AnimationPlayer")
@@ -67,6 +76,7 @@ static func locomotion(local_motion: Vector3, moving: bool, running: bool, turni
 
 func advance(action: String, dt: float, pace: float = 1.0, gear: int = 0, pitch: float = 0.0, upper_action: String = "", head_yaw: float = 0.0) -> void:
 	if animation == null: return
+	if _reading_book != null: _reading_book.visible = action == "read"
 	if action == "idle" and gear & 1: action = "torch"
 	if action != _goal:
 		var next := action

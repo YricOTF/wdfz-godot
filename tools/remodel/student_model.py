@@ -13,6 +13,11 @@ import numpy as np
 from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageOps
 
 from student_gear import add_gear
+from student_complexion import complexion
+from student_groom import Groom, frayed_cuffs
+from student_portrait import fit_portrait
+from student_blender import sculpt
+from student_eyes import eye_apertures, iris_material, opaque_eyes
 from student_rig import SKIRT_WAIST, fit_skirt, fit_student_rig, pattern_coordinates, shape_build
 from student_uniforms import paint_uniform, school_collar
 
@@ -23,6 +28,7 @@ TARGET_URL = ('https://raw.githubusercontent.com/makehumancommunity/makehuman/'
               'a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data/targets/macrodetails/')
 TARGET_HASH = {
     'male-child': 'c1b56e9cc549cd7c463f407557d7adceaa217b528c600d34c19df98bc3d6472e',
+    'male-old': '36dc5a3a135ded33885e814806b0e3668ca5bf44bddcebdee48ae75ae68bc3d3',
     'male-young': 'ed2e8c191cb6b87b4a2d97c80486acb2604fa549316c7aa2a738a5d5a14334dc',
     'female-child': 'a4fffea45a475a24a0a7332dac28a07dfd60a9af9eb50b61ed5abd1178197f75',
     'female-young': '095fe79694fa19e1fe98d93009ec116199bd524e081c640351a10eccf2cca1eb',
@@ -33,8 +39,6 @@ TARGET_HASH = {
 class Features:
     shape: str
     age: float
-    hair: str
-    brows: str
     complexion: tuple
     jaw: float
     cheek: float
@@ -43,10 +47,13 @@ class Features:
 
 
 FEATURES = {
-    'lin': Features('male', 16.0, 'short02', 'eyebrow001', (.97, .94, .93), .014, .10, .012, .971),
-    'qiao': Features('female', 17.0, 'ponytail01', 'eyebrow003', (.91, .82, .77), .027, .12, -.018, .979),
-    'shen': Features('male', 17.0, 'short01', 'eyebrow012', (.96, .93, .89), .041, .045, .031, .990),
-    'xu': Features('female', 16.0, 'bob02', 'eyebrow005', (1., .98, .96), -.041, .095, -.035, .972),
+    'class_boy': Features('male', 16.5, (.75, .70, .70), .012, .050, .023, .986),
+    'class_girl': Features('female', 16.5, (.79, .74, .74), -.006, .078, -.012, .980),
+    'teacher': Features('male', 44.0, (.92, .88, .84), .018, .032, .042, 1.0),
+    'lin': Features('male', 16.0, (.92, .85, .82), .014, .10, .012, .971),
+    'qiao': Features('female', 17.0, (.91, .82, .77), .027, .12, -.018, .979),
+    'shen': Features('male', 17.0, (.92, .87, .83), .041, .045, .031, .990),
+    'xu': Features('female', 16.0, (.96, .90, .87), -.041, .095, -.035, .972),
 }
 
 
@@ -198,7 +205,9 @@ def embed_image(glb, name, image, lossless):
     images = glb.doc.setdefault('images', [])
     textures = glb.doc.setdefault('textures', [])
     images.append({'name': name, 'bufferView': view, 'mimeType': mime})
-    textures.append({'source': len(images) - 1})
+    if 'samplers' not in glb.doc:
+        glb.doc['samplers'] = [{'magFilter':9729, 'minFilter':9987, 'wrapS':10497, 'wrapT':10497}]
+    textures.append({'source': len(images) - 1, 'sampler':0})
     return len(textures) - 1
 
 
@@ -256,11 +265,26 @@ FACIAL_TARGETS = {
     'mouth/mouth-upperlip-volume-decr': ('20b285d94ecb62cf605907d65659ab11ff760dbb938ba9ae7fc13429b1e3ba16',
                                          dict(lin=.19, shen=.25, qiao=.09, xu=.05)),
     'expression/units/asian/mouth-compression': ('b7abd0826708d7e4344559583edd0fc80e098b08b91f3e6d67d83b1eed20ccbe',
-                                                 dict(lin=.17, shen=.22, qiao=.14, xu=.16)),
+                                                 dict(lin=.38, shen=.35, qiao=.32, xu=.29)),
     'mouth/mouth-angles-up': ('8ddc2f53f4264742f4e10ddafd128e059e09c6a4268a2722e9495bad0f274898',
-                              dict(lin=.10, shen=.02, qiao=.32, xu=.14)),
+                              dict(lin=.10, shen=.02, qiao=.16, xu=.14)),
 }
-WARDROBE = {'lin': ('male_casualsuit02', 'shoes02'), 'qiao': ('female_casualsuit01', 'shoes05'),
+CLASSROOM_EXPRESSION = {
+    'eye-left-slit': ('95fdd2d24f2a1b2a2d3c9fdaed6e64f5653bc829301b17749739771ca48edfc8', 0.37, 0.31),
+    'eye-right-slit': ('2fbcf811893a44cff66ef7139441d48ac0cfc5896c62e562083862be49c8bfc7', 0.25, 0.42),
+    'eyebrows-left-down': ('89999e77f486dda420fde6d67ca7e32e885d80e816111e776ff292efe41b209d', 0.73, 0.64),
+    'eyebrows-right-down': ('86f0d1440944fa4754d24c128f7d105f6a93dbd6ce9204be972bcb2ad5be4cec', 0.62, 0.71),
+    'mouth-open': ('2222072e34027f7bc05e53548878832b041cb9b749062e369468d6946e68a32b', .12, .115),
+    'mouth-upward-retraction': ('aaaed4ee0c13401352b4b6dc8d0bccb61bfda0996ed2718a456a0c32e5f32d0a', 0.27, 0.24),
+    'mouth-part-later': ('e376a90552d7112a536a7e0804909747393c9fe0df8d2d24aaeeab02e626abc9', 0.23, -0.15),
+    'nose-left-elevation': ('5a63b622bfb21bd0cf530f64a66eb8ebfe01e81e1edbfc706161ca8472b3656e', 0.58, 0.2),
+    'nose-right-elevation': ('4ebad1433573bc5b9577dc5808537752e93c68e59f4422472b2e753b53a260f0', 0.22, 0.65),
+}
+
+
+WARDROBE = {'class_boy': ('male_casualsuit02', 'shoes04'),
+            'class_girl': ('male_casualsuit02', 'shoes04'), 'teacher': ('male_elegantsuit01', 'shoes03'),
+            'lin': ('male_casualsuit02', 'shoes02'), 'qiao': ('female_casualsuit01', 'shoes05'),
             'shen': ('male_casualsuit02', 'shoes04'), 'xu': ('male_casualsuit02', 'shoes01')}
 
 
@@ -287,7 +311,7 @@ def rig_bone(source):
 
 
 class StudentModel:
-    def __init__(self, sources, role, mesh, cache):
+    def __init__(self, sources, role, mesh, cache, editable=False):
         self.sources = sources
         self.role = role
         self.mesh = mesh
@@ -296,9 +320,14 @@ class StudentModel:
         # anatomy at the student's age before fitting eyes, skin, hair, clothes and their bindings.
         child = sources.shapes[self.look.shape + '-child']
         young = sources.shapes[self.look.shape + '-young']
-        self.body = child + (young - child) * ((self.look.age - 10) / 15)
+        if role == 'teacher':
+            old = sources.shapes['male-old']
+            self.body = young + (old-young) * ((self.look.age-25) / 45)
+        else:
+            self.body = child + (young - child) * ((self.look.age - 10) / 15)
         for target, (digest, strengths) in FACIAL_TARGETS.items():
-            strength = strengths[role]
+            identity = {'class_boy': 'lin', 'class_girl': 'qiao'}.get(role, role)
+            strength = strengths.get(identity, 0)
             if strength:
                 name = target + '.target'
                 url = TARGET_URL.rsplit('macrodetails/', 1)[0] + name
@@ -309,14 +338,85 @@ class StudentModel:
         y -= eyes[1]
         jaw = np.exp(-((y + .77) / .38) ** 2)
         cheek = np.exp(-((y + .25) / .30) ** 2 - ((abs(x) - .45) / .31) ** 2)
-        self.body[:, 0] *= 1 + self.look.jaw * jaw + self.look.cheek * cheek
-        self.body[:, 2] += self.look.cheek * .67 * cheek * np.clip((z - eyes[2] + .14) * 4, 0, 1)
+        self.body[:, 0] *= 1 + self.look.jaw * jaw + .29*self.look.cheek * cheek
         self.body[:, 2] += self.look.bridge * np.exp(-(x / .2) ** 2 - ((y + .22) / .34) ** 2) * np.clip((z - eyes[2]) * 6, 0, 1)
-        # Soften the lower face around the mouth/chin while keeping the eye and ear landmarks in place.
-        lower_face = np.exp(-((y + .69)/.46)**2) * np.clip((z-eyes[2]+.45)*2, 0, 1)
-        self.body[:, 1] += .080 * lower_face
-        self.body[:, 2] -= .037 * lower_face
+        frontal_basis = self.body.copy()
+        fit_portrait(self.body, sources.base, role, eyes, self.look.face_height)
+        self.dental_basis=self.body.copy() if role=='class_girl' else None
+        if role in ('lin','shen','qiao','xu','teacher'):
+            strength={'lin':.265,'shen':.095,'qiao':.228,'xu':.165,'teacher':.42}[role]
+            for side in ('left','right'):
+                expression=f'eye-{side}-slit'
+                name=f'expression/units/asian/{expression}.target'
+                url=TARGET_URL.rsplit('macrodetails/',1)[0]+name
+                d=np.loadtxt(checked_source(cache/name,url,CLASSROOM_EXPRESSION[expression][0]))
+                self.body[d[:,0].astype(int)] += d[:,1:]*strength
+        if role.startswith('class_'):
+            plane = 1 if role=='class_boy' else 2
+            for name, entry in CLASSROOM_EXPRESSION.items():
+                filename = f'expression/units/asian/{name}.target'
+                url = TARGET_URL.rsplit('macrodetails/', 1)[0] + filename
+                deltas = np.loadtxt(checked_source(cache / filename, url, entry[0]))
+                ids = deltas[:,0].astype(int)
+                deform = deltas[:,1:] * entry[plane]
+                if name.startswith('mouth'):
+                    side = .25 + .75*np.clip((self.body[ids,0]+.28)/.56, 0, 1)
+                    deform *= side[:,None]
+                self.body[ids] += deform
+        # The neutral reference mouths close at rest. Match the homologous upper/lower HM08
+        # lip edges in each aged mesh; R05 exposes the teeth on one corner only.
+        upper = np.array([474,7229,7228,7227,7226,11964,7225,7179,7178,7193])
+        lower = np.array([493,7242,7236,7230,7197,7204])
+        neutral = sources.base.vertices
+        x0,y0,z0 = neutral.T
+        opening = CLASSROOM_EXPRESSION['mouth-open'][0]
+        filename = 'expression/units/asian/mouth-open.target'
+        action = np.loadtxt(checked_source(cache/filename, TARGET_URL.rsplit('macrodetails/',1)[0]+filename, opening))
+        ids = action[:,0].astype(int)
+        lower_weight = np.clip((-action[:,2]-.035)/.23,0,1)
+        up = np.interp(abs(x0[ids]),neutral[upper,0],self.body[upper,1])
+        down = np.interp(abs(x0[ids]),neutral[lower,0],self.body[lower,1])
+        unilateral = np.clip((x0[ids]+.024)/.17,0,1)
+        gap = .008 + .084*unilateral if role.startswith('class_') else .0020
+        near = np.exp(-((y0[ids]-6.59)/.27)**2)*np.clip((z0[ids]-1.20)/.23,0,1)*np.clip((.32-abs(x0[ids]))/.10,0,1)
+        self.body[ids,1] += lower_weight*near*np.clip(up-down-gap,-.067,.085)
+        if role.startswith('class_'):
+            upper_lip=(1-lower_weight)*near*np.exp(-((y0[ids]-6.68)/.12)**2)
+            self.body[ids,1] += .046*unilateral*upper_lip
+            self.body[ids,2] -= .026*unilateral*upper_lip
+            # Lift the vermilion and the canine fossa together across the visible incisors.
+            # Pulling just the mouth corner exposes a single canine in a rounded opening.
+            arc=np.interp(abs(x0),neutral[upper,0],neutral[upper,1])
+            high=(y0>=arc-.0010)
+            lo,hi=neutral[upper[0],1]-.32,neutral[upper[0],1]+.31
+            relief=np.exp(-((y0-arc-.036)/.142)**2)*np.exp(-((x0-.066)/.196)**4)
+            side=.27+.73*np.clip((x0+.045)/.240,0,1)
+            front=np.clip((z0-1.210)/.24,0,1)*np.clip((y0-lo)/.07,0,1)*np.clip((hi-y0)/.09,0,1)
+            self.body[:,1] += front*relief*(high*(.025+.048*side)-(1-high)*(.011+.008*side))
+            self.body[:,2] -= front*relief*high*(.011+.025*side)
+            if role=='class_girl':
+                # Her closed hemilip drops towards the left, while the other corner retracts
+                # up and out across the incisors. Both lips follow the same oblique mouth.
+                arc=np.exp(-((y0-6.625)/.170)**2)
+                tilt=np.tanh(x0/.126)*.056*np.exp(-((abs(x0)-.146)/.150)**4)
+                self.body[:,1]+=front*arc*tilt
+                contact=np.exp(-((x0+.166)/.081)**4)*front*relief
+                self.body[:,1]+=contact*((1-high)*.028-high*.016)
+                # Only the lip commissure stays sealed on this side. Draw the rest to
+                # a long opening over the maxillary incisors and one canine, with a
+                # shallow rising edge instead of a triangular gap at the high corner.
+                expose=front*arc*np.exp(-((x0+.014)/.135)**4)
+                self.body[:,1]+=expose*(high*.034-(1-high)*.037)
+                high_corner=front*arc*np.exp(-((x0-.163)/.079)**2)
+                self.body[:,1]-=high_corner*high*.032
+                # Roll her lower lip back over the mandibular incisal margins while
+                # retaining the long opening over the maxillary incisors and canine.
+                lower_rim=np.exp(-((x0-.057)/.160)**4-((y0-6.600)/.078)**2)
+                self.body[:,1]+=front*(1-high)*lower_rim*.020
+                self.body[:,2]+=(1-high)*contact*.018
         shape_build(self.body, sources.base, role)
+        self.pre_profile = self.body.copy()
+        self.sculpt_workspace, self.body = sculpt(sources.base, role, frontal_basis, self.body, self.look.face_height, editable)
         self.frames, self.cloth_scale = fit_student_rig(mesh, sources.base, self.body, role, self.look.face_height)
         self.influences = np.zeros((len(self.body), len(mesh.names)))
         for name, rows in sources.weights.items():
@@ -384,7 +484,18 @@ class StudentModel:
         shoe.faces = visible
         school_collar(mesh, role, self.clothes[0], self.top)
         eye = self.head_points(np.array([self.joint('l-eye')]))[0]
-        add_gear(mesh, role, garment.world, garment.layout, self.top, eye, self.skin_world)
+        add_gear(mesh, role, garment.world, garment.layout, self.top, eye, self.skin_world, sources.base.groups['body'])
+        skin_indices = np.unique([v for face in sources.base.groups['body'] for v,_ in face])
+        guides = Path(self.sculpt_workspace.name)/'groom.blend' if editable else None
+        self.groom = Groom(self.skin_world[skin_indices], eye, role, guide_path=guides,
+                           scalp_source=(skin_indices,sources.base.groups['body']))
+        self.eyes = Proxy(sources, 'eyes', 'high-poly', self.body)
+        self.eyes.faces = opaque_eyes(sources, self.eyes)
+        self.eyes_world = self.head_points(self.eyes.points)
+        self.apertures = eye_apertures(self.skin_world, sources.base.groups['body'], self.eyes_world,
+                                       self.eyes.faces, eye, role)
+        if role.startswith('class_'):
+            frayed_cuffs(mesh, garment.world, garment.layout, role)
 
     def fit_trousers(self, pants, lower):
         ids = np.unique([v for poly in lower for v, _ in poly])
@@ -392,7 +503,13 @@ class StudentModel:
             leg = ids[sign*pants.world[ids, 0] > 0]
             levels = np.array([self.mesh.bones[k+side][1] for k in ('Foot', 'Knee', 'Thigh')])
             y = pants.world[leg, 1]
-            ease = 1.10 - .08*np.clip((y-levels[1, 1])/(levels[2, 1]-levels[1, 1]), 0, 1)
+            ease = 1.11 - .06*np.clip((y-levels[1, 1])/(levels[2, 1]-levels[1, 1]), 0, 1)
+            angle = np.arctan2(pants.world[leg,0]-np.interp(y, levels[:,1], levels[:,0]),
+                               pants.world[leg,2]-np.interp(y, levels[:,1], levels[:,2]))
+            shin = np.exp(-((y-levels[0,1]-.064)/.071)**2)
+            knee = np.exp(-((y-levels[1,1])/.071)**2)
+            ease += .085*shin*np.cos((y-levels[0,1])*91+.9*np.sin(angle))
+            ease += .058*knee*np.cos((y-levels[1,1])*67+2.1*np.sin(angle))
             for axis in (0, 2):
                 centre = np.interp(y, levels[:, 1], levels[:, axis])
                 pants.world[leg, axis] = centre + (pants.world[leg, axis]-centre)*ease
@@ -434,6 +551,25 @@ class StudentModel:
                 fabric[:, 1] += max(0., hip[1]-.008-hem) * near
                 fabric[:, 0] *= 1-.045*near
                 fabric[:, 2] *= 1-.045*near
+        if self.role in ('lin','shen','class_boy','class_girl','xu'):
+            # Ease each sleeve around its own bent centre line with gathered wrist cloth and
+            # diagonal elbow folds. Fabric never moves through its skinned wrist or elbow.
+            for side,sign in (('L',1),('R',-1)):
+                limb = np.array([self.mesh.bones[name+side][1] for name in ('Hand','Elbow','Arm')])
+                arm = (garment.points[ids,0]*(-sign)>2.22) & (fabric[:,1]<limb[2,1]+.008)
+                if not np.any(arm):
+                    continue
+                y=fabric[arm,1]
+                centre=np.column_stack([np.interp(y,limb[:,1],limb[:,k]) for k in (0,2)])
+                radial=fabric[arm][:,[0,2]]-centre
+                angle=np.arctan2(radial[:,0],radial[:,1])
+                wrist=np.exp(-((y-limb[0,1]-.035)/.054)**2)
+                elbow=np.exp(-((y-limb[1,1])/.066)**2)
+                fullness=.13 if self.role!='xu' else .071
+                folds=.088*wrist*np.cos(95*y+1.8*np.sin(angle))+.060*elbow*np.cos(72*y+1.3*np.sin(angle))
+                move=radial*(fullness+folds)[:,None]
+                fabric[arm,0]+=move[:,0]
+                fabric[arm,2]+=move[:,1]
         garment.world[ids] = fabric
 
     def joint(self, name):
@@ -477,7 +613,9 @@ class StudentModel:
             elif not all(v in hidden for v in ids):
                 skin.append(poly)
         shape = self.look.shape
-        img = self.sources.image(f'skins/young_asian_{shape}/young_lightskinned_{shape}_diffuse3.png', 2048)
+        source = ('skins/middleage_asian_male/middleage_lightskinned_male_diffuse2.png' if self.role == 'teacher'
+                  else f'skins/young_asian_{shape}/young_lightskinned_{shape}_diffuse3.png')
+        img = self.sources.image(source, 2048 if self.role in ('lin','shen','qiao','xu') else 1024)
         # Keep only the visible skin islands and a mipmap gutter in the distributed image.
         mask = uv_mask(base.uv, skin, 512).filter(ImageFilter.MaxFilter(7)).resize(img.size, Image.Resampling.BILINEAR)
         albedo = Image.composite(img, Image.new('RGB', img.size, (163, 116, 95)), mask)
@@ -496,15 +634,37 @@ class StudentModel:
             if .17 < abs(x) < .73 and 6.32 < y < 7.22 and z > .77:
                 midface.append(poly)
         cheek = uv_mask(base.uv, midface, 512).resize(albedo.size, Image.Resampling.BILINEAR)
-        cheek = cheek.filter(ImageFilter.GaussianBlur(14)).point(lambda value: int(value*.40))
+        softening = 0 if self.role=='teacher' else .09 if self.role.startswith('class_') else .26
+        cheek = cheek.filter(ImageFilter.GaussianBlur(14)).point(lambda value: int(value*softening))
         local_tone = albedo.resize((512, 512), Image.Resampling.LANCZOS)
         local_tone = local_tone.filter(ImageFilter.MaxFilter(13)).filter(ImageFilter.GaussianBlur(3))
         lifted = ImageChops.lighter(albedo, local_tone.resize(albedo.size, Image.Resampling.BILINEAR))
         albedo.paste(lifted, (0, 0), cheek)
-        self.paint_brows(albedo)
-        skin_id = image_material(glb, 'Skin', albedo, .64, self.look.complexion)
+        eye = self.head_points(np.array([self.joint('l-eye')]))[0]
+        albedo, roughness = complexion(albedo, skin, base.uv, world, eye, self.role, self.apertures, base.vertices)
+        oral=[]
+        if self.role=='class_girl':
+            # The HM08 intraoral UV island begins at the inner vermilion and folds
+            # back around the pharynx. This named anatomical corner lies on its rear
+            # wall. No external cheek or jaw polygon is part of that connected island.
+            islands=polygon_islands(skin,len(base.uv),1)
+            cavity=next(group for group in islands if any((7431,8018) in face for face in group))
+            oral=[face for face in cavity if max(base.vertices[v,2] for v,_ in face)<1.33]
+            oral_ids={id(face) for face in oral}
+            skin=[face for face in skin if id(face) not in oral_ids]
+        skin_id = image_material(glb, 'Skin', albedo, 1., self.look.complexion)
+        orm = embed_image(glb,'SkinORM',roughness,True)
+        glb.doc['materials'][skin_id]['pbrMetallicRoughness']['metallicRoughnessTexture'] = {'index':orm}
+        glb.doc['materials'][skin_id]['occlusionTexture'] = {'index':orm,'strength':.43}
         glb.doc['materials'][skin_id]['normalTexture'] = {'index': embed_image(glb, 'SkinRelief', normal, True), 'scale': .52}
-        textured_primitive(glb, world, base.uv, skin, joints, weights, skin_id)
+        from student_facial_surface import refine_skin_surface
+        geometry=refine_skin_surface(world,base.uv,skin,joints,weights,eye,self.role)
+        textured_primitive(glb,*geometry,skin_id)
+        if oral:
+            inner=len(glb.doc['materials'])
+            glb.doc['materials'].append({'name':'OralLining','pbrMetallicRoughness':{
+                'baseColorFactor':[.0080,.0036,.0047,1.0],'metallicFactor':0.,'roughnessFactor':.88}})
+            textured_primitive(glb,world,base.uv,oral,joints,weights,inner)
         if tights:
             glb.doc['materials'].append({'name': 'OpaqueKnit', 'pbrMetallicRoughness':
                 {'baseColorFactor': [.051, .054, .070, 1], 'metallicFactor': 0, 'roughnessFactor': .95}})
@@ -516,103 +676,79 @@ class StudentModel:
             under[:, 2] *= 1 - .22*confined
             textured_primitive(glb, under, base.uv, tights, joints, weights, len(glb.doc['materials']) - 1)
 
-    def paint_brows(self, skin):
-        # Transfer the fine brow hairs into the skin atlas; alpha-tested brow cards break up at lobby distance.
-        base = self.sources.base
-        brow = self.look.brows
-        layer = Proxy(self.sources, 'eyebrows', brow, self.body)
-        uv = np.zeros((len(base.vertices), 2))
-        for polygon in base.groups['body']:
-            for v, vt in polygon:
-                uv[v] = base.uv[vt]
-        dst = np.einsum('vi,vij->vj', layer.weights, uv[layer.refs]) * skin.size
-        tex = np.asarray(self.sources.image(f'eyebrows/{brow}/{brow}.png', 512).convert('RGBA'))
-        # Work only in the small atlas rectangle occupied by both eyebrows.
-        origin = np.floor(dst.min(0)).astype(int)
-        end = np.ceil(dst.max(0)).astype(int) + 1
-        dst -= origin
-        overlay = np.zeros((end[1]-origin[1], end[0]-origin[0], 4), dtype=np.uint8)
-        for face in layer.faces:
-            for i in range(1, len(face)-1):
-                verts, uvs = np.array([face[0], face[i], face[i+1]]).T
-                a, b, c = dst[verts]
-                sides = np.column_stack((b-a, c-a))
-                if abs(np.linalg.det(sides)) < .001:
-                    continue
-                left, top = np.floor(dst[verts].min(axis=0)).astype(int)
-                right, bottom = np.ceil(dst[verts].max(axis=0)).astype(int)
-                yy, xx = np.mgrid[top:bottom+1, left:right+1]
-                xy = np.stack((xx+.5-a[0], yy+.5-a[1]), axis=-1)
-                u, v = (xy @ np.linalg.inv(sides).T).transpose(2, 0, 1)
-                inside = (u >= 0) & (v >= 0) & (u+v <= 1)
-                st = np.stack((1-u-v, u, v), axis=-1) @ layer.uv[uvs]
-                tx, ty = (np.clip(st, 0, 1) * [tex.shape[1]-1, tex.shape[0]-1]).astype(int).transpose(2, 0, 1)
-                overlay[yy[inside], xx[inside]] = tex[ty[inside], tx[inside]]
-        overlay[:, :, 3] = np.rint(overlay[:, :, 3] * .89)
-        painted = Image.fromarray(overlay)
-        skin.paste(painted, tuple(origin), painted)
-
     def face_layer(self, glb, directory, name, image, size, roughness, cutoff=None):
-        asset = Proxy(self.sources, directory, name, self.body)
-        if directory == 'eyelashes':
-            roots = np.einsum('vi,vij->vj', asset.weights, self.body[asset.refs])
-            length = .62 if self.look.shape == 'male' else .78
-            asset.points = roots + length * (asset.points - roots)
-        world = self.head_points(asset.points)
-        tex = self.sources.image(image, size)
         if directory == 'eyes':
-            # The high-detail eyeball includes a second, transparent corneal shell in the same OBJ.
-            # Its faces occupy a transparent corner of the atlas. Use glossy PBR on the iris surface.
-            alpha = np.asarray(tex.getchannel('A'))
-            def visible(poly):
-                u, v = (asset.uv[[vt for _, vt in poly]].mean(0) * (tex.width-1)).astype(int)
-                return alpha[v, u] > 127
-            asset.faces = [poly for poly in asset.faces if visible(poly)]
-            rgb = np.array(tex.convert('RGB'), dtype=float)
-            # Tone the red-brown source iris towards dark umber, keeping its radial texture.
-            iris = np.clip((rgb[:, :, 0] - rgb[:, :, 1] - 16) / 42, 0, 1)
-            rgb[:, :, 0] -= .29 * iris * rgb[:, :, 0]
-            rgb[:, :, 1] += 13 * iris
-            tex = Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8))
-            # A small reflected window in each cornea stays legible in the mobile portrait.
-            glints = Image.new('RGBA', tex.size)
-            draw = ImageDraw.Draw(glints)
-            for cx, cy in ((.283, .710), (.710, .287)):
-                x, y = (cx-.026)*tex.width, (cy-.036)*tex.height
-                draw.ellipse((x-5.6, y-4.2, x+5.6, y+4.2), fill=(249, 246, 234, 224))
-            tex.paste(glints, (0, 0), glints)
-
-        if directory == 'eyelashes':
-            lashes = Image.new('RGBA', tex.size, '#3b302d')
-            lashes.putalpha(tex.getchannel('A'))
-            tex = lashes
-
-        if directory == 'hair':
-            if self.role == 'xu':
-                # Sweep the fringe towards the temple so both eyes can be seen at the front.
-                eye_y = self.head_points(np.array([self.joint('l-eye')]))[0, 1]
-                front = np.clip((-world[:, 2]-.078)/.041, 0, 1)
-                inside = np.clip((.089-abs(world[:, 0]))/.051, 0, 1)
-                low = np.clip((eye_y+.068-world[:, 1])/.061, 0, 1)
-                world[:, 1] += .046 * front * inside * low
-                world[:, 0] += .014 * np.sign(world[:, 0]) * front * inside * low
-            # Bring the source hair colours (including the light bob) to dark natural shades.
-            grey = ImageOps.grayscale(tex)
-            values = np.asarray(grey)[np.asarray(tex.getchannel('A')) > 180]
-            mid = int(np.clip(np.percentile(values, 58), 30, 210))
-            strands = ImageOps.colorize(grey, '#121115', '#9b8982', '#332a29', midpoint=mid)
-            strands.putalpha(tex.getchannel('A'))
-            tex = strands
+            asset, world = self.eyes, self.eyes_world
+            uv, polygons, tex = iris_material(world, self.apertures, asset.faces, self.role)
+        else:
+            source=self.dental_basis if self.dental_basis is not None else self.body
+            asset = Proxy(self.sources, directory, name, source)
+            world = self.head_points(asset.points)
+            lower_crowns=set()
+            if self.role=='class_girl':
+                # The maxillary crowns stay fixed as the lips retract. Binding the teeth
+                # to the distorted vermilion drags them down into the sneering corner.
+                lip=self.skin_world[[474,493]].mean(0)
+                front=abs(world[:,0])<.014
+                near=front&(world[:,2]<np.percentile(world[front,2],13)+.003)
+                current=np.array([np.median(world[near,0]),np.median(world[near,1]),np.min(world[near,2])])
+                world+=np.array([lip[0],lip[1]-.0018,lip[2]+.0078])-current
+                # Open the mandibular arcade about the posterior hinge. Matching each
+                # crown as a rigid island keeps its incisal edge and gumline continuous.
+                neutral=Obj(self.sources.pack.read(asset.prefix+'.obj').decode()).vertices
+                from student_facial_surface import lip_curve
+                rim=lip_curve(self.skin_world,self.sources.base.vertices,[493,7242,7236,7230,7197,7204])
+                for island in polygon_islands(asset.faces,len(neutral),0):
+                    ids=np.unique([v for face in island for v,_ in face])
+                    if len(ids)>100: continue  # continuous gingival envelope
+                    _,height,depth=neutral[ids].mean(0)
+                    lower=height<6.222+.27*(1.28-depth)
+                    lever=np.clip((depth-.86)/.44,0,1)
+                    world[ids,1]+=(-.0031 if lower else .0010)*lever
+                    world[ids,2]+=.0014+(.0027 if lower else .0015)*(1-lever)+(.0024 if lower else 0.)
+                    if lower:
+                        lower_crowns.update(ids.tolist())
+                        edge=np.interp(world[ids,0],rim[:,0],rim[:,1])
+                        world[ids,1]-=max(0.,np.max(world[ids,1]-edge)+.0045)
+                # Seat the full alveolar process inside her narrower buccal pouch. A
+                # smooth taper encloses the back molars and gingiva behind both corners.
+                dx=world[:,0]-lip[0];outer=np.maximum(abs(dx)-.0135,0.)
+                width=np.minimum(abs(dx),.0135)+.0065*np.tanh(outer/.0065)
+                world[:,0]=lip[0]+np.sign(dx)*width
+                world[:,2]+=.0090*np.tanh(outer/.0080)**2
+            uv, polygons = asset.uv, asset.faces
+            tex = self.sources.image(image, size)
+            rgb = np.array(tex.convert('RGB'),dtype=float)
+            grey=rgb@[.299,.587,.114]
+            gum=np.clip((rgb[:,:,0]-rgb[:,:,1]-15)/68,0,1)
+            rgb=(grey[:,:,None]+.60*(rgb-grey[:,:,None]))*[.64,.615,.57]
+            rgb-=gum[:,:,None]*[15,12,8]
+            if self.role=='class_girl':
+                rgb*=np.array([.69,.66,.63])
+                rgb-=gum[:,:,None]*[17,13,10]
+            # Keep the incisal edges behind the retracted lip on a closed dental arcade.
+            world[:,1]-=.0010
+            world[:,1]+=.0035*np.exp(-((world[:,2]-self.skin_world[474,2])/.036)**2)
+            world[:,2]-=.00145
+            if lower_crowns:
+                # The lower arcade sits under the forward/rolled lip. Its enamel sees
+                # much less diffuse light, while the upper row still has an unbroken edge.
+                levels=np.vstack((uv,uv)); levels[:,0]*=.5; levels[len(uv):,0]+=.5
+                polygons=[[(v,vt+(len(uv) if v in lower_crowns else 0)) for v,vt in poly] for poly in polygons]
+                uv=levels
+                rgb=np.concatenate((rgb,rgb*np.array([.43,.44,.45])),axis=1)
+            tex = Image.fromarray(np.clip(rgb,0,255).astype(np.uint8))
         mat = image_material(glb, name, tex, roughness, cutoff=cutoff)
-        if directory == 'hair' and asset.prefix + '_normal.png' in self.sources.pack.namelist():
-            strands = self.sources.image(asset.prefix + '_normal.png', 512).convert('RGB')
-            glb.doc['materials'][mat]['normalTexture'] = {
-                'index': embed_image(glb, name + '_normal', strands, True), 'scale': .40}
+        if directory == 'eyes':
+            extensions=glb.doc.setdefault('extensionsUsed',[])
+            if 'KHR_materials_specular' not in extensions:
+                extensions.append('KHR_materials_specular')
+            glb.doc['materials'][mat]['extensions']={'KHR_materials_specular':{'specularFactor':.12}}
         joints = np.zeros((len(world), 4), dtype=int)
         weights = np.zeros((len(world), 4))
         joints[:, 0] = self.mesh.names.index('Head')
         weights[:, 0] = 1
-        textured_primitive(glb, world, asset.uv, asset.faces, joints, weights, mat)
+        textured_primitive(glb, world, uv, polygons, joints, weights, mat)
 
     def wardrobe(self, glb):
         garment = self.clothes[0]
@@ -624,9 +760,15 @@ class StudentModel:
             is_uniform = asset is not self.clothes[1]
             if is_uniform:
                 top, bottom = asset.uniform_panels
-                tex = paint_uniform(self.role, asset, top, bottom, self.sources.image(textile + '_ao.png', 1024))
+                occlusion = (self.sources.image(textile + '_ao.png', 1024) if textile + '_ao.png' in self.sources.pack.namelist()
+                             else Image.new('L', (1024, 1024), 244))
+                tex = paint_uniform(self.role, asset, top, bottom, occlusion)
             else:
                 tex = self.sources.image(textile + '_diffuse.png', 1024).convert('RGB')
+                if self.role in ('lin', 'xu'):
+                    grey = ImageOps.grayscale(tex)
+                    shades = ('#202020', '#967f6b', '#554238') if self.role == 'xu' else ('#202327', '#a7a6a0', '#424448')
+                    tex = ImageOps.colorize(grey, *shades, midpoint=134)
             mat = image_material(glb, asset.name, tex, .90 if is_uniform else .76)
             normal_path = textile + '_normal.png'
             if normal_path in self.sources.pack.namelist():
@@ -650,23 +792,35 @@ class StudentModel:
         y, x = np.mgrid[0:512, 0:512]
         weave = 1.8*np.sin((x+2*y)*np.pi/3) + 1.1*np.cos(y*np.pi*.5)
         threads = np.random.default_rng(83).normal(0, 1, weave.shape)
-        base = np.array([69, 80, 94])
+        base = np.array([49, 54, 67])
         rgb = base + (weave + threads)[:, :, None]
-        rgb[y < 19] -= 11  # Waistband and the two narrow woven stripes above the turned hem.
-        rgb[(y >= 470) & (y < 474)] += [30, 29, 25]
-        rgb[(y >= 480) & (y < 482)] += [21, 21, 18]
+        rgb[y < 19] -= 8  # Ribbed edge of the charcoal waistband.
         material = image_material(glb, 'PleatedTwill', Image.fromarray(rgb.astype(np.uint8)), .94)
         textured_primitive(glb, points, uv, polys, np.array(cloth.joints), np.array(cloth.weights), material)
 
     def apply(self, glb, skirt=None):
+        from student_glasses import add_lens_surface
+        add_lens_surface(glb, self.mesh)
         self.skin(glb)
         self.wardrobe(glb)
         if skirt is not None:
             self.skirt(glb, skirt)
-        self.face_layer(glb, 'eyes', 'high-poly', 'eyes/materials/brown_eye.png', 512, .16)
-        self.face_layer(glb, 'eyelashes', 'eyelashes01', 'eyelashes/eyelashes01/eyelashes01.png', 512, .82, .36)
-        hair = self.look.hair
-        self.face_layer(glb, 'hair', hair, f'hair/{hair}/{hair}_diffuse.png', 1024, .67, .32)
+        self.face_layer(glb, 'eyes', 'high-poly', 'eyes/materials/brown_eye.png', 384, .54)
+        if self.role.startswith('class_'):
+            self.face_layer(glb, 'teeth', 'teeth_base', 'teeth/teeth_base/teeth.png', 512, .59)
+        hair = self.groom
+        mat = image_material(glb, 'CombedHair', hair.texture(), .84, cutoff=.30)
+        if hasattr(hair, 'configure_material'):
+            hair.configure_material(glb, mat, embed_image)
+        joints = np.zeros((len(hair.vertices),4),dtype=np.uint8)
+        joints[:,0] = self.mesh.names.index('Head')
+        blend = np.zeros(joints.shape)
+        blend[:,0] = 1
+        points,uv=np.asarray(hair.vertices),np.asarray(hair.uv)
+        opaque=getattr(hair,'opaque_face_count',len(hair.faces))
+        textured_primitive(glb,points,uv,hair.faces[:opaque],joints,blend,mat)
+        if getattr(hair,'root_material',None) is not None and opaque<len(hair.faces):
+            textured_primitive(glb,points,uv,hair.faces[opaque:],joints,blend,hair.root_material)
 
 
 def polygon_islands(polygons, count, component):

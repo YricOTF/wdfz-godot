@@ -225,17 +225,9 @@ func show_window(w: Dictionary, cam: Camera3D) -> bool:
 			_fig.visible = false
 		return false
 	if _fig == null:
-		_fig = Node3D.new()
-		var person := FigureModel.make("person",Color("101315"),true,1,Color.BLACK,false,true)
-		person.rotation.y = PI # imported model faces -z; original silhouette faces +z
-		person.scale.z = .05
-		_fig.add_child(person)
-		for child: Node in person.find_children("*","MeshInstance3D",true,false):
-			var material := (child as MeshInstance3D).material_override as BaseMaterial3D
-			material.albedo_color.a = .82
-			material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-			material.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
-		_fig.scale = Vector3.ONE*.12
+		var gaze := WindowGazeView.new()
+		gaze.build(1.0)
+		_fig = gaze
 		_fig.name = "WindowFigure"
 		add_child(_fig)
 	if not is_same(w,_win_record):
@@ -265,6 +257,7 @@ func show_window(w: Dictionary, cam: Camera3D) -> bool:
 				_win_pos.x = clampf(eye.x+(far.x-eye.x)*t,c0-float(room["cols"])/2+.7,c1-float(room["cols"])/2+.3)
 				_win_pos.y = clampf(eye.y+(float(anchor["height"])-(int(room["floor"])-1)*3.2-eye.y)*t,1.18,2.3)
 	_fig.visible = true
-	_fig.position = _win_pos
+	_fig.position = _win_pos - Vector3.UP * 1.18
+	(_fig as WindowGazeView).track(cam.global_position)
 	var at := to_global(_win_pos)
 	return in_view(cam, at.x, at.z, 0.22)

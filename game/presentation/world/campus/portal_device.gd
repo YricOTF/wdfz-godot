@@ -165,15 +165,15 @@ func _cyl(parent: Node3D, r0: float, r1: float, h: float, mat: Material, pos: Ve
 
 func build(seg: int = 40) -> void:
 	name = "PortalDevice"
-	var steel := lam(Color("#7d858d"), Color("#1a1d21"))
-	var dark := lam(Color("#3e444a"))
+	var steel := ReferenceFinishes.material("N06", CampusData.tier)
+	var dark := ReferenceFinishes.material("K01", CampusData.tier)
 	var copper := lam(Color("#b4703a"), Color("#24140a"))
-	var brass := lam(Color("#b39246"), Color("#241c0a"))
-	var rubber := lam(Color("#1b1d1f"), Color("#050505"))
+	var brass := ReferenceFinishes.material("K05", CampusData.tier)
+	var rubber := ReferenceFinishes.material("N04", CampusData.tier)
 	var red := lam(Color("#9a2a24"))
 	var black := lam(Color("#161616"))
 	var glass := bas(Color("#cfe8ef"), 0.35)
-	var lens := bas(Color("#bfe7ff"), 0.55)
+	var lens := ReferenceFinishes.material("K02", CampusData.tier)
 	var by := TOP
 	_box(self, Vector3(BASE.x, BASE.y, BASE.z), steel, Vector3(0, by + BASE.y / 2.0, 0))
 	_box(self, Vector3(BASE.x - 0.08, 0.012, BASE.z - 0.08), dark, Vector3(0, by + BASE.y + 0.006, 0))
@@ -235,15 +235,15 @@ func build(seg: int = 40) -> void:
 	vial.position = Vector3(-(R + 0.12), ring_y - 0.18, 0.06)
 	add_child(vial)
 	_cyl(vial, 0.032, 0.032, 0.18, glass, Vector3.ZERO, 12)
-	_liquid_mat = bas(Color("#6dffb0"))
-	_cyl(vial, 0.027, 0.027, 0.11, _liquid_mat, Vector3(0, -0.03, 0), 12)
+	_liquid_mat = ReferenceFinishes.material("O06", CampusData.tier).duplicate() as StandardMaterial3D
+	_mesh(vial, SchoolObjectModels.raw_mesh("reagent_meniscus", SchoolObjectModels.FIXTURES), _liquid_mat, Vector3(0, -.03, 0))
 	_cyl(vial, 0.036, 0.036, 0.03, black, Vector3(0, 0.1, 0), 12)
 	_box(vial, Vector3(0.05, 0.03, 0.06), dark, Vector3(0.03, 0, 0))
 	_parts["vial"] = vial
 	var bat := Node3D.new()
 	bat.position = Vector3(R + 0.02, by + BASE.y + 0.09, 0.12)
 	add_child(bat)
-	_box(bat, Vector3(0.16, 0.18, 0.09), black, Vector3.ZERO)
+	_box(bat, Vector3(0.16, 0.18, 0.09), ReferenceFinishes.material("K03", CampusData.tier), Vector3.ZERO)
 	_box(bat, Vector3(0.16, 0.03, 0.092), red, Vector3(0, 0.06, 0))
 	_cyl(bat, 0.012, 0.012, 0.03, red, Vector3(-0.04, 0.105, 0), 6)
 	_cyl(bat, 0.012, 0.012, 0.03, black, Vector3(0.04, 0.105, 0), 6)
@@ -273,7 +273,8 @@ func build(seg: int = 40) -> void:
 		m.disable_fog = true
 		var c: Color = sp[1]
 		if j == 0:
-			m.albedo_color = c
+			m.albedo_color = Color.WHITE
+			m.albedo_texture = ReferenceFinishes.material("O04", CampusData.tier).albedo_texture
 		else:
 			m.albedo_color = Color(c.r, c.g, c.b, 0.0)
 			m.albedo_texture = swirl_texture()
@@ -303,7 +304,8 @@ func _socket(id: String, parent: Node3D, pos: Vector3, mat: Material) -> void:
 	sp.height = 0.024
 	sp.radial_segments = 6
 	sp.rings = 3
-	var led := _mesh(s, sp, bas(Color("#332211")), Vector3(0.035, 0.02, 0.035))
+	var cap := ReferenceFinishes.material("L03", CampusData.tier).duplicate() as StandardMaterial3D
+	var led := _mesh(s, sp, cap, Vector3(0.035, 0.02, 0.035))
 	_leds[id] = led
 	_sockets[id] = s
 
@@ -329,7 +331,9 @@ func _apply() -> void:
 	for id: String in ["coil", "lens", "vial", "battery"]:
 		(_parts[id] as Node3D).visible = installed
 		(_sockets[id] as Node3D).visible = not installed
-		((_leds[id] as MeshInstance3D).material_override as StandardMaterial3D).albedo_color = Color("#ffb347") if state == "ready" else Color("#332211")
+		var led := (_leds[id] as MeshInstance3D).material_override as StandardMaterial3D
+		led.albedo_color = Color.WHITE if state == "ready" else Color("#625447")
+		led.emission_energy_multiplier = .8 if state == "ready" else .04
 	var rail_k := clampf(k / 0.7, 0.0, 1.0) if state == "charge" else (1.0 if installed else 0.0)
 	for i in _rails.size():
 		var on := clampf(rail_k * 3.0 - float(i), 0.0, 1.0)
@@ -345,7 +349,8 @@ func _apply() -> void:
 		var lm := _layers[j].material_override as StandardMaterial3D
 		var base := lm.albedo_color
 		lm.albedo_color = Color(base.r, base.g, base.b, minf(1.0, _layer_op[j] * open_k * (1.0 + k * 0.3 if state == "enter" else 1.0)))
-	_liquid_mat.albedo_color = Color("#7dffb8") if installed else Color("#2e6a4c")
+	_liquid_mat.albedo_color = Color(.88, 1, .97, .87) if installed else Color(.35, .62, .59, .68)
+	_liquid_mat.emission_energy_multiplier = .87 if installed else .12
 
 
 ## Coil pulse, rails turning, the swirl turning, the ring trembling (portalAnimate).

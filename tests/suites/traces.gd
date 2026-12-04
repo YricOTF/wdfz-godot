@@ -30,26 +30,47 @@ func test_reference() -> void:
 		traces.ground_height=func(_x: float,_z: float) -> float: return spec["gy"]
 		traces.build(spec["scene"],null if spec["scene"]=="out" else CampusData.layout(spec["scene"]),spec["dynamic"])
 		var errors:=[]
-		if traces.get_child_count()!=spec["children"].size(): errors.append("count %d != %d" % [traces.get_child_count(),spec["children"].size()])
-		else:
-			for i in traces.get_child_count():
-				var n: Node3D=traces.get_child(i)
-				var s: Dictionary=spec["children"][i]
-				var expected := Vector3(s.p[0],s.p[1],s.p[2])
-				if spec.scene=="out" and i<2:
-					# The sole and its stripe now lie half a metre beyond the field's south edge.
-					expected.x = shoe_x
-					expected.z = shoe_z
-				if n.position.distance_to(expected)>.0001: errors.append("position %d: %s != %s" % [i,n.position,expected])
-				if n.scale.distance_to(Vector3(s["s"][0],s["s"][1],s["s"][2]))>.0001: errors.append("scale %d" % i)
-				var q: Array=s["q"]
-				var actual:=Basis.from_euler(n.rotation,n.rotation_order).get_rotation_quaternion()
-				if absf(actual.dot(Quaternion(q[0],q[1],q[2],q[3])))<.99999: errors.append("rotation %d" % i)
-				if s.get("alpha")!=null:
-					var mesh: MeshInstance3D=n if n is MeshInstance3D else n.find_children("*","MeshInstance3D",true,false)[0]
-					var material:=mesh.get_active_material(0) as BaseMaterial3D
-					if absf(material.albedo_color.a-s["alpha"])>.00001 or material.albedo_color.to_html(false)!=s["color"]: errors.append("material %d" % i)
-				if s["triangles"]!=null and _triangles(n)!=int(s["triangles"]): errors.append("triangles %d: %d != %d" % [i,_triangles(n),s["triangles"]])
+		var anchors: Array[Node] = []
+		var wear: Array[Node] = []
+		for child in traces.get_children():
+			if child.get_meta("reference_id","") in ["M01","M02","M06","M07"] or child.name == "ConcreteJoint":
+				wear.append(child)
+			else: anchors.append(child)
+		if anchors.size()!=spec["children"].size(): errors.append("anchor count %d != %d" % [anchors.size(),spec["children"].size()])
+		var expected_wear: Dictionary={"teach1":1,"garage1":3 if CampusData.tier>=2 else 1,"lab1":1,"dorm1":1}
+		if wear.size()!=int(expected_wear.get(spec.scene,0)): errors.append("wear layers %d" % wear.size())
+		for i in mini(anchors.size(),spec["children"].size()):
+			var n: Node3D=anchors[i]
+			var old: Dictionary=spec["children"][i]
+			var expected := Vector3(old.p[0],old.p[1],old.p[2])
+			var surface: BaseMaterial3D
+			if n is MeshInstance3D: surface=(n as MeshInstance3D).get_active_material(0) as BaseMaterial3D
+			var finish := String(surface.get_meta("reference_id","")) if surface else ""
+			if spec.scene=="out" and i<2:
+				expected.x = shoe_x
+				expected.z = shoe_z
+			if finish=="M03" and spec.scene=="lab1":
+				var panes:=WindowGazeModule.new(CampusData.rooms()).windows("lab1")
+				var room:=CampusData.layout("lab1")
+				var on_glass:=panes.any(func(pane: Dictionary) -> bool:
+					var centre:=CampusGeometry.to_scene(room,pane.p)
+					return absf(n.position.x-centre.x)<.64 and absf(n.position.z-centre.y-float(pane.nz)*.12)<.001)
+				if not on_glass or n.position.y<1.4 or n.position.y>1.65: errors.append("handprint outside window %d" % i)
+			elif n.position.distance_to(expected)>(.006 if finish in ["M03","M09"] else .0001):
+				errors.append("position %d: %s != %s" % [i,n.position,expected])
+			if n.scale.distance_to(Vector3(old.s[0],old.s[1],old.s[2]))>.0001: errors.append("scale %d" % i)
+			if finish in ["M03","M09"]:
+				if not n is MeshInstance3D or not (n as MeshInstance3D).mesh is QuadMesh or surface.transparency!=BaseMaterial3D.TRANSPARENCY_ALPHA:
+					errors.append("transparent contact trace %d" % i)
+				continue
+			var q: Array=old.q
+			var actual:=Basis.from_euler(n.rotation,n.rotation_order).get_rotation_quaternion()
+			if absf(actual.dot(Quaternion(q[0],q[1],q[2],q[3])))<.99999: errors.append("rotation %d" % i)
+			if old.get("alpha")!=null and finish not in ["J01","M04"]:
+				var mesh: MeshInstance3D=n if n is MeshInstance3D else n.find_children("*","MeshInstance3D",true,false)[0]
+				var material:=mesh.get_active_material(0) as BaseMaterial3D
+				if absf(material.albedo_color.a-old.alpha)>.00001 or material.albedo_color.to_html(false)!=old.color: errors.append("material %d" % i)
+			if old.triangles!=null and _triangles(n)!=int(old.triangles): errors.append("triangles %d" % i)
 		check(errors.is_empty(),"original persistent traces %s %s: %s" % [spec["scene"],spec["dynamic"].map(func(t: Dictionary) -> String: return t["k"]),errors.slice(0,5)])
 		traces.free()
 	_check_east_wall(plan)

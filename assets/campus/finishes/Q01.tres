@@ -1,0 +1,16 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/campus/finishes/maps/Q01.png" id="1"]
+
+[resource]
+resource_name = "WDFZ_REF_Q01"
+albedo_texture = ExtResource("1")
+roughness = 0.53
+metallic = 0.36
+texture_filter = 3
+metadata/reference_orm = true
+metadata/reference_near_color = true
+metadata/reference_id = "Q01"
+metadata/reference_name = "楼梯金属扶手漆"
+metadata/reference_span_m = 0.34
+metadata/reference_relief_mm = 1.12

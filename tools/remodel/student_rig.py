@@ -8,7 +8,10 @@ SKIRT_WAIST = (.967, .164, .121)
 # Small variations around the age-shaped body. The existing avatar height still sets world scale.
 # Leg length, ribcage breadth, waist breadth, and leg cross-section, respectively.
 BUILDS = {
-    'lin': (1.00, .97, .98, .98),
+    'class_boy': (1.014, .94, .94, .94),
+    'class_girl': (1.001, .94, .96, .96),
+    'teacher': (.991, 1.024, 1.035, 1.013),
+    'lin': (1.02, .96, .96, .97),
     'shen': (1.035, .95, .96, .97),
     'qiao': (1.015, 1.025, 1.01, 1.075),
     'xu': (.985, .99, 1.025, 1.015),
@@ -89,7 +92,8 @@ def fit_student_rig(mesh, base, body, role, face_height):
         for bone, source in (('Clavicle', 'clavicle'), ('Arm', 'shoulder'), ('Thigh', 'upper-leg')):
             put(bone+side, world(marker(source)))
         # Let shoulders follow the source clavicles, elbows clear the ribs, and palms face the thighs.
-        opening = {'lin': .103, 'shen': .089, 'qiao': .115, 'xu': .132}[role]
+        opening = {'lin': .083, 'shen': .099, 'qiao': .113, 'xu': .093,
+                   'class_boy': .096, 'class_girl': .091, 'teacher': .102}[role]
         for bone, child, a, b, direction in (
             ('Arm', 'Elbow', 'shoulder', 'elbow', [sign*opening, -1., .07]),
             ('Elbow', 'Hand', 'elbow', 'hand', [sign*.025, -1., -.10]),

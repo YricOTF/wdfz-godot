@@ -32,6 +32,7 @@ var _enter_cool := 0.0
 var _audio_period := ""
 var _bolt_next := 6.0
 var _drive_view: CarChaseView
+var _at_wheel := false
 var playtest := Playtest.new()
 var atmosphere_view := AtmosPresentation.new()
 var _atmos_join_grace := 0.0
@@ -818,6 +819,8 @@ func _unwire(old: GameSession) -> void:
 
 
 func _install_session(candidate: GameSession, pose: Dictionary) -> void:
+	_ground_handoff.clear()
+	if is_instance_valid(_hands): _hands.cancel_action()
 	atmosphere_view.clear(self)
 	_atmos_join_grace = 30.0 if player.network_driven else 0.0
 	if not playtest.recording: playtest.horror = HorrorStats.new()
@@ -997,7 +1000,7 @@ func _restore_loaded_world() -> void:
 		_apply_dread_events()
 	if atmos() != null:
 		atmos().enter(session.world_id)
-	if garage() != null and garage().driving():
+	if not player.network_driven and garage() != null and garage().driving():
 		_enter_drive()
 
 
@@ -1094,6 +1097,8 @@ func _cancel_cinematics() -> void:
 
 
 func return_to_menu() -> void:
+	_ground_handoff.clear()
+	if is_instance_valid(_hands): _hands.cancel_action()
 	atmosphere_view.clear(self)
 	cancel_loading()
 	if is_instance_valid(lan) and lan.active(): lan.stop()
@@ -1530,7 +1535,11 @@ func _apply_result(result: Dictionary) -> void:
 	if result.has("observation"):
 		_invest_do(func(inv: InvestigationModule) -> void: inv.observe(result.observation))
 		return
+	if result.has("hand_action"):
+		_play_hand_action(result.hand_action, result.hand_action)
 	if result.has("door"):
+		var key_item := String(result.door.get("item", ""))
+		_play_hand_action("key" if not key_item.is_empty() else "door", key_item, {"door": result.door})
 		audio.play("foley.door")
 		var dk := String(result["door"]["key"]).rsplit(":", true, 2)
 		if atmos() != null and dk.size() == 3:
@@ -1544,7 +1553,8 @@ func _apply_result(result: Dictionary) -> void:
 	if result.has("search") and items() != null:
 		var room: Variant = campus().room(session.world_id)
 		var p: Array = player.capture_pose()["position"]
-		items().start_search(session.world_id, int(result["search"][0]), int(result["search"][1]), CampusGeometry.to_world(room, float(p[0]), float(p[2])))
+		if items().start_search(session.world_id, int(result["search"][0]), int(result["search"][1]), CampusGeometry.to_world(room, float(p[0]), float(p[2]))):
+			_play_hand_action("drawer", "", {"cell": result.search})
 	if result.has("podium") and investigation() != null and CampusGeometry.is_handover_podium(CampusData.campus(), session.world_id, result["podium"]):
 		_invest_do(func(inv: InvestigationModule) -> void: inv.notice())
 		return
@@ -1557,8 +1567,9 @@ func _apply_result(result: Dictionary) -> void:
 		if scene == "admin3":
 			routes().use_data(scene)
 		else:
-			routes().use_terminal(scene, (bag_t != null and bag_t.has("usb")) or (talent() != null and talent().has("code")), school().day)
-		_apply_route_events(routes())
+			var usb := bag_t != null and bag_t.has("usb")
+			routes().use_terminal(scene, usb or (talent() != null and talent().has("code")), school().day, usb)
+		_apply_route_events(routes(), {"cell": result.cell} if result.has("cell") else {})
 		return
 	if result.has("gate") and routes() != null:
 		routes().use_gate(String(result["gate"]), school().day, school().seat_card)
@@ -1960,6 +1971,7 @@ func _read_seat_card() -> void:
 	if offer.is_empty():
 		ui.show_notice("坐回自己的座位，才够得着桌上的名牌。")
 		return
+	_play_hand_action("card", "seat_card")
 	var inv := investigation()
 	if inv != null:
 		inv.set_context(_invest_context())
@@ -2076,6 +2088,7 @@ func _drop_item(id: String) -> void:
 			ui.show_bag_notice("脚边没有可放置的地面。")
 			return
 	if not bag.drop(id): return
+	_play_hand_action("drop", id, {} if offering else {"position": site.pose.position})
 	if id in ["coil", "lens", "vial"] and facilities() != null:
 		facilities().flags[id] = false
 	for line: String in bag.take_notices(): ui.show_bag_notice(line)
@@ -2093,6 +2106,7 @@ func _drop_item(id: String) -> void:
 
 ## The bag index of the ground item in reach and in front, -1 for none; refreshed every campus step.
 var _ground_target := -1
+var _ground_handoff := {}
 
 
 ## Only ordinary scenes keep what is put down; moving cabins, the maze and dreams are rebuilt or left for good.
@@ -2122,7 +2136,7 @@ func _ground_step(bag: InventoryModule) -> void:
 		var selected := -1
 		for i in entries.size():
 			if entries[i]["index"] == _ground_target: selected = i
-		world.sync_ground_items(entries if _ground_allowed() else [], selected)
+		_show_ground(world, entries if _ground_allowed() else [], selected)
 		return
 	var local := -1
 	var n := 0
@@ -2131,13 +2145,37 @@ func _ground_step(bag: InventoryModule) -> void:
 			if i == _ground_target:
 				local = n
 			n += 1
-	world.sync_ground_items(bag.ground_in(session.world_id) if _ground_allowed() else [], local)
+	_show_ground(world, bag.ground_in(session.world_id) if _ground_allowed() else [], local)
+
+
+## Inventory and collision change at confirmation. The one unit in the local
+## hand changes visibility on the animation's grip/release frame.
+func _show_ground(world: CampusWorld, list: Array, focus: int) -> void:
+	if _ground_handoff.is_empty() or _ground_handoff.world != session.world_id:
+		world.sync_ground_items(list, focus)
+		return
+	var point: Vector3 = _ground_handoff.point
+	var unit := GroundItems.find_unit(list, _ground_handoff.item, point, _ground_handoff.uid)
+	if _ground_handoff.has("release"):
+		world.sync_ground_items(list, focus)
+		if is_instance_valid(world.ground_items): world.ground_items.fall_from(unit, _ground_handoff.release)
+		return
+	if _ground_handoff.action == "drop" and unit >= 0:
+		list = list.duplicate()
+		list.remove_at(unit)
+		focus = -1 if unit == focus else (focus - 1 if unit < focus else focus)
+	elif _ground_handoff.action == "pickup" and unit < 0:
+		list = list.duplicate()
+		list.append({"id": _ground_handoff.item, "world": session.world_id, "x": point.x, "y": point.y, "z": point.z})
+	world.sync_ground_items(list, focus)
 
 
 func _pick_up_ground(index: int) -> void:
 	var bag := items()
+	var entry: Dictionary = bag.ground[index] if index >= 0 and index < bag.ground.size() else {}
 	var id := bag.pick_up(index)
 	if not id.is_empty():
+		_play_hand_action("pickup", id, {"position": [entry.x, entry.y, entry.z]})
 		audio.play("ui.pickup")
 		if id in ["coil", "lens", "vial"] and facilities() != null:
 			facilities().flags[id] = true     # carried again: the source does not hand out a second one
@@ -2386,6 +2424,7 @@ func _death_step(delta: float) -> void:
 
 
 func _show_protection(kind: String, source: String) -> void:
+	_play_hand_action("cover")
 	if DisplayServer.get_name() == "headless": return
 	if is_instance_valid(_protection_cue): _protection_cue.queue_free()
 	_protection_cue = SurvivalEffect.new()
@@ -2422,7 +2461,7 @@ func _present_dream_wake(left: int, notice := "") -> void:
 	add_child(_dream_wake)
 	_dream_wake.finished.connect(resume_waking,CONNECT_ONE_SHOT)
 	_dream_wake.finished.connect(_dream_wake.queue_free,CONNECT_ONE_SHOT)
-	_dream_wake.begin(player,ui,audio,left,not lan.playing(),settings.get_int("reduce_flash") == 1)
+	_dream_wake.begin(player,ui,audio,left,not lan.playing(),settings.get_int("reduce_flash") == 1,session.character_id)
 
 
 func _finish_death() -> void:
@@ -2857,6 +2896,7 @@ func _apply_facility_events() -> void:
 			"save":
 				save_game(true)
 			"map":
+				_play_hand_action("map", "map")
 				ui.show_list("地图 · 记下的地方", fac.spot_rows().map(func(r: Dictionary) -> Dictionary: return {"text": r["name"] if r["on"] else "？？？", "on": r["on"], "memo": ""}))
 			"travel":
 				_facility_travel(e)
@@ -3625,6 +3665,8 @@ func _show_map(selected: String = "", route: String = "") -> void:
 	var ex := exploration()
 	if ex == null:
 		return
+	if not is_instance_valid(ui.map_panel) or not ui.map_panel.visible:
+		_play_hand_action("map", "map")
 	var here_room: Variant = campus().room(session.world_id)
 	if here_room != null:
 		var p0: Array = player.capture_pose()["position"]
@@ -4438,6 +4480,7 @@ func _apply_marks_events() -> void:
 			"changed":
 				_marks_key = ""
 			"fact":
+				_play_hand_action("chalk", "chalk", {"mark": mk.marks.back()})
 				fact({"kind": "chalk", "sym": e["sym"]})
 				audio.play("foley.chalk")
 			"choice":
@@ -5062,6 +5105,7 @@ func _apply_body_events() -> void:
 		return
 	for e: Dictionary in limbs.take_events():
 		match e["kind"]:
+			"hand_action": _play_hand_action(e.action, e.get("item", ""))
 			"notice":
 				ui.show_notice(String(e["text"]))
 			"hurt_fx":
@@ -5264,6 +5308,7 @@ func _apply_phone_events() -> void:
 		return
 	for e: Dictionary in net.take_events():
 		match e["kind"]:
+			"hand_action": _play_hand_action(e.action, e.get("item", ""), e.get("contact", {}))
 			"record":
 				_record(e)
 			"toast", "notice":
@@ -5558,6 +5603,7 @@ func _apply_garage_events() -> void:
 		return
 	for e: Dictionary in cars.take_events():
 		match e["kind"]:
+			"hand_action": _play_hand_action(e.action, e.get("item", ""))
 			"record":
 				_record(e)
 			"notice", "toast":
@@ -5599,9 +5645,10 @@ func _apply_garage_events() -> void:
 ## CarChase.start: out on the road north of the north gate, the campus hidden behind the drive.
 ## The opening of the drive (cutscene.js car): headlights in the garage, then the gate seen from outside; then the real drive.
 func _play_car_intro() -> void:
+	if session == null: return
 	var world := _campus_world()
-	if world == null or session == null or DisplayServer.get_name() == "headless":
-		_enter_drive()
+	if world == null or DisplayServer.get_name() == "headless":
+		_enter_drive(true)
 		return
 	if _ending_cut != null and is_instance_valid(_ending_cut):
 		_ending_cut.queue_free()
@@ -5614,7 +5661,7 @@ func _play_car_intro() -> void:
 	_ending_cut.finished.connect(func(_skipped: bool) -> void:
 		if _skipped and playtest.recording: playtest.horror.skip()
 		get_tree().paused = was_paused
-		_enter_drive())
+		_enter_drive(true))
 	_ending_cut.audio = audio
 	var gate := EndingCut.gate_scene(CampusData.campus(), "n")
 	var switch_out := func() -> Node3D:
@@ -5624,15 +5671,25 @@ func _play_car_intro() -> void:
 	_ending_cut.begin("car", world, CampusData.campus(), player, ui, Callable(), {"switch": switch_out, "tsec": school().tsec if school() != null else 0.0})
 
 
-func _enter_drive() -> void:
+func _enter_drive(tune_radio: bool = false) -> void:
 	var at := CampusGeometry.to_scene(null, CampusGeometry.gate_center(CampusData.campus(), "n") + Vector2(0, 80))
 	# Older chase saves stored the player body on the detached road at Y=400.
 	if session.world_id != "out" or player.position.y > 100.0:
 		travel("out", {"position": [at.x, 0.05, at.y], "yaw": CampusGeometry.yaw_from_ang(-PI * 0.5), "pitch": 0.0}, false)
 	_show_drive(true)
+	if tune_radio: _tune_car_radio()
+
+
+func _tune_car_radio() -> void:
+	if not is_instance_valid(_drive_view) or not _at_wheel: return
+	_attach_hands()
+	_hands.set_driving(true, _drive_axis().x)
+	_play_hand_action("radio")
+	audio.play("dread.radio", {"k": .27, "owner": "car_radio"})
 
 
 func _show_drive(driver: bool) -> void:
+	_at_wheel = driver
 	ui.set_drive_controls("driver" if driver else "passenger")
 	if _drive_view != null: return
 	_clear_talent_view()
@@ -5662,8 +5719,13 @@ func _show_drive(driver: bool) -> void:
 
 
 func _leave_drive() -> void:
+	_at_wheel = false
 	ui.set_drive_controls("")
 	if _drive_view != null:
+		if is_instance_valid(_hands) and _hands.get_parent() == _drive_view.camera:
+			_hands.reparent(player.camera, false)
+			_hands.set_driving(false, 0.0)
+			_hands.cancel_action()
 		player.camera.make_current()
 		_drive_view.queue_free()
 		_drive_view = null
@@ -5671,6 +5733,7 @@ func _leave_drive() -> void:
 	if world != null:
 		world.visible = true
 	if audio != null:
+		audio.stop_owned("car_radio")
 		audio.stop("scene")
 
 
@@ -5723,9 +5786,10 @@ func _routes_step(delta: float) -> void:
 		_apply_route_events(route)
 
 
-func _apply_route_events(route: RoutesModule) -> void:
+func _apply_route_events(route: RoutesModule, hand_contact: Dictionary = {}) -> void:
 	for e: Dictionary in route.take_events():
 		match e["kind"]:
+			"hand_action": _play_hand_action(e.action, e.get("item", ""), (e.get("contact", {}) as Dictionary).merged(hand_contact))
 			"gate_chime":
 				var world := _campus_world()
 				if world != null: world.show_west_trial(school().seat_card.trial_stage())
@@ -6103,6 +6167,7 @@ func travel(world_id: String, pose: Dictionary, seamless: bool, buffer_visuals: 
 		ui.show_notice(error)
 		return error
 	var from_world := session.world_id
+	if from_world != world_id and is_instance_valid(_hands): _hands.cancel_action()
 	_clear_plane()
 	rules_dlc_flow.cancel()
 	if patrol() != null and from_world != world_id and school() != null:
@@ -6163,6 +6228,84 @@ func _interact(id: StringName) -> void:
 var _hands: HandsView
 
 
+func _attach_hands() -> void:
+	var camera := _drive_view.camera if is_instance_valid(_drive_view) and _at_wheel else player.camera
+	if not is_instance_valid(_hands):
+		_hands = HandsView.new()
+		_hands.name = "Hands"
+		camera.add_child(_hands)
+	elif _hands.get_parent() != camera:
+		_hands.cancel_action()
+		_hands.reparent(camera, false)
+	_hands.set_character(session.character_id)
+
+
+func _play_hand_action(action: String, item: String = "", contact: Dictionary = {}) -> void:
+	if session == null or not is_instance_valid(player.camera) or story().over() or lan.spectating(): return
+	_attach_hands()
+	var target := _hand_contact(contact, action)
+	_hands.play_action(action, item, target)
+	if action in ["pickup", "drop"] and target.is_finite():
+		var point := router.coordinate_frame.to_local(target)
+		var uid := String(contact.get("uid", ""))
+		_ground_handoff = {"action": action, "item": item, "world": session.world_id,
+			"point": point, "uid": uid, "started": true}
+		var world := _campus_world()
+		if action == "pickup" and world != null and is_instance_valid(world.ground_items):
+			var origin := world.ground_items.unit_pose(item, point, uid)
+			if origin.origin.is_finite(): _hands.set_pickup_origin(origin)
+	elif not _ground_handoff.is_empty():
+		_ground_handoff.clear()
+		_ground_step(items())
+
+
+## The authoritative target is in its room's coordinates. Only the local camera
+## projects the contact into a reachable pose, including across seamless doors.
+func _hand_contact(contact: Dictionary, action: String = "") -> Vector3:
+	if contact.is_empty(): return Vector3.INF
+	if contact.get("fixture","")=="west_reader":
+		var outside := _campus_world()
+		if outside and outside.resident: outside = router.resident.regions.get("out") as CampusWorld
+		return outside.west_paper_slot() if outside and outside.scene_id=="out" else Vector3.INF
+	var room: Variant = campus().room(session.world_id)
+	var point := Vector3.INF
+	if contact.has("position"):
+		var p: Array = contact.position
+		point = Vector3(p[0], p[1], p[2])
+		var source := String(contact.get("world", session.world_id))
+		if source != session.world_id:
+			if not router.same_space(source, session.world_id): return Vector3.INF
+			var space := router.resident.space
+			point = space.frame(session.world_id).affine_inverse() * (space.frame(source) * point)
+	elif contact.has("computer"):
+		var xy: Array = contact.computer
+		if room != null: point = CampusArchitecture.computer_contact(room,Vector2(xy[0],xy[1]),action)
+	elif contact.has("mark"):
+		var mark: Dictionary = contact.mark
+		var at := CampusGeometry.to_scene(room, Vector2(mark.x, mark.y))
+		point = Vector3(at.x, float(mark.h) + float(mark.get("f", 0.0)), at.y)
+	elif room != null and contact.has("cell"):
+		var cell := CampusGeometry.tile_center(room,int(contact.cell[0]),int(contact.cell[1]))
+		if action in ["keyboard","usb"]:
+			point = CampusArchitecture.computer_contact(room,cell,action)
+		else:
+			var at := CampusGeometry.to_scene(room,cell)
+			point = Vector3(at.x,.68,at.y)
+	elif room != null and contact.has("door"):
+		for door: Dictionary in room.get("doors", []):
+			if door.key != contact.door.key or not door.has("leaf"): continue
+			# The stile farthest from the perpendicular leaf is the handle side.
+			var leaf := CampusGeometry.door_leaf_rect(door, not contact.door.open)
+			var hinge := CampusGeometry.door_leaf_rect(door, contact.door.open).get_center()
+			var along := Vector2.RIGHT if leaf.size.x > leaf.size.y else Vector2.DOWN
+			var center := leaf.get_center()
+			var span := maxf(leaf.size.x, leaf.size.y)
+			var latch := center + along * signf((center - hinge).dot(along)) * span * .38
+			point = Vector3(latch.x, 1.01, latch.y)
+			break
+	return router.coordinate_frame.to_global(point) if point.is_finite() else Vector3.INF
+
+
 ## While the launched app sits idle on the main menu the frame rate drops to 30 (or the player's lower limit);
 ## any input, animation or open panel restores the normal limit at once. Embedded apps (tests) are untouched.
 const MENU_IDLE_FPS := 30
@@ -6202,14 +6345,37 @@ func _process(delta: float) -> void:
 	if is_instance_valid(archive_flow) and archive_flow.active(): return
 	if session != null and player != null and player.camera != null:
 		if patrol()!=null and patrol().nav.maze!=null: patrol().nav.maze.warm_step()
-		if _hands == null or not is_instance_valid(_hands):
-			_hands = HandsView.new()
-			_hands.name = "Hands"
-			player.camera.add_child(_hands)
-		var shown := not get_tree().paused and not story().dead and not driving() and not opening_busy() and not is_instance_valid(debug_flow.preview)
+		_attach_hands()
+		var shown := not get_tree().paused and not story().over() and not opening_busy() and not is_instance_valid(debug_flow.preview) and not lan.spectating()
+		var in_car := is_instance_valid(_drive_view)
+		var steer := 0.0
+		if in_car:
+			if _at_wheel:
+				steer = _drive_axis().x
+			elif garage() != null and garage().chase is Dictionary:
+				steer = clampf(float(garage().chase.get("lateralSpeed", 0.0)) / CarChaseRules.STEER, -1.0, 1.0)
+			_drive_view.set_steering(steer)
+		_hands.set_driving(in_car and _at_wheel, steer)
+		_hands.set_crouched(player.hiding or (body() != null and body().treat != null))
+		shown = shown and (not in_car or _at_wheel)
 		var inv := items()
 		var torch_lit := inv != null and inv.torch_on and inv.has("torch")
 		_hands.update(delta, torch_lit, inv != null and inv.brolly_up, phone_open() and not snake_open(), shown, player.moving, player.sprinting)
+		if not _ground_handoff.is_empty():
+			if not shown or _hands.action_name() != _ground_handoff.action:
+				_ground_handoff.clear()
+				_ground_step(inv)
+			elif _hands.has_transferred():
+				if _ground_handoff.action == "drop":
+					_ground_handoff.release = _hands.release_pose()
+					_ground_step(inv)
+					_ground_handoff.clear()
+				else:
+					_ground_handoff.clear()
+					_ground_step(inv)
+			elif _ground_handoff.started:
+				_ground_handoff.started = false
+				_ground_step(inv)
 		var cw := _campus_world()
 		if cw != null and cw.lighting != null and cw.lighting.cam_light != null:
 			_hands.light(cw.lighting.cam_light.light_energy, cw.lighting.cam_light.light_color, torch_lit)

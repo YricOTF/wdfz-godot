@@ -36,6 +36,7 @@ var _me: StudentAvatar
 var _dust: MultiMeshInstance3D
 var _dust_data: Array = []
 var _flow := 0.0
+var _student_hands: HandsView
 var _seat_eye := Vector3.ZERO
 var _seat_yaw := 0.0
 var _board := Vector3.ZERO
@@ -101,6 +102,10 @@ func begin(world: Node3D, room: Dictionary, player: PlayerController, ui: GameUI
 	cam.far = player.camera.far
 	_root.add_child(cam)
 	cam.current = true
+	_student_hands = HandsView.new()
+	cam.add_child(_student_hands)
+	_student_hands.set_character(character)
+	_student_hands.hide()
 	# The final view = where the player is looking at the start.
 	_seat_eye = world.to_local(player.camera.global_position)
 	_seat_yaw = player.rotation.y
@@ -249,6 +254,12 @@ func _apply(kk: float) -> void:
 		_me.animation.seek(fmod(minf(kk,.455)*DUR_FULL,_me.animation.current_animation_length),true)
 	var spine := _me.skeleton.find_bone("Spine") if _me.skeleton != null else -1
 	if spine >= 0: _me.skeleton.set_bone_pose_rotation(spine,_me.skeleton.get_bone_pose_rotation(spine)*Quaternion(Vector3.RIGHT,-.55*phase(kk,.60,.68)))
+	_student_hands.visible = (kk >= .675 and kk < .730) or (kk >= .76 and kk < .925)
+	if _student_hands.visible:
+		if kk < .730:
+			_student_hands.pose_at("cover", phase(kk, .675, .730) * .63)
+		else:
+			_student_hands.pose_at("wake", phase(kk, .76, .925))
 	_ui.cut_fade(0.0)
 	for m: Dictionary in _mates:
 		if is_instance_valid(m["node"]):

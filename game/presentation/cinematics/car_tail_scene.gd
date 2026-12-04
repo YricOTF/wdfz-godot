@@ -4,7 +4,8 @@ extends Node3D
 var gate := Vector3.ZERO
 var cabin: Node3D
 var wheel: Node3D
-var hands: Array[Node3D] = []
+var _student_hands: HandsView
+var _wheel_meshes: Array[GeometryInstance3D] = []
 var wiper: Node3D
 var mirror: SubViewport
 var rear: Camera3D
@@ -12,7 +13,7 @@ var env: Environment
 var figures: Array[OtherworldFigure] = []
 
 
-func begin(north_gate: Vector3, world: Node3D) -> void:
+func begin(north_gate: Vector3, world: Node3D, character: String = StudentCast.DEFAULT) -> void:
 	gate = north_gate
 	var light := world.lighting as CampusLighting if world is CampusWorld else null
 	env = light.env.duplicate() if light and light.env else Environment.new()
@@ -39,33 +40,14 @@ func begin(north_gate: Vector3, world: Node3D) -> void:
 		watcher.position = gate + Vector3(-1.4+i*.82,0,1.6)
 		add_child(watcher)
 		figures.append(watcher)
-	RealityWake.ink_box(cabin,Vector3(1.88,.24,.43),Vector3(0,-.34,-.43),Color("#393c3b"))
-	wheel = Node3D.new()
-	wheel.position = Vector3(-.07,-.215,-.47)
-	wheel.rotation.x = 1.02
-	cabin.add_child(wheel)
-	var ring := TorusMesh.new()
-	ring.inner_radius = .164
-	ring.outer_radius = .192
-	var rim := MeshInstance3D.new()
-	rim.mesh = ring
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color("#302f2a")
-	RenderMaterials.set_override(rim,mat)
-	wheel.add_child(rim)
-	RealityWake.ink_box(wheel,Vector3(.31,.027,.042),Vector3.ZERO,Color("#494c46"))
-	for side: float in [-1,1]:
-		var hand := HorrorKit.hand({"side":side,"arm":.26,"fade":Vector2(.98,1.),"tone":Color("#c2a08a"),"long":.98})
-		hand.position = wheel.position + Vector3(side*.143,.075,.028)
-		hand.rotation = Vector3(-.75,side*-.5,side*.56)
-		cabin.add_child(hand)
-		var skin := StandardMaterial3D.new()
-		skin.albedo_color = Color("#b7927a")
-		skin.roughness = .88
-		HorrorKit.dress(hand,skin)
-		RealityWake.ink_box(hand,Vector3(.075,.064,.145),Vector3(0,0,.201),Color("#3b474d"))
-		HorrorKit.pose_hand(hand,.76,.06)
-		hands.append(hand)
+	wheel = CarChaseView.build_cabin(cabin)
+	_wheel_meshes.assign(wheel.find_children("*", "GeometryInstance3D", true, false))
+	if wheel is GeometryInstance3D: _wheel_meshes.append(wheel as GeometryInstance3D)
+	_student_hands = HandsView.new()
+	cabin.add_child(_student_hands)
+	_student_hands.set_character(character)
+	_student_hands.set_driving(true, 0.0)
+	_student_hands.update(0.0, false, false, false, true, false, false)
 	wiper = Node3D.new()
 	wiper.position = Vector3(.07,-.16,-.70)
 	cabin.add_child(wiper)
@@ -104,10 +86,10 @@ func apply(t: float, camera: Camera3D, ui: GameUI) -> void:
 	var at := to_global(cabin.position)
 	var glance := smoothstep(1.7,2.58,t)*(1-smoothstep(3.47,4.21,t))
 	var gaze := Vector3(0,0,-2).lerp(Vector3(.13,.115,-.63),glance)
-	gaze = gaze.lerp(wheel.position,smoothstep(3.85,4.65,t))
+	gaze = gaze.lerp(cabin.to_local(wheel.global_position),smoothstep(3.85,4.65,t))
 	camera.look_at_from_position(at,at+gaze,Vector3.UP)
 	wiper.rotation.z = PI*.72*sin(PI*smoothstep(2,3.45,t))
-	for node: GeometryInstance3D in wheel.get_children(): node.transparency = smoothstep(4.35,5.74,t)
+	for node: GeometryInstance3D in _wheel_meshes: node.transparency = smoothstep(4.35,5.74,t)
 	ui.set_normal_world(smoothstep(0,1.75,t))
 	ui.cut_caption("")
 	ui.cut_fade(smoothstep(5.70,6,t))

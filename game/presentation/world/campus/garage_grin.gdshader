@@ -1,8 +1,9 @@
 shader_type spatial;
-render_mode specular_disabled;
 
-// The pale mask shines in the dark while its vertex-painted mouth and eyes stay black.
 void fragment() {
-	ALBEDO = vec3(0.0);
-	EMISSION = COLOR.rgb * 1.18;
+	// Solid enamel scatters a little amber light through the tips of the chipped incisors.
+	ALBEDO = vec3(.24, .182, .103);
+	ROUGHNESS = .39;
+	SPECULAR = .38;
+	EMISSION = vec3(.061, .037, .013);
 }

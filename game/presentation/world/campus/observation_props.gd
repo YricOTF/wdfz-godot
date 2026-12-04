@@ -4,7 +4,6 @@ extends Node3D
 static var _cube: BoxMesh
 static var _disk: CylinderMesh
 static var _materials: Dictionary = {}
-static var _paper_meshes: Dictionary = {}
 var _samples: Array[MeshInstance3D] = []
 var _selected := ""
 
@@ -102,7 +101,8 @@ func _label(parent: Node3D, caption: String, at: Vector3, pixel: float, color: C
 
 func _sheet(mount: Node3D, title: String, drawing: bool) -> void:
 	_box(mount, Vector3(0.38, 0.43, 0.034), Vector3(0, 0.035, 0.02), WOOD)
-	_box(mount, Vector3(0.31, 0.35, 0.009), Vector3(0.006, 0.03, 0.045), SHEET)
+	var page := _box(mount, Vector3(0.31, 0.35, 0.009), Vector3(0.006, 0.03, 0.045), SHEET)
+	RenderMaterials.set_override(page, ReferenceFinishes.material("P03", CampusData.tier))
 	_box(mount, Vector3(0.13, 0.039, 0.018), Vector3(0, 0.207, 0.047), IRON)
 	_label(mount, title, Vector3(0, 0.149, 0.052), 0.00065, INK)
 	if drawing:
@@ -129,13 +129,19 @@ func _landing(mount: Node3D, world: String) -> void:
 
 
 func _clock(mount: Node3D) -> void:
-	_round(mount, 0.213, Vector3(0, 0.04, 0.022), IRON)
-	_round(mount, 0.191, Vector3(0, 0.04, 0.049), SHEET)
-	for i in 12:
-		var angle := i * TAU / 12.0
-		_box(mount, Vector3(0.011, 0.026, 0.005), Vector3(sin(angle) * 0.166, 0.04 + cos(angle) * 0.166, 0.064), INK).rotation.z = -angle
-	for data: Vector2 in [Vector2(8.0 / 12 * TAU, 0.138), Vector2((11.0 + 2.0 / 3) / 12 * TAU, 0.089)]:
-		_box(mount, Vector3(0.014, data.y, 0.007), Vector3(sin(data.x) * data.y / 2, 0.04 + cos(data.x) * data.y / 2, 0.073), INK).rotation.z = -data.x
+	var dial := SchoolObjectModels.make("clock_face", SchoolObjectModels.FIXTURES)
+	dial.position = Vector3(0, .04, 0)
+	mount.add_child(dial)
+	var glass := ReferenceFinishes.material("P06", CampusData.tier).duplicate() as StandardMaterial3D
+	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	glass.albedo_color = Color(.87, .94, .91, .13)
+	glass.emission_enabled = false
+	var cover := MeshInstance3D.new()
+	cover.mesh = SchoolObjectModels.raw_mesh("clock_cover", SchoolObjectModels.FIXTURES)
+	cover.position = Vector3(0, .04, .081)
+	cover.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	RenderMaterials.set_override(cover, glass)
+	mount.add_child(cover)
 
 
 func _tape(mount: Node3D) -> void:
@@ -155,6 +161,10 @@ func _ruler(mount: Node3D) -> void:
 
 
 func _tray(mount: Node3D) -> void:
+	var envelope := SchoolObjectModels.make("envelope")
+	envelope.position = Vector3(-.143, .095, .083)
+	envelope.rotation = Vector3(PI/2, 0, -.08)
+	mount.add_child(envelope)
 	_box(mount, Vector3(0.63, 0.42, 0.07), Vector3(0, 0.03, 0.038), WOOD)
 	_box(mount, Vector3(0.58, 0.36, 0.010), Vector3(0, 0.04, 0.078), IRON)
 	for side: int in 2:
@@ -166,23 +176,7 @@ func _tray(mount: Node3D) -> void:
 
 ## The half-round cut removes geometry so the dark tray shows through at any angle.
 static func paper_mesh(notched: bool) -> ArrayMesh:
-	if _paper_meshes.has(notched): return _paper_meshes[notched]
-	var points := PackedVector2Array([Vector2(-0.105, -0.13), Vector2(0.105, -0.13), Vector2(0.105, 0.13)])
-	if notched:
-		for i in 11:
-			var angle := i * PI / 10.0
-			points.append(Vector2(0.040 * cos(angle), 0.13 - 0.040 * sin(angle)))
-	points.append(Vector2(-0.105, 0.13))
-	var surface := SurfaceTool.new()
-	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var indices := Geometry2D.triangulate_polygon(points)
-	indices.reverse() # Godot renders clockwise triangle faces toward the reader.
-	for i: int in indices:
-		surface.set_normal(Vector3.BACK)
-		surface.add_vertex(Vector3(points[i].x, points[i].y, 0))
-	var mesh := surface.commit()
-	_paper_meshes[notched] = mesh
-	return mesh
+	return SchoolObjectModels.raw_mesh("paper_sample_notch" if notched else "paper_sample", SchoolObjectModels.FIXTURES) as ArrayMesh
 
 
 func set_sample(selected: String) -> void:

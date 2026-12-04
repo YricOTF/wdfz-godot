@@ -1,0 +1,15 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/campus/finishes/maps/B06.png" id="1"]
+
+[resource]
+resource_name = "WDFZ_REF_B06"
+albedo_texture = ExtResource("1")
+roughness = 0.53
+metallic = 0.0
+texture_filter = 3
+metadata/reference_orm = true
+metadata/reference_id = "B06"
+metadata/reference_name = "行政楼木地板"
+metadata/reference_span_m = 1.25
+metadata/reference_relief_mm = 2.6

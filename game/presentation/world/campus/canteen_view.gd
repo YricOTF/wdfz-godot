@@ -80,11 +80,11 @@ func build(room: Dictionary) -> void:
 	shade.height = 0.28
 	shade.cap_top = false
 	shade.cap_bottom = false
-	_mesh(shade, _unlit(Color("#2b2620")), Vector3(p.x, 2.55, p.y))
+	_mesh(shade, ReferenceFinishes.material("L03", CampusData.tier), Vector3(p.x, 2.55, p.y))
 	var bulb := SphereMesh.new()
 	bulb.radius = 0.1
 	bulb.height = 0.2
-	_mesh(bulb, _unlit(Color("#ffe2a8")), Vector3(p.x, 2.42, p.y))
+	_mesh(bulb, ReferenceFinishes.material("L01", CampusData.tier), Vector3(p.x, 2.42, p.y))
 	var pool := CylinderMesh.new()
 	pool.top_radius = 2.2
 	pool.bottom_radius = 2.2
@@ -122,6 +122,10 @@ func build(room: Dictionary) -> void:
 	_bowl.add_child(rm)
 	_bowl.position = Vector3(dish.x, 0.98, dish.y)
 	add_child(_bowl)
+	for prop: String in ["can", "bottle"]:
+		var empty := SchoolObjectModels.make(prop)
+		empty.position = Vector3(dish.x + (.25 if prop == "can" else .34), .938, dish.y-.09)
+		add_child(empty)
 	_fig = FigureModel.make("person", Color("#2a2a2c"), false,1,Color("0d0b08"))
 	_fig.position = Vector3(back.x, 0.0, back.y)
 	add_child(_fig)

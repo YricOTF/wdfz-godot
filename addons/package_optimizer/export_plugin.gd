@@ -3,6 +3,8 @@ extends EditorExportPlugin
 const Exterior := preload("res://game/presentation/world/campus/baked_exterior.gd")
 const RSCC := preload("rscc.gd")
 const POLICY := {"version": 1, "model_tiers": [0, 1, 2, 3], "scene_block_max": 1048576, "lossless": true}
+const ENTRY_PROPS := ["res://assets/campus/props/school_objects.glb", "res://assets/campus/props/garage_vehicle.glb",
+	"res://assets/campus/hands/gesture_objects.glb"]
 var _textures: Dictionary = {}
 var _report: Dictionary = {}
 var _output := ""
@@ -57,7 +59,9 @@ func _export_file(path: String, type: String, features: PackedStringArray) -> vo
 	# Keep one directly decodable model per region and its shared PNGs on Android.
 	# FileAccess can read these even if a device cannot instantiate an imported scene.
 	if "android" in features:
-		var entry_model := path.begins_with("res://assets/campus_q0/scenes/") or path.begins_with("res://assets/characters/") or path.begins_with("res://assets/campus/figures/otherworld/")
+		var entry_model := (path.begins_with("res://assets/campus_q0/scenes/") or path.begins_with("res://assets/characters/")
+			or path.begins_with("res://assets/campus/figures/otherworld/") or path.begins_with("res://assets/campus/hands/articulated/")
+			or path in ENTRY_PROPS)
 		if entry_model and path.ends_with(".glb"):
 			add_file(path + ".source", FileAccess.get_file_as_bytes(path), false)
 		elif path.begins_with("res://assets/campus_q0/textures/") and path.ends_with(".png"):

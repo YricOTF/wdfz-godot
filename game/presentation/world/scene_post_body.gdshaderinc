@@ -20,6 +20,7 @@ uniform float red=0.0;
 uniform float hurt=0.0;
 uniform float atmos_light = 0.0;
 uniform float atmos_ripple = 0.0;
+uniform sampler2D signal_grain : repeat_enable, filter_linear;
 uniform float atmos_signal = 0.0;
 uniform float signal_side = 1.0;
 uniform bool signal_reduced = false;
@@ -50,7 +51,7 @@ vec3 broken_signal(vec3 original, vec2 screen_uv, vec2 sample_uv) {
 	vec2 displaced = sample_uv + vec2(lateral * (signal_reduced ? 0.017 : 0.050), 0.0) * atmos_signal;
 	vec3 other = srgb(aces(scene(clamp(displaced, vec2(0.001), vec2(0.999))) * brightness * exposure * 0.96));
 	vec3 tint = lateral > 0.0 ? vec3(0.70, 0.94, 0.99) : vec3(0.97, 0.80, 0.68);
-	other *= signal_reduced ? vec3(0.96) : tint * (0.92 + 0.06 * step(0.4, fract(y * 290.0)));
+	other *= signal_reduced ? vec3(0.96) : tint * (0.91 + 0.04 * step(0.4, fract(y * 290.0)) + .035*texture(signal_grain,sample_uv*vec2(1.,3.)).g);
 	return mix(original, min(original, other), mask * atmos_signal * (signal_reduced ? 0.14 : 0.39));
 }
 

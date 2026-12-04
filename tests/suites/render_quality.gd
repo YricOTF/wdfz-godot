@@ -1,5 +1,5 @@
 extends "res://tests/support/test_suite.gd"
-## The new budget deliberately replaces old photorealistic preset assertions.
+## Pixel, geometry and light budgets follow the active renderer.
 
 func test_lighting_tiers() -> void:
 	var light := CampusLighting.new()
@@ -15,8 +15,9 @@ func test_lighting_tiers() -> void:
 		light.apply_quality(cam)
 		light.update(0, 700, cam)
 		light._select_local_lights(cam)
-		check(not light.env.ssao_enabled and not light.env.glow_enabled and not light.env.volumetric_fog_enabled,
-			"tier %d cannot enable retired multipass effects" % q)
+		var high := q >= 3 and not CampusLighting.mobile_renderer and RenderingServer.get_current_rendering_method() == "forward_plus"
+		check(light.env.ssao_enabled == high and light.env.ssil_enabled == (high and q == 4) and light.env.glow_enabled == (high and q == 4) and not light.env.volumetric_fog_enabled,
+			"tier %d follows its renderer-specific ambient and emissive work budget" % q)
 		check(light.local_light_count() > 0 and light.local_light_count() <= int(CampusLighting.LOCAL_LIGHT_LIMIT[q]) and light.shadow_lamps() == 0,
 			"tier %d has a bounded local fill pool without omni shadows" % q)
 		check(light.sun_light.directional_shadow_mode == DirectionalLight3D.SHADOW_ORTHOGONAL and light.sun_light.directional_shadow_max_distance <= 32,
@@ -33,7 +34,8 @@ func test_lighting_tiers() -> void:
 		var options := GraphicsProfile.preset(q)
 		for mobile in ([false, true] if DisplayServer.get_name() == "headless" else [RenderingServer.get_current_rendering_method() == "mobile"]):
 			RenderQuality.apply(vp, q, mobile, options)
-			check(vp.msaa_3d <= Viewport.MSAA_2X and vp.positional_shadow_atlas_size <= 2048 and vp.mesh_lod_threshold >= 1.0,
+			var max_msaa := Viewport.MSAA_4X if q == 4 and not mobile and RenderingServer.get_current_rendering_method() == "forward_plus" else Viewport.MSAA_2X
+			check(vp.msaa_3d <= max_msaa and vp.positional_shadow_atlas_size <= 2048 and vp.mesh_lod_threshold >= 1.0,
 				"tier %d cannot grow MSAA, shadows or LOD past the work budget" % q)
 			check(vp.scaling_3d_scale <= 0.75 and (vp.scaling_3d_mode == Viewport.SCALING_3D_MODE_BILINEAR if mobile or q == 0 else vp.scaling_3d_mode == Viewport.SCALING_3D_MODE_FSR),
 				"high resolution screens obey the pixel budget on both renderers")
@@ -89,7 +91,7 @@ func test_daylight_and_glow() -> void:
 	light.update(0, 700, null)
 	check(light.room_lights.all(func(l: OmniLight3D) -> bool: return is_zero_approx(l.light_energy)), "blackout still extinguishes every lamp")
 	light.rebind_model(model)
-	check(light.find_children("*", "SpotLight3D", true, false).is_empty() and not light.env.glow_enabled, "model changes cannot recreate window projections or bloom")
+	check(light.find_children("*", "SpotLight3D", true, false).is_empty() and light.env.glow_enabled == (not CampusLighting.mobile_renderer and RenderingServer.get_current_rendering_method() == "forward_plus"), "model changes preserve the bounded practical lighting profile")
 	light.queue_free()
 	model.queue_free()
 	await _frames(1)
@@ -213,7 +215,9 @@ func _check_campus_vertex_colours() -> void:
 	var desk := (library.find_child("Desk", true, false) as MeshInstance3D).mesh.duplicate() as ArrayMesh
 	var colours: PackedColorArray = desk.surface_get_arrays(0)[Mesh.ARRAY_COLOR]
 	check(not colours.is_empty() and colours[0].r > colours[0].b, "the real classroom desk carries its warm wood colour in the mesh")
-	var shared := desk.surface_get_material(0).duplicate() as BaseMaterial3D
+	# Simulate an older imported desk on its real colour stream. New desks carry an explicit veneer slot.
+	var shared := StandardMaterial3D.new()
+	shared.resource_name = "MeshPhongMaterial"
 	shared.vertex_color_use_as_albedo = false
 	desk.surface_set_material(0, shared)
 	library.free()

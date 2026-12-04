@@ -227,6 +227,7 @@ func use_car(c: int, r: int) -> void:
 	var me := _here()
 	var wire := via == "hotwire"
 	job = {"cell": cell, "x": me.x, "y": me.y, "t": 0.0, "dur": _ignition_seconds(), "wire": wire}
+	if not wire: _emit("hand_action", {"action": "key", "item": "key"})
 	_say("我：我弯下腰去摸方向盘底下的线……这要一会儿。" if wire else "我：我把钥匙插进锁孔，慢慢地拧……")
 
 

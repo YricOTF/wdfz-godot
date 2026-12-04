@@ -1,0 +1,14 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/campus/finishes/maps/K04.png" id="1"]
+
+[resource]
+resource_name = "WDFZ_REF_K04"
+albedo_texture = ExtResource("1")
+roughness = 0.17
+metallic = 0.27
+texture_filter = 3
+metadata/reference_id = "K04"
+metadata/reference_name = "手机黑玻璃与机身"
+metadata/reference_span_m = 0.095
+metadata/reference_relief_mm = 0.06

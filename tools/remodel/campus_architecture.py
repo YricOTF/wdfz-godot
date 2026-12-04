@@ -1,17 +1,21 @@
 #!/usr/bin/env python3
 """Bake original campus architecture from the game's own layout, in metres.
 
-Run python3 tools/remodel/campus_architecture.py from any directory (numpy, Pillow).
+Run with Python, NumPy, Pillow and Blender 4.3 or later.
 """
+import argparse
 import json
 from math import atan2, cos, pi, sin, tau
 from pathlib import Path
+import subprocess
+from tempfile import TemporaryDirectory
 
 import numpy as np
 from PIL import Image
 
 from campus_mesh import Part, save
 from campus_furniture import furniture
+from campus_reference_details import badminton, brick_return, coping_tiles, lamp_shades, planted_margins, road_joint
 
 ROOT = Path(__file__).resolve().parents[2]
 DEST = ROOT / 'assets/campus/architecture'
@@ -65,7 +69,8 @@ def arch(part, x, z, radii, spring, thickness, depth, tint, stones=25):
 
 
 def facade(name, obj, link_gaps):
-    p = Part()
+    p = Part(finishes={CREAM:'A07', LIMESTONE:'A03', PEACH:'A02',
+                       'ecdbc3':'A03','f3e4ce':'A03','84918d':'C09'})
     x,z,w,d = footprint(obj)
     cx, front = x+w/2, z+d
     dorm = name.startswith('dorm')
@@ -106,6 +111,8 @@ def facade(name, obj, link_gaps):
         arch(p,0,face+.04,(2.98,2.14),spring,.09,.24,[LIMESTONE])
         arch(p,0,face+.02,(3.46,2.62),spring,.09,.32,[LIMESTONE])
         p.block((0,spring+2.49,face+.025),(.32,.39,.39),CREAM)
+        for side in (-1,1):
+            brick_return(p,side*(PORTICO_PIER_X+.04),face+.10,(side,0,0))
         p.vertices[first:] = [origin+v@axes for v in p.vertices[first:]]
         p.normals[first:] = [v@axes for v in p.normals[first:]]
         # Keep the gallery posts beside the south wall and clear of level-two links.
@@ -120,7 +127,9 @@ def facade(name, obj, link_gaps):
 
 
 def bridge(orange):
-    p, deck, lamps = Part(), Part(tiled=True), Part()
+    p = Part(finishes={PEACH:'A05', CREAM:'A07', LIMESTONE:'A03',
+                       TILE:'C08', '465357':'Q01','5b5c59':'Q01','b8ada1':'A08'})
+    deck, lamps = Part(finish='B05'), Part()
     # Both game bridges use the same 5 x 24 m deck. The two ends remain open.
     p.block((0,-.085,0), (5,.17,24), 'b8ada1')
     deck.floor(-2.5,-12,2.5,12,.004,'fcf8ef')
@@ -153,6 +162,7 @@ def bridge(orange):
             for k in range(1,7):
                 u = k/7
                 p.block((side*2.58*u,3.86-.96*u,0),(.065,.11,24),OXIDE)
+            coping_tiles(p,side)
         for z in np.linspace(-11.87,11.87,9):
             p.block((0,2.96,z),(4.91,.16,.18),RED)
             for side in (-1,1):
@@ -172,7 +182,7 @@ def bridge(orange):
 
 
 def courts(obj):
-    p = Part()
+    p = Part(finishes={'f2edda':'D08','517e68':'D06','b56e5a':'D06'})
     x,z,w,d = footprint(obj)
     # Gameplay hoops face across the longer dimension of each court.
     cx,cz = x+w/2,z+d/2
@@ -222,7 +232,7 @@ def collision_scene(objects):
     (DEST/'courtyard_collision.tscn').write_text('\n'.join(data))
 
 
-def main():
+def main(blend=None):
     DEST.mkdir(exist_ok=True)
     pavers()
     outdoor = json.loads((LAYOUT/'out.json').read_text())
@@ -237,7 +247,7 @@ def main():
         parts[host+'Trim'] = part
     parts.update({key:courts(objects[key]) for key in ('courtA','courtB','courtC','court2','courtEast')})
     x, _, z = entrance_frame(objects['teach'])[0]
-    plaza, inlay = Part(tiled=True), Part()
+    plaza, inlay = Part(finish='D01'), Part()
     left,right,front,back=x-6.4,x+6.4,z-9.3,z-.15
     plaza.floor(left,front,right,back,.034,'f8f8ef')
     for xx in np.arange(left+2,right-1.8,4):
@@ -245,12 +255,30 @@ def main():
     for zz in (front+.55,back-.55):
         inlay.floor(left,zz-.065,right,zz+.065,.042,'b47e6a')
     parts.update(TeachingForecourt=plaza, TerracottaInsets=inlay)
+    for key in ('bad2','bad3'):
+        parts[key]=badminton(objects[key], footprint)
+    parts.update(planted_margins(outdoor['terrace']))
+    parts['WalkwayLampHoods']=lamp_shades(outdoor['terrace'])
+    parts['NorthDriveJoint']=road_joint(122,45,7.9,.010)
     collision_scene(objects)
-    save(DEST/'courtyard.glb',parts)
-    save(DEST/'gallery.glb',bridge(False))
-    save(DEST/'orange_walk.glb',bridge(True))
-    save(DEST/'furnishings.glb',furniture())
+    build = ROOT/'build'
+    build.mkdir(exist_ok=True)
+    with TemporaryDirectory(dir=build) as work:
+        raw, finished = Path(work)/'raw', Path(work)/'finished'
+        raw.mkdir()
+        save(raw/'courtyard.glb',parts)
+        save(raw/'gallery.glb',bridge(False))
+        save(raw/'orange_walk.glb',bridge(True))
+        save(raw/'furnishings.glb',furniture())
+        script = Path(__file__).with_name('blender_campus.py')
+        command = ['blender','-b','-t','2','--python-exit-code','1','-P',str(script),'--',str(raw),str(finished)]
+        if blend: command += ['--blend', str(blend)]
+        subprocess.run(command,check=True)
+        for model in finished.glob('*.glb'):
+            model.replace(DEST/model.name)
 
 
 if __name__=='__main__':
-    main()
+    arguments = argparse.ArgumentParser(description=__doc__)
+    arguments.add_argument('--blend', type=Path, help='Also save the editable, packed campus Blender scene')
+    main(arguments.parse_args().blend)

@@ -1,0 +1,17 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/campus/finishes/maps/C04.png" id="1"]
+
+[resource]
+resource_name = "WDFZ_REF_C04"
+albedo_texture = ExtResource("1")
+roughness = 0.18
+metallic = 0.2
+texture_filter = 3
+transparency = 1
+albedo_color = Color(1, 1, 1, 0.65)
+cull_mode = 2
+metadata/reference_id = "C04"
+metadata/reference_name = "深蓝灰隔热玻璃"
+metadata/reference_span_m = 0.7
+metadata/reference_relief_mm = 0.09

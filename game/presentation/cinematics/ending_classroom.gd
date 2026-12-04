@@ -125,10 +125,10 @@ func begin(id: String, character: String, sound: Callable) -> void:
 	if id == "face":
 		ink_box(book, Vector3(.081,.001,.002),Vector3(.069,.0065,-.034),Color("#605c53"))
 	if id in ["car_tail","cyber"]:
-		hand = HorrorKit.hand({"tone":Color("#bb957e"),"arm":.18,"long":.98})
+		hand = HandsView.make_world_hand(character, "R", "relax")
 		add_child(hand)
-		hand.position = seat + Vector3(-.25,.81,.13)
-		hand.rotation.y = PI/2
-		HorrorKit.pose_hand(hand,.12,.22)
+		hand.position = seat + Vector3(-.25,.82,.13)
+		# The seated student faces -X. The back of the resting hand faces up.
+		hand.basis = Basis(Vector3.FORWARD, Vector3.LEFT, Vector3.UP)
 	for mesh: GeometryInstance3D in find_children("*","GeometryInstance3D",true,false):
 		mesh.layers = 1 << 18

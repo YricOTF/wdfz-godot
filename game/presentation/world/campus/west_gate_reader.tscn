@@ -40,6 +40,9 @@ position = Vector3(0.122, 0.05, 0)
 mesh = SubResource("Slot")
 cast_shadow = 0
 
+[node name="OfferPoint" type="Marker3D" parent="Reader/PaperSlot"]
+position = Vector3(0.011, 0, 0)
+
 [node name="Display" type="Label3D" parent="Reader"]
 position = Vector3(0.12, 0.43, 0)
 rotation = Vector3(0, 1.5708, 0)

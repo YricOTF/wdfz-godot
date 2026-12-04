@@ -72,7 +72,14 @@ func setup_rain(feet: Vector3, quality: int = -1) -> void:
 	_mesh = ArrayMesh.new()
 	_lines = MeshInstance3D.new()
 	_lines.mesh = _mesh
-	RenderMaterials.set_override(_lines, _mat(Color("#aebfcc"), 0.36))
+	var tier := CampusData.tier if quality < 0 else quality
+	var rain := ReferenceFinishes.material("L09", tier).duplicate() as StandardMaterial3D
+	rain.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	rain.normal_enabled = false
+	rain.normal_texture = null
+	rain.roughness_texture = null
+	rain.albedo_color = Color(1.0, 1.0, 1.0, .64)
+	RenderMaterials.set_override(_lines, rain)
 	_lines.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	# Local vertices move with this node. The old fixed origin AABB incorrectly
 	# culled rain when the player was far from the campus/room origin.
@@ -88,12 +95,14 @@ func setup_rain(feet: Vector3, quality: int = -1) -> void:
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = _vertices
+	var uv := PackedVector2Array()
+	for i in _seeds.size():
+		# These thin streaks use the lit centre of the droplet profile.
+		uv.append(Vector2(.81836, .73242))
+		uv.append(Vector2(.81836, .73242))
+	arrays[Mesh.ARRAY_TEX_UV] = uv
 	_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_LINES, arrays, [], {}, Mesh.ARRAY_FLAG_USE_DYNAMIC_UPDATE)
-	var ring := TorusMesh.new()
-	ring.inner_radius = 0.035
-	ring.outer_radius = 0.06
-	ring.rings = 12
-	ring.ring_segments = 4
+	var ring := SchoolObjectModels.raw_mesh("rain_ripple", SchoolObjectModels.FIXTURES)
 	for i in 36:
 		var mi := MeshInstance3D.new()
 		mi.mesh = ring
@@ -104,19 +113,29 @@ func setup_rain(feet: Vector3, quality: int = -1) -> void:
 		mi.set_meta("big", 1.0)
 		add_child(mi)
 		_rings.append(mi)
-	var disc := CylinderMesh.new()
-	disc.top_radius = 1.0
-	disc.bottom_radius = 1.0
-	disc.height = 0.004
-	disc.radial_segments = 20
-	disc.rings = 1
+	var disc := SurfaceTool.new()
+	disc.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var shore := PackedVector3Array()
+	for j in 29:
+		var a := TAU * float(j % 28) / 28.0
+		var r := .82 + .11 * sin(a*3.0+.8) + .09 * cos(a*5.0) + .045 * sin(a*9.0)
+		shore.append(Vector3(cos(a)*r, 0, sin(a)*r))
+	for j in 28:
+		for vertex: Vector3 in [Vector3.ZERO, shore[j], shore[j+1]]:
+			disc.set_uv(Vector2(vertex.x, vertex.z)*.5 + Vector2(.5,.5))
+			disc.set_normal(Vector3.UP)
+			disc.add_vertex(vertex)
+	disc.generate_tangents()
+	var pool := disc.commit()
+	var water := ReferenceFinishes.material("L07", tier).duplicate() as StandardMaterial3D
+	water.cull_mode = BaseMaterial3D.CULL_DISABLED
 	for i in 9:
 		var a := _rng.randf() * TAU
 		var r := 1.2 + _rng.randf() * 6.0
 		var pm := MeshInstance3D.new()
-		pm.mesh = disc
+		pm.mesh = pool
 		pm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		RenderMaterials.set_override(pm, _mat(Color("#1a242c"), 0.0))
+		RenderMaterials.set_override(pm, water)
 		pm.scale = Vector3(0.5 + _rng.randf() * 1.1, 1.0, 0.35 + _rng.randf() * 0.7)
 		pm.rotation.y = _rng.randf() * PI
 		pm.position = Vector3(feet.x + cos(a) * r, feet.y + 0.012 + float(i) * 0.0005, feet.z + sin(a) * r)
@@ -181,8 +200,8 @@ func update_rain(dt: float, cam: Vector3, floor_y: float) -> void:
 		(m.material_override as StandardMaterial3D).albedo_color.a = 0.55 * life
 	var wet := wetness(_t)
 	_rip_t -= dt
-	for p in _puddles:
-		(p.material_override as StandardMaterial3D).albedo_color.a = 0.5 * wet
+	if not _puddles.is_empty():
+		(_puddles[0].material_override as StandardMaterial3D).albedo_color.a = 0.66 * wet
 	if _rip_t <= 0.0 and not _puddles.is_empty():
 		_rip_t = 0.05 + _rng.randf() * 0.08
 		var pp: MeshInstance3D = _puddles[_rng.randi() % _puddles.size()]

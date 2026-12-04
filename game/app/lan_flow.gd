@@ -448,6 +448,9 @@ func resume() -> void:
 
 
 func stop() -> void:
+	if _installed and app.campus() != null:
+		app.campus().seat_query = Callable()
+		app.campus().desk_taken = Callable()
 	app.player.network_driven = false
 	_clear_maze_fx()
 	_cancel_preparation()
@@ -709,6 +712,7 @@ func _snapshot(data: Dictionary) -> void:
 
 
 func _place_view(member: String, scene: int, destination: String, pose: Dictionary, seam: bool) -> void:
+	if is_instance_valid(app._hands): app._hands.cancel_action()
 	var continuous := seam and scene == _view_scene + 1 and app.router.same_space(app.session.world_id, destination)
 	_watch_pose.clear()
 	_anchored = null
@@ -771,6 +775,13 @@ func loaded() -> void:
 
 func _event(e: Dictionary) -> void:
 	match e["kind"]:
+		"drive":
+			if not _spectating and e.get("driver") == network.local_id and int(e.get("scene", -1)) == _scene and current.get("vehicle", false):
+				app._show_drive(true)
+				app._tune_car_radio()
+		"hand_action":
+			if not _spectating and int(e.get("scene", -1)) == _scene:
+				app._play_hand_action(e.action, e.get("item", ""), e.get("contact", {}))
 		"atmosphere":
 			if not _spectating: app.atmosphere_view.show_event(app, e)
 		"capture":

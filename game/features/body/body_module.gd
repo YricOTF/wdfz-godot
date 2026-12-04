@@ -215,6 +215,7 @@ func use_medkit() -> bool:
 	if treat != null:
 		return true
 	treat = {"t": 0.0}
+	_emit("hand_action", {"action": "medkit", "item": "medkit"})
 	_say("我：我蹲下来包扎。（%s 秒，别动）" % String.num(treatment_seconds(), 1).trim_suffix(".0"))
 	return true
 

@@ -404,19 +404,19 @@ func use(id: String, tsec: float) -> Dictionary:
 		"pill":
 			pill_t = float(_campus.get("pill", {}).get("sec", 30)) * _factor(0.15)
 			remove("pill")
-			return {"notice": "我：药片很苦。手慢慢不抖了。", "toast": "药片咽下去了 · 作用持续 %s 秒" % String.num(pill_t, 3)}
+			return {"hand_action": "pill", "notice": "我：药片很苦。手慢慢不抖了。", "toast": "药片咽下去了 · 作用持续 %s 秒" % String.num(pill_t, 3)}
 		"snack":
 			snack_t = float(_campus.get("stamina", {}).get("snack_sec", 30)) * _factor(0.15)
 			remove("snack")
-			return {"notice": "我：甜的。腿一下子轻了。", "toast": "士力架 · %s 秒内移速 ×1.5，疾跑不耗体力" % String.num(snack_t, 3)}
+			return {"hand_action": "snack", "notice": "我：甜的。腿一下子轻了。", "toast": "士力架 · %s 秒内移速 ×1.5，疾跑不耗体力" % String.num(snack_t, 3)}
 		"watch":
-			return {"notice": "我：现在是 %s。" % SchoolClock.fmt_clock(tsec), "toast": "现在是 " + SchoolClock.fmt_clock(tsec)}
+			return {"hand_action": "watch", "notice": "我：现在是 %s。" % SchoolClock.fmt_clock(tsec), "toast": "现在是 " + SchoolClock.fmt_clock(tsec)}
 		"elixir":
 			return {"notice": "我：留着。没有说明书，可我知道它什么时候该吃——到时候它自己会起作用。"}
 		"seal":
 			return {"notice": "我：符纸在口袋里很安静。等那个高个子盯上我的时候，它才会动。"}
 		"key":
-			return {"car_key": true}
+			return {"hand_action": "key", "car_key": true}
 		"leave":
 			return {"leave": true}
 		"phone":
@@ -429,6 +429,8 @@ func use(id: String, tsec: float) -> Dictionary:
 			return {"facility_item": id}
 		"coin":
 			return {"coin": true}
+	if id == "card":
+		return {"hand_action": "card", "notice": "我：%s。%s" % [nm, item_text(id)]}
 	if id in ITEM_READ:
 		return {"notice": "我：%s。%s" % [nm, item_text(id)]}
 	if id in NOT_PORTED:
@@ -472,13 +474,14 @@ func search_progress() -> float:
 	return 0.0 if _job.is_empty() else clampf(float(_job["t"]) / search_seconds(), 0.0, 1.0)
 
 
-func start_search(room_id: String, c: int, r: int, me: Vector2) -> void:
+func start_search(room_id: String, c: int, r: int, me: Vector2) -> bool:
 	var key := "%s:%d:%d" % [room_id, c, r]
 	if desk_used.has(key):
 		_say("我：翻过了。")
-		return
-	if _job.is_empty():
-		_job = {"room": room_id, "c": c, "r": r, "x": me.x, "y": me.y, "t": 0.0}
+		return false
+	if not _job.is_empty(): return false
+	_job = {"room": room_id, "c": c, "r": r, "x": me.x, "y": me.y, "t": 0.0}
+	return true
 
 
 ## Walking away (5 units) or leaving the room cancels a search.

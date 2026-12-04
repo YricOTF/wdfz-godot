@@ -221,8 +221,8 @@ func test_app() -> void:
 	var world := app._campus_world()
 	check(not bag.has("torch") and bag.ground.size() == 1 and String(bag.ground[0]["world"]) == "teach1", "dropping in a classroom leaves the item on the floor")
 	check(world.ground_items.count() == 1 and world.ground_items.find_child("Ground_0_torch", true, false) != null, "the scene shows the dropped item")
-	var art := world.ground_items.find_child("Art", true, false) as Sprite3D
-	check(art != null and art.texture == UIArt.item("torch") and art.axis == Vector3.AXIS_Y, "the dropped item lies flat with its own illustration")
+	var art := world.ground_items.find_child("Art", true, false) as MeshInstance3D
+	check(art != null and art.mesh != null and art.mesh.get_aabb().size.y > .04 and art.mesh.get_surface_count() >= 3, "the dropped torch has a barrel, lens and switch above the floor")
 	check(world.ground_items.get_children().all(func(n: Node) -> bool: return n.find_children("*", "CollisionObject3D", true, false).is_empty()), "dropped items carry no collision")
 	await _tap(app.ui.bag_panel.find_child("BagClose", true, false))
 	check(not app.ui.bag_open() and app.ui.touch_controls.is_visible_in_tree(), "closing the bag restores touch interactions")

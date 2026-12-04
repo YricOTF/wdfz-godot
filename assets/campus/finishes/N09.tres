@@ -1,0 +1,17 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/campus/finishes/maps/N09.png" id="1"]
+
+[resource]
+resource_name = "WDFZ_REF_N09"
+albedo_texture = ExtResource("1")
+roughness = 0.21
+metallic = 0.05
+texture_filter = 3
+transparency = 1
+albedo_color = Color(1, 1, 1, 0.52)
+cull_mode = 2
+metadata/reference_id = "N09"
+metadata/reference_name = "车灯透明外壳"
+metadata/reference_span_m = 0.21
+metadata/reference_relief_mm = 0.65

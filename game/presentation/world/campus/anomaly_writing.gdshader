@@ -4,6 +4,7 @@ uniform sampler2D sheet : source_color, filter_linear_mipmap, repeat_disable;
 uniform sampler2D ink : filter_linear_mipmap, repeat_disable;
 uniform bool register_sheet = false;
 uniform bool forecast = false;
+uniform sampler2D chalk_grain : source_color, repeat_enable, filter_linear_mipmap;
 uniform vec4 clock_digits = vec4(0.0);
 uniform float student_row = 0.0;
 uniform float written : hint_range(0.0,1.0) = 0.0;
@@ -36,7 +37,8 @@ void fragment() {
 		float count = forecast ? 8.0 : 3.0;
 		if (line.y>=0.0 && line.y<1.0 && cell>=0.0 && cell<count) {
 			float reveal = 1.0-smoothstep(written*count-.08,written*count+.08,line.x);
-			page = mix(page,vec3(.72,.76,.66),glyph(vec2(fract(line.x),line.y),index)*reveal*(1.0-erased));
+			vec3 chalk = texture(chalk_grain, UV * vec2(4.0, 2.0)).rgb;
+			page = mix(page, mix(vec3(.72,.76,.66), chalk, .33),glyph(vec2(fract(line.x),line.y),index)*reveal*(1.0-erased));
 		}
 	}
 	ALBEDO = page;

@@ -1,0 +1,14 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/campus/finishes/maps/P05.png" id="1"]
+
+[resource]
+resource_name = "WDFZ_REF_P05"
+albedo_texture = ExtResource("1")
+roughness = 0.91
+metallic = 0.0
+texture_filter = 3
+metadata/reference_id = "P05"
+metadata/reference_name = "屏幕上的墨迹文字"
+metadata/reference_span_m = 0.13
+metadata/reference_relief_mm = 0.14

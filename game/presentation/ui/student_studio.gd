@@ -7,7 +7,7 @@ var cam: Camera3D
 var action := "idle"
 var _drag := -2
 var _elapsed := 0.0
-var _angle := -0.32
+var _angle := -0.12
 var _close_up := false
 
 
@@ -25,13 +25,13 @@ func _ready() -> void:
 	environment.background_mode = Environment.BG_COLOR
 	environment.background_color = Color("20271f")
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	environment.ambient_light_color = Color("e4eaf0")
-	environment.ambient_light_energy = .43
+	environment.ambient_light_color = Color("cbd4de")
+	environment.ambient_light_energy = .30
 	var world := WorldEnvironment.new()
 	world.environment = environment
 	viewport_3d.add_child(world)
-	_lamp(Vector3(-2.3, 3.4, -3), Color("fff1e4"), 1.18, true)
-	_lamp(Vector3(2, 2, 1), Color("d1e1ef"), .64, false)
+	_lamp(Vector3(-1.3, 3.7, -5.2), Color("eeeae5"), .55, true)
+	_lamp(Vector3(1.8, 2.9, 1.2), Color("d1e1ef"), .31, false)
 	cam = Camera3D.new()
 	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
 	viewport_3d.add_child(cam)
@@ -48,6 +48,7 @@ func _lamp(at: Vector3, tint: Color, energy: float, shadows: bool) -> void:
 	var lamp := DirectionalLight3D.new()
 	lamp.light_color = tint
 	lamp.light_energy = energy
+	lamp.light_specular = .40 if shadows else .66
 	lamp.shadow_enabled = shadows
 	if shadows:
 		lamp.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
@@ -56,7 +57,7 @@ func _lamp(at: Vector3, tint: Color, energy: float, shadows: bool) -> void:
 		lamp.shadow_normal_bias = .45
 	viewport_3d.add_child(lamp)
 	lamp.position = at
-	lamp.look_at(Vector3(0, 1, 0))
+	lamp.look_at(Vector3(0, 1.35, 0))
 
 
 func select_character(character: String) -> void:
@@ -70,8 +71,8 @@ func select_character(character: String) -> void:
 func set_close_up(value: bool) -> void:
 	_close_up = value
 	var height := float(StudentCast.PEOPLE[StudentCast.resolve(actor.character)]["height"])
-	var focus := Vector3(0, (1.527 if value else .89) * height, 0)
-	cam.size = (.51 if value else 1.92) * height
+	var focus := Vector3(0, (1.557 if value else .89) * height, 0)
+	cam.size = (.41 if value else 1.92) * height
 	cam.position = focus + Vector3(0, .03, -3)
 	cam.look_at(focus)
 

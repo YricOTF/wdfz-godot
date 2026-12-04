@@ -104,8 +104,9 @@ func search(a: CooperativeActor, scene: String, c: int, r: int, at: Vector2) -> 
 	var key := "%s:%d:%d" % [scene, c, r]
 	if searches.has(key) and searches[key] != a.id: return false
 	prepare_search(a)
-	a.bag().start_search(scene, c, r, at)
-	if a.bag().searching(): searches[key] = a.id
+	if a.bag().start_search(scene, c, r, at):
+		searches[key] = a.id
+		a.hand_action("drawer", "", {"cell": [c, r]})
 	return true
 
 
@@ -118,11 +119,14 @@ func drop(a: CooperativeActor, item: String, site: Dictionary = {}, offering: bo
 	reconcile(a)
 	if (not offering and ground.size() >= InventoryModule.GROUND_MAX) or not a.bag().remove(item): return false
 	var uid := _take_uid(owners[a.id], item)
+	var contact := {}
 	if not offering:
 		var p: Array = site.get("pose", a.pose)["position"]
 		ground.append({"uid": uid, "id": item, "world": site.get("world", a.location()), "x": float(p[0]), "y": float(p[1]), "z": float(p[2])})
+		contact = {"world": site.get("world", a.location()), "position": p, "uid": uid}
 	if item == "medkit": (a.feature(&"body.injury") as BodyModule).treat = null
 	if item == "phone": _sync_phone(a, "")
+	a.hand_action("drop", item, contact)
 	revision += 1
 	return true
 
@@ -136,6 +140,7 @@ func pickup(a: CooperativeActor, uid: String, reachable: Callable) -> bool:
 		_append_uid(owners[a.id], entry["id"], uid)
 		if entry["id"] == "phone": _sync_phone(a, uid)
 		ground.remove_at(i)
+		a.hand_action("pickup", entry["id"], {"world": entry["world"], "position": [entry.x, entry.y, entry.z], "uid": uid})
 		revision += 1
 		return true
 	return false

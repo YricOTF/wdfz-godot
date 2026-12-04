@@ -3,18 +3,16 @@ extends Node3D
 ## The campus actors face -Z. Their feet and routes belong to the simulation;
 ## their necks, expressions and uniforms belong to this presentation.
 const DIRECTORY := "res://assets/campus/figures/otherworld/%s.glb"
-const SKIN := preload("res://game/presentation/actors/otherworld_cloth.gdshader")
 const GRIN_SHADER := preload("res://game/presentation/world/campus/garage_grin.gdshader")
-const PROPORTIONS := {"sit":Vector3(1,1.04,1), "person":Vector3(1,1.04,1),
-	"teacher":Vector3(1.06,1.34,1), "patroller":Vector3(1.18,1.51,1.12), "roam":Vector3(.94,1.45,1.02)}
+const APPARITION_SCALE := {"patroller":1.12, "roam":1.15}
 static var _models: Dictionary = {}
-static var _cloth: ShaderMaterial
+static var _pupil_face: Mesh
 var face: MeshInstance3D
 var animation: AnimationPlayer
 var _patrol_time := 0.0
 
 
-static func make(kind: String, packed: PackedScene = null, variant: int = 0) -> OtherworldFigure:
+static func make(kind: String, packed: PackedScene = null, variant: int = 0, apparent: bool = true) -> OtherworldFigure:
 	var actor := OtherworldFigure.new()
 	var scene := _models.get(kind, packed) as PackedScene
 	if scene == null or not scene.can_instantiate(): scene = CampusData.actor_scene(DIRECTORY % kind)
@@ -24,24 +22,26 @@ static func make(kind: String, packed: PackedScene = null, variant: int = 0) -> 
 		actor.add_child(actor.face)
 		return actor
 	_models[kind] = scene
-	model.scale = PROPORTIONS[kind]
+	model.scale = Vector3.ONE * (float(APPARITION_SCALE.get(kind, 1.0)) if apparent else 1.0)
 	actor.add_child(model)
-	if _cloth == null:
-		_cloth = ShaderMaterial.new()
-		_cloth.shader = SKIN
 	for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
-		RenderMaterials.set_override(mesh, _cloth)
+		finish(mesh)
 		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	actor.face = model.find_child("Visage", true, false) as MeshInstance3D
-	var alternate := model.find_child("VisageAlt",true,false) as MeshInstance3D
-	if alternate != null:
-		if actor.face == null or variant%2 == 1:
-			if actor.face != null: actor.face.free()
-			actor.face = alternate
-		else: alternate.free()
 	if actor.face == null:
 		actor.face = MeshInstance3D.new()
 		model.add_child(actor.face)
+	elif kind in ["person", "sit"] and variant % 2 == 1:
+		# Both classroom appearances share geometry and materials across an entire seating row.
+		if _pupil_face == null:
+			_pupil_face = actor.face.mesh.duplicate() as Mesh
+			for index in _pupil_face.get_surface_count():
+				var base := _pupil_face.surface_get_material(index) as StandardMaterial3D
+				if base != null and base.resource_name.contains("cornea"):
+					var cloudy := base.duplicate() as StandardMaterial3D
+					cloudy.albedo_color = Color("98a29a")
+					_pupil_face.surface_set_material(index, cloudy)
+		actor.face.mesh = _pupil_face
 	actor.animation = model.find_child("AnimationPlayer", true, false) as AnimationPlayer
 	if actor.animation != null:
 		var rig := model.find_child("Skeleton3D", true, false) as Skeleton3D
@@ -58,25 +58,102 @@ static func make(kind: String, packed: PackedScene = null, variant: int = 0) -> 
 	return actor
 
 
+static func finish(part: MeshInstance3D) -> void:
+	if part.mesh == null: return
+	for index in part.mesh.get_surface_count():
+		var mat := part.mesh.surface_get_material(index) as BaseMaterial3D
+		if mat != null and part.mesh.surface_get_format(index) & Mesh.ARRAY_FORMAT_COLOR:
+			mat.vertex_color_use_as_albedo = true
+
+
 static func garage_shadow() -> OtherworldFigure:
 	var actor := make("roam")
 	actor.name = "GarageShadow"
-	var smile := CampusData.actor_scene("res://assets/campus/fx/smile.glb")
-	if smile == null: return actor
-	var grin := smile.instantiate() as Node3D
-	grin.name = "LuminousGrin"
-	grin.scale = Vector3(.28, .205, .64)
-	grin.rotation.y = PI
-	grin.position = Vector3(0, -1.72 * grin.scale.y, -.034)
-	var glow := ShaderMaterial.new()
-	glow.shader = GRIN_SHADER
-	for mesh: MeshInstance3D in grin.find_children("*", "MeshInstance3D", true, false):
-		RenderMaterials.set_override(mesh, glow)
-		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	actor.face.mesh = null
-	actor.face.add_child(grin)
+	var enamel := actor.face.get_node_or_null("LuminousGrin/Enamel") as MeshInstance3D
+	if enamel != null:
+		var glow := ShaderMaterial.new()
+		glow.shader = GRIN_SHADER
+		RenderMaterials.set_override(enamel, glow)
 	actor.face.rotation = Vector3(-.28, .20, -.24)
 	return actor
+
+
+func set_limb(bone: String, degrees: Vector3) -> void:
+	var rig := find_child("Skeleton3D", true, false) as Skeleton3D
+	if rig == null: return
+	var index := rig.find_bone(bone)
+	if index >= 0: rig.set_bone_pose_rotation(index, Quaternion.from_euler(degrees * PI / 180.0))
+
+
+func _global_bone_basis(rig: Skeleton3D, index: int, orientation: Basis) -> void:
+	var parent := rig.get_bone_global_pose(rig.get_bone_parent(index)).basis.orthonormalized()
+	rig.set_bone_pose_rotation(index, (parent.inverse() * orientation).get_rotation_quaternion())
+
+
+func _reach(side: String, target: Vector3, elbow_hint: Vector3, palm: Basis) -> void:
+	var rig := find_child("Skeleton3D", true, false) as Skeleton3D
+	if rig == null: return
+	var arm := rig.find_bone("Arm" + side)
+	var elbow := rig.find_bone("Elbow" + side)
+	var hand := rig.find_bone("Hand" + side)
+	var a := rig.get_bone_global_pose(arm).origin
+	var b := rig.get_bone_global_pose(elbow).origin
+	var c := rig.get_bone_global_pose(hand).origin
+	var u := (target-a).normalized()
+	var upper := a.distance_to(b)
+	var lower := b.distance_to(c)
+	var reach := clampf(a.distance_to(target), absf(upper-lower)+.001, upper+lower-.001)
+	var along := (upper*upper-lower*lower+reach*reach)/(2.*reach)
+	var outward := (elbow_hint-a).slide(u).normalized()
+	var aim := a + u*along + outward*sqrt(maxf(0., upper*upper-along*along))
+	var joint := rig.get_bone_global_pose(arm)
+	_global_bone_basis(rig, arm, Basis(Quaternion((b-a).normalized(),(aim-a).normalized()))*joint.basis.orthonormalized())
+	joint = rig.get_bone_global_pose(elbow)
+	var end := rig.get_bone_global_pose(hand).origin
+	_global_bone_basis(rig, elbow, Basis(Quaternion((end-joint.origin).normalized(),(target-joint.origin).normalized()))*joint.basis.orthonormalized())
+	_global_bone_basis(rig, hand, palm)
+
+
+func at_wall() -> void:
+	# He braces on the exterior masonry footing; knees, wrists and neck keep their natural lengths.
+	var model := get_child(0) as Node3D
+	model.position.y = .12
+	if not has_node("WallFooting"):
+		var footing := MeshInstance3D.new()
+		footing.name = "WallFooting"
+		var stone := BoxMesh.new()
+		stone.size = Vector3(.58,.12,.31)
+		footing.mesh = stone
+		footing.position = Vector3(0,.06,0)
+		var masonry := StandardMaterial3D.new()
+		masonry.albedo_color = Color("535650")
+		masonry.roughness = .94
+		footing.material_override = masonry
+		add_child(footing)
+	set_limb("Spine", Vector3(-11, -3, 0))
+	set_limb("ThighL", Vector3(23, 0, -5))
+	set_limb("KneeL", Vector3(-33, 0, 0))
+	set_limb("ThighR", Vector3(13, 0, 4))
+	set_limb("KneeR", Vector3(-19, 0, 0))
+	for side: String in ["L", "R"]:
+		var sign_x := 1.0 if side == "L" else -1.0
+		# The boundary has a 1.50 m plinth and a 12 cm cap; the fingertips curl over that ledge.
+		_reach(side, Vector3(sign_x*.153,1.542,-.310),Vector3(sign_x*.37,1.25,-.02),Basis(Vector3.RIGHT,1.29)*Basis(Vector3.UP,sign_x*.36))
+		set_limb("Fingers" + side, Vector3(-23, 0, 0))
+	face.rotation = Vector3(.04, -.10, -.14)
+
+
+func raise_palm(amount: float) -> void:
+	set_limb("ArmR", Vector3.ZERO)
+	set_limb("ElbowR", Vector3.ZERO)
+	set_limb("HandR", Vector3.ZERO)
+	if amount < .005: return
+	var reach := Vector3(-.138,1.367,-.246)
+	var rig := find_child("Skeleton3D", true, false) as Skeleton3D
+	if rig == null: return
+	var wrist := rig.get_bone_global_pose(rig.find_bone("HandR"))
+	var press := Basis(Vector3.UP,-PI*.5)*Basis(Vector3.FORWARD,PI-.14)
+	_reach("R",wrist.origin.lerp(reach,amount),Vector3(-.34,1.15,-.02),wrist.basis.orthonormalized().slerp(press,amount))
 
 
 func turn_face(yaw: float, pitch: float, cant: float, dt: float) -> void:

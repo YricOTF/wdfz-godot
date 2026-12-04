@@ -10,6 +10,7 @@ uniform float u_second = 52.0;      // 0–60, the second hand
 uniform float u_light = 1.0;        // 0 dark … 1 fully lit by the tube above
 uniform float u_dread = 0.0;        // 0 normal … 1 red-tinged and warped
 uniform float u_time = 0.0;
+uniform sampler2D cover : source_color, repeat_disable, filter_linear;
 uniform vec4 u_blood : source_color = vec4(0.62, 0.05, 0.04, 1.0);
 
 
@@ -71,7 +72,12 @@ void fragment() {
 	col = mix(col, vec3(0.05, 0.045, 0.04), 1.0 - smoothstep(0.0, aa, min(h, m)));
 	col = mix(col, u_blood.rgb * 1.1, 1.0 - smoothstep(0.0, aa, s));
 	col = mix(col, vec3(0.05), 1.0 - smoothstep(0.035, 0.035 + aa, r));
-	// Glass: a faint highlight arc at the top.
+	// The bevel and dim broad reflection belong to the lens, in front of the hands.
+	vec3 film = texture(cover, UV).rgb;
+	float bevel = (1.0-smoothstep(.004,.018,abs(r-.831)))*smoothstep(-.4,.7,-p.x-p.y);
+	float stripe = (1.0-smoothstep(.02,.14,abs(p.y+.50+.21*p.x)))*(1.0-rim);
+	col += vec3(.04,.047,.045)*stripe+vec3(.09,.101,.095)*bevel+film*.031*(1.0-rim);
+	// A faint highlight arc at the top.
 	col += vec3(0.12) * smoothstep(0.08, 0.0, abs(r - 0.7)) * smoothstep(-0.2, -0.8, p.y) * (1.0 - rim);
 	// Light from the tube above: brighter at the top, falling off downwards.
 	float lit = u_light * mix(1.0, 0.55, clamp(p.y * 0.5 + 0.5, 0.0, 1.0));

@@ -15,9 +15,12 @@ def paint(value):
 
 class Part:
     """Flat polygons share vertices inside a face; rings can supply smooth normals."""
-    def __init__(self, tiled=False, texture=None):
+    def __init__(self, tiled=False, texture=None, finish=None, finishes=None):
         self.texture = 'pavers.png' if tiled else texture
-        self.vertices, self.normals, self.colors, self.indices, self.uv = [], [], [], [], []
+        self.finish = finish
+        self.finishes = finishes or {}
+        self.groups = {}
+        self.vertices, self.normals, self.colors, self.uv = [], [], [], []
 
     def face(self, points, tint, normals=None, uv=None):
         p = np.asarray(points, dtype=float)
@@ -26,13 +29,18 @@ class Part:
         self.vertices.extend(p)
         self.normals.extend([n] * len(p) if normals is None else normals)
         self.colors.extend([paint(tint)] * len(p))
+        group = self.groups.setdefault(self.finishes.get(tint, self.finish), [])
         for i in range(1, len(p) - 1):
-            self.indices.extend((offset, offset + i, offset + i + 1))
+            group.extend((offset, offset + i, offset + i + 1))
         if uv is not None:
             self.uv.extend(uv)
         elif self.texture == 'pavers.png':
             # Paving UVs stay continuous across adjoining ground panels.
             self.uv.extend(p[:, [0, 2]] / 2.4)
+        else:
+            # Metric face coordinates, fixed to this object even for instanced furniture.
+            axes = ((2, 1), (0, 2), (0, 1))[int(np.argmax(np.abs(n)))]
+            self.uv.extend(p[:, axes] * (1, -1))
 
     def block(self, center, size, tint, axes=None):
         axes = np.eye(3) if axes is None else axes
@@ -95,18 +103,27 @@ def save(path, parts):
         doc['materials'].append({'name': 'wdfz_live:emit', 'extensions': {'KHR_materials_unlit': {}},
                                  'pbrMetallicRoughness': {'metallicFactor': 0, 'roughnessFactor': 1}})
     doc['nodes'].append({'name': path.stem, 'children': list(range(1, len(parts)+1))})
+    slots = {}
     for index, (name, part) in enumerate(parts.items()):
-        attrs = {'POSITION': lib.array(part.vertices, 'VEC3', bounds=True),
-                 'NORMAL': lib.array(part.normals, 'VEC3'),
-                 'COLOR_0': lib.array(part.colors, 'VEC3', 'B', normalized=True)}
-        if part.texture:
-            assert len(part.uv) == len(part.vertices), name
-            attrs['TEXCOORD_0'] = lib.array(part.uv, 'VEC2')
-        assert len(part.vertices) <= 65535, name
-        primitive = {'attributes': attrs, 'material': textures.index(part.texture)+1 if part.texture else 0,
-                     'indices': lib.array(part.indices, 'SCALAR', 'H')}
-        if name == 'CeilingLights':
-            primitive['material'] = lamp_material
-        doc['meshes'].append({'name': name, 'primitives': [primitive]})
+        primitives = []
+        for finish, indices in part.groups.items():
+            slot = textures.index(part.texture) + 1 if part.texture else 0
+            if name == 'CeilingLights':
+                slot = lamp_material
+            elif finish:
+                if finish not in slots:
+                    slots[finish] = len(doc['materials'])
+                    doc['materials'].append({'name': 'WDFZ_SLOT_' + finish,
+                        'pbrMetallicRoughness': {'metallicFactor': 0, 'roughnessFactor': .8}})
+                slot = slots[finish]
+            used, local_indices = np.unique(indices, return_inverse=True)
+            assert len(used) <= 65535, (name, finish)
+            attrs = {'POSITION': lib.array(np.asarray(part.vertices)[used], 'VEC3', bounds=True),
+                     'NORMAL': lib.array(np.asarray(part.normals)[used], 'VEC3'),
+                     'COLOR_0': lib.array(np.asarray(part.colors)[used], 'VEC3', 'B', normalized=True),
+                     'TEXCOORD_0': lib.array(np.asarray(part.uv)[used], 'VEC2')}
+            primitives.append({'attributes': attrs, 'material': slot,
+                               'indices': lib.array(local_indices, 'SCALAR', 'H')})
+        doc['meshes'].append({'name': name, 'primitives': primitives})
         doc['nodes'].append({'name': name, 'mesh': index})
     lib.save(path)
