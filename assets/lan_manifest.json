@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "digest": "bdc86fe1457d71cbbf97f3d7bff5d986b9f3b4a18980aa8efc87435d7ef4a9ff",
+  "digest": "e7b742067d2f9fc6677a6a4767fbe0f1a72ef9c6d37a53a18482892583f20603",
   "files": {
     "assets/campus/architecture/courtyard_collision.tscn": "1bd06375b4157430215bc1826bb5c3f6572d5ee9b58aa00e30343c13687034a7",
     "assets/campus/archive.json": "e257d185891fe6fae010accea08aa24d298fc351291a4bb48cccc9640c2b7119",
@@ -233,8 +233,8 @@
     "game/presentation/world/campus/paper_plane_view.gd": "3d5d37f3ab44a1f178508291098d2a139d2033390494e7257ca98e5fcf215321",
     "game/presentation/world/campus/phantoms.gd": "a0762c670ed132b949046eb7ee4aea9a8801e34c4760ba57e5d93ff5de28ca4b",
     "game/presentation/world/campus/portal_device.gd": "3235c724a39fe1c31fe25228869e3cb59d1b459512491fadebde580ddaa38b82",
-    "game/presentation/world/campus/scene_materials.gd": "ccf6fd3d808766aab9e5fd53a4a22e06102d85139e44be6ac3612ae4b2e1257f",
-    "game/presentation/world/campus/school_object_models.gd": "c8dc166a61b2f642433a9e52cbfee4d07ca57ceaf9e2a03bcab914418aa0efe3",
+    "game/presentation/world/campus/scene_materials.gd": "815ac2ee217988687d785dd770e6a49c514539f4cdbd45ae1d1fc4dc21a79b9d",
+    "game/presentation/world/campus/school_object_models.gd": "dbd25cff258a2bc1e388c124420ae8ca6e435cf75dd6bbf8309b3491267312af",
     "game/presentation/world/campus/stair_lining.gd": "5145a384112e30617aa987a35e3e8e039c600889706ba6e830ecdb2921d58391",
     "game/presentation/world/campus/traces.gd": "f87f5306dda822373f5751158ae8a4095e5b6e518bcffda61ac53ffebf4030db",
     "game/presentation/world/campus/visual_ground.gd": "001a82b0dfed99885bfea6ab6c6ab4d9c021ba0c72223cbcaaa1234fc2034970",

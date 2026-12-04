@@ -67,34 +67,39 @@ static func _reference(old: BaseMaterial3D, quality: int) -> BaseMaterial3D:
 	var key := "%s/%s/%s/%s/%s" % [id,detail,period,modeled_blade,bark_flake]
 	_variants_lock.lock()
 	var weak := _variants.get(key) as WeakRef
-	var material := weak.get_ref() as BaseMaterial3D if weak != null else null
-	if not material:
-		material = reference.duplicate()
-		material.resource_name = reference.resource_name
-		material.uv1_scale = Vector3.ONE * (period / float(reference.get_meta("reference_span_m",1.0)))
-		if id == "E02" and (bark_flake or is_equal_approx(period, SLOTS.METRES.bark)):
-			# Legacy trunks stretched one UV vertically across a whole tree. Keep
-			# bark fissures at a physical scale on these stationary campus trees.
-			if detail == 2:
-				material.uv1_triplanar = true
-				material.uv1_world_triplanar = true
-				material.uv1_triplanar_sharpness = 5.0
-				material.uv1_scale = Vector3.ONE / float(reference.get_meta("reference_span_m"))
-			else:
-				material.uv1_scale *= Vector3(1.6, 4.2, 1.0)
-		if bark_flake:
-			material.vertex_color_use_as_albedo = true
-			material.vertex_color_is_srgb = false
-			material.set_meta(&"campus_bark_flake", true)
-		if modeled_blade:
-			material.transparency = BaseMaterial3D.TRANSPARENCY_DISABLED
-			material.cull_mode = BaseMaterial3D.CULL_DISABLED
-			material.set_meta(&"campus_modeled_leaf",true)
-		material.set_meta(SLOTS.PERIOD, period)
-		material.set_meta(&"campus_material_detail", detail)
-		_variants[key] = weakref(material)
+	var cached := weak.get_ref() as BaseMaterial3D if weak != null else null
 	_variants_lock.unlock()
-	return material
+	if cached != null: return cached
+	# A streaming worker can wait for the main thread to allocate rendering resources.
+	var material := reference.duplicate() as BaseMaterial3D
+	material.resource_name = reference.resource_name
+	material.uv1_scale = Vector3.ONE * (period / float(reference.get_meta("reference_span_m",1.0)))
+	if id == "E02" and (bark_flake or is_equal_approx(period, SLOTS.METRES.bark)):
+		# Legacy trunks stretched one UV vertically across a whole tree. Keep
+		# bark fissures at a physical scale on these stationary campus trees.
+		if detail == 2:
+			material.uv1_triplanar = true
+			material.uv1_world_triplanar = true
+			material.uv1_triplanar_sharpness = 5.0
+			material.uv1_scale = Vector3.ONE / float(reference.get_meta("reference_span_m"))
+		else:
+			material.uv1_scale *= Vector3(1.6, 4.2, 1.0)
+	if bark_flake:
+		material.vertex_color_use_as_albedo = true
+		material.vertex_color_is_srgb = false
+		material.set_meta(&"campus_bark_flake", true)
+	if modeled_blade:
+		material.transparency = BaseMaterial3D.TRANSPARENCY_DISABLED
+		material.cull_mode = BaseMaterial3D.CULL_DISABLED
+		material.set_meta(&"campus_modeled_leaf",true)
+	material.set_meta(SLOTS.PERIOD, period)
+	material.set_meta(&"campus_material_detail", detail)
+	_variants_lock.lock()
+	weak = _variants.get(key) as WeakRef
+	cached = weak.get_ref() as BaseMaterial3D if weak != null else null
+	if cached == null: _variants[key] = weakref(material)
+	_variants_lock.unlock()
+	return cached if cached != null else material
 
 
 ## Imported resources are shared with streaming previews. All tiers use the same

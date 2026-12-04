@@ -14,18 +14,23 @@ static var _finishes: Dictionary[String, WeakRef] = {}
 
 static func _catalogue(path: String) -> Dictionary:
 	_catalogue_lock.lock()
-	if not _catalogues.has(path):
-		var meshes := {}
-		var packed := CampusData.actor_scene(path)
-		if packed:
-			var scene := packed.instantiate()
-			for part: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
-				meshes[String(part.name)] = part.mesh
-			scene.free()
-		_catalogues[path] = meshes
-	var result: Dictionary = _catalogues[path]
+	var cached: Variant = _catalogues.get(path)
 	_catalogue_lock.unlock()
-	return result
+	if cached != null: return cached
+	# RenderingServer may need the main thread while a streaming worker loads or
+	# duplicates a mesh. Only hold the cache lock while reading or publishing it.
+	var meshes := {}
+	var packed := CampusData.actor_scene(path)
+	if packed:
+		var scene := packed.instantiate()
+		for part: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
+			meshes[String(part.name)] = part.mesh
+		scene.free()
+	_catalogue_lock.lock()
+	cached = _catalogues.get(path)
+	if cached == null: _catalogues[path] = meshes
+	_catalogue_lock.unlock()
+	return cached if cached != null else meshes
 
 
 static func finish(id: String, quality: int, vertex_tints := false, polished := false) -> StandardMaterial3D:
@@ -33,12 +38,10 @@ static func finish(id: String, quality: int, vertex_tints := false, polished := 
 	if not vertex_tints or not stock: return stock
 	var key := "%s/%d/%d" % [id, ReferenceFinishes.detail_level(quality), int(polished)]
 	_material_lock.lock()
-	var cached := _finishes.get(key) as WeakRef
-	if cached:
-		var found := cached.get_ref() as StandardMaterial3D
-		if found:
-			_material_lock.unlock()
-			return found
+	var entry := _finishes.get(key) as WeakRef
+	var cached := entry.get_ref() as StandardMaterial3D if entry != null else null
+	_material_lock.unlock()
+	if cached != null: return cached
 	var material := stock.duplicate() as StandardMaterial3D
 	material.resource_name = stock.resource_name
 	material.vertex_color_use_as_albedo = true
@@ -72,9 +75,12 @@ static func finish(id: String, quality: int, vertex_tints := false, polished := 
 		material.emission = Color.BLACK
 	# Colours of these meshes are linear glTF vertex colours.
 	material.vertex_color_is_srgb = false
-	_finishes[key] = weakref(material)
+	_material_lock.lock()
+	entry = _finishes.get(key) as WeakRef
+	cached = entry.get_ref() as StandardMaterial3D if entry != null else null
+	if cached == null: _finishes[key] = weakref(material)
 	_material_lock.unlock()
-	return material
+	return cached if cached != null else material
 
 
 static func raw_mesh(id: String, path: String = OBJECTS) -> Mesh:
@@ -97,9 +103,8 @@ static func _finished_mesh(id: String, path: String, tier: int) -> ArrayMesh:
 	_catalogue_lock.lock()
 	var entry := _mesh_variants.get(key) as WeakRef
 	var cached := entry.get_ref() as ArrayMesh if entry != null else null
-	if cached != null:
-		_catalogue_lock.unlock()
-		return cached
+	_catalogue_lock.unlock()
+	if cached != null: return cached
 	# The mesh owns its finishes even when a drop and pickup arrive in the same frame.
 	var mesh := stock.duplicate() as ArrayMesh
 	for surface in mesh.get_surface_count():
@@ -108,9 +113,12 @@ static func _finished_mesh(id: String, path: String, tier: int) -> ArrayMesh:
 			var id_finish := source.resource_name.trim_prefix("Finish_")
 			var machined := id_finish == "K06" and id in ["torch", "sedan", "sedan_low"]
 			mesh.surface_set_material(surface, finish(id_finish, tier, true, machined))
-	_mesh_variants[key] = weakref(mesh)
+	_catalogue_lock.lock()
+	entry = _mesh_variants.get(key) as WeakRef
+	cached = entry.get_ref() as ArrayMesh if entry != null else null
+	if cached == null: _mesh_variants[key] = weakref(mesh)
 	_catalogue_lock.unlock()
-	return mesh
+	return cached if cached != null else mesh
 
 
 ## Legacy garage exports split each sedan into different surface batches per tier.
