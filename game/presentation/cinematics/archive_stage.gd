@@ -19,6 +19,8 @@ var _stop: Button
 var _clock := 700.0
 var _paper_file: Dictionary = {}
 var _reading_paper := false
+var _previous_camera: Camera3D
+var _previous_mode := ""
 
 # Map cells, measured from the room's own origin. The third value is the
 # sightline in degrees. Outdoor anchors below follow the active campus layout.
@@ -62,26 +64,39 @@ static func seconds_for(entry: Dictionary) -> float:
 	if kind == "opening": return OpeningCut.DUR_FULL
 	if kind in ["void_in","void_out"]: return 7.0 if kind=="void_in" else 6.0
 	if kind != "":
-		return EndingCut.PAPER_SECONDS if entry.get("end")=="facePaper" else float(EndingCut.DEFS.get(kind,{}).get("dur",0))
+		return EndingCut.PAPER_SECONDS if entry.get("end")=="facePaper" or kind==EndingCut.PAPER_REVIEW else float(EndingCut.DEFS.get(kind,{}).get("dur",0))
 	var effect := String(entry.get("fx",""))
-	return DeathCG.duration(DeathCG.resolve(String(entry.id),effect),StoryModule.duration(effect))
+	return DeathCG.duration(DeathCG.resolve(String(entry.get("id","")),effect),0.0)
 
 func begin(entry: Dictionary, worlds: Array[WorldDefinition], view: GameUI, options: GameSettings, muted: bool = false, character: String = StudentCast.DEFAULT, omen_only: bool = false) -> String:
-	ui = view
-	_paper_file = entry if entry.get("end") == "facePaper" else {}
-	_reading_paper = false
-	settings = options
 	var kind := String(entry.get("cut",""))
+	# Archive records carry a persistent source ID. Direct previews can use just a world and effect.
+	var source := String(entry.get("id",""))
+	var scene := DeathCG.resolve(source,String(entry.get("fx",""))) if kind.is_empty() else ""
+	var shot_duration := DeathCG.duration(scene,0.0) if kind.is_empty() else seconds_for(entry)
+	if shot_duration <= 0: return "未找到档案演出。"
+	var stage := "out" if kind=="face" else String(entry.get("stage",""))
+	var caller_camera := get_viewport().get_camera_3d()
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	router = WorldRouter.new()
 	router.worlds = worlds
 	router.world_preparing.connect(func(world: Node3D) -> void:
 		if world is CampusWorld:
-			world.render_options = settings.graphics()
+			world.render_options = options.graphics()
 			if kind.is_empty():
-				var scene := DeathCG.resolve(String(entry.id),String(entry.fx))
 				world.archive_view = CampusWorld.ArchiveView.SITE if DeathSceneCatalog.uses_live_world(scene) else CampusWorld.ArchiveView.LIGHT_ONLY)
 	add_child(router)
+	var error := router.switch_to(stage)
+	if not error.is_empty():
+		router.free()
+		router = null
+		return error
+	ui = view
+	settings = options
+	_paper_file = entry if entry.get("end") == "facePaper" else {}
+	_reading_paper = false
+	_previous_camera = caller_camera
+	_previous_mode = ui._mode
 	player = PLAYER.instantiate()
 	add_child(player)
 	player.enabled = false
@@ -94,17 +109,13 @@ func begin(entry: Dictionary, worlds: Array[WorldDefinition], view: GameUI, opti
 	audio.volume = settings.get_int("vol") / 100.0
 	audio.muted = muted
 	audio.ambience = false
-	var stage := String(entry["stage"])
-	if kind == "face": stage = "out"
 	_clock = float(entry.get("hour",700.0/60.0))*60.0
-	var error := router.switch_to(stage)
-	if not error.is_empty(): return error
 	var pose: Dictionary
 	if kind in ["opening", "false_normal"]:
 		pose = CampusData.rules().start_pose()
 		player.seated = true
 	elif stage == "out":
-		pose = _outside_pose(String(entry.id))
+		pose = _outside_pose(source)
 	elif stage == MazeModule.ROOM:
 		var rng := RandomNumberGenerator.new()
 		rng.seed = 97
@@ -114,7 +125,7 @@ func begin(entry: Dictionary, worlds: Array[WorldDefinition], view: GameUI, opti
 		var at: Dictionary = entry["at"]
 		var p := CampusGeometry.to_scene(room,Vector2(room["ox"]+at["c"]*room["tw"],room["oy"]+at["r"]*room["th"]))
 		pose = {"position":[p.x,0,p.y],"yaw":CampusGeometry.yaw_from_ang(at["ang"]),"pitch":0.0}
-	elif entry.id in ["window_gaze","paper_sender"]:
+	elif source in ["window_gaze","paper_sender"]:
 		var room: Dictionary = CampusData.rules().room(stage)
 		var windows := WindowGazeModule.new(CampusData.rooms()).windows(stage)
 		pose = CampusData.rules().default_spawn(stage)
@@ -126,8 +137,8 @@ func begin(entry: Dictionary, worlds: Array[WorldDefinition], view: GameUI, opti
 			var p := CampusGeometry.to_scene(room,position)
 			pose = {"position":[p.x,0,p.y],"yaw":0.0 if window.nz==1 else PI,"pitch":0.0}
 			break
-	elif kind.is_empty() and ROOM_SITES.has(String(entry.id)):
-		var cell: Vector3 = ROOM_SITES[String(entry.id)]
+	elif kind.is_empty() and ROOM_SITES.has(source):
+		var cell: Vector3 = ROOM_SITES[source]
 		var room: Dictionary = CampusData.rules().room(stage)
 		var p := CampusGeometry.to_scene(room,Vector2(room.ox + cell.x*room.tw,room.oy + cell.y*room.th))
 		pose = {"position":[p.x,0,p.y],"yaw":deg_to_rad(cell.z),"pitch":0.0}
@@ -189,9 +200,6 @@ func begin(entry: Dictionary, worlds: Array[WorldDefinition], view: GameUI, opti
 		add_child(death)
 		death.audio = audio
 		death.character = character
-		var fx := String(entry["fx"])
-		var scene := DeathCG.resolve(String(entry.get("id","")),fx)
-		var shot_duration := DeathCG.duration(scene,StoryModule.duration(fx))
 		death.options = settings
 		duration = shot_duration*float(DeathSceneCatalog.BEATS[scene].omen[1]) if omen_only else shot_duration
 		death.begin_live(scene,player,router.world_instance(),ui,shot_duration,settings.get_int("reduce_flash") != 0)
@@ -264,12 +272,13 @@ func _done() -> void:
 		_reading_paper = true
 		if is_instance_valid(_skip): _skip.hide()
 		ui.cut_mode(false)
-		ui.show_ending(String(_paper_file.n),"旧版片段",[_paper_file.d],"",PackedStringArray(),"","facePaper",{},_done)
+		ui.show_ending(String(_paper_file.get("n","旧版片段")),"旧版片段",[_paper_file.get("d","")],"",PackedStringArray(),"","facePaper",{},_done)
 		return
 	cancel()
 	finished.emit()
 
 func cancel() -> void:
+	if not on: return
 	if _reading_paper and is_instance_valid(ui): ui.hide_ending()
 	_reading_paper = false
 	on = false
@@ -277,6 +286,10 @@ func cancel() -> void:
 	if is_instance_valid(death): death.finish()
 	if is_instance_valid(audio): audio.stop_all()
 	if is_instance_valid(_skip): _skip.hide()
+	if is_instance_valid(player) and is_instance_valid(player.camera) and player.camera.current:
+		if is_instance_valid(_previous_camera) and _previous_camera.is_inside_tree(): _previous_camera.make_current()
+		else: player.camera.clear_current(false)
+	_previous_camera = null
 	if is_instance_valid(ui):
 		ui.cut_mode(false)
 		ui.cut_caption("")
@@ -284,3 +297,5 @@ func cancel() -> void:
 		ui.cut_fade(0)
 		ui.hide_death()
 		ui.set_normal_world(0)
+		if ui._mode=="replay" and not _previous_mode.is_empty(): ui.set_mode(_previous_mode)
+	_previous_mode = ""

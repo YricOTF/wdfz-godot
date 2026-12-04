@@ -508,12 +508,27 @@ func _portal_visuals(school: CampusResident) -> Array[bool]:
 
 func check_presentations(app: GameApp) -> void:
 	app.travel("lab1",CampusData.rules().default_spawn("lab1"),false)
+	var lab := app._campus_world()
 	var cut:=EndingCut.new()
 	app.add_child(cut)
-	cut.begin("portal",app._campus_world(),CampusData.layout("out"),app.player,app.ui)
-	cut.tick(4.0)
-	var shot:=EndingCut.portal_camera(.4,cut._device_at,cut._device.ring_y)
-	check(cut.cam.global_position.distance_to(cut._root.to_global(shot.from))<.001,"live portal camera follows the lab's translated frame")
+	cut.begin("portal",lab,CampusData.layout("out"),app.player,app.ui)
+	var bench := PortalDevice.bench_spot(lab.layout)
+	var ring := lab.to_global(Vector3(bench.x, cut._device.ring_y, bench.y))
+	check(cut._root.get_parent() == lab and cut.cam.is_current(), "the portal ending uses the real lab and its live camera")
+	cut.tick(3.0)
+	var open_eye := lab.to_global(Vector3(bench.x, 1.45, bench.y + 3.4))
+	check(cut.cam.global_position.distance_to(open_eye) < .001, "the open portal is framed from the front of the translated lab bench")
+	cut.tick(1.0)
+	check(lab.to_local(cut.cam.global_position).z > bench.y + 3.4
+		and (-cut.cam.global_basis.z).dot(cut.cam.global_position.direction_to(ring)) > .9999,
+		"the camera takes a half step back while looking at the real ring")
+	cut.tick(2.5)
+	check((-cut.cam.global_basis.z).dot(cut.cam.global_position.direction_to(ring)) < -.75, "the camera turns from the bench to look back at the live laboratory")
+	cut.tick(4.4)
+	var entry_eye := lab.to_global(Vector3(bench.x, cut._device.ring_y, bench.y + .05))
+	check(cut.cam.global_position.distance_to(entry_eye) < .001
+		and (-cut.cam.global_basis.z).dot(cut.cam.global_position.direction_to(ring)) > .9999,
+		"the final push returns to the physical ring in the lab")
 	cut.cancel()
 	cut.queue_free()
 	await _frames(2)
@@ -522,7 +537,7 @@ func check_presentations(app: GameApp) -> void:
 	app.add_child(cut)
 	cut.begin("beast",app._campus_world(),CampusData.layout("out"),app.player,app.ui)
 	cut.tick(4.5)
-	shot=BeastScene.frame(.5,CampusData.layout("teach1"),app.player.view_motion.shake_enabled)
+	var shot:=BeastScene.frame(.5,CampusData.layout("teach1"),app.player.view_motion.shake_enabled)
 	check(cut.cam.global_position.distance_to(cut._beast.to_global(shot.from))<.001,"live beast camera stays with the classroom")
 	cut.cancel()
 	cut.queue_free()
