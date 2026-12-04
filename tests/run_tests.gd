@@ -58,6 +58,12 @@ func _run() -> void:
 
 
 func _run_features() -> void:
+	var director := preload("res://tests/suites/atmos_director.gd").new(self)
+	print("CASE: atmos_director")
+	director.test_budget()
+	director.test_surfaces()
+	await director.test_live()
+	await director.test_cooperative()
 	var entrance := preload("res://tests/suites/entrance_exam.gd").new(self)
 	entrance.test_paper()
 	await entrance.test_live()

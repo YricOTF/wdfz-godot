@@ -10,7 +10,7 @@ const WORLD := 0
 const PHONE := 1
 const MAP := 2
 const BLOCKED := 3
-const LAUGH_NOTE := "笑声像从走廊拐角传来。我绕过去，只看见墙上的旧喇叭。听到笑声不一定有危险。"
+const LAUGH_NOTE := "笑声像从走廊拐角传来。尾音有点像旧喇叭的回响。听到笑声不一定有危险。"
 
 var rng := RandomNumberGenerator.new()
 var age := 0.0

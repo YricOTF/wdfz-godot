@@ -818,6 +818,7 @@ func _unwire(old: GameSession) -> void:
 func _install_session(candidate: GameSession, pose: Dictionary) -> void:
 	atmosphere_view.clear(self)
 	_atmos_join_grace = 30.0 if player.network_driven else 0.0
+	if not playtest.recording: playtest.horror = HorrorStats.new()
 	_cancel_cinematics()
 	_fake_people_clear()
 	_close_mic()
@@ -6120,6 +6121,7 @@ func _process(delta: float) -> void:
 	atmosphere_view.step(self, delta)
 	if session != null and not get_tree().paused:
 		_atmos_join_grace = maxf(0.0, _atmos_join_grace - delta)
+		playtest.horror.observe_atmos(delta, player.rotation.y, player.moving, player.hiding)
 	_stream_tick -= delta
 	_minimap_tick -= delta
 	if _minimap_tick <= 0.0:

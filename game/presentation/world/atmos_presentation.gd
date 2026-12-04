@@ -68,6 +68,7 @@ func show_event(app: GameApp, cue: Dictionary) -> void:
 			app.audio.play("distant.tinnitus", {"k": .70, "sustain": true, "owner": "atmos.ear"})
 			caption = "［耳鸣］"
 	if not caption.is_empty(): app.ui.show_sound_caption(caption)
+	app.playtest.horror.atmos_started(id, cue.area, app.player.moving)
 	_paint(app)
 
 
