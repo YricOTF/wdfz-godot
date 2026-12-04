@@ -141,7 +141,7 @@ func _atmosphere(a: CooperativeActor, ctx: Dictionary, dt: float) -> void:
 	var director_ctx := ctx.duplicate()
 	var watching := a.watcher()
 	director_ctx["an_active"] = ctx.anomaly_active
-	director_ctx["chase"] = ctx.patrol_chase or bool(watching.pat.locked)
+	director_ctx["chase"] = watching.chasing()
 	director_ctx["inspect"] = a.school().inspection_active()
 	director_ctx["surface"] = a.atmos_surface
 	director_ctx["safe"] = a.school().in_dorm(a.location()) or a.school().at_my_seat(a.location(), ctx.w)
@@ -180,6 +180,9 @@ func personal(a: CooperativeActor, dt: float) -> void:
 			a.event("wake", {"left":left, "text": "预知梦 · 我回到了自己的座位，队友仍在继续行动。"})
 		return
 	if a.fate().ended != "": return
+	if (a.feature(&"story.knife") as KnifeModule).captured():
+		stories.tick_capture(a, dt)
+		return
 	if sim.room.members[a.id]["connected"]:
 		var line := (a.feature(&"story.wuda_kid") as WudaKidModule).tick(dt)
 		if not line.is_empty(): a.event("notice", {"text": line})
@@ -720,7 +723,7 @@ func apply_event(a: CooperativeActor, source: String, e: Dictionary) -> void:
 			if landing.is_finite():
 				sim.travel(a, "out", {"position": [landing.x, landing.y, landing.z], "yaw": a.pose["yaw"], "pitch": 0.0})
 		"choice": _choice(a, source, e)
-		"kill": kill(a, String(e.get("msg", e.get("text", ""))), String(e["fx"]), String(e["source"]))
+		"kill": kill(a, String(e.get("msg", e.get("text", ""))), String(e["fx"]), String(e["source"]), true, bool(e.get("retargeted", false)))
 		"save": sim.checkpoint_requested.emit()
 		"record":
 			var notebook := a.feature(&"story.investigation") as InvestigationModule
@@ -783,7 +786,7 @@ func apply_event(a: CooperativeActor, source: String, e: Dictionary) -> void:
 		_: pass # Presentation-only sounds/facts do not mutate cooperative authority.
 
 
-func kill(a: CooperativeActor, message: String, fx: String, source: String, capture_allowed: bool = true) -> void:
+func kill(a: CooperativeActor, message: String, fx: String, source: String, capture_allowed: bool = true, retargeted: bool = false) -> void:
 	if a.fate().over(): return
 	if source == "assimilation" and a.school().tt >= 100:
 		a.fate().trigger_ending("false_normal")
@@ -793,10 +796,16 @@ func kill(a: CooperativeActor, message: String, fx: String, source: String, capt
 		sim.inventory.recover(a)
 		sim.checkpoint_requested.emit()
 		return
-	if capture_allowed and source == "patrol" and (a.feature(&"story.knife") as KnifeModule).catch_player(a.bag().has("small_knife"), message): return
+	var knife := a.feature(&"story.knife") as KnifeModule
+	if capture_allowed and source == "patrol":
+		if knife.captured(): return
+		if knife.catch_player(a.bag().has("small_knife"), message, retargeted):
+			cancel_actor_jobs(a)
+			a.event("capture", {"text": KnifeModule.CAPTURE_NOTICE})
+			return
 	var elixir := a.bag().has("elixir")
 	var immune := not elixir and a.talent().prevent_death()
-	var result := a.fate().kill(message, fx, source, {"day": a.school().day, "has_elixir": elixir, "immune": immune})
+	var result := a.fate().kill(message, fx, source, {"day": a.school().day, "has_elixir": elixir, "immune": immune, "retargeted": retargeted})
 	if result.has("protected"):
 		if elixir: a.bag().remove("elixir")
 		a.school().survive(source)
@@ -806,10 +815,12 @@ func kill(a: CooperativeActor, message: String, fx: String, source: String, capt
 		a.event("protection",{"by":String(result.protected),"source":source})
 		a.event("notice", {"text": result["notice"]})
 		return
+	knife.cap.clear()
 	a.death_elapsed = 0.0
 	cancel_actor_jobs(a)
 	(a.feature(&"dlc.campus_rules") as RulesDlcModule).fact({"kind": "death", "source": source})
 	stories.flush(a, "rules")
+	a.death_id = "%s:%s:%d" % [sim.room.epoch, a.id, a.event_sequence + 1]
 	a.event("death", {"fx": fx, "source": source, "text": message})
 	for other: CooperativeActor in sim.active_actors():
 		if other != a and not other.fate().over() and other.location() == a.location():

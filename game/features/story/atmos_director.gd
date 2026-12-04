@@ -5,7 +5,8 @@ extends RefCounted
 ## client can place them after applying its own scene frame.
 const STRONG := ["F1", "F3", "F7"]
 const COOLDOWN := {"F1": 155.0, "F2": 62.0, "F3": 150.0, "F4": 90.0,
-	"F5": 75.0, "F6": 85.0, "F7": 130.0, "F8": 70.0}
+	"F5": 75.0, "F6": 85.0, "F7": 130.0, "F8": 70.0, "F9": 0.0}
+const GLITCH_AREA_COOLDOWN := 180.0
 const WORLD := 0
 const PHONE := 1
 const MAP := 2
@@ -18,6 +19,7 @@ var grace := 30.0
 var next_roll := 12.0
 var last: Dictionary = {}
 var flash_areas: Dictionary = {}
+var glitch_areas: Dictionary = {}
 var clock_day := 0
 var clock_count := 0
 var map_count := 0
@@ -30,7 +32,7 @@ func _init() -> void:
 
 func capture() -> Dictionary:
 	return {"time": age, "random": RandomState.capture(rng), "next": maxf(0.0, next_roll), "last": last.duplicate(),
-		"areas": flash_areas.duplicate(), "day": clock_day, "clocks": clock_count, "maps": map_count}
+		"areas": flash_areas.duplicate(), "glitches": glitch_areas.duplicate(), "day": clock_day, "clocks": clock_count, "maps": map_count}
 
 
 static func valid(data: Variant) -> bool:
@@ -39,11 +41,12 @@ static func valid(data: Variant) -> bool:
 	if not RandomState.valid(data.get("random")) or not SaveSchema.number_in(data.get("time"), 0, SaveSchema.MAX_SECONDS): return false
 	if not SaveSchema.number_in(data.get("next"), 0, 120) or not SaveSchema.is_integer(data.get("day"), 0, 1000000): return false
 	if not SaveSchema.is_integer(data.get("clocks"), 0, 2) or not SaveSchema.is_integer(data.get("maps"), 0, 3): return false
-	for key: String in ["last", "areas"]:
-		if not data.get(key) is Dictionary: return false
-		for name: Variant in data[key]:
+	for key: String in ["last", "areas", "glitches"]:
+		var entries: Variant = data.get(key, {} if key == "glitches" else null)
+		if not entries is Dictionary: return false
+		for name: Variant in entries:
 			if not name is String or (key == "last" and not COOLDOWN.has(name)): return false
-			if not SaveSchema.number_in(data[key][name], 0, float(data.time)): return false
+			if not SaveSchema.number_in(entries[name], 0, float(data.time)): return false
 	return true
 
 
@@ -54,6 +57,7 @@ func restore(data: Dictionary) -> void:
 	next_roll = data.next
 	last = data.last.duplicate()
 	flash_areas = data.areas.duplicate()
+	glitch_areas = data.get("glitches", {}).duplicate()
 	clock_day = int(data.day)
 	clock_count = int(data.clocks)
 	map_count = int(data.maps)
@@ -89,7 +93,7 @@ func tick(dt: float, budget: DreadModule, ctx: Dictionary) -> Dictionary:
 	if next_roll > 0.0: return {}
 	next_roll = rng.randf_range(22.0, 46.0)
 	if surface == PHONE: return offer("F4", budget, ctx)
-	var candidates: Array = ["F1", "F2", "F3", "F6", "F7", "F8"]
+	var candidates: Array = ["F1", "F2", "F3", "F6", "F7", "F8", "F9"]
 	while not candidates.is_empty():
 		var index := rng.randi_range(0, candidates.size() - 1)
 		var kind: String = candidates.pop_at(index)
@@ -114,6 +118,14 @@ static func watcher_position(watcher: PatrolModule, scene: String, campus_space:
 	return CampusGeometry.to_world(rooms.get(scene), at.x, at.z)
 
 
+func _take_area_time(areas: Dictionary, where: String, period: float) -> bool:
+	if age - float(areas.get(where, -1000.0)) < period: return false
+	for area: String in areas.keys():
+		if age - float(areas[area]) >= period: areas.erase(area)
+	areas[where] = age
+	return true
+
+
 func offer(kind: String, budget: DreadModule, ctx: Dictionary) -> Dictionary:
 	if not COOLDOWN.has(kind) or grace > 0.0 or budget.t < 30.0 or ctx.get("blocked", false): return {}
 	var strength := 2 if kind in STRONG else 1
@@ -126,11 +138,7 @@ func offer(kind: String, budget: DreadModule, ctx: Dictionary) -> Dictionary:
 	var event := {"id": kind, "area": where, "scene": scene, "side": -1 if rng.randi_range(0, 1) == 0 else 1}
 	match kind:
 		"F1":
-			if age - float(flash_areas.get(where, -1000.0)) < 600.0: return {}
-			flash_areas[where] = age
-			# Old outdoor areas expire; a long run need only remember the last ten minutes.
-			for area: String in flash_areas.keys():
-				if age - float(flash_areas[area]) >= 600.0: flash_areas.erase(area)
+			if not _take_area_time(flash_areas, where, 600.0): return {}
 		"F2":
 			var me := Vector2(ctx.x, ctx.y)
 			var threat: Variant = ctx.get("watcher_at")
@@ -162,7 +170,11 @@ func offer(kind: String, budget: DreadModule, ctx: Dictionary) -> Dictionary:
 			var end := _corridor_end(ctx, budget)
 			if not end.is_finite(): return {}
 			event.merge({"x": end.x, "y": end.y})
-	event["seconds"] = rng.randf_range(2.0, 4.0) if kind in ["F4", "F5", "F6", "F8"] else (.86 if kind in ["F1","F3"] else (rng.randf_range(.20, .30) if kind == "F7" else 1.6))
+		"F9":
+			if not _take_area_time(glitch_areas, where, GLITCH_AREA_COOLDOWN): return {}
+			event["seconds"] = rng.randf_range(.30, 1.20)
+	if not event.has("seconds"):
+		event["seconds"] = rng.randf_range(2.0, 4.0) if kind in ["F4", "F5", "F6", "F8"] else (.86 if kind in ["F1","F3"] else (rng.randf_range(.20, .30) if kind == "F7" else 1.6))
 	last[kind] = age
 	budget.note(kind, strength)
 	return event

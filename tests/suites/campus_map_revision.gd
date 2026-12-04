@@ -75,6 +75,53 @@ func test_migration() -> void:
 	source.stop()
 
 
+func test_handwritten_revision() -> void:
+	var plan := CampusData.campus_map()
+	var outside := CampusData.layout("out")
+	var plots := {}
+	for plot: Dictionary in plan.objects: plots[plot.id] = plot
+	var unit := float(plan.unit_scale)
+	check(plots.field.name == "操场" and is_equal_approx((float(plan.bound.y1) - float(plan.bound.y0)) * unit, 425.0),
+		"the west running track is the school field and the north–south frame is 425 m")
+	check(is_equal_approx(float(plots.southGarden.h) * unit, 50.0) and is_equal_approx(float(plots.pavilion.w) * unit, 85.0)
+		and is_equal_approx(float(plots.southGarden.y) + float(plots.southGarden.h) * .5, float(plots.pavilion.y) + float(plots.pavilion.h) * .5),
+		"the 85 m pavilion is in the centre of the 50 m garden")
+	check(plots.bad2.w == plots.court2.w and plots.bad3.w == plots.courtEast.w and plots.bad2.h == plots.court2.h and plots.bad3.h == plots.courtEast.h,
+		"each southern pair of badminton courts occupies the same area as a northern basketball zone")
+	check(is_equal_approx(float(plots.c3.w) * unit, 5.0) and plots.c3.w == plots.c2.w and plots.c3.x > plots.c2.x,
+		"the eastern ground-floor corridor is as wide as the upstairs bridge")
+	var school := SchoolModule.new(CampusData.rooms(), outside, CampusData.campus())
+	var field := Vector2(float(plots.field.x) + float(plots.field.w) * .5, float(plots.field.y) + float(plots.field.h) * .5) * float(outside.SC)
+	check(school.place_name("out", 0.0, field) == "武大附中 · 操场" and school.place_name("out", 0.0, Vector2.ZERO) == "武大附中 · 校园",
+		"the shared location display recognises the field only at the outdoor sports plots")
+	var nav := CampusData.patrol_nav()
+	var garden_leg := nav.path(nav.nodes["out:terrace_top"], nav.nodes["out:garden"])
+	var dorm_leg := nav.path(nav.nodes["out:garden"], nav.nodes["out:dormN"])
+	check(is_finite(nav.length(garden_leg)) and is_finite(nav.length(dorm_leg)), "the garden and moved dorm entrance remain reachable from the same stair")
+
+	var session := SessionFactory.create()
+	session.start("out")
+	var origin := {"position": [82.0, 1.65, 312.0], "yaw": -.72, "pitch": .12}
+	var old := session.capture(origin)
+	old.map_version = 2
+	var pat: Dictionary = old.modules["patrol.world"].data.pat
+	pat.merge({"room": "out", "routeVersion": 4, "x": 82.0 * 9.0, "y": 312.0 * 9.0, "fy": 1.6,
+		"lastSeen": PatrolNav.point("link2_1", 1300.5, 1915.0)}, true)
+	old.modules["items.bag"].data.ground.append({"id":"battery","world":"out","x":82.0,"y":1.65,"z":312.0,"quantity":2})
+	var updated := CampusMapMigration.single(old)
+	var position: Array = updated.player.position
+	var item: Dictionary = updated.modules["items.bag"].data.ground.back()
+	var guard: Dictionary = updated.modules["patrol.world"].data.pat
+	check(position[0] == 82.0 and is_equal_approx(float(position[2]), 345.0) and is_equal_approx(float(position[1]), 1.65),
+		"v0.7.0 outdoor saves retain floor clearance and shift along with the dorm block")
+	check(item.quantity == 2 and is_equal_approx(item.z, 345.0) and is_equal_approx(item.y, 1.65), "stacked items follow the saved outdoor surface without gaining height twice")
+	check(guard.routeVersion == PatrolModule.ROUTE_VERSION and guard.rejoin and is_equal_approx(guard.y, 345.0 * 9.0)
+		and is_equal_approx(guard.lastSeen.x, 1291.5), "the route and last sighting adopt the new campus frames")
+	check(old.player == origin and updated.player.yaw == origin.yaw and is_same(CampusMapMigration.single(updated), updated),
+		"version 2 resumes without modifying the original checkpoint or its view")
+	session.stop()
+
+
 func test_cooperation() -> void:
 	var room := CooperativeRoom.new()
 	room.add_member("a", "房主", true)

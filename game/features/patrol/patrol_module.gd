@@ -11,7 +11,7 @@ extends FeatureModule
 ## The void-maze gateway retains its original elevator and uses height-aware navigation.
 
 const STATE_VERSION := 1
-const ROUTE_VERSION := 4
+const ROUTE_VERSION := 5
 const TRAVEL_CD := 8.0
 const TRAVEL_MIN := 240.0
 const TRAVEL_MAX := 480.0
@@ -153,6 +153,9 @@ func restore(data: Dictionary) -> void:
 	for key: String in base:
 		if saved.has(key):
 			pat[key] = saved[key]
+	pat["nightmare"] = NightmarePatrol.fresh().merged(pat["nightmare"], true)
+	if nightmare_ability() != "" and nightmare_ability() not in nightmare.enabled():
+		suspend_nightmare()
 	for key: String in ["routeIndex", "cycle", "regionSeq", "stuck"]:
 		pat[key] = int(pat[key])
 	pat["lock"] = clampf(float(pat["lock"]), 0.0, 1.0)
@@ -161,6 +164,8 @@ func restore(data: Dictionary) -> void:
 	pat["warning"] = clampf(float(pat["warning"]), 0.0, 3.6)
 	if not String(pat["behavior"]) in BEHAVIORS:
 		pat["behavior"] = "patrol"
+	if pat["lastSeen"] == null and (pat["locked"] or (pat["behavior"] == "chase" and not pat["permanent"])):
+		_clear_chase()
 	pat["routeIndex"] = clampi(int(pat["routeIndex"]), 0, maxi(0, route_nodes.size() - 1))
 	if not _navigable(String(pat["room"])):
 		_put(nav.nodes["admin1:stairs"])
@@ -327,7 +332,12 @@ func camouflaged() -> bool:
 
 
 func hunting() -> bool:
-	return not camouflaged() and (bool(pat["permanent"]) or pat["wirelessSignal"] != null or (eligible() and not exempt()))
+	return not camouflaged() and (bool(pat["permanent"]) or (eligible() and not exempt()))
+
+
+func chasing() -> bool:
+	return pat["behavior"] == "chase" and (bool(pat["permanent"]) or (bool(pat["locked"]) and pat["lastSeen"] != null)) \
+		and float(pat["safety"]) <= 0.0 and not local_quiet() and hunting()
 
 
 func sees() -> bool:
@@ -398,10 +408,7 @@ func local_quiet() -> bool:
 
 
 func locker_target() -> Dictionary:
-	var signal_data: Variant = pat["wirelessSignal"]
-	var l: Variant = signal_data["locker"] if signal_data != null else null
-	var known: bool = l != null and l["scene"] == _player_scene() and int(l["c"]) == int(hide["c"]) and int(l["r"]) == int(hide["r"])
-	if not same() or not bool(hide["on"]) or not (bool(pat["permanent"]) or bool(hide["seen"]) or known):
+	if not same() or not bool(hide["on"]) or not (bool(pat["permanent"]) or bool(hide["seen"])):
 		return {}
 	var f := _locker_front(_player_scene(), int(hide["c"]), int(hide["r"]))
 	return PatrolNav.point(_player_scene(), f.x, f.y, float(_c.get("fy", 0.0)))
@@ -426,7 +433,7 @@ func hide_threat() -> bool:
 
 
 func local_chase() -> bool:
-	return threat() and bool(pat["locked"])
+	return chasing() and threat()
 
 
 func local_threat() -> bool:
@@ -439,12 +446,12 @@ func pressure() -> float:
 
 
 func _grip(msg: String) -> void:
-	_emit("kill", {"msg": msg, "fx": "grip", "source": "patrol"})
+	_emit("kill", {"msg": msg, "fx": "grip", "source": "patrol", "retargeted": not String(pat["nightmare"]["transferred"]).is_empty()})
 	_halt = true
 
 
 func _clear_chase() -> void:
-	var active: bool = bool(pat["locked"]) or pat["lastSeen"] != null or float(pat["search"]) > 0.0 or bool(pat["cited"])
+	var active: bool = pat["behavior"] == "chase" or bool(pat["locked"]) or pat["lastSeen"] != null or float(pat["search"]) > 0.0 or bool(pat["cited"])
 	pat["doorRush"] = null
 	pat["cited"] = false
 	pat["lock"] = 0.0
@@ -454,6 +461,7 @@ func _clear_chase() -> void:
 	pat["search"] = 0.0
 	pat["searchPlan"] = {}
 	pat["heading"] = [0.0, 0.0]
+	pat["nightmare"]["transferred"] = ""
 	if active:
 		pat["rejoin"] = true
 		pat["behavior"] = "investigate" if pat["investigation"] != null else "return"
@@ -692,9 +700,9 @@ func _target() -> Dictionary:
 	if pat["permanent"] and not camouflaged():
 		pat["behavior"] = "chase"
 		return _permanent_target()
-	if pat["locked"]:
+	if pat["locked"] and pat["lastSeen"] != null:
 		pat["behavior"] = "chase"
-		return pat["lastSeen"] if pat["lastSeen"] != null else {}
+		return pat["lastSeen"]
 	if float(pat["search"]) > 0.0:
 		pat["behavior"] = "search"
 		return _search_goal()
@@ -853,6 +861,50 @@ func suspend_nightmare() -> void:
 	if previous != "": _end_search_ability(previous)
 
 
+func transfer_allowed() -> bool:
+	var scene := _player_scene()
+	return not (exempt() or _c.get("excused", false) or _c.get("nightmare_paused", false) or local_quiet() or camouflaged()
+		or not _navigable(scene) or NightmarePatrol.special(scene)
+		or (bool(_c.get("night", false)) and String(_rooms.get(scene, {}).get("host", "")).begins_with("dorm")))
+
+
+func transfer_point(member: String, current: Dictionary) -> Dictionary:
+	var state: Dictionary = pat["nightmare"]
+	var report: Dictionary = state["sightings"].get(member, {})
+	if report.is_empty() or state["transfer_cooldowns"].has(member) or not _navigable(String(report["scene"])) or NightmarePatrol.special(report["scene"]):
+		return {}
+	var minimum := NightmarePatrol.TRANSFER_MIN_METRES / U2M
+	for point: Dictionary in [report, current]:
+		var distance_units := nav.travel_distance(position(), point)
+		if not is_finite(distance_units) or distance_units < minimum: return {}
+	return report.duplicate()
+
+
+func begin_transfer(member: String, report: Dictionary) -> void:
+	_clear_chase()
+	pat["wirelessSignal"] = null
+	pat["sense"] = null
+	pat["investigation"] = null
+	pat["memoryVisit"] = null
+	pat["lastSeen"] = report
+	pat["nightmare"]["transferred"] = member
+	pat["nightmare"]["transfer_cooldowns"][member] = NightmarePatrol.TRANSFER_COOLDOWN
+	_begin_search()
+
+
+func _transfer_aggro() -> void:
+	if pat["permanent"]: return
+	if _c.get("cooperative", false):
+		if chasing() or float(pat["search"]) > 0.0: _emit("transfer_request")
+		return
+	if pat["behavior"] != "investigate" or pat["locked"] or not transfer_allowed(): return
+	if pat["sense"] == null and pat["investigation"] == null and pat["wirelessSignal"] == null: return
+	var point := transfer_point(NightmarePatrol.SELF, player_point())
+	if point.is_empty(): return
+	begin_transfer(NightmarePatrol.SELF, point)
+	_emit("patrol_cue", {"cue": "transfer_to", "point": position()})
+
+
 func _nightmare_step(dt: float, protected_slice: bool = false) -> bool:
 	if _c.get("diff") != "hard":
 		if nightmare_ability() != "": suspend_nightmare()
@@ -865,6 +917,7 @@ func _nightmare_step(dt: float, protected_slice: bool = false) -> bool:
 	var s: Dictionary = pat["nightmare"]
 	var outcome := nightmare.advance(s, dt, _c.get("run_seed", 0), not paused and _unobserved(position()), paused)
 	if previous != nightmare_ability(): _end_search_ability(previous)
+	if outcome == "transfer": _transfer_aggro()
 	if outcome in NightmarePatrol.ABILITIES:
 		_enhance_search()
 	if outcome in ["haste", "memory", "intercept", "breath"]:
@@ -912,8 +965,9 @@ func _nightmare_blink(goal: Dictionary, chasing: bool) -> bool:
 	if float(pat["blinkCD"]) > 0.0 or float(pat["nightmare"]["cooldown"]) > 0.0 or goal.is_empty(): return false
 	var origin := position()
 	if chasing:
-		var target := player_point()
-		var move: Vector2 = _c.get("move_heading", Vector2.ZERO)
+		var target: Variant = pat["lastSeen"]
+		if target == null: return false
+		var move := Vector2(float(pat["heading"][0]), float(pat["heading"][1]))
 		var forbidden: Array = nightmare.places(nav, String(origin["scene"]))["forbidden"]
 		var q := nightmare.chase_destination(nav, origin, target, move, forbidden, _safe_landing, int(pat["nightmare"]["rng"]))
 		if q.is_empty(): return false
@@ -1198,6 +1252,8 @@ func _step(dt: float) -> void:
 		return
 	var d := distance()
 	var visible := sees()
+	if visible and _c.get("diff") == "hard" and not _c.get("cooperative", false):
+		pat["nightmare"]["sightings"][NightmarePatrol.SELF] = player_point()
 	var cabinet := locker_target()
 	var known_cabinet := not cabinet.is_empty() and nav.los(position(), cabinet)
 	# Only the scene with the inspection waits; a far permanent chaser keeps walking.
@@ -1234,9 +1290,9 @@ func _step(dt: float) -> void:
 	var goal := _target()
 	pat["blinkCD"] = maxf(0.0, float(pat["blinkCD"]) - dt)
 	if float(pat["safety"]) <= 0.0:
-		var chasing: bool = hunting() and (pat["permanent"] or pat["locked"])
-		var teleported := blink_request and _nightmare_blink(goal, chasing)
-		var arrived := not teleported and _navigate(goal, movement_speed(chasing) * dt)
+		var pursuing := chasing()
+		var teleported := blink_request and _nightmare_blink(goal, pursuing)
+		var arrived := not teleported and _navigate(goal, movement_speed(pursuing) * dt)
 		if arrived and (pat["behavior"] == "patrol" or pat["behavior"] == "return"):
 			pat["behavior"] = "patrol"
 			pat["routeIndex"] = int(pat["routeIndex"]) + 1
@@ -1285,7 +1341,7 @@ func _visuals() -> void:
 		return
 	var metric := approach()
 	var near: bool = not metric.is_empty() and float(metric["distance"]) < hear_distance() and pat["state"] == "walk"
-	red = 1.0 if threat() else 0.0
+	red = 1.0 if local_chase() else 0.0
 	var p := fposmod(3.6 - float(pat["warning"]), 1.8)
 	flick = 0.7 if near and float(pat["warning"]) > 0.0 and (p < 0.15 or (p > 0.3 and p < 0.45) or (p > 0.75 and p < 1.25)) else 0.0
 

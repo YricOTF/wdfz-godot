@@ -434,31 +434,7 @@ func nearest_route(a: Dictionary, ids: Array) -> String:
 func route(a: Dictionary, b: Dictionary) -> Dictionary:
 	if a["scene"] == b["scene"]:
 		return {"points": path(a, b), "transition": null}
-	var starts: Array = []
-	var ends: Array = []
-	for k: String in nodes:
-		if nodes[k]["scene"] == a["scene"]:
-			starts.append(k)
-		if nodes[k]["scene"] == b["scene"]:
-			ends.append(k)
-	var best := {}
-	var tail := {}
-	for e: String in ends:
-		tail[e] = length(path(nodes[e], b)) / chase
-	for s: String in starts:
-		var approach_pts := path(a, nodes[s])
-		var lead := length(approach_pts) / chase
-		if not is_finite(lead):
-			continue
-		for e: String in ends:
-			if not is_finite(tail[e]):
-				continue
-			var mid := shortest(s, e)
-			if mid.is_empty():
-				continue
-			var cost := lead + float(mid["weight"]) + float(tail[e])
-			if best.is_empty() or cost < float(best["cost"]):
-				best = {"cost": cost, "points": approach_pts, "nodes": mid["nodes"], "edges": mid["edges"]}
+	var best := _connection_route(a, b, chase)
 	if best.is_empty():
 		return {}
 	if best["points"].size() > 1 and length(best["points"]) > 3.0:
@@ -470,6 +446,40 @@ func route(a: Dictionary, b: Dictionary) -> Dictionary:
 	if a["scene"] == target["scene"]:
 		return {"points": path(a, target), "transition": null}
 	return {"points": null, "transition": {"from": a.duplicate(), "to": target.duplicate(), "remaining": float(edge["weight"]), "total": float(edge["weight"]), "kind": edge["kind"]}}
+
+
+func travel_distance(a: Dictionary, b: Dictionary) -> float:
+	if a["scene"] == b["scene"]: return length(path(a, b))
+	return float(_connection_route(a, b, speed).get("cost", INF)) * speed
+
+
+func _connection_route(a: Dictionary, b: Dictionary, pace: float) -> Dictionary:
+	var starts: Array = []
+	var ends: Array = []
+	for k: String in nodes:
+		if nodes[k]["scene"] == a["scene"]:
+			starts.append(k)
+		if nodes[k]["scene"] == b["scene"]:
+			ends.append(k)
+	var best := {}
+	var tail := {}
+	for e: String in ends:
+		tail[e] = length(path(nodes[e], b)) / pace
+	for s: String in starts:
+		var approach_pts := path(a, nodes[s])
+		var lead := length(approach_pts) / pace
+		if not is_finite(lead):
+			continue
+		for e: String in ends:
+			if not is_finite(tail[e]):
+				continue
+			var mid := shortest(s, e)
+			if mid.is_empty():
+				continue
+			var cost := lead + float(mid["weight"]) + float(tail[e])
+			if best.is_empty() or cost < float(best["cost"]):
+				best = {"cost": cost, "points": approach_pts, "nodes": mid["nodes"], "edges": mid["edges"]}
+	return best
 
 
 # ---- sight ----

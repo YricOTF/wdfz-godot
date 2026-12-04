@@ -60,8 +60,8 @@ func test_campus_placement() -> void:
 		var extent := bounds.size * scale
 		var measure := func(label: String, size: int) -> float: return label.length() * size
 		var labels := MapView.plan_labels(plan, scale, extent, measure)
-		for title: String in ["北门", "西小门", "栖园门", "高台台阶", "高台花园", "空中连廊", "橙色之路", "教学楼南路", "教学花坛"]:
-			check(labels.any(func(label: Dictionary) -> bool: return label.text == title), "v2 map labels " + title)
+		for title: String in ["北门", "西小门", "栖园门", "高台台阶", "高台花园", "空中连廊", "橙色之路", "教学楼南路", "教学花坛", "操场", "保安岗", "车库出口坡道"]:
+			check(labels.any(func(label: Dictionary) -> bool: return label.text == title), "campus map labels " + title)
 		var occupied: Array[Rect2] = []
 		for label: Dictionary in labels:
 			var area := Rect2(label.pos - Vector2(3, label.size), Vector2(measure.call(label.text, label.size) + 6, label.size + 5))

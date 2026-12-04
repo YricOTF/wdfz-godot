@@ -290,9 +290,14 @@ static func _campus_labels(data: Dictionary, sc: float, extent: Vector2, measure
 	var stairs: Dictionary = data["terrace"]["stairs"]
 	var top := Vector2((float(stairs["x0"]) + float(stairs["x1"])) * .5, float(stairs["z1"]))
 	features.append({"text": "高台台阶", "point": top / float(data["unit_scale"]), "gate": false})
-	for o: Dictionary in data["objects"]:
+	var plots: Array = data["objects"].duplicate()
+	for id: String in ["field", "guard", "garage"]:
+		var index := plots.find_custom(func(o: Dictionary) -> bool: return o["id"] == id)
+		if index >= 0: plots.push_front(plots.pop_at(index))
+	for o: Dictionary in plots:
 		if o["k"] not in ["roof", "link", "passage", "lawn", "fixture", "field", "garden", "plaza"]: continue
-		features.append({"text": o["name"], "point": Vector2(o["x"], o["y"]) + Vector2(o["w"], o["h"]) * .5, "gate": false})
+		var name := "车库出口坡道" if o["id"] == "garage" else String(o["name"])
+		features.append({"text": name, "point": Vector2(o["x"], o["y"]) + Vector2(o["w"], o["h"]) * .5, "gate": false})
 	var labels: Array[Dictionary] = []
 	var occupied: Array[Rect2] = []
 	for feature: Dictionary in features:

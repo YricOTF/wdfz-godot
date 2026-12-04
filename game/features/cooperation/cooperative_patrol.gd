@@ -22,13 +22,15 @@ func synchronize(actors: Dictionary) -> void:
 		a.watcher().pat["permanent"] = permanent.has(a.id)
 		a.watcher().pat["lockerMemory"] = lockers.get(a.id, {}).duplicate(true)
 		if a.id != target:
+			if shared_pose["behavior"] == "chase": a.watcher().pat["behavior"] = "investigate"
 			a.watcher().pat["locked"] = false
 			a.watcher().pat["lock"] = 0.0
 			a.watcher().pat["wirelessSignal"] = null
 			a.watcher().pat["lastSeen"] = null
 			a.watcher().pat["search"] = 0.0
+			a.watcher().pat["searchPlan"] = {}
 		a.watcher().flick = main.flick
-		a.watcher().red = main.red
+		a.watcher().red = main.red if a.id == target else 0.0
 
 
 func report(a: CooperativeActor) -> void:
@@ -95,7 +97,15 @@ func protecting_approach(a: CooperativeActor, context: Dictionary, dt: float) ->
 
 func step(dt: float, actors: Dictionary, contexts: Dictionary, members: Dictionary, nightmare_context: Dictionary = {}) -> Array:
 	# Being beyond the patrol's reach (e.g. in a car) does not remove a living teammate.
+	if actors.has(target) and (actors[target].feature(&"story.knife") as KnifeModule).captured():
+		if members[target]["state"] == "alive" and not actors[target].fate().over():
+			synchronize(actors)
+			return []
 	var group := _priority_group(actors, members)
+	var state: Dictionary = main.pat["nightmare"]
+	for key: String in ["sightings", "transfer_cooldowns"]:
+		for id: String in state[key].keys():
+			if not members.has(id) or members[id]["state"] == "departed": state[key].erase(id)
 	var candidates: Array[String] = []
 	for i in range(reports.size() - 1, -1, -1):
 		if reports[i]["member"] not in group:
@@ -107,10 +117,12 @@ func step(dt: float, actors: Dictionary, contexts: Dictionary, members: Dictiona
 		if queued["remaining"] <= 0.0: reports.remove_at(i)
 	synchronize(actors)
 	for id: String in group:
-		if not contexts.has(id): continue
+		if not contexts.has(id) or (actors[id].feature(&"story.knife") as KnifeModule).captured(): continue
 		candidates.append(id)
 		var a: CooperativeActor = actors[id]
 		a.watcher().set_context(contexts[id])
+		if nightmare_context.get("diff") == "hard" and a.watcher().sees():
+			state["sightings"][id] = a.watcher().player_point()
 		var region: Variant = a.watcher().region()
 		if region != regions.get(id):
 			regions[id] = region
@@ -125,7 +137,8 @@ func step(dt: float, actors: Dictionary, contexts: Dictionary, members: Dictiona
 			sense(a, noise)
 	candidates.sort()
 	var responsible := permanent.has(target) or main.pat["wirelessSignal"] != null
-	var allowed: bool = target in candidates and (responsible or (actors[target].watcher().eligible() and not actors[target].watcher().exempt()))
+	var transferred: bool = state["transferred"] == target and float(main.pat["search"]) > 0.0
+	var allowed: bool = target in candidates and (responsible or transferred or (actors[target].watcher().eligible() and not actors[target].watcher().exempt()))
 	var maintaining: bool = allowed and (bool(main.pat["locked"]) or float(main.pat["lock"]) > 0.0 or float(main.pat["search"]) > 0.0 or responsible)
 	if not maintaining:
 		var next := ""
@@ -168,20 +181,54 @@ func step(dt: float, actors: Dictionary, contexts: Dictionary, members: Dictiona
 	# Only the authoritative shared patrol consumes the decision stream; replicas never roll.
 	context = context.duplicate()
 	context.merge(nightmare_context, true)
+	context["cooperative"] = true
 	main.set_context(context)
 	main.tick(dt)
 	if target != "": lockers[target] = main.pat["lockerMemory"].duplicate(true)
 	var events := main.take_events()
-	synchronize(actors)
 	var out: Array = []
+	var transfer_requested := false
 	for e: Dictionary in events:
+		if e["kind"] == "transfer_request":
+			transfer_requested = true
+			continue
 		e["member"] = target
 		out.append(e)
+	if transfer_requested and not events.any(func(e: Dictionary) -> bool: return e.kind == "kill"):
+		out.append_array(_transfer_target(candidates, actors, contexts))
+	synchronize(actors)
 	return out
 
 
+func _transfer_target(candidates: Array[String], actors: Dictionary, contexts: Dictionary) -> Array:
+	if target.is_empty() or permanent.has(target): return []
+	var options: Array[String] = []
+	var observations := {}
+	for id: String in candidates:
+		if id == target or permanent.has(id) or float(nightmare_warnings.get(id, {}).get("remaining", 0.0)) > 0.0: continue
+		var watcher: PatrolModule = actors[id].watcher()
+		if not watcher.transfer_allowed(): continue
+		var point := main.transfer_point(id, watcher.player_point())
+		if point.is_empty(): continue
+		options.append(id)
+		observations[id] = point
+	var next := NightmarePatrol.choose_member(main.pat["nightmare"], options)
+	if next.is_empty(): return []
+	var previous := target
+	var origin := main.position()
+	release_target()
+	target = next
+	main.set_context(contexts[next])
+	main.hide = actors[next].watcher().hide
+	main.camouflage = actors[next].watcher().camouflage
+	main.pat["lockerMemory"] = lockers.get(next, {}).duplicate(true)
+	main.begin_transfer(next, observations[next])
+	return [{"kind": "patrol_cue", "cue": "transfer_away", "recipient": previous, "point": origin},
+		{"kind": "patrol_cue", "cue": "transfer_to", "recipient": next, "point": origin}]
 func release_target() -> void:
 	main.clear_chase()
+	main.pat["permanent"] = false
+	main.red = 0.0
 	main.pat["wirelessSignal"] = null
 	main.pat["sense"] = null
 	main.pat["memoryVisit"] = null

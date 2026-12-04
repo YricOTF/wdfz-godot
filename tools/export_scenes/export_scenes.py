@@ -130,7 +130,7 @@ def patrol_route(graph):
         path = nx.shortest_path(base, a, b, weight='weight')
         circuit.add_edges_from(zip(path, path[1:]))
     start = 'admin1:stairs'
-    return {'routeVersion': 4, 'nodes': [start] + [b for _, b in nx.eulerian_circuit(circuit, source=start)]}
+    return {'routeVersion': 5, 'nodes': [start] + [b for _, b in nx.eulerian_circuit(circuit, source=start)]}
 
 
 def main():

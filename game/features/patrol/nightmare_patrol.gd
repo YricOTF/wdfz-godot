@@ -7,6 +7,7 @@ var unseen_delay := 1.0
 var horizontal_margin := 10.0
 var teleport_chance := 0.05
 var ability_chance := 0.10
+var transfer_chance := 0.0
 var ability_duration := 20.0
 var teleport_cooldown := 30.0
 var chase_min_metres := 50.0
@@ -17,11 +18,15 @@ var memory_enabled := true
 var intercept_enabled := true
 
 const ABILITIES := ["haste", "quiet", "memory", "intercept"]
+const TRANSFER_MIN_METRES := 50.0
+const TRANSFER_COOLDOWN := 60.0
+const SELF := "self"
 
 
 static func fresh() -> Dictionary:
 	return {"seed": "", "rng": "0", "sequence": 0, "unseen": 0.0, "elapsed": 0.0,
-		"ability": "", "remaining": 0.0, "breath": 0.0, "cooldown": 0.0, "blinks": 0}
+		"ability": "", "remaining": 0.0, "breath": 0.0, "cooldown": 0.0, "blinks": 0,
+		"sightings": {}, "transfer_cooldowns": {}, "transferred": ""}
 
 
 static func valid(s: Variant) -> bool:
@@ -31,6 +36,14 @@ static func valid(s: Variant) -> bool:
 	if not SaveSchema.is_integer(s.get("sequence"), 0, 2147483647) or not SaveSchema.is_integer(s.get("blinks"), 0, 2147483647): return false
 	for key: String in ["unseen", "elapsed", "remaining", "breath", "cooldown"]:
 		if not SaveSchema.number_in(s.get(key), 0.0, 86400.0): return false
+	if not s.get("transferred", "") is String: return false
+	var sightings: Variant = s.get("sightings", {})
+	var cooldowns: Variant = s.get("transfer_cooldowns", {})
+	if not sightings is Dictionary or not cooldowns is Dictionary or sightings.size() > 4 or cooldowns.size() > 4: return false
+	for id: Variant in sightings:
+		if not id is String or not PatrolSearch.valid_point(sightings[id]): return false
+	for id: Variant in cooldowns:
+		if not id is String or not SaveSchema.number_in(cooldowns[id], 0.0, TRANSFER_COOLDOWN): return false
 	return s.get("ability") == "" or s.get("ability") in ABILITIES
 
 
@@ -66,7 +79,9 @@ func draw(s: Dictionary, run_seed: Variant) -> String:
 	var outcome := ""
 	if roll < teleport_chance:
 		outcome = "teleport"
-	elif roll < teleport_chance + ability_chance:
+	elif roll < teleport_chance + transfer_chance:
+		outcome = "transfer"
+	elif roll < teleport_chance + transfer_chance + ability_chance:
 		var pool := enabled()
 		if not pool.is_empty(): outcome = pool[rng.randi_range(0, pool.size() - 1)]
 	s["rng"] = str(rng.state)
@@ -85,6 +100,11 @@ static func suspend(s: Dictionary) -> void:
 ## observation window. An occupied ability slot consumes its roll without replacing the active one.
 func advance(s: Dictionary, dt: float, run_seed: Variant, hidden: bool, paused: bool) -> String:
 	s["cooldown"] = maxf(0.0, float(s["cooldown"]) - dt)
+	var cooldowns: Dictionary = s["transfer_cooldowns"]
+	for id: String in cooldowns.keys():
+		var left := float(cooldowns[id]) - dt
+		if left <= 1e-7: cooldowns.erase(id)
+		else: cooldowns[id] = left
 	if paused or not hidden:
 		suspend(s)
 		if not paused: s["elapsed"] = 0.0
@@ -109,12 +129,22 @@ func advance(s: Dictionary, dt: float, run_seed: Variant, hidden: bool, paused: 
 	var outcome := draw(s, run_seed)
 	if outcome == "teleport":
 		return outcome if float(s["cooldown"]) <= 0.0 else cue
+	if outcome == "transfer": return outcome
 	if outcome != "" and s["ability"] == "":
 		s["ability"] = outcome
 		s["remaining"] = ability_duration
 		s["breath"] = 6.0
 		return outcome
 	return cue
+
+
+static func choose_member(s: Dictionary, candidates: Array[String]) -> String:
+	if candidates.is_empty(): return ""
+	var rng := RandomNumberGenerator.new()
+	rng.state = int(s["rng"])
+	var id := candidates[rng.randi_range(0, candidates.size() - 1)]
+	s["rng"] = str(rng.state)
+	return id
 
 
 static func special(scene: String) -> bool:

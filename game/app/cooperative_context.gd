@@ -66,7 +66,7 @@ static func patrol(a: CooperativeActor, common: Dictionary = {}) -> Dictionary:
 	var cur: Dictionary = s.inspection.get("current", {})
 	var room: Variant = CampusData.rooms().get(a.location())
 	var height := float(a.pose["position"][1])
-	if room != null and not CampusData.rules().is_stairwell(a.location()) and a.location() != "bell1": height = 0.0
+	if room != null and not CampusData.rules().is_stairwell(a.location()) and a.location() not in ["bell1", "out"]: height = 0.0
 	c.merge({"fy": height, "at_seat": s.at_my_seat(a.location(), c["w"]), "excused": s.permit(), "on_leave": s.on_leave(), "playing": not a.fate().over(),
 		"inspection_room": String(cur.get("room", "")), "calm": float(s.inspection.get("calm", 0)), "calm_room": String(s.inspection.get("calm_room", "")),
 		"has_seal": a.bag().has("seal"), "active_seconds": s.active_seconds, "car_chase": false,
@@ -86,7 +86,7 @@ static func investigation(a: CooperativeActor, common: Dictionary = {}, reading:
 		c["exchange_goal"] = (a.feature(&"story.exchange") as ExchangeModule).notebook_goal()
 	for floor_id: int in FacilitiesModule.BLUEPRINT_FLOORS:
 		if not f.portal["blueprints"].has(floor_id): left.append(floor_id)
-	c.merge({"place": a.school().place_name(a.location(), float(a.pose["position"][1])), "has_phone": a.bag().has("phone"), "has_coin": a.bag().has("coin"), "can_take_pill": a.bag().can_add("pill"),
+	c.merge({"place": a.school().place_name(a.location(), float(a.pose["position"][1]), c["w"]), "has_phone": a.bag().has("phone"), "has_coin": a.bag().has("coin"), "can_take_pill": a.bag().can_add("pill"),
 		"reader": a.own_seat,
 		"paper_goal": a.school().seat_card.gate_goal(),
 		"paper_debt": a.school().seat_card.outstanding(),

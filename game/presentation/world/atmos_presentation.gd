@@ -67,6 +67,9 @@ func show_event(app: GameApp, cue: Dictionary) -> void:
 		"F6":
 			app.audio.play("distant.tinnitus", {"k": .70, "sustain": true, "owner": "atmos.ear"})
 			caption = "［耳鸣］"
+		"F9":
+			app.audio.play("world.crackle", {"k": .45, "owner": "atmos.signal"})
+			caption = "［电流声］"
 	if not caption.is_empty(): app.ui.show_sound_caption(caption)
 	app.playtest.horror.atmos_started(id, cue.area, app.player.moving)
 	_paint(app)
@@ -129,6 +132,9 @@ func _paint(app: GameApp) -> void:
 			app.audio.ear_pressure(minf(clampf(t / .13, 0.0, 1.0), clampf((length - t) / .28, 0.0, 1.0)))
 		"F8":
 			if _model is StudentAvatar: (_model as StudentAvatar).advance("idle", .0)
+		"F9":
+			var strength := smoothstep(0.0, .065, t) * (1.0 - smoothstep(length - .10, length, t))
+			app.ui.scene_post().signal_disturbance(strength, float(event.side), app.settings.get_int("distortion") != 0, app.settings.get_int("reduce_flash") == 1)
 
 
 func _room_point(app: GameApp, cue: Dictionary, height: float) -> Vector3:
@@ -271,3 +277,6 @@ func clear(app: GameApp) -> void:
 		"F6":
 			app.audio.ear_pressure(0.0)
 			app.audio.fade_owned("atmos.ear")
+		"F9":
+			app.ui.scene_post().signal_disturbance(0.0, 0.0, false, false)
+			app.audio.fade_owned("atmos.signal")

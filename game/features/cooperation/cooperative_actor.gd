@@ -37,6 +37,7 @@ var phone_uid := ""
 var tunnel_return: Dictionary = {}
 var special_return: Dictionary = {}
 var hidden_history: Dictionary = {}
+var death_id := ""
 var locker := LockerOverstay.new()
 var activities := CooperativeActivities.new()
 var vehicle := false
@@ -195,7 +196,8 @@ func capture() -> Dictionary:
 		for property: String in RUNTIME_FIELDS[key]: extra[property] = m.get(property)
 		if not extra.is_empty(): runtime[String(key)] = extra
 	return {"session": session.capture(pose), "scene": scene_version, "seamless": seamless_from >= 0, "seat": own_seat, "input_seq": input_sequence, "command_seq": command_sequence,
-		"life": {"dead": fate().dead, "ended": fate().ended, "fx": fate().death_fx, "msg": fate().death_msg, "source": fate().death_source, "wake": fate().wake_pending, "elapsed": death_elapsed},
+		"life": {"dead": fate().dead, "ended": fate().ended, "fx": fate().death_fx, "msg": fate().death_msg, "source": fate().death_source,
+			"wake": fate().wake_pending, "elapsed": death_elapsed, "id": death_id, "retargeted": fate().death_retargeted},
 		"choice": choice.duplicate(true), "terminal": terminal, "mic": mic, "activities": activities.capture(), "phone_uid": phone_uid, "special_return": special_return.duplicate(true), "hidden_history": hidden_history.duplicate(), "tunnel_return": tunnel_return.duplicate(true), "locker": {"t": locker.t, "stage": locker.stage}, "vehicle": vehicle, "events": events.duplicate(true), "event_seq": event_sequence,
 		"search": bag()._job.duplicate(true), "pending": pending.duplicate(true), "runtime": runtime.duplicate(true), "rest_cool": rest_cool.duplicate()}
 
@@ -214,6 +216,8 @@ func restore(data: Dictionary) -> void:
 	fate().death_msg = String(life["msg"])
 	fate().death_source = String(life["source"])
 	fate().wake_pending = bool(life["wake"])
+	death_id = String(life.get("id", ""))
+	fate().death_retargeted = bool(life.get("retargeted", false))
 	death_elapsed = float(life["elapsed"])
 	choice = data.get("choice", {}).duplicate(true)
 	terminal = bool(data.get("terminal", false))

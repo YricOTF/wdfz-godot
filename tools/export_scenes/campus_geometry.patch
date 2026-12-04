@@ -269,10 +269,20 @@ index ee812ac..6e9c1ef 100644
    K.asset('blackboard',xw,1.70,zb,Math.PI/2);                                                     /* 铝框、板面、粉笔槽、粉笔、板擦 */
    if(c.view.board){ var b=c.view.board(xw+0.082,1.70,zb,4.8,0.98,seed); b.rotation.y=Math.PI/2; c.meshes.push(b); }
 diff --git a/game3d/js/content/sports-recipe.js b/game3d/js/content/sports-recipe.js
-index f36a7b1..557b247 100644
 --- a/game3d/js/content/sports-recipe.js
 +++ b/game3d/js/content/sports-recipe.js
-@@ -71,7 +71,10 @@ function courtModel(K,o,px,pz,sw,sd){
+@@ -63,6 +63,10 @@
+   }
+ }
+ function courtModel(K,o,px,pz,sw,sd){
++  if(o.badminton_pairs){
++    window.CampusGrounds.badminton(K,px,pz,sw,sd,o.badminton_pairs);
++    return;
++  }
+   var base=$imports.PALETTE[o.k]||$imports.PALETTE.roof;
+   if(o.k==='garden'){ K.g('fgrass').quad(px-sw/2,pz-sd/2, px+sw/2,pz-sd/2, px+sw/2,pz+sd/2, px-sw/2,pz+sd/2, 0.012, 0x5f8a56); return; }
+   K.bevel('court',px,0.045,pz,sw,0.09,sd,base,1.0,0.03);
+@@ -71,7 +75,10 @@
    K.box('court',px-sw/2+0.12,0.092,pz,0.08,0.004,sd-0.2,0xd8d8d0,1);
    K.box('court',px+sw/2-0.12,0.092,pz,0.08,0.004,sd-0.2,0xd8d8d0,1);
    if(o.k==='track'){
@@ -284,7 +294,7 @@ index f36a7b1..557b247 100644
      return;
    }
    var along=(sw>sd);
-@@ -81,7 +84,7 @@ function courtModel(K,o,px,pz,sw,sd){
+@@ -81,7 +88,7 @@
  function courtGear(K,o,px,pz,sw,sd){
    var along=(sw>sd), i;
    if(o.id.indexOf('bad')===0){

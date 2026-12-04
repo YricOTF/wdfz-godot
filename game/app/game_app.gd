@@ -1162,6 +1162,7 @@ func _physics_process(delta: float) -> void:
 	if is_instance_valid(lan) and lan.active(): return
 	if is_instance_valid(archive_flow) and archive_flow.active(): return
 	if is_instance_valid(debug_flow) and debug_flow.blocks_simulation(): return
+	if _death_phase == "dream_wake": return
 	if _choice_left > 0.0 and ui.choice_open():
 		_choice_left -= delta
 		ui.show_choice_timer(maxf(0.0, _choice_left))
@@ -1284,14 +1285,17 @@ func _door_changed(key: String, open: bool) -> void:
 
 
 func _campus_step(delta: float) -> void:
-	var rules := campus()
-	if rules == null or not rules.knows(session.world_id):
-		return
 	var fate := story()
 	if fate != null and fate.ended != "":
 		return
 	if fate != null and fate.dead:
 		_death_step(delta)
+		return
+	if knife_flow.captured():
+		knife_flow.step(delta)
+		return
+	var rules := campus()
+	if rules == null or not rules.knows(session.world_id):
 		return
 	maze_flow.step(delta)
 	if _dead():
@@ -1302,7 +1306,7 @@ func _campus_step(delta: float) -> void:
 	inception_flow.step(delta)
 	if _dead(): return
 	_school_step(delta, rules, calendar_before)
-	knife_flow.step(delta)
+	if knife_flow.captured() or _dead(): return
 	rules_dlc_flow.step(delta)
 	_handle_deaths()
 	if _dead():
@@ -1710,12 +1714,13 @@ func _school_step(delta: float, rules: CampusModule, advance_calendar: bool = tr
 	var pose := player.capture_pose()
 	var room: Variant = rules.room(session.world_id)
 	var p: Array = pose["position"]
+	var world_at := CampusGeometry.to_world(room, float(p[0]), float(p[2]))
 	var hiding_now: bool = watcher != null and bool(watcher.hide["on"])
 	player.hiding = hiding_now
 	if watcher != null:
 		watcher.set_context(_patrol_context(room, pose))
 	var weird_now := anomaly()
-	day_rules.step(delta, {"anomaly_active": weird_now != null and weird_now.is_active(), "hiding": hiding_now, "patrol_threat": watcher != null and watcher.local_threat(), "world_id": session.world_id, "w": CampusGeometry.to_world(room, float(p[0]), float(p[2])),
+	day_rules.step(delta, {"anomaly_active": weird_now != null and weird_now.is_active(), "hiding": hiding_now, "patrol_threat": watcher != null and watcher.local_threat(), "world_id": session.world_id, "w": world_at,
 		"height": float(p[1]), "moving": player.moving, "running": player.sprinting, "calendar": router.current.advances_calendar and advance_calendar,
 		"ang": CampusGeometry.ang_from_yaw(float(pose["yaw"])), "pitch": float(pose["pitch"]),
 		"can_stand": _can_stand.bind(room, float(p[1])), "line_clear": _line_clear.bind(room), "snack": snack, "pill_san": pill_san})
@@ -1725,7 +1730,7 @@ func _school_step(delta: float, rules: CampusModule, advance_calendar: bool = tr
 		world.show_silhouettes(day_rules.inspection_points(), room, float(p[1]))
 	player.can_sprint = day_rules.can_run(snack) and (body() == null or body().can_run())
 	_patrol_step(delta, watcher, day_rules, room, pose)
-	if story().dead:
+	if _dead() or knife_flow.captured():
 		return
 	_locker_overstay_step(delta, watcher, day_rules)
 	_routes_step(delta)
@@ -1779,7 +1784,7 @@ func _school_step(delta: float, rules: CampusModule, advance_calendar: bool = tr
 		period = tale_now.checkup_period()
 	if watcher != null and bool(watcher.pat["permanent"]) and not frozen:
 		period += " · 持续追踪"
-	ui.show_status(day_rules.place_name(session.world_id, float(p[1])), period, day_rules.period_class(frozen), "??:??" if inception_flow.here() else ("???" if maze_flow.here() else day_rules.clock_text(bag != null and bag.has_clock())))
+	ui.show_status(day_rules.place_name(session.world_id, float(p[1]), world_at), period, day_rules.period_class(frozen), "??:??" if inception_flow.here() else ("???" if maze_flow.here() else day_rules.clock_text(bag != null and bag.has_clock())))
 	ui.show_sprint_available(player.can_sprint)
 	ui.show_stamina(day_rules.stam, day_rules.stamina_max(), day_rules.tired)
 	var lit := _campus_world()
@@ -2220,7 +2225,7 @@ func _handle_deaths() -> void:
 			return
 
 
-func kill(msg: String, fx: String, source: String) -> void:
+func kill(msg: String, fx: String, source: String, retargeted: bool = false) -> void:
 	var fate := story()
 	if _death_phase == "dream_wake" or fate == null or fate.over():
 		return
@@ -2233,7 +2238,7 @@ func kill(msg: String, fx: String, source: String) -> void:
 	var bag := items()
 	var elixir := bag != null and bag.has("elixir")
 	var immune := not elixir and not fate.dead and talent() != null and talent().prevent_death()
-	var result := fate.kill(msg, fx, source, {"day": school().day if school() != null else 1, "has_elixir": elixir, "immune": immune})
+	var result := fate.kill(msg, fx, source, {"day": school().day if school() != null else 1, "has_elixir": elixir, "immune": immune, "retargeted": retargeted})
 	if result.has("protected"):
 		_show_protection(String(result.protected),source)
 		if result["protected"] == "elixir":
@@ -2255,9 +2260,9 @@ func kill(msg: String, fx: String, source: String) -> void:
 		return
 	if not result.get("dead", false):
 		return
+	knife().cap.clear()
 	ui.crack_glass()
 	_clear_talent_view()
-	archive_flow.record(source, fx)
 	if playtest.recording:
 		playtest.horror.death(source)
 	debug_flow.before_death()
@@ -2293,12 +2298,10 @@ func kill(msg: String, fx: String, source: String) -> void:
 	_death_wait = 0.0
 	_death_phase = "fade"
 	var scene := DeathCG.resolve(source,fx)
-	var record := _read_death_log()
-	var variant := DeathSceneCatalog.variant_for(scene,int(record.get("sources",{}).get(source,0))+1)
+	var record := _record_death()
+	var variant := DeathSceneCatalog.variant_for(scene,int(record.get("sources",{}).get(source,0)))
 	_death_hold = DeathSceneCatalog.SHORT_SECONDS if variant == "short" else DeathCG.duration(scene,_death_hold)
 	_start_death_cg(scene,variant)
-	var updated := fate.log_death(record, school().day if school() != null else 1, session.world_id)
-	_write_death_log(updated)
 	if not fate.cause().is_empty():
 		_record({"id": "failure:" + fate.death_source, "text": fate.cause(), "kind": "验证", "source": "刚才的经历"})
 	if not result["wake"]:
@@ -2312,6 +2315,17 @@ func kill(msg: String, fx: String, source: String) -> void:
 
 func _death_log_path() -> String:
 	return saves.side_path("death_log.json")
+
+
+func _record_death(id: String = "") -> Dictionary:
+	var record := _read_death_log()
+	if not id.is_empty() and (record.get("last", []) as Array).any(func(e: Dictionary) -> bool: return e.get("id") == id):
+		return record
+	var fate := story()
+	archive_flow.record(fate.death_source, fate.death_fx)
+	var updated := fate.log_death(record, school().day if school() != null else 1, session.world_id, id)
+	_write_death_log(updated)
+	return updated
 
 
 func _read_death_log() -> Dictionary:
@@ -2456,7 +2470,7 @@ func _patrol_context(room: Variant, pose: Dictionary) -> Dictionary:
 	var tsec := day_rules.tsec if day_rules != null else 700.0
 	var cur: Dictionary = day_rules.inspection.get("current", {}) if day_rules != null else {}
 	var height := float(p[1])
-	if room != null and campus() != null and not campus().is_stairwell(session.world_id) and session.world_id != "bell1":
+	if room != null and campus() != null and not campus().is_stairwell(session.world_id) and session.world_id not in ["bell1", "out"]:
 		height = 0.0
 	return {"scene": session.world_id, "x": w.x, "y": w.y, "fy": height, "seated": day_rules != null and day_rules.seated,
 		"at_seat": day_rules != null and day_rules.at_my_seat(session.world_id, w), "excused": day_rules != null and day_rules.permit(),
@@ -2497,8 +2511,6 @@ func _nightmare_context(context: Dictionary) -> Dictionary:
 	context["safe_landing"] = _patrol_unobserved.bind(true)
 	context["nightmare_paused"] = ui.choice_open() or ui.loading() or opening_busy() or knife_flow.captured() or _paper_owns_input() \
 		or body().fall != null or _death_phase != "" or get_viewport().get_camera_3d() != player.camera
-	var local_velocity: Vector3 = player.get_parent_node_3d().global_transform.basis.inverse() * player.velocity
-	context["move_heading"] = Vector2(local_velocity.x, local_velocity.z)
 	return context
 
 
@@ -2512,11 +2524,22 @@ func _play_patrol_cue(e: Dictionary) -> void:
 		frame = space.frame(session.world_id).affine_inverse() * space.frame(source)
 	var pos := PatrolObservation.point_in_space(p, frame) + Vector3.UP
 	var cue := String(e["cue"])
+	if not PatrolPrecursor.transfer_cue(cue).is_empty():
+		var view := player.scene_camera_transform()
+		var direction := pos - view.origin
+		_patrol_cue_sound(cue, {"pan": view.basis.x.dot(direction.normalized())}, maxf(.25, 1.0 - direction.length() / 80.0))
+		return
 	var reaching := player.scene_camera_transform().origin.distance_to(pos) <= (80.0 if cue == "teleport" else 30.0)
 	if reaching: _patrol_cue_sound(cue, {"pos": pos})
 
 
 func _patrol_cue_sound(cue: String, options: Dictionary, gain: float = 1.0) -> void:
+	var transfer := PatrolPrecursor.transfer_cue(cue)
+	if not transfer.is_empty():
+		options.merge({"k": gain * .55, "lp": .42}, true)
+		audio.play(transfer["sound"], options)
+		ui.show_sound_caption(transfer["caption"])
+		return
 	var ids := {"haste": "dread.chair", "memory": "foley.door", "intercept": "dread.door", "breath": "threat.breath", "teleport": "foley.door"}
 	if not ids.has(cue): return
 	options["k"] = gain * (0.28 if cue == "breath" else 0.48)
@@ -2572,8 +2595,9 @@ func _patrol_step(delta: float, watcher: PatrolModule, day_rules: SchoolModule, 
 			"toast":
 				ui.show_notice(String(e["text"]))
 			"kill":
-				if e["source"]!="patrol" or e["fx"]!="grip" or not knife_flow.catch_player(String(e["msg"])):
-					kill(String(e["msg"]), String(e["fx"]), String(e["source"]))
+				var retargeted := bool(e.get("retargeted", false))
+				if e["source"]!="patrol" or e["fx"]!="grip" or not knife_flow.catch_player(String(e["msg"]), retargeted):
+					kill(String(e["msg"]), String(e["fx"]), String(e["source"]), retargeted)
 				return
 
 
@@ -2631,7 +2655,7 @@ func _patrol_precursor_step(delta: float, watcher: PatrolModule) -> void:
 		if not heard: _await_blink_sound = false
 	var metres := float(metric["distance"]) * CampusGeometry.U2M if not metric.is_empty() else INF
 	var cue := patrol_precursor.step(delta, metres, heard)
-	ui.glass.state.patrol(patrol_precursor.tier,watcher.local_threat() and bool(watcher.pat.get("locked",false)))
+	ui.glass.state.patrol(patrol_precursor.tier,watcher.local_chase())
 	if cue.is_empty() or (cue["id"] == "dread.steps" and watcher.nightmare_ability() == "quiet" and metres > PatrolPrecursor.FAR_M * 0.5):
 		return
 	_await_blink_sound = false
@@ -2678,7 +2702,7 @@ func _audio_step(delta: float, watcher: PatrolModule, day_rules: SchoolModule, r
 		"surface": AudioFx.surface(scene, scene == "bell1" and float(p[1]) > 0.4, w_here, out_room.get("objects", []), float(out_room.get("SC", 1.0))),
 		"san": day_rules.san, "viol": day_rules.viol, "anomaly": an_id, "shelter": weird != null and weird.under_roof(), "brolly": items() != null and items().brolly_up, "moving": player.moving, "running": player.sprinting,
 		"hiding": player.hiding, "body": maxf(0.0, _sense_body), "bpm": float(_sense_view.get("bpm", 0.0)),
-		"chase": watcher != null and bool(watcher.pat["locked"]), "threat": watcher != null and watcher.local_threat(),
+		"chase": watcher != null and watcher.chasing(), "threat": watcher != null and watcher.local_threat(),
 		"patrol_pos": patrol_pos, "patrol_behind": behind, "patrol_ability": watcher.nightmare_ability() if watcher != null else "", "big": big, "blackout": weird != null and weird.blackout_now(),
 		"moth_near": cw.anomaly_fx.moth_nearness() if cw != null and cw.anomaly_fx != null and an_id == "moth" else 0.0,
 		"echo": dread() != null and dread().echo})
@@ -2915,7 +2939,7 @@ func _sensory_step(delta: float) -> void:
 	_sense_body = SensoryRules.step(_sense_body, school().san, delta)
 	var watcher := patrol()
 	var v := SensoryRules.view(_sense_body, {"time": _sense_t, "distortion": settings.get_int("distortion"), "reduce_flash": settings.get_int("reduce_flash") == 1, "threat": watcher != null and watcher.local_threat(),
-		"takeover": driving() or ui.terminal_open(), "chase": watcher != null and bool(watcher.pat["locked"])})
+		"takeover": driving() or ui.terminal_open(), "chase": watcher != null and watcher.chasing()})
 	_sense_view = v
 	# The picture follows the body's sounds (modules/sensory): the view tightens as the heart beats and
 	# presses in as the breath is taken, from the moment the sound starts (muted or not).
@@ -3031,7 +3055,7 @@ func _atmos_blocked() -> bool:
 	if (is_instance_valid(waking) and waking.on) or is_instance_valid(get("_protection_cue")): return true
 	if not _death_phase.is_empty() or knife_flow.captured() or _paper_owns_input() or driving() or player.hiding: return true
 	if lan.playing() and (lan.spectating() or lan._paused or lan._lost or lan.network.room.phase != "playing" or bool(lan.current.get("vehicle", false))): return true
-	return bool(patrol().pat.locked) or anomaly().is_active() or school().inspection_active() or days().waiting != null or fake_normal().active()
+	return patrol().chasing() or anomaly().is_active() or school().inspection_active() or days().waiting != null or fake_normal().active()
 
 
 func _atmos_safe() -> bool:
@@ -3381,7 +3405,7 @@ func _invest_context() -> Dictionary:
 	var row := 1
 	if cars != null and not cars.car_right.is_empty():
 		row = int(cars.car_right.split(":")[1]) + 1
-	return {"day": school().day, "place": school().place_name(session.world_id, float(p[1])), "has_key": has_key, "has_phone": bag != null and bag.has("phone"),
+	return {"day": school().day, "place": school().place_name(session.world_id, float(p[1]), w), "has_key": has_key, "has_phone": bag != null and bag.has("phone"),
 		"reader": school().name_card_seat() if is_instance_valid(lan) and lan.playing() else "solo",
 		"paper_goal": school().seat_card.gate_goal(),
 		"paper_debt": school().seat_card.outstanding(),
@@ -3786,8 +3810,10 @@ var _shooting := false
 func _camera_context() -> Dictionary:
 	var weird := anomaly()
 	var bag := items()
+	var feet := player.position
+	var point := CampusGeometry.to_world(campus().room(session.world_id), feet.x, feet.z)
 	return {"an": String(weird.an["id"]) if weird != null and bool(weird.an["active"]) else "", "gaze": gaze() != null and not gaze().current().is_empty(),
-		"crowd": lift_crowd() != null and lift_crowd().active(), "day": school().day, "tsec": school().tsec, "place": school().place_name(session.world_id, float(player.capture_pose()["position"][1])),
+		"crowd": lift_crowd() != null and lift_crowd().active(), "day": school().day, "tsec": school().tsec, "place": school().place_name(session.world_id, feet.y, point),
 		"clock": bag != null and bag.has_clock()}
 
 
@@ -6120,7 +6146,10 @@ func _location_name() -> String:
 	var rules := campus()
 	if rules == null or session == null or not rules.knows(session.world_id):
 		return "移植测试场景"
-	return "武大附中 · 校园" if session.world_id == "out" else String(rules.room(session.world_id)["name"])
+	if session.world_id != "out": return String(rules.room(session.world_id)["name"])
+	if school() == null: return "武大附中 · 校园"
+	var feet := player.position
+	return school().place_name("out", feet.y, CampusGeometry.to_world(null, feet.x, feet.z))
 
 
 func _interact(id: StringName) -> void:

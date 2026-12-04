@@ -14,9 +14,11 @@ var gaze_level := 0.0
 const GRADE_SHADER := preload("res://game/presentation/world/scene_post.gdshader")
 const BLUR_SHADER := preload("res://game/presentation/world/scene_post_blur.gdshader")
 const OVERLAY_SHADER := preload("res://game/presentation/world/scene_overlay.gdshader")
+const SIGNAL_NOISE := preload("res://game/presentation/world/atmos_signal_noise.gdshader")
 var _parameters: Dictionary = {}
 var _mipmaps := false
 var _direct_scene: bool
+var _signal_overlay: ColorRect
 
 func _init(direct_scene: bool = OS.has_feature("android")) -> void:
 	_direct_scene = direct_scene
@@ -52,6 +54,33 @@ func reset() -> void:
 		parameter(key,0.0)
 	parameter("exposure",1.0)
 	parameter("san",1.0)
+	signal_disturbance(0.0, 0.0, false, false)
+
+
+func signal_disturbance(amount: float, side: float, distortion: bool, reduced: bool) -> void:
+	var sample_scene := not _direct_scene and distortion and int(render_options.get("post_detail", quality)) >= 2
+	if not _direct_scene:
+		parameter("atmos_signal", amount if sample_scene else 0.0)
+		if sample_scene and amount > 0.0:
+			parameter("signal_side", side)
+			parameter("signal_reduced", reduced)
+	var approx := amount > 0.0 and not sample_scene
+	if approx and not is_instance_valid(_signal_overlay):
+		_signal_overlay = ColorRect.new()
+		_signal_overlay.name = "AtmosSignalNoise"
+		_signal_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_signal_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		var shader := ShaderMaterial.new()
+		shader.shader = SIGNAL_NOISE
+		_signal_overlay.material = shader
+		add_child(_signal_overlay)
+	if is_instance_valid(_signal_overlay):
+		_signal_overlay.visible = approx
+		if approx:
+			var mat := _signal_overlay.material as ShaderMaterial
+			mat.set_shader_parameter("amount", amount * (.38 if reduced else 1.0))
+			mat.set_shader_parameter("side", side)
+			mat.set_shader_parameter("edges_only", not distortion)
 
 func normal() -> float:
 	return maxf(world_normal,fake_normal)

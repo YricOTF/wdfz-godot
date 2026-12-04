@@ -25,11 +25,19 @@ func interact() -> bool:
 	return true
 
 
-func catch_player(message: String) -> bool:
-	if not app.knife().catch_player(app.items().has("small_knife"),message): return false
+func catch_player(message: String, retargeted: bool = false) -> bool:
+	if not app.knife().catch_player(app.items().has("small_knife"),message,retargeted): return false
+	app._stop_snake(true)
+	app._close_phone()
+	app.ui.hide_terminal()
+	app.ui.hide_choice()
+	for panel: Control in [app.ui.notes_panel, app.ui.map_panel]:
+		if is_instance_valid(panel): panel.hide()
+	app.items().cancel_search()
 	app.player.enabled=false
 	app.player.clear_input()
 	app.ui.clear_touch()
+	app.ui.show_notice(KnifeModule.CAPTURE_NOTICE)
 	flush()
 	return true
 
@@ -58,9 +66,11 @@ func flush() -> void:
 			"kill":
 				app.ui.hide_bag()
 				app.ui.hide_choice()
-				app.kill(event["text"],event["fx"],event["source"])
+				app.kill(event["text"],event["fx"],event["source"],event.get("retargeted", false))
 				if not app._dead(): app.resume_game()
-			"ending": app._reach_ending(event["id"])
+			"ending":
+				app._reach_ending(event["id"])
+				app._show_protection("knife", "patrol")
 
 
 func wake() -> void:
