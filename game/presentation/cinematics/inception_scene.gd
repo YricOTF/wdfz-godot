@@ -2,6 +2,7 @@ class_name InceptionScene
 extends Node3D
 ## The original 20-second dream-cut.js. Saved body position and view are never animated.
 const CAPTIONS := ["（风声。呼吸越来越轻。）","广播：「请各班同学，回到自己的——」","我睁开眼。床沿磕坏的地方还在。阳光照着课本，窗外很安静。","桌上的陀螺还在转。"]
+const TOP_FINAL_SPEED := 3.0
 var stages: Array[Node3D]=[]
 var top_b: Node3D
 var top_d: Node3D
@@ -11,6 +12,16 @@ var _stage := -1
 
 
 static func frame(k: float) -> Dictionary:
+	var shot := reference_frame(k)
+	if shot["stage"] == 2:
+		# Keep the bed shot's original endpoints. Only part of its linear rise
+		# changes to the faster head lift used in the shared wake scene.
+		var elapsed := k*20.0-9.0
+		shot["from"] += Vector3(0,.47,.26)*(RealityWake.lift(elapsed)-elapsed/6.0)
+	return shot
+
+
+static func reference_frame(k: float) -> Dictionary:
 	var t:=k*20
 	var stage:=0 if t<4 else (1 if t<9 else (2 if t<15 else 3))
 	var out: Dictionary={"stage":stage}
@@ -114,7 +125,10 @@ func begin() -> void:
 	beam.rotation.x=-1
 	beam.position=Vector3(.6,.9,-1.6)
 	c.add_child(beam)
-	var d:=stages[3]
+	_build_top_desk(stages[3])
+
+
+func _build_top_desk(d: Node3D) -> void:
 	_enclose(d,Vector3(8,4.2,6),"#c9bca4")
 	_box(d,Vector3(2,.05,1.2),"#7b6649",Vector3(0,.76,0))
 	_box(d,Vector3(8,4,.1),"#d4c7b0",Vector3(0,2,-2))
@@ -135,6 +149,22 @@ func begin() -> void:
 	d.add_child(shadow)
 	finger=_box(d,Vector3(.03,.03,.18),"#e2c3a6",Vector3(.3,.83,.25))
 	finger.rotation.y=.9
+
+
+func begin_card(camera: Camera3D, angle: float) -> void:
+	var desk := Node3D.new()
+	add_child(desk)
+	desk.position.x = 120
+	_build_top_desk(desk)
+	var last := frame(1.0)
+	camera.global_position = last["from"]
+	camera.look_at(last["to"], Vector3.UP)
+	top_d.rotation = Vector3(0,angle,last["tilt_d"])
+	finger.position = last["finger"]
+
+
+func turn_card_top(delta: float) -> void:
+	top_d.rotation.y += TOP_FINAL_SPEED * delta
 
 
 func apply(k: float, camera: Camera3D, dt: float) -> Dictionary:

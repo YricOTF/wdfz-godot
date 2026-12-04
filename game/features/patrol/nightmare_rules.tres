@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="NightmarePatrolConfig" format=3]
+
+[ext_resource type="Script" path="res://game/infrastructure/content/nightmare_patrol_config.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+cadence = 5.0
+unseen_delay = 1.0
+horizontal_margin = 10.0
+teleport_chance = 0.05
+ability_chance = 0.1
+ability_duration = 20.0
+teleport_cooldown = 30.0
+chase_min_metres = 50.0
+chase_tolerance_metres = 2.0
+haste_enabled = true
+quiet_enabled = true
+memory_enabled = true
+intercept_enabled = true

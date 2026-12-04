@@ -1,77 +1,26 @@
 [gd_scene format=3]
 
-[sub_resource type="CylinderShape3D" id="Cylinder_0"]
-radius = 0.22
-height = 3.15
-
-[sub_resource type="CylinderShape3D" id="Cylinder_1"]
-radius = 0.79
-height = 2.29
-
 [sub_resource type="BoxShape3D" id="PorticoPier"]
 size = Vector3(0.54, 1.39, 0.40)
 
-[sub_resource type="ConvexPolygonShape3D" id="PavilionSteps"]
-points = PackedVector3Array(2.28, -0.02, 0.0, 2.23619, -0.02, 0.44481, 2.10645, -0.02, 0.87252, 1.89575, -0.02, 1.2667, 1.6122, -0.02, 1.6122, 1.2667, -0.02, 1.89575, 0.87252, -0.02, 2.10645, 0.44481, -0.02, 2.23619, 0.0, -0.02, 2.28, -0.44481, -0.02, 2.23619, -0.87252, -0.02, 2.10645, -1.2667, -0.02, 1.89575, -1.6122, -0.02, 1.6122, -1.89575, -0.02, 1.2667, -2.10645, -0.02, 0.87252, -2.23619, -0.02, 0.44481, -2.28, -0.02, 0.0, -2.23619, -0.02, -0.44481, -2.10645, -0.02, -0.87252, -1.89575, -0.02, -1.2667, -1.6122, -0.02, -1.6122, -1.2667, -0.02, -1.89575, -0.87252, -0.02, -2.10645, -0.44481, -0.02, -2.23619, -0.0, -0.02, -2.28, 0.44481, -0.02, -2.23619, 0.87252, -0.02, -2.10645, 1.2667, -0.02, -1.89575, 1.6122, -0.02, -1.6122, 1.89575, -0.02, -1.2667, 2.10645, -0.02, -0.87252, 2.23619, -0.02, -0.44481, 1.88, 0.26, 0.0, 1.84388, 0.26, 0.36677, 1.73689, 0.26, 0.71944, 1.56316, 0.26, 1.04447, 1.32936, 0.26, 1.32936, 1.04447, 0.26, 1.56316, 0.71944, 0.26, 1.73689, 0.36677, 0.26, 1.84388, 0.0, 0.26, 1.88, -0.36677, 0.26, 1.84388, -0.71944, 0.26, 1.73689, -1.04447, 0.26, 1.56316, -1.32936, 0.26, 1.32936, -1.56316, 0.26, 1.04447, -1.73689, 0.26, 0.71944, -1.84388, 0.26, 0.36677, -1.88, 0.26, 0.0, -1.84388, 0.26, -0.36677, -1.73689, 0.26, -0.71944, -1.56316, 0.26, -1.04447, -1.32936, 0.26, -1.32936, -1.04447, 0.26, -1.56316, -0.71944, 0.26, -1.73689, -0.36677, 0.26, -1.84388, -0.0, 0.26, -1.88, 0.36677, 0.26, -1.84388, 0.71944, 0.26, -1.73689, 1.04447, 0.26, -1.56316, 1.32936, 0.26, -1.32936, 1.56316, 0.26, -1.04447, 1.73689, 0.26, -0.71944, 1.84388, 0.26, -0.36677)
-
 [node name="Courtyard" type="Node3D"]
 
-[node name="PavilionSteps" type="CollisionShape3D" parent="."]
-position = Vector3(91.29778, 0, 140.44444)
-shape = SubResource("PavilionSteps")
-
-[node name="GardenPost0" type="CollisionShape3D" parent="."]
-position = Vector3(92.79446, 1.57500, 141.06439)
-shape = SubResource("Cylinder_0")
-
-[node name="GardenPost1" type="CollisionShape3D" parent="."]
-position = Vector3(91.91772, 1.57500, 141.94113)
-shape = SubResource("Cylinder_0")
-
-[node name="GardenPost2" type="CollisionShape3D" parent="."]
-position = Vector3(90.67783, 1.57500, 141.94113)
-shape = SubResource("Cylinder_0")
-
-[node name="GardenPost3" type="CollisionShape3D" parent="."]
-position = Vector3(89.80109, 1.57500, 141.06439)
-shape = SubResource("Cylinder_0")
-
-[node name="GardenPost4" type="CollisionShape3D" parent="."]
-position = Vector3(89.80109, 1.57500, 139.82450)
-shape = SubResource("Cylinder_0")
-
-[node name="GardenPost5" type="CollisionShape3D" parent="."]
-position = Vector3(90.67783, 1.57500, 138.94776)
-shape = SubResource("Cylinder_0")
-
-[node name="GardenPost6" type="CollisionShape3D" parent="."]
-position = Vector3(91.91772, 1.57500, 138.94776)
-shape = SubResource("Cylinder_0")
-
-[node name="GardenPost7" type="CollisionShape3D" parent="."]
-position = Vector3(92.79446, 1.57500, 139.82450)
-shape = SubResource("Cylinder_0")
-
-[node name="GardenPost8" type="CollisionShape3D" parent="."]
-position = Vector3(85.09778, 1.14500, 140.62444)
-shape = SubResource("Cylinder_1")
-
 [node name="labPierLeft" type="CollisionShape3D" parent="."]
-position = Vector3(98.19222, 0.695, 164.79556)
+position = Vector3(93.97000, 0.695, 196.24000)
 rotation = Vector3(0, -1.57079633, 0)
 shape = SubResource("PorticoPier")
 
 [node name="labPierRight" type="CollisionShape3D" parent="."]
-position = Vector3(98.19222, 0.695, 171.31556)
+position = Vector3(93.97000, 0.695, 202.76000)
 rotation = Vector3(0, -1.57079633, 0)
 shape = SubResource("PorticoPier")
 
 [node name="adminPierLeft" type="CollisionShape3D" parent="."]
-position = Vector3(91.98222, 0.695, 101.52556)
+position = Vector3(85.76000, 0.695, 132.97000)
 rotation = Vector3(0, 3.14159265, 0)
 shape = SubResource("PorticoPier")
 
 [node name="adminPierRight" type="CollisionShape3D" parent="."]
-position = Vector3(85.46222, 0.695, 101.52556)
+position = Vector3(79.24000, 0.695, 132.97000)
 rotation = Vector3(0, 3.14159265, 0)
 shape = SubResource("PorticoPier")

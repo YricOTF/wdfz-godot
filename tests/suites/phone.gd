@@ -3,7 +3,7 @@ extends "res://tests/support/test_suite.gd"
 
 func _test_broadcast_rules() -> void:
 	var rooms := CampusData.rooms()
-	var radio := BroadcastModule.new(rooms, CampusData.patrol_nav())
+	var radio := BroadcastModule.new(rooms, CampusData.patrol_nav(), CampusData.campus())
 	radio.reset()
 	radio.set_seed(42)
 	check(BroadcastModule.hash01(42, "false-notice") == BroadcastModule.hash01(42, "false-notice") and BroadcastModule.hash01(42, "a") != BroadcastModule.hash01(42, "b"), "the route hash is stable per seed")
@@ -91,12 +91,14 @@ func _test_broadcast_rules() -> void:
 	check(radio.b["phase"] == "bell" and int(radio.b["completed"]) == 4 and int(radio.b["attemptDay"]) == 2, "four pages of 15 s ring the 60-second bell")
 	var ev2 := radio.take_events()
 	check(not _of_kind(ev2, "bell_start").is_empty(), "the bell starts")
-	radio.set_context(_bctx("out", Vector2(1028, 190), bag))
+	radio.set_context(_bctx("out", CampusGeometry.gate_center(CampusData.campus(), "n"), bag))
 	var c0 := radio.crowd()
+	var north_dest := CampusGeometry.gate_center(CampusData.campus(), "n") + Vector2(0, 15)
+	check(radio._nav.length(radio._crowd_path) <= float(CampusData.campus().SPD_RUN) * 46.0, "the crowd can be followed at the game’s running speed")
 	for _i in 20:
 		radio.tick(1.0)
 	var c1 := radio.crowd()
-	check(not c0.is_empty() and Vector2(float(c1["x"]), float(c1["y"])).distance_to(Vector2(1028, 205)) < Vector2(float(c0["x"]), float(c0["y"])).distance_to(Vector2(1028, 205)), "the crowd walks to the north gate")
+	check(not c0.is_empty() and Vector2(float(c1["x"]), float(c1["y"])).distance_to(north_dest) < Vector2(float(c0["x"]), float(c0["y"])).distance_to(north_dest), "the crowd walks to the north gate")
 	radio.set_context(_bctx("out", Vector2(float(c1["x"]), float(c1["y"])), bag))
 	check(radio.cover(), "next to the crowd the player is covered")
 	for _i in 30:
@@ -106,7 +108,7 @@ func _test_broadcast_rules() -> void:
 	radio.tick(0.1)
 	check(_of_kind(radio.take_events(), "ending").size() == 1, "walking out with the crowd is 《放学》")
 	# The red page and the end of the bell.
-	var red := BroadcastModule.new(rooms, CampusData.patrol_nav())
+	var red := BroadcastModule.new(rooms, CampusData.patrol_nav(), CampusData.campus())
 	red.reset()
 	red.b["book"] = true
 	red.b["fuse"] = true
@@ -123,7 +125,7 @@ func _test_broadcast_rules() -> void:
 	red.tick(1.0)
 	check(red.b["phase"] == "collect" and int(red.b["completed"]) == 0, "when the bell stops the pages wait for tomorrow")
 	# Calls on the speakers.
-	var calls := BroadcastModule.new(rooms, CampusData.patrol_nav())
+	var calls := BroadcastModule.new(rooms, CampusData.patrol_nav(), CampusData.campus())
 	calls.reset()
 	calls.set_context(_bctx("teach1", Vector2.ZERO, []))
 	check(calls.announce(false, 0) and calls.b["current"]["room"] == "lab4", "a false call names a room")
@@ -135,7 +137,7 @@ func _test_broadcast_rules() -> void:
 	var drained := calls.take_events()
 	check(_notices(drained).has("喇叭里开始念你的名字。啸叫越来越尖——先离开这间屋子。") and not _of_kind(drained, "san").is_empty(), "the false call's room drains SAN after 8 s")
 	var saved: Dictionary = JSON.parse_string(JSON.stringify(radio.capture()))
-	var back := BroadcastModule.new(rooms, CampusData.patrol_nav())
+	var back := BroadcastModule.new(rooms, CampusData.patrol_nav(), CampusData.campus())
 	back.reset()
 	check(back.validate(saved).is_empty(), "the broadcast state survives JSON")
 	back.restore(saved)

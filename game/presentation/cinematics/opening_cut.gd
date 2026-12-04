@@ -208,13 +208,17 @@ static func wake_stare(kk: float) -> float:
 func _beats(kk: float) -> void:
 	if audio == null or not is_instance_valid(audio):
 		return
-	if kk > 0.76 and not _sounded.has("hum"):
+	if kk >= .76 and not _sounded.has("quiet"):
+		_sounded["quiet"] = true
+		audio.stop("world")
+		audio.duck(.4)
+	if kk > .76+.4/DUR_FULL and not _sounded.has("hum"):
 		_sounded["hum"] = true
 		audio.play("world.crackle", {"k": 0.6, "pan": 0.5})
 	if kk >= 0.72 and not _sounded.has("flip"):
 		_sounded["flip"] = true
 		audio.play("ui.blink")
-	if kk > 0.78 and not _sounded.has("wake"):
+	if kk > .76+.4/DUR_FULL and not _sounded.has("wake"):
 		_sounded["wake"] = true
 		audio.play("foley.wake")
 	if kk >= .847 and not _sounded.has("class_turn"):
@@ -295,16 +299,19 @@ func _apply(kk: float) -> void:
 		m3.y = 1.0
 		_look(a3.lerp(b3, t3), _dust3.lerp(m3, t3))
 	elif kk < 0.76:
-		var t4 := ease_k((kk - 0.58) / 0.18)
+		var t4 := phase(kk,.58,.675)
 		var a4: Vector3 = _cams[3][0]
 		var b4: Vector3 = _cams[3][1]
-		_me.visible = kk < 0.735
-		var m4 := _me.position
-		var fl := 0.04 * maxf(0.0, sin(kk * 160.0)) if kk < 0.7 else 0.0
-		var from4 := a4.lerp(b4, t4)
-		from4.y -= fl
-		_look(from4, Vector3(m4.x - 0.15, 0.95, m4.z))
-		_ui.cut_fade(phase(kk, 0.69, 0.73))
+		if kk < .675:
+			_look(a4.lerp(b4,t4),_me.position+Vector3(-.15,.95,0))
+		else:
+			_me.hide()
+			var desk: Dictionary = _room.start.seated
+			var at := Vector3(desk.scene_x,0,desk.scene_z)
+			var rise := 1.0-RealityWake.lift((kk-.675)*DUR_FULL)
+			cam.position = RealityWake.seated_eye(at,rise,_seat_yaw)
+			cam.rotation = Vector3(lerpf(-.99,-.06,rise),_seat_yaw,0)
+		_ui.cut_fade(phase(kk,.699,.730))
 	else:
 		_me.visible = false
 		var t5 := ease_k((kk - 0.78) / 0.14)

@@ -1,16 +1,16 @@
 class_name VisualGround
 extends RefCounted
-## Read-only equivalent of cupGroundY: the first rendered surface between y=1.5
-## and y=-0.5. Physics has a flat floor, while paving/curbs sit slightly above it.
+## Read the first rendered surface between 1.5 m above and 0.5 m below the local ground.
 ## Mesh BVHs are lazy and owned by this world; no global scene resource retention.
-var _frame: Node3D
+var outdoor_layout: Dictionary
+var _model: Node3D
 var _nodes: Array[GeometryInstance3D]=[]
 var _trees: Dictionary={}
 var _instances: Dictionary={}
 
 
 func set_model(model: Node3D) -> void:
-	_frame = model.get_parent() as Node3D if model != null else null
+	_model = model
 	_nodes.clear()
 	_trees.clear()
 	_instances.clear()
@@ -32,12 +32,15 @@ func _hit(mesh: Mesh, transform: Transform3D, begin: Vector3, end: Vector3) -> f
 
 
 func height(x: float, z: float) -> float:
-	var begin:=Vector3(x,1.5,z)
-	var end:=Vector3(x,-.5,z)
+	var base := CampusGeometry.outdoor_height(outdoor_layout, Vector2(x, z)) if not outdoor_layout.is_empty() else 0.0
+	var begin := Vector3(x, base + 1.5, z)
+	var end := Vector3(x, base - .5, z)
+	var frame := _model.get_parent_node_3d() if is_instance_valid(_model) else null
+	var inverse_frame := frame.global_transform.affine_inverse() if is_instance_valid(frame) else Transform3D.IDENTITY
 	var highest:=-INF
 	for n: GeometryInstance3D in _nodes:
 		if not is_instance_valid(n) or not n.is_visible_in_tree(): continue
-		var xf := _frame.global_transform.affine_inverse() * n.global_transform if is_instance_valid(_frame) else n.global_transform
+		var xf := inverse_frame * n.global_transform
 		if n is MeshInstance3D:
 			highest=maxf(highest,_hit(n.mesh,xf,begin,end))
 		else:
@@ -59,4 +62,4 @@ func height(x: float, z: float) -> float:
 			if (entry["box"] as AABB).intersects_segment(inverse*begin,inverse*end)==null: continue
 			var count:=mm.instance_count if mm.visible_instance_count<0 else mm.visible_instance_count
 			for i in count: highest=maxf(highest,_hit(mm.mesh,xf*entry["xf"][i],begin,end))
-	return highest if is_finite(highest) else 0.0
+	return highest if is_finite(highest) else base

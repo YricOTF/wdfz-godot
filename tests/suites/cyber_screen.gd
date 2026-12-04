@@ -77,7 +77,7 @@ func test_stage() -> void:
 		app.add_child(cut)
 		cut.begin("cyber",app._campus_world(),CampusData.campus(),app.player,app.ui)
 		cut.set_process(false)
-		cut._apply(10.8/16)
+		cut.tick(10.8)
 		await _frames(3)
 		var vertical := extent.x<float(extent.y)*.8
 		check(not vertical and not cut._arch.portrait and cut._arch.size==Vector2i(1280,768),"real landscape stage uses the original archive canvas")

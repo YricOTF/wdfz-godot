@@ -74,7 +74,7 @@ func begin(cause: String, player: PlayerController, world: Node3D, ui: GameUI, d
 	on = true
 	_player = player
 	_world = world
-	_world_was_visible = world.visible
+	_world_was_visible = world.visible if is_instance_valid(world) else false
 	_ui = ui
 	cam = player.camera if camera_override == null else camera_override
 	reduced_flash = reduce_shake if options == null else options.get_int("reduce_flash") != 0
@@ -354,9 +354,10 @@ func shade(v: float) -> void:
 
 ## Hide the scene itself; only the props of the scene are seen, against a dark sky.
 func hide_world(sky: Color = Color(0.02, 0.025, 0.03)) -> void:
-	_world_was_visible = _world.visible
-	_world.visible = false
-	_hidden_school = _world.get_parent() as CampusResident
+	if is_instance_valid(_world):
+		_world_was_visible = _world.visible
+		_world.visible = false
+		_hidden_school = _world.get_parent() as CampusResident
 	if _hidden_school != null:
 		_school_was_visible = _hidden_school.visible
 		_hidden_school.hide()

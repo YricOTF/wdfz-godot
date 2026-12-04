@@ -11,7 +11,7 @@ const STATIC := [
 	{"k": "drag", "room": "garage1", "c": 40.0, "r": 13.5},
 	{"k": "wetfeet", "room": "dorm1", "c": 38.0, "r": 7.5},
 	{"k": "outline", "room": "teach6", "c": 20.0, "r": 6.0},
-	{"k": "shoe", "room": "", "x": 288.0, "y": 428.0},
+	{"k": "shoe", "room": "", "plot": "field"},
 	{"k": "hands", "room": "lab1", "c": 24.0, "r": 16.01}]
 
 var _count := 0
@@ -77,7 +77,7 @@ static func dynamic_for(list: Array, scene_id: String) -> Array:
 
 
 static func _room_id(trace: Dictionary) -> String:
-	return "" if trace.get("room")==null else String(trace["room"])
+	return "" if trace.get("room") in [null, "out"] else String(trace["room"])
 
 
 func _hash2(a: int, b: int) -> float:
@@ -204,7 +204,7 @@ func build(scene_id: String, room: Variant, dynamic: Array = []) -> void:
 		if t.has("c"):
 			p = CampusGeometry.to_scene(room, Vector2(float(room["ox"]) + float(t["c"]) * float(room["tw"]), float(room["oy"]) + float(t["r"]) * float(room["th"])))
 		else:
-			p = CampusGeometry.to_scene(null, Vector2(float(t["x"]), float(t["y"])))
+			p = CampusLandmarks.on_plot(CampusData.layout("out"), t["plot"], Vector2(.15, 1), Vector2(0, .5))
 		var h := 0.0
 		match String(t["k"]):
 			"scratch":
@@ -239,4 +239,11 @@ func build(scene_id: String, room: Variant, dynamic: Array = []) -> void:
 	for idx in dynamic.size():
 		var t: Dictionary=dynamic[idx]
 		if _room_id(t) == ("" if scene_id=="out" else scene_id):
+			var first := get_child_count()
 			_leftover(t,STATIC.size()+idx,room,dark,wet,chalk)
+			if scene_id == "out" and t.k != "cup":
+				# Cup parts already sample the visible ground. Other leftovers are authored relative to the floor.
+				var outside := CampusData.layout("out")
+				for i in range(first, get_child_count()):
+					var part := get_child(i) as Node3D
+					part.position.y += CampusGeometry.outdoor_height(outside, Vector2(part.position.x, part.position.z))

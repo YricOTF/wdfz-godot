@@ -147,7 +147,7 @@ static func update_fall(c: DeathStage, t: float) -> void:
 	var start := beam.quaternion
 	beam.look_at(c.cam.global_position,Vector3.UP,true)
 	beam.quaternion = start.slerp(beam.quaternion,c.ss(t,2.45,2.95))
-	if c._ui != null and t >= 2.97 and not c._flashed.has("glare"):
+	if not c.live_scene and c._ui != null and t >= 2.97 and not c._flashed.has("glare"):
 		c._flashed["glare"] = true
 		c._ui.cut_flash(.35 if c.shk > 0.0 else .35*.55)
 	elif c._ui != null and t > 3.13:

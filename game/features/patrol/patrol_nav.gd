@@ -18,6 +18,7 @@ var door_open := func(_room: String, _c: int, _r: int) -> bool: return false
 var _geometry: Dictionary = {}
 var _rooms: Dictionary = {}
 var _campus: Dictionary = {}
+var _outside: Dictionary = {}
 var nodes: Dictionary = {}
 var edges: Array = []
 var patrol_edges: Array = []
@@ -28,10 +29,12 @@ var _stair_cfg: Dictionary = {}
 var maze: MazePatrolNav
 
 
-func _init(data: Dictionary = {}, rooms: Dictionary = {}, campus: Dictionary = {}, maze_shape: MazeGeometry = null) -> void:
+func _init(data: Dictionary = {}, rooms: Dictionary = {}, campus: Dictionary = {}, maze_shape: MazeGeometry = null,
+		outside: Dictionary = {}) -> void:
 	_geometry = data.get("geometry", {})
 	_rooms = rooms
 	_campus = campus
+	_outside = outside
 	if maze_shape!=null and rooms.has("lift_dream"):
 		maze=MazePatrolNav.new(maze_shape,rooms["lift_dream"])
 	var consts: Dictionary = data.get("consts", {})
@@ -115,7 +118,10 @@ func cell(id: String, p: Dictionary) -> Vector2i:
 
 func cell_world(id: String, i: int, j: int) -> Dictionary:
 	var g := grid(id)
-	return point(id, float(g["ox"]) + (i + 0.5) * float(g["step"]), float(g["oy"]) + (j + 0.5) * float(g["step"]))
+	var x := float(g["ox"]) + (i + 0.5) * float(g["step"])
+	var y := float(g["oy"]) + (j + 0.5) * float(g["step"])
+	var level := CampusGeometry.outdoor_height(_outside, Vector2(x, y) * U2M) if id == "out" else 0.0
+	return point(id, x, y, level)
 
 
 func _astar(id: String) -> AStarGrid2D:

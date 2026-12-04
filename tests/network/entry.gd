@@ -366,9 +366,11 @@ func handshake_checks() -> void:
 	check(host.connections.size() == 2 and host.credentials.size() == 2, "retry hello does not allocate another student or credential")
 	check(host.transport.sent[-2].data == first and host.transport.sent[-1].data.kind == "room", "retry hello replays the welcome and room acknowledgement")
 	var wrong := hello.duplicate()
-	wrong.content = "bad-version"
+	# The actual v0.6.8 content fingerprint contains the original campus geometry.
+	wrong.content = "30a687800368638d3b0d83fe93c74705c1bec67b9c5c0d0497aebe567ff8ec27"
+	check(wrong.content != host._fingerprint, "the revised map changes the LAN content identity")
 	host._accept(18, wrong)
-	check(host.transport.sent[-1].data.kind == "reject" and not host.connections.has(18), "mismatched version gets an explicit refusal")
+	check(host.transport.sent[-1].data.kind == "reject" and not host.connections.has(18) and host.credentials.size() == 2, "old campus is rejected before membership or credentials are allocated")
 	var guest := LanSession.new()
 	root.add_child(guest)
 	guest._hello_deadline = Time.get_ticks_msec() / 1000.0 + 20.0

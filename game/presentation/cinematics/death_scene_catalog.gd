@@ -12,7 +12,7 @@ const SCENES := {
 	"trap_out":["正门 · 重复的出口","corridor",6.0],
 	"trap_wall":["围墙 · 合拢的缝隙","corridor",6.0],
 	"trap_beg":["问路人 · 没有脸的方向","face",5.6],
-	"trash":["垃圾房 · 从里面关上","trash",5.6],
+	"trash":["食堂后勤间 · 从里面关上","trash",5.6],
 	"liftdoor":["电梯 · 门缝里的来客","door",6.0],
 	"crowd":["满员 · 遗落的学生证","crowd",5.4],
 	"grip":["拘留 · 被划去的名字","rollcall",4.6],
@@ -141,7 +141,11 @@ const PRECUE := {
 	"crowd": "楼层数字跳动的时候，蜂鸣声已经响了。",
 	"void_fall": "脚下的白线在边缘断开了。",
 	"x.rules.knock": "熄灯后，门外响了三声。",
+	"rules_knock": "熄灯后，门外响了三声。",
 }
+# Fraction of the original shot at which the single impact occurs.
+const JOLTS := {"patrol":.50,"car_entry":.55,"car_chase":.40,"liftdoor":.40,"neck":.48,
+	"window_gaze":.62,"laugh":.70,"trap_beg":.58,"crowd":.52}
 const PHASES := ["omen", "contact", "loss", "last", "coda"]
 const SHORT_SECONDS := 1.8
 static var BEATS: Dictionary = _make_beats()
@@ -153,7 +157,7 @@ static func _make_beats() -> Dictionary:
 		var row: Array = DIRECTION[family]
 		var cuts: Vector4 = row[0] / float(SCENES[family][2])
 		var stops := [0.0, cuts.x, cuts.y, cuts.z, cuts.w, 1.0]
-		var sheet := {"budget": row[1], "jolt": lerpf(cuts.y,cuts.z,.26) if row[1] != "quiet" else -1.0,
+		var sheet := {"budget": row[1], "jolt": JOLTS.get(family,lerpf(cuts.y,cuts.z,.26)) if row[1] != "quiet" else -1.0,
 			"veil": row[2], "aftermath": row[3] if DIRECTION.has(id) else "", "short": DIRECTION.has(id)}
 		for n in PHASES.size():
 			sheet[PHASES[n]] = [stops[n], stops[n+1]]

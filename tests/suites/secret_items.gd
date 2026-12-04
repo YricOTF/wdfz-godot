@@ -56,14 +56,48 @@ func test_reference() -> void:
 		var changed:=WudaKidModule.tap(taps,s["ms"])
 		if changed: armed=not armed
 		check(changed==(s["result"]!=null) and armed==s["armed"],"three taps use the original strict 1600 ms boundary at %s" % s["ms"])
+	var scene := KnifeScene.new()
+	root.add_child(scene)
+	var camera := Camera3D.new()
+	scene.add_child(camera)
+	scene.begin()
 	for s: Dictionary in reference["frames"]:
-		var f:=KnifeScene.frame(s["k"])
-		var look: Array=s["view"]
-		var same: bool=f["stage"]==s["stage"] and absf(f["fade"]-s["fade"])<.00001
-		same=same and f["from"].distance_to(Vector3(look[0],look[1],look[2]))<.00001 and f["to"].distance_to(Vector3(look[3],look[4],look[5]))<.00001
+		var f := scene.apply(s["k"],camera)
+		var t := float(s["k"])*16.0
+		var look: Array = s["view"]
+		var eye := Vector3(look[0],look[1],look[2])
+		var target := Vector3(look[3],look[4],look[5])
+		var original := KnifeScene.reference_frame(s["k"])
+		var matches: bool = original["stage"] == s["stage"] and absf(original["fade"]-s["fade"]) < .00001
+		matches = matches and original["from"].distance_to(eye) < .00001 and original["to"].distance_to(target) < .00001
 		for key in ["blade_y","hand_y","form_x","stamp_y"]:
-			if f.has(key): same=same and absf(f[key]-s[key])<.00001
-		check(same,"original knife cinematic stage, camera, prop and fade at %.4f" % s["k"])
+			if original.has(key): matches = matches and absf(original[key]-s[key]) < .00001
+		check(matches,"original knife cinematic stage, camera, prop and fade at %.4f" % s["k"])
+		check(f["stage"] == s["stage"] and is_equal_approx(f["fade"],s["fade"])
+			and camera.global_position.distance_to(eye) < .00001 and f["to"].distance_to(target) < .00001
+			and (-camera.global_basis.z).distance_to(eye.direction_to(target)) < .00001
+			and scene.stages.filter(func(p: Node3D) -> bool: return p.visible) == [scene.stages[int(s["stage"])]],
+			"original knife cameras, sight lines, cuts and fades at %.4f" % s["k"])
+		var visible_props_match := true
+		match int(s["stage"]):
+			0:
+				var lowest := INF
+				for chain: Array in HorrorKit.hand_joints(scene.hand):
+					var bone := (chain.back() as Node3D).get_node("Bone") as MeshInstance3D
+					lowest = minf(lowest, bone.to_global(Vector3(0,0,bone.get_aabb().position.z)).y)
+				var clearance := lowest - (eye.y+.10)
+				visible_props_match = is_equal_approx(scene.blade.position.y,s["blade_y"]) and is_equal_approx(clearance,.05+.185*(1-smoothstep(0,1.05,t)))
+			1:
+				visible_props_match = is_equal_approx(scene.form.position.x,s["form_x"])
+			2:
+				var written := ceili(clampf((t-7.65)/1.8,0,1)*scene.writing.size()-.000001)
+				visible_props_match = is_equal_approx(scene.stamp.position.y,s["stamp_y"]) and scene.writing.filter(func(stroke: Node3D) -> bool: return stroke.visible).size() == written
+			3:
+				var mark := 14 if t >= 15.04 else mini(15,1+floori(t))
+				var dial := scene.clock.global_position
+				visible_props_match = is_equal_approx(scene.clock.rotation.z,-mark*TAU/60.0) and camera.is_position_in_frustum(dial+Vector3.UP*.4125) and camera.is_position_in_frustum(dial+Vector3.DOWN*.4125)
+		check(visible_props_match,"original knife props and the directed finger, handwriting and second hand at %.4f" % s["k"])
+	scene.free()
 	var ach:=AchievementsModule.new()
 	ach.reset()
 	var pts:=ach.points()
@@ -150,6 +184,9 @@ func test_app() -> void:
 	app.start_new_game("hard","night")
 	_quiet(app)
 	check(app.talent().id=="night" and app.wuda_kid().on and app.items().has("torch") and app.items().hot[0]=="torch","starting gift adds a flashlight without replacing the selected talent")
+	var sanity_before := app.school().san
+	app._apply_result({"san": -5})
+	check(is_equal_approx(app.school().san, sanity_before - 4.0), "a hard-mode interaction applies the student's personal SAN cost")
 	check(app.wuda_kid().tick(6)==WudaKidModule.LINE and app.wuda_kid().tick(6)=="","notice belongs to this run and is not repeated")
 	app.save_game()
 	app.settings.wuda_armed=false

@@ -25,6 +25,7 @@ var command_sequence := -1
 var input_age := 0.0
 var input := {"x": 0.0, "y": 0.0, "yaw": 0.0, "pitch": 0.0, "run": false}
 var held_phone := false
+var atmos_surface := AtmosDirector.BLOCKED
 var rest_cool: Dictionary = {}
 var gesture_until := 0
 var moving := false
@@ -105,6 +106,7 @@ func clear_input() -> void:
 	# client can move past its prediction cap and send fresh input.
 	processed_sequence = input_sequence
 	held_phone = false
+	atmos_surface = AtmosDirector.BLOCKED
 	gesture_until = 0
 	_neutral_input()
 
@@ -128,7 +130,7 @@ func accept_input(data: Dictionary) -> bool:
 	return true
 
 
-func queue_inputs(frames: Array, phone: bool = false) -> void:
+func queue_inputs(frames: Array, phone: bool = false, surface: int = AtmosDirector.WORLD) -> void:
 	for data: Dictionary in frames:
 		var seq := int(data["seq"])
 		if seq <= input_sequence: continue
@@ -139,6 +141,7 @@ func queue_inputs(frames: Array, phone: bool = false) -> void:
 		input_sequence = seq
 		input_age = 0.0
 		held_phone = phone
+		atmos_surface = surface if surface != AtmosDirector.PHONE or phone else AtmosDirector.BLOCKED
 		_tick_inputs = true
 		_inputs.append(data)
 	# A burst after a stall must not play back half a second of stale intent.

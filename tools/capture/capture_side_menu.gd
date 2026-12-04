@@ -54,7 +54,6 @@ func _run() -> void:
 	if want("orbit"):
 		_app._setting_changed("menu_orbit", 1)
 		var pv := ui.menu_preview
-		pv.enabled = true
 		pv.set_orbit(true)
 		for _i in 120:
 			await process_frame
@@ -68,7 +67,6 @@ func _run() -> void:
 	if want("wake"):
 		_app._setting_changed("menu_orbit", 1)
 		var pv2 := ui.menu_preview
-		pv2.enabled = true
 		pv2.set_orbit(true)
 		for _i in 120:
 			await process_frame

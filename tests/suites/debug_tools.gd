@@ -93,7 +93,7 @@ func test_commands() -> void:
 	check(app._campus_world().anomaly_fx.current()=="" and app.player.enabled and not app.player.seated,"teleport leaves a controllable standing player and no stale effects")
 	dev.command("outdoor",{"id":"8"})
 	var w:=CampusGeometry.to_world(null,app.player.position.x,app.player.position.z)
-	check(w.distance_to(Vector2(1122,1990))<.001,"outdoor POI retains the original SC=2 coordinates")
+	check(w.distance_to(CampusLandmarks.point(CampusData.layout("out"), CampusData.campus(), "teach") / CampusGeometry.U2M)<.001,"outdoor POI follows the teaching entrance in the exported level")
 	dev.command("inspection")
 	check(app.school().inspection_active(),"manual inspection starts immediately outside scheduled time")
 	dev.command("inspection_end")

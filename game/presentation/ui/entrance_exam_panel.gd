@@ -39,6 +39,8 @@ func _ready() -> void:
 	panel.add_child(layout)
 	var header := HBoxContainer.new()
 	layout.add_child(header)
+	PaperSurface.attach(_sheet,PaperSurface.REPORT)
+	PaperSurface.ink_text.call_deferred(_sheet)
 	_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_title.add_theme_color_override("font_color", UISkin.ACCENT)
 	header.add_child(_title)

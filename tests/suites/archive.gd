@@ -96,8 +96,9 @@ func test_app() -> void:
 		check(app.session == null and app.router.world_instance() == null and stage.player != app.player,"isolated archive world and player: "+String(entry["id"]))
 		if stage.death != null:
 			var backdrop := stage.router.world_instance() as CampusWorld
-			check(backdrop != null and backdrop.lighting != null and not backdrop.has_node("Model") and not backdrop.has_node("Collision"), "archived death retains the room lighting without preparing an invisible campus: " + String(entry["id"]))
 			var expected:=DeathCG.resolve(String(entry["id"]),String(entry["fx"]))
+			var onsite := DeathSceneCatalog.uses_live_world(expected)
+			check(backdrop!=null and backdrop.lighting!=null and backdrop.has_node("Model")==onsite and backdrop.has_node("Collision")==onsite and (stage.death.shots is DeathInPlace)==onsite,"archive loads the real death site and geometry only for a visible campus scene: "+String(entry.id))
 			check(stage.death.fx==expected and is_equal_approx(stage.duration,DeathCG.duration(expected,0)),"archive uses the same source and duration as live death: "+String(entry["id"]))
 			for t: float in [.2,.55,.85]: stage.death.update(stage.duration*t)
 		elif stage.cut is MazeCut:

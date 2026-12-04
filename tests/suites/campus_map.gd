@@ -47,16 +47,27 @@ func test_campus_placement() -> void:
 	var garden: Rect2 = objects.garden
 	check(admin.end.y < lab.position.y and lab.position.x > admin.position.x, "the lab is southeast of the administration building")
 	check(is_equal_approx(lab.end.x, teach.end.x) and teach.position.x < lab.position.x, "the wider teaching building extends west of the lab")
-	check(plaza.position.y > lab.end.y and plaza.end.y < teach.position.y and plaza.end.x < (objects.c2 as Rect2).position.x, "the green plaza opens between the teaching wings west of the Orange Walk")
-	check(garden.position.y > admin.end.y and garden.end.y < lab.position.y, "the geography garden is between the lab and administration building")
+	check(plaza.position.y > teach.end.y and plaza.get_center().y * float(plan.unit_scale) < float(plan.terrace.edge_z), "the south road connects the teaching block to the raised garden")
+	check(garden.position.y > admin.end.y and garden.end.x < lab.position.x, "the teaching flowerbed is west of the lab")
+	check(is_equal_approx((objects.bell as Rect2).position.x, admin.position.x), "the clock tower and administration building share a west wall")
 	var dining: Rect2 = objects.canteen
 	var north: Rect2 = objects.dormN
 	var south: Rect2 = objects.dormS
-	check(dining.position.x > north.end.x and dining.position.x > south.end.x
-		and dining.get_center().y > north.end.y and dining.get_center().y < south.position.y, "the dining hall closes the east side of the dorm courtyard and opens between the wings")
-	var labels := MapView.plan_labels(plan, .52, Vector2(327.6, 676.52), func(label: String, size: int) -> float: return label.length() * size)
-	for title: String in ["空中连廊", "橙色之路", "绿色广场", "地理园"]:
-		check(labels.any(func(label: Dictionary) -> bool: return label.text == title), "the current map labels " + title)
+	var spine: Rect2 = objects.dormSpine
+	check(is_equal_approx(north.end.x, spine.position.x) and is_equal_approx(south.end.x, spine.position.x), "the east corridor joins both dormitory wings")
+	check(dining.position.x >= north.position.x and dining.end.x <= spine.position.x and dining.position.y > north.end.y and dining.end.y < south.position.y, "the west-facing canteen occupies the open dormitory courtyard")
+	for scale: float in [.32, .52]:
+		var extent := bounds.size * scale
+		var measure := func(label: String, size: int) -> float: return label.length() * size
+		var labels := MapView.plan_labels(plan, scale, extent, measure)
+		for title: String in ["北门", "西小门", "栖园门", "高台台阶", "高台花园", "空中连廊", "橙色之路", "教学楼南路", "教学花坛"]:
+			check(labels.any(func(label: Dictionary) -> bool: return label.text == title), "v2 map labels " + title)
+		var occupied: Array[Rect2] = []
+		for label: Dictionary in labels:
+			var area := Rect2(label.pos - Vector2(3, label.size), Vector2(measure.call(label.text, label.size) + 6, label.size + 5))
+			check(not occupied.any(func(other: Rect2) -> bool: return area.intersects(other)), "map labels remain legible at " + str(scale))
+			occupied.append(area)
+
 
 func test_layout() -> void:
 	var ui: GameUI = preload("res://game/presentation/ui/game_ui.tscn").instantiate()

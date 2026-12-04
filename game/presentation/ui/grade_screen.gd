@@ -8,7 +8,7 @@ extends Control
 
 signal sound(band: String)
 
-const RED := Color("#b5332f")
+const RED := PaperSurface.RED
 const DURATION := 1.1
 
 var grade := "C"
@@ -73,7 +73,7 @@ func _grain(col: Color, n: int, seed: int) -> void:
 		draw_rect(Rect2(float(r.call()) * size.x, float(r.call()) * size.y, 1.0 + float(r.call()) * 1.5, 1.0 + float(r.call()) * 1.5), col)
 
 
-func _paper(tint: Color = Color("#ddd5c2")) -> void:
+func _paper(tint: Color = PaperSurface.PAPER) -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), tint)
 	_grain(Color(0.35, 0.27, 0.16, 0.06), int(size.x * size.y / 900.0), 11)
 	var c := size / 2.0

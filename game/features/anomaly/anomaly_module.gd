@@ -146,7 +146,7 @@ func validate(data: Dictionary) -> String:
 	if not tr is Array or (tr as Array).size() > TRACE_MAX:
 		return "异象痕迹无效"
 	for t: Variant in tr:
-		if not t is Dictionary or not String(t.get("k", "")) in TRACE_KINDS or not String(t.get("room", "")) is String:
+		if not t is Dictionary or t.get("k") not in TRACE_KINDS or (t.get("room") != null and not t["room"] is String):
 			return "异象痕迹无效"
 	return ""
 
@@ -158,6 +158,9 @@ func restore(data: Dictionary) -> void:
 	pre_told = bool(data.get("pre_told", false))
 	rain_heard = int(data.get("rain_heard", -1))
 	traces = (data.get("traces", []) as Array).duplicate(true)
+	for trace: Dictionary in traces:
+		if trace.get("k") == "fence" and trace.get("room") in ["", "out", null] and _campus.has("bound_map"):
+			trace["x"] = fence_trace_x(_campus)
 	cola_pending = data.get("cola_pending")
 	cola_seq = int(data.get("cola_seq", 0))
 	cola_done = int(data.get("cola_done", 0))
@@ -572,6 +575,10 @@ const TRACE_KINDS := ["puddle", "stain", "chalkring", "moths", "rows", "feet", "
 const TRACE_MAX := 40
 var traces: Array = []
 
+## Saved traces use rule units; the map boundary is printed at half that scale.
+static func fence_trace_x(campus: Dictionary) -> float:
+	return float(campus.get("bound_map", {}).get("x1", 830.0)) * SC - 6.0
+
 
 func trace_for(id: String, d: Dictionary, me: Vector2, scene: String, fence_x: float) -> Dictionary:
 	var t: Dictionary = {}
@@ -609,7 +616,7 @@ func trace_for(id: String, d: Dictionary, me: Vector2, scene: String, fence_x: f
 
 
 func _leave_trace(id: String) -> void:
-	var t := trace_for(id, an["data"], Vector2(float(_c.get("x", 0.0)), float(_c.get("y", 0.0))), String(_c.get("scene", "")), float(_c.get("fence_x", 0.0)))
+	var t := trace_for(id, an["data"], Vector2(float(_c.get("x", 0.0)), float(_c.get("y", 0.0))), String(_c.get("scene", "")), fence_trace_x(_campus))
 	if t.is_empty():
 		return
 	traces.append(t)

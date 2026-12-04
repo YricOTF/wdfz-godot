@@ -12,7 +12,13 @@ const PAGE := Color("5a5750")      # paper under a room light: lit, never the br
 const INK_DARK := Color("1e2023")
 const CHALK := Color("bdbbb1")
 const STEEL := Color("5d6264")
+const Aftermath := preload("res://game/presentation/cinematics/death_aftermath.gd")
 const Double := preload("res://game/presentation/cinematics/death_double.gd")
+var _coda: Node3D
+var _placement := {}
+var _subject := ""
+var _reach_y := Vector2.ZERO
+var _archive_physics_frame := -1
 var clearance := REACH
 var _eye := Transform3D.IDENTITY
 var _borrowed: Array[Dictionary] = []
@@ -27,6 +33,8 @@ func build() -> void:
 	layout = DeathSceneCatalog.layout(c.fx)
 	_eye = c.cam.global_transform
 	clearance = _clearance()
+	if c._world is CampusWorld and (c._world as CampusWorld).archive_view == CampusWorld.ArchiveView.SITE:
+		_archive_physics_frame = Engine.get_physics_frames()+1
 	root = Node3D.new()
 	root.name = "OnSiteDeathEffects"
 	c.F.add_child(root)
@@ -36,6 +44,8 @@ func build() -> void:
 	c.cam.near = minf(c._camera_near,.008)
 	c.veil(Color("03070a"))
 	call("_build_"+layout+"_here")
+	_build_details()
+	if not c is DeathCG or (c as DeathCG).variant == "full": _build_aftermath()
 	_presence_light()
 	c.d["scene"] = root
 	c.d["focus"] = focus
@@ -57,23 +67,33 @@ func _clearance() -> float:
 
 
 func present(t: float) -> void:
+	# New archive rooms join the physics space after the first tick. Live rooms
+	# are already resident. Recheck the effect cone and camera against the room
+	# before showing any coda from an immediate replay or a timeline seek.
+	if _archive_physics_frame>=0 and Engine.get_physics_frames()>=_archive_physics_frame:
+		_archive_physics_frame = -1
+		var measured := _clearance()
+		root.scale *= measured/clearance
+		clearance = measured
+		_measure_vertical_clearance()
+		if not _subject.is_empty(): _build_aftermath()
 	_reset_borrowed()
 	_pose(t)
 	call("_show_"+layout+"_here",t)
+	_show_details(t)
+	# Keeping the final close in the UI leaves the entire scene visible to the
+	# physical coda camera. The original frame veil only supplies a faint wash.
 	c.shade(.18*c.ss(t,.72,.86))
 
 
-func present_aftermath(_t: float, _full: bool) -> bool:
-	# Family scenes supplying a physical coda override this in the next phase.
-	return false
-
-
-func _pose(_t: float, pitch: float = 0, yaw: float = 0, _lift: float = 0, roll: float = 0, zoom: float = 0) -> void:
+func _pose(_t: float, pitch: float = 0, yaw: float = 0, lift: float = 0, roll: float = 0, zoom: float = 0) -> void:
 	c.cam.transform = c._camera_transform
 	c.cam.rotate_object_local(Vector3.RIGHT,pitch*c.shk)
 	c.cam.rotate_object_local(Vector3.UP,yaw*c.shk)
 	c.cam.rotate_object_local(Vector3.BACK,roll*c.shk)
-	c.cam.fov = c._camera_fov + (clampf(zoom,-10,10) if c.distortion>=2 else 0.0)
+	c.cam.fov = c._camera_fov + (clampf(zoom,-10,10) if c.distortion >= 2 else 0.0)
+	if lift != 0 and (not c.reduced_flash or c.options != null):
+		c.cam.global_position += Vector3.UP*clampf(lift*clearance/REACH,-_reach_y.x,_reach_y.y)
 
 
 func sound_position() -> Vector3:
@@ -125,7 +145,7 @@ func _bind_attacker(garage: bool) -> void:
 	_attacker_start = node.global_position
 	var offset := _attacker_start-c._player.global_position
 	offset.y = 0
-	_attacker_goal = c._player.global_position+offset.normalized()*.38 if offset.length_squared()>.0001 else _attacker_start
+	_attacker_goal = c._player.global_position+offset.normalized()*.8 if offset.length_squared()>.0001 else _attacker_start
 	_attacker_goal.y = _attacker_start.y
 	if _attacker_start.distance_squared_to(_attacker_goal)>.001:
 		var lift := Vector3.UP*1.4
@@ -160,8 +180,9 @@ func _presence_light() -> void:
 	var key := c.key_light(Vector3(-.35,.45,-.4),Vector3(0,-.25,1.8),Color(.8,.82,.84),.65,4.5,62,root)
 	key.light_cull_mask = PROP_LAYER
 	key.light_specular = .15
-	var fill := c.motive_light(Vector3(.6,-.4,.3),Color(.55,.6,.66),.12,3.0,root)
-	fill.light_cull_mask = PROP_LAYER
+	if not c.low_detail:
+		var fill := c.motive_light(Vector3(.6,-.4,.3),Color(.55,.6,.66),.12,3.0,root)
+		fill.light_cull_mask = PROP_LAYER
 	for node: Node in root.find_children("*","VisualInstance3D",true,false):
 		(node as VisualInstance3D).layers |= PROP_LAYER
 
@@ -320,9 +341,9 @@ func _show_rollcall_here(t: float) -> void:
 	book.position = Vector3(-.1+.04*close,lerpf(-.5,-.36,close),lerpf(1.3,.62,close))
 	book.rotation = Vector3(-.95+.25*close,.12*sin(t*3.0)*(1-close),.04*sin(t*5.0))
 	# patrol: ticked present; grip: the name is struck through; names: the next line writes itself.
-	p["name"].text = "已到" if c.fx=="patrol" and t>.72 else "未到"
-	p["strike"].visible = c.fx=="grip" and t>.6
-	p["strike"].scale.x = clampf((t-.6)/.12,0,1)
+	p["name"].text = String(StudentCast.PEOPLE[c.character].name) if c.fx=="patrol" else "未到"
+	p["strike"].visible = c.fx in ["patrol","grip"] and t>.50
+	p["strike"].scale.x = clampf((t-.50)/.11,0,1)
 	p["new"].visible = c.fx=="names" and t>.55
 	p["new"].modulate.a = clampf((t-.55)/.15,0,1)
 	if _attacker != null:
@@ -345,18 +366,20 @@ func _build_garage_here() -> void:
 
 
 func _show_garage_here(t: float) -> void:
-	var close := c.ss(t,.25,.83)
+	# The figure never moves; each of the three footsteps belongs to the viewer.
+	var walk := (c.ss(t,.20,.33)+c.ss(t,.37,.50)+c.ss(t,.55,.70))/3
+	var at := _eye.origin-_eye.basis.z*walk*minf(.70,clearance*.38)
 	if _attacker != null:
-		_approach(t)
-		return
-	var shadow: OtherworldFigure = p["shadow"]
-	# It stands still for a long moment, then comes in a few uneven steps and leans over you at the end.
-	var walk := c.ss(t,.32,.5)*.45+c.ss(t,.58,.84)*.55
-	shadow.position = Vector3(lerpf(-.1,.05,walk),-1.6,lerpf(2.2,.46,walk))
-	shadow.rotation = Vector3(.12*c.ss(t,.76,.88),0.0,.04*sin(t*7.0)*walk)
-	shadow.face.rotation.z = .35 * c.ss(t,.4,.6) - .2 * c.ss(t,.75,.88)
-	shadow.face.visible = t > .28 and not (t > .62 and t < .65)
-	_pose(t,0,.015*sin(t*13)*close,0,0,-5*close)
+		var target := _attacker_start+Vector3.UP*1.52
+		if target.distance_squared_to(at)>.01:
+			var face := _eye.looking_at(target,Vector3.UP)
+			c.cam.global_basis = Basis(_eye.basis.get_rotation_quaternion().slerp(face.basis.get_rotation_quaternion(),c.ss(t,.13,.48)))
+	else:
+		var shadow: OtherworldFigure = p["shadow"]
+		shadow.position = Vector3(-.07,-1.55,1.9)
+		shadow.face.rotation.z = .12*c.ss(t,.55,.74)
+		shadow.face.visible = t>.28
+	c.cam.global_position = at
 
 
 func _build_backseat_here() -> void:
@@ -373,7 +396,7 @@ func _build_backseat_here() -> void:
 	(glass.material_override as StandardMaterial3D).roughness = .12
 	p["reflection"] = HorrorKit.head({"tone":SKIN,"mouth":"closed","skew":.3,"socket":1.0,"eyes":"hollow","hair":true})
 	mirror.add_child(p["reflection"])
-	(p["reflection"] as Node3D).position = Vector3(.07,-.006,.012)
+	(p["reflection"] as Node3D).position = Vector3(.07,-.006,-.026)
 	(p["reflection"] as Node3D).scale = Vector3.ONE*.24
 	p["passenger"] = _face_at(.5,.9,{"mouth":"closed","skew":.35})
 	# The hand comes over your shoulder from behind: back of the hand to the eye, fingers hanging down over
@@ -391,7 +414,7 @@ func _show_backseat_here(t: float) -> void:
 	var lean := c.ss(t,.2,.55)
 	var reflection: Node3D = p["reflection"]
 	reflection.visible = t>.12
-	reflection.position = Vector3(lerpf(.07,.0,lean),-.006-.006*lean,.012)
+	reflection.position = Vector3(lerpf(.07,.0,lean),-.006-.006*lean,-.026)
 	reflection.scale = Vector3.ONE*lerpf(.2,.3,lean)
 	reflection.rotation.z = .3*c.ss(t,.4,.55)
 	var passenger: Node3D = p["passenger"]
@@ -404,7 +427,7 @@ func _show_backseat_here(t: float) -> void:
 	p["grip"].visible = t>.4
 	p["grip"].position = Vector3(lerpf(-.55,-.24,grip),lerpf(-.08,-.2,grip),lerpf(.32,.38,grip))
 	HorrorKit.pose_hand(p["hand"],.45+.35*c.ss(t,.62,.8),.25)
-	_pose(t,0,.025*near,0,.025*grip,-4*near)
+	_pose(t,.09*lean,-.10*lean+.025*near,0,.025*grip,-4*near)
 
 
 func _build_classroom_here() -> void:
@@ -419,7 +442,7 @@ func _build_classroom_here() -> void:
 		var node: Node3D = state["node"]
 		if is_instance_valid(node) and node.is_visible_in_tree() and not c.cam.is_position_behind(node.global_position+Vector3.UP):
 			seen = seen or (c.cam.unproject_position(node.global_position+Vector3.UP) as Vector2).distance_to(c.cam.get_viewport().get_visible_rect().get_center())<c.cam.get_viewport().get_visible_rect().size.x*.6
-	if not seen:
+	if not seen and c.fx != "san":
 		for spot: Vector2 in [Vector2(.75,1.7),Vector2(-.55,2.0),Vector2(.1,2.25)]:
 			p["stand_ins"].append(_silhouette("person",spot.x,spot.y,true,{"skew":.25}))
 	if c.fx=="chalk":
@@ -471,7 +494,7 @@ func _show_classroom_here(t: float) -> void:
 
 func _build_assembly_here() -> void:
 	# A queue of students, backs to you, with a gap at the end where you are. The line closes up.
-	for i in 4: _silhouette("person",.06*sin(i*2.3),1.0+i*.62,true,{"skew":.15+.1*i})
+	for i in 7: _silhouette("person",(i-3)*.38,2.2,true,{"skew":.10+.035*i})
 	focus = _anchor(Vector3(0,0,1.2))
 
 
@@ -479,7 +502,9 @@ func _show_assembly_here(t: float) -> void:
 	var step := c.ss(t,.3,.42)*.4+c.ss(t,.6,.8)*.6
 	for i in actors.size():
 		var actor := actors[i]
-		actor.position = Vector3(.06*sin(i*2.3),-1.6,1.0+i*.62-step*.5)
+		actor.position = Vector3((i-3)*.38,-1.6,2.25-step*.24)
+		actor.visible = i < 6 or t > .61
+		actor.rotation.x = .35*sin(t*16-i*.55)*c.ss(t,.07,.25)
 		actor.rotation.z = .02*sin(t*6+i)
 		# The nearest turns its head all the way round; the next one only halfway.
 		if i==0: _turn_head(actor,c.ss(t,.45,.72),.2*c.ss(t,.72,.85))
@@ -519,21 +544,24 @@ func _show_fence_here(t: float) -> void:
 
 func _build_double_here() -> void:
 	# Two of the same person walking in step; one is half a beat late, and when they meet only one is left.
-	p["one"] = _player_double(Vector3(-.28,-1.6,1.9))
-	p["two"] = _player_double(Vector3(.28,-1.6,1.9))
+	p["two"] = _player_double(Vector3(.1,-1.6,2.1))
+	p["palm"] = _fig_hand({"side":1,"tone":SKIN,"arm":.15},root)
 	focus = _anchor(Vector3(0,0,1))
 
 
 func _show_double_here(t: float) -> void:
-	var close := c.ss(t,.28,.82)
-	for i in 2:
-		var actor: StudentAvatar = p["one" if i == 0 else "two"]
-		var late := .1*i
-		var time := t - late
-		actor.position = Vector3((-.28 if i == 0 else .28)*(1-close),-1.6,lerpf(1.9,.5,c.ss(time,.28,.82)))
-		_pose_double(actor, "walk" if time > .28 and time < .82 else "idle", maxf(0.0,time) * c.dur,
-			Vector3(0,0,.3*c.ss(time,.4,.55)-.3*c.ss(time,.6,.7)))
-	p["one"].visible = t<.76
+	var body: StudentAvatar = p.two
+	var meet := c.ss(t,.2,.55)
+	var leave := c.ss(t,.65,.86)
+	body.position = Vector3(.1-.14*meet+.35*leave,-1.6,2.1-1.28*meet+1.17*leave)
+	body.rotation.y = PI*leave
+	_pose_double(body,"walk" if t<.46 or t>.69 else "interact",t*6.2,Vector3(0,-.14*c.ss(t,.22,.42),0))
+	var palm: Node3D = p.palm
+	palm.visible = t>.30 and t<.69
+	palm.position = Vector3(-.23,-.38+.36*meet,.60)
+	palm.rotation = Vector3(-.80,0,-.15)
+	HorrorKit.pose_hand(palm,.08,.86)
+
 
 
 func _build_door_here() -> void:
@@ -553,7 +581,7 @@ func _show_door_here(t: float) -> void:
 	p["visitor"].visible = t>.62
 	p["visitor"].position = Vector3(lerpf(.5,.05,enter),-1.6,lerpf(1.5,.46,enter))
 	_turn_head(p["visitor"],0.0,.45*(1.0-enter))
-	for i in 3: c.cue("knock"+str(i),t,.12+i*.12,func() -> void: c.snd("foley.door",{"k":.4+i*.12}))
+
 
 
 func _build_face_here() -> void:
@@ -773,11 +801,11 @@ func _show_broadcast_here(t: float) -> void:
 		page.position = Vector3(lerpf(.5,.22,close),lerpf(.5,.25,close),lerpf(1.5,.6,close))
 		page.rotation = Vector3(.25*close,-.35*(1-close),0)
 		p["grille"].scale = Vector3.ONE*(1.0+.04*sin(t*90.0)*c.ss(t,.3,.5)*c.shk)
-		p["lamp"].visible = int(t*24)%3!=0
+		p["lamp"].visible = c.reduced_flash or int(t*24)%3!=0
 	else:
 		page.position = Vector3(0,-.25+.1*close,lerpf(1.2,.5,close))
 		page.rotation = Vector3(-.2*(1-close),0,.03*sin(t*4))
-		p["words"].text = "你正在被记录" if t>.58 else "请停止阅读"
+		p["words"].text = "读到这里的人留在原地" if t>.45 else "请按原稿宣读"
 		p["lamp"].visible = t>.6
 	_pose(t,.012*sin(t*27)*c.ss(t,.3,.8))
 
@@ -1069,8 +1097,10 @@ func _show_trash_here(t: float) -> void:
 func _build_swarm_here() -> void:
 	var shape := BoxMesh.new()
 	shape.size = Vector3(.012,.012,.04)
-	p["bodies"] = c.inst(shape,c._mat(Color("050708"),-1,true,false,false),64)
-	p["wings"] = c.inst(MothShape.wing(),c._mat(Color("090d10"),-1,true,false,false),128)
+	var count := 24 if c.low_detail else 64
+	p["count"] = count
+	p["bodies"] = c.inst(shape,c._mat(Color("050708"),-1,true,false,false),count)
+	p["wings"] = c.inst(MothShape.wing(),c._mat(Color("090d10"),-1,true,false,false),count*2)
 	p["bodies"].reparent(root,false)
 	p["wings"].reparent(root,false)
 	focus = _anchor(Vector3(0,0,.8))
@@ -1078,7 +1108,7 @@ func _build_swarm_here() -> void:
 
 func _show_swarm_here(t: float) -> void:
 	var close := c.ss(t,.2,.86)
-	for i in 64:
+	for i in int(p["count"]):
 		var angle := i*2.399+t*(3+i%3)
 		var radius := lerpf(.5+(i%7)*.055,.05+(i%5)*.03,close)
 		var at := Vector3(cos(angle)*radius,sin(angle*1.3)*radius*.6,lerpf(1.8,.28,close))
@@ -1086,3 +1116,346 @@ func _show_swarm_here(t: float) -> void:
 		var flap := sin(t*c.dur*(17+i%9)+i)*.95
 		p["wings"].multimesh.set_instance_transform(i*2,MothShape.pose(at,angle,flap,Vector3.ONE))
 		p["wings"].multimesh.set_instance_transform(i*2+1,MothShape.pose(at,angle,-flap,Vector3(-1,1,1)))
+
+func _measure_vertical_clearance() -> void:
+	var space := c._player.get_world_3d().direct_space_state
+	for i in 2:
+		var direction := Vector3.DOWN if i==0 else Vector3.UP
+		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(_eye.origin,_eye.origin+direction,1,[c._player.get_rid()]))
+		_reach_y[i] = .85 if hit.is_empty() else clampf(_eye.origin.distance_to(hit.position)-.14,0,.85)
+
+func _build_details() -> void:
+	_measure_vertical_clearance()
+	var space := c._player.get_world_3d().direct_space_state
+	match c.fx:
+		"car_entry":
+			p["dome"] = _soft("disc",Vector2(1.15,.42),Color(.83,.71,.45,.25),Vector3(.02,.55,.85))
+			var dome := c.motive_light(Vector3(.05,.40,.47),Color(1,.80,.52),0,2.4,root)
+			dome.light_cull_mask = PROP_LAYER
+			p["dome_light"] = dome
+		"garage","shadow":
+			p["exit_lamp"] = _ink("出口",Vector3(-.43,.25,1.64),.06,Color("608f77"))
+		"follow","trap_wall":
+			p["arms"] = []
+			for side in [-1,1]:
+				var hand := _fig_hand({"side":side,"tone":SKIN,"arm":.29,"long":1.15},root)
+				p.arms.append(hand)
+		"campus_fall":
+			p["observers"] = []
+			for i in 7:
+				var observer := _sphere(Vector3((i%3-1)*.70,i*.9+.10,-.05),.068,INK,p.facade)
+				observer.scale = Vector3(.83,1.28,.45)
+				p.observers.append(observer)
+		"paper_sender":
+			p["sender"] = _silhouette("person",.64,1.94,true,{"mouth":"none"})
+		"laugh":
+			p["smiles"] = []
+			for i in 3:
+				var smile := _anchor(Vector3((i-1)*.48,-.04+(i%2)*.29,1.63))
+				for j in 6:
+					var x := -.11+j*.035
+					_rod(Vector3(x,x*x*2.7,0),Vector3(x+.038,(x+.038)*(x+.038)*2.7,0),.007,INK,smile)
+				p.smiles.append(smile)
+		"trap_out":
+			for sign: Node3D in p.signs:
+				for side in [-1,1]: _box(Vector3(.06,1.80,.09),Vector3(side*.65,-.88,0),STEEL,sign)
+				_box(Vector3(1.38,.075,.09),Vector3(0,0,0),STEEL,sign)
+		"ring":
+			p["chalk"] = _box(Vector3(.022,.021,.13),Vector3.ZERO,CHALK,p.circle)
+		"swarm":
+			var moth := _anchor(Vector3(0,0,.55))
+			p["last_moth"] = moth
+			p["moth_night"] = _box(Vector3(5,4,.018),Vector3(0,0,1.05),Color("030405"))
+			for side in [-1,1]:
+				var wing := c.mesh(MothShape.wing(),_surface(Color("655747"),-1,true),0,0,0,moth)
+				wing.scale.x = side
+			_sphere(Vector3.ZERO,.017,INK,moth).scale = Vector3(.40,.38,1.03)
+		"patrol":
+			p["cover"] = _box(Vector3(.46,.014,.32),Vector3.ZERO,Color("28201f"),p.book)
+			p["cover"].position.y = .022
+		"misread":
+			var mic := _anchor(Vector3(.32,-.08,.91))
+			_rod(Vector3.ZERO,Vector3(0,-.36,0),.016,STEEL,mic)
+			_sphere(Vector3.ZERO,.062,INK,mic).scale = Vector3(.81,1.4,.81)
+			p["on_air"] = _ink("播音中",Vector3(.06,.17,1.02),.045,RUST)
+			p["stamp"] = _ink("留校",Vector3(-.12,-.22,-.008),.036,RUST,p.page)
+			p["speaker"] = _anchor(Vector3(-.37,.14,1.54))
+			_box(Vector3(.42,.30,.16),Vector3.ZERO,Color("4d3d2d"),p.speaker)
+			for i in 8: _box(Vector3(.34,.014,.015),Vector3(0,-.10+.028*i,-.09),INK,p.speaker)
+		"assimilation":
+			p["own_desk"] = _desk(Vector3(0,0,1.9))
+			p["seated_double"] = _player_double(Vector3(0,-1.6,1.25))
+		"san":
+			for old: Node3D in p.stand_ins: old.hide()
+			p.stand_ins.clear()
+			p["circle_mates"] = []
+			for i in 6:
+				var az := lerpf(-1.12,1.12,float(i)/5)
+				var end := _eye.origin+root.global_basis*Vector3(sin(az)*2.15,-.23,cos(az)*2.15)
+				if not space.intersect_ray(PhysicsRayQueryParameters3D.create(_eye.origin,end,1,[c._player.get_rid()])).is_empty(): continue
+				var figure := _silhouette("person",0,0,false,{"mouth":"none","eyes":"none","skew":.12})
+				p.circle_mates.append([figure,az,i])
+		"liftdoor","rules_knock":
+			p["leaves"] = []
+			for side in [-1,1]:
+				p.leaves.append(_box(Vector3(.76,1.95,.052),Vector3(side*.44,-.52,1.35),Color("454847")))
+			if c.fx == "rules_knock":
+				for side in [-1,1]:
+					var shoe := _box(Vector3(.105,.08,.22),Vector3(side*.10,-1.28,1.33),INK)
+					p["foot%d" % side] = shoe
+				_box(Vector3(.36,.13,.022),Vector3(0,.16,1.30),PAGE)
+				p["ink_line"] = _box(Vector3(.025,.06,.012),Vector3(-.12,.16,1.27),INK)
+			else:
+				p["fingers"] = []
+				for i in 4:
+					p.fingers.append(_rod(Vector3(-.045,.03-i*.045,1.28),Vector3(.105,.025-i*.045,1.26),.014,SKIN))
+		"car_chase":
+			p["wiper"] = _anchor(Vector3(.40,-.32,.70))
+			_rod(Vector3.ZERO,Vector3(-.58,.12,0),.008,INK,p.wiper)
+			p["clock"] = _ink("18:00",Vector3(.28,-.24,.57),.045,Color("89a590"))
+		"mirror":
+			for side in [-1,1]:
+				_box(Vector3(.034,1.32,.048),Vector3(side*.47,-.02,1.66),STEEL)
+				_box(Vector3(.96,.034,.048),Vector3(0,side*.66-.02,1.66),STEEL)
+		"floor":
+			p["deep_rows"] = []
+			for i in 4:
+				var desk := _desk(Vector3(0,0,0))
+				desk.scale = Vector3.ONE*(.17/(1+i*.34))
+				desk.position = Vector3(0,-.11+i*.05,.79+i*.17)
+				p.deep_rows.append(desk)
+			p["cup_mark"] = _ink("清華",Vector3(0,-.025,-.084),.031,Color("586d75"),p.cup)
+		"window_gaze":
+			p["window_double"] = _player_double(Vector3(0,-1.61,1.75))
+			p["finger_fog"] = _anchor(Vector3(.06,-.02,.92))
+			_handprint(p.finger_fog,Vector3.ZERO,.22)
+		"trap_beg":
+			p["hole"] = _sphere(Vector3(0,-.01,-.09),.090,Color("121314"),p.head)
+			p.hole.scale = Vector3(1.30,.98,.14)
+
+
+func _show_details(t: float) -> void:
+	match c.fx:
+		"misread":
+			p.on_air.visible = t<.55
+			p.stamp.visible = t>=.45 and t<.74
+			p.words.modulate = INK_DARK.lerp(RUST,c.ss(t,.18,.48))
+			p.page.visible = t<.75
+			p.speaker.visible = t>.31
+			p.speaker.scale = Vector3.ONE*(1+.008*sin(t*130)*c.ss(t,.52,.78))
+		"car_entry":
+			var warmth := c.ss(t,0,.13)*(1-c.ss(t,.68,.79))
+			p.dome.visible = warmth>.01
+			(p.dome_light as OmniLight3D).light_energy = .88*warmth
+			p.passenger.visible = t>.32 and t<.72
+			p.grip.visible = t>=.49 and t<.74
+		"campus_fall":
+			for i in p.observers.size(): p.observers[i].visible = t>.19+i*.054
+		"paper_sender":
+			p.sender.visible = t>.69
+			p.sender.position.y = -1.80
+		"follow","trap_wall":
+			for i in 2:
+				var side := i*2-1
+				var hand: Node3D = p.arms[i]
+				hand.visible = t>.18 and t<.85
+				var reach := c.ss(t,.18,.5)
+				var swing := (.07*sin(t*31) if c.fx=="follow" else .12*sin(t*16))*reach
+				hand.position = Vector3(side*(.33-.08*reach),-.58+.44*reach+swing,.63)
+				hand.rotation = Vector3(-.70,.23*side,.14*side)
+				HorrorKit.pose_hand(hand,.27+.14*sin(t*15),.65)
+		"ring":
+			var angle := -.65+1.05*c.ss(t,0,.28)
+			p.chalk.position = Vector3(cos(angle)*.92,.026,sin(angle)*.92)
+			p.chalk.rotation.y = -angle
+			for i in 6: p.circle.get_child(i).visible = t>float(i)*.035
+		"laugh":
+			for i in p.smiles.size():
+				p.smiles[i].visible = t>.23+i*.075
+				p.smiles[i].scale.y = 1+2.4*c.ss(t,.45,.70)
+		"swarm":
+			var last: Node3D = p.last_moth
+			p.moth_night.visible = t>.85
+			last.visible = t>.85 and t<.98
+			var away := c.ss(t,.92,.98)
+			last.position = Vector3(.54*away,.24*away,.49+.21*away)
+			for i in 2: last.get_child(i).rotation.z = sin(t*103)*(i*2-1)*.35
+			p.bodies.visible = t<.84
+			p.wings.visible = t<.84
+		"patrol":
+			var page := c.ss(t,.72,.86)
+			p.cover.visible = page > .001
+			p.cover.rotation.z = (1-page)*1.47
+			if t > .39:
+				c.cam.rotate_object_local(Vector3.RIGHT,-.39*c.ss(t,.39,.60))
+		"san":
+			for row: Array in p.circle_mates:
+				var node: Node3D = row[0]
+				var az := float(row[1])
+				var radius := lerpf(2.15,1.43,c.ss(t,.42,.70))
+				node.position = Vector3(sin(az)*radius,-1.55,cos(az)*radius)
+				node.visible = t>.19+int(row[2])*.047
+				node.rotation.x = .30*c.ss(t,.43,.62)
+			_pose(t,-.08*c.ss(t,.36,.72),0,0,0,-9*c.ss(t,.25,.78))
+		"assimilation":
+			p.seated_double.visible = t > .18
+			var turn := c.ss(t,.37,.53)-c.ss(t,.67,.80)
+			p.seated_double.rotation.y = PI*(1-.84*turn)
+			p.seated_double.sample("sit",t*6.4,-.46*turn)
+			_pose(t,-.06*c.ss(t,.35,.65),0,-.58*c.ss(t,.30,.70))
+		"trash":
+			_pose(t,0,0,-.6*c.ss(t,0,.3))
+		"drown":
+			_pose(t,.20*c.ss(t,.58,.83),0,-.30*c.ss(t,.45,.75))
+		"liftdoor","rules_knock":
+			var gap := .04+.13*(1-c.ss(t,.04,.36))+.19*(c.ss(t,.43,.64)-c.ss(t,.79,.89))
+			for i in 2: p.leaves[i].position.x = (i*2-1)*(.38+gap)
+			p.peek.visible = c.fx=="liftdoor" and t>.65 and t<.83
+			p.visitor.visible = c.fx=="liftdoor" and t>.47 and t<.78
+			if c.fx == "rules_knock":
+				var seconds := t*7.
+				for side in [-1,1]: p["foot%d"%side].visible = seconds>2
+				p.ink_line.scale.x = 1+11*c.ss(seconds,4,5.6)
+				p.ink_line.position.x = -.12+.11*c.ss(seconds,4,5.6)
+				_pose(t,-.05 if seconds<2 else (-.55*c.ss(seconds,2,2.8) if seconds<4 else .12*c.ss(seconds,4,4.6)),0,-.5*(1-c.ss(seconds,1.7,2.2)))
+			else:
+				for i in 4:
+					p.fingers[i].visible = t > .30+i*.045 and t<.84
+					p.fingers[i].position.x = -.19+.14*c.ss(t,.30+i*.045,.41+i*.045)
+		"car_chase":
+			p.wiper.rotation.z = .90*sin(PI*c.ss(t,.41,.62))
+			p.clock.visible = t > .56
+		"floor":
+			for desk: Node3D in p.deep_rows: desk.visible = t>.64
+			_pose(t,.46*(c.ss(t,0,.13)-c.ss(t,.22,.41)),0,0)
+		"window_gaze":
+			p.finger_fog.visible = t>.62
+			p.window_double.visible = t>.32 and t<.79
+			p.window_double.sample("idle",t*6.2,.65*c.ss(t,.44,.61))
+		"trap_beg":
+			p.hole.visible = t>.43
+			p.head.rotation.y = PI*(1-c.ss(t,.13,.50))+.34*c.ss(t,.40,.54)
+
+
+func _handprint(parent: Node3D, at: Vector3, size: float) -> void:
+	var ink := Color("727a77")
+	_sphere(at,size*.28,ink,parent).scale = Vector3(1,1.14,.06)
+	for i in 5:
+		var finger := _sphere(at+Vector3((i-2)*.115*size,(.28+.06*sin(i*PI*.25))*size,0),size*.16,ink,parent)
+		finger.scale = Vector3(.35,1.30,.08)
+		finger.rotation.z = (.12*(i-2))
+
+
+func _build_aftermath() -> void:
+	_subject = String(DeathSceneCatalog.BEATS[c.fx].aftermath)
+	if _subject == "": return
+	var exclude: Array[RID] = [c._player.get_rid()]
+	var space := c._player.get_world_3d().direct_space_state
+	var ground := _eye.origin - _eye.basis.z.slide(Vector3.UP).normalized() * minf(.84,clearance*.4)
+	var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(ground,ground+Vector3.DOWN*3.5,1,exclude))
+	ground.y = c._player.global_position.y if hit.is_empty() else float(hit.position.y)
+	var height: float = {"speaker":1.0,"bin":.52,"lift":.94,"rail":.82,"window":1.10,"prints":.88,"stairs":1.0,"roof":1.0,"vehicle":.65,"seat":.76,"line":.9,"circle":.4}.get(_subject,.14)
+	var aim := ground + Vector3.UP*height
+	_placement = Aftermath.place(_eye,aim,space,exclude)
+	if _placement.is_empty():
+		if is_instance_valid(_coda): _coda.hide()
+		return
+	var subject_pose := Transform3D(Basis(Vector3.UP,c._player.global_rotation.y),ground)
+	if is_instance_valid(_coda):
+		_coda.global_transform = subject_pose
+		return
+	_coda = Node3D.new()
+	_coda.name = "Aftermath"
+	c.F.add_child(_coda)
+	_coda.global_transform = subject_pose
+	_coda.hide()
+	match _subject:
+		"speaker":
+			_box(Vector3(.43,.30,.17),Vector3(0,1,0),Color("483e32"),_coda)
+			for i in 10: _box(Vector3(.37,.012,.02),Vector3(0,.89+i*.024,.095),INK,_coda)
+		"bin":
+			_box(Vector3(.64,.82,.55),Vector3(0,.41,0),Color("30473b"),_coda)
+			_box(Vector3(.70,.07,.61),Vector3(0,.855,0),Color("283a31"),_coda)
+		"lift","stairs":
+			for i in 2: _box(Vector3(.51,1.94,.05),Vector3((i-.5)*.52,.97,0),STEEL,_coda)
+			_ink("一",Vector3(0,1.74,-.04),.09,Color("b09b6e"),_coda)
+		"puddle":
+			for i in 7:
+				var drop := _sphere(Vector3(.18*sin(i*2.4),.014,.12*(i-3)),.14 if i != 6 else .12,Color("506366"),_coda)
+				drop.scale = Vector3(1.1,.038,1.28)
+		"seat":
+			var desk := _desk(Vector3.ZERO)
+			desk.reparent(_coda,false)
+			desk.position.y = 1.55
+			var student := _player_double(Vector3(0,0,-.55),_coda) as Double
+			student.sample("sit",1.4)
+		"line","circle":
+			for i in (7 if _subject=="line" else 6):
+				var angle := i*TAU/6
+				var actor := _silhouette("person")
+				actors.erase(actor) # The subjective formation must not animate the fixed coda figures.
+				actor.reparent(_coda,false)
+				actor.position = Vector3((i-3)*.37,0,0) if _subject=="line" else Vector3(cos(angle)*.7,0,sin(angle)*.7)
+				actor.rotation.y = angle+PI/2 if _subject=="circle" else PI
+			if _subject=="circle":
+				var circle := _ring(Vector3(0,.014,0),.77,.012,CHALK,_coda)
+				circle.rotation.x = PI/2
+		"rail","roof":
+			for i in 7:
+				_rod(Vector3((i-3)*.24,0,0),Vector3((i-3)*.24+(.065 if i==4 else 0),1,0),.018,STEEL,_coda)
+			_rod(Vector3(-.8,1,0),Vector3(.8,1,0),.03,STEEL,_coda)
+		"cup":
+			var cup := FallingProps.model("cup",CampusData.tier)
+			_coda.add_child(cup)
+			var water := _ring(Vector3(0,.015,0),.23,.015,Color("626d66"),_coda)
+			water.rotation.x = PI/2
+		"paper":
+			for i in 14:
+				var plane: Node3D = pieces[0].duplicate()
+				_coda.add_child(plane)
+				var angle := i*TAU/14
+				plane.position = Vector3(.34*cos(angle),.035,.81*sin(angle))
+				plane.rotation = Vector3(.02,angle,.02)
+		"window","prints":
+			_box(Vector3(1.16,1.27,.022),Vector3(0,1,0),Color("6a7977") if _subject=="window" else Color("7d7466"),_coda)
+			for i in (1 if _subject=="window" else 5):
+				_handprint(_coda,Vector3((i%2)*.25-.12,.77+i*.16,.015),.24+i*.009)
+		"lane","vehicle":
+			var car := _b_car(Vector3.ZERO,0,Color("283535"))
+			car.reparent(_coda,false)
+			car.position = Vector3(0,1.5,-2 if _subject=="lane" else 0)
+
+
+func present_aftermath(t: float, full: bool) -> bool:
+	if _subject == "": return false
+	var start: float = minf(DeathSceneCatalog.BEATS[c.fx].coda[0],1.0-.8/float(DeathSceneCatalog.SCENES[c.fx][2]))
+	var active := full and t >= start and _archive_physics_frame<0 and not _placement.is_empty()
+	root.visible = not active
+	if is_instance_valid(_coda): _coda.visible = active
+	if active:
+		_reset_borrowed()
+		if is_instance_valid(_attacker): _attacker.hide()
+		c.cam.global_transform = _placement.camera
+		c.cam.fov = c._camera_fov
+		c.shade(0)
+	return active
+
+## Subjective occlusion before cutting to the physical still. Expressed purely
+## as scene progress so the last blink survives pausing and backwards seeking.
+func subjective_mask(t: float) -> Vector2:
+	match c.fx:
+		"san","assimilation": return Vector2(6,.77*c.ss(t,.62,.87))
+		"trash": return Vector2(7,c.ss(t,.33,.61))
+		"drown": return Vector2(1,.36*c.ss(t,.25,.72))
+		"floor": return Vector2(7,.63*(c.ss(t,.4,.61)-c.ss(t,.66,.82)))
+		"campus_fall": return Vector2(3,c.ss(t,.72,.82))
+		"window_gaze","laugh": return Vector2(5,.74*c.ss(t,.70,.86))
+		"swarm":
+			if t<.64: return Vector2(2,.38*c.ss(t,.33,.63))
+			if t<.85:
+				var blink := .5-.5*cos(TAU*(t-.64)/.07)
+				return Vector2(5,(.22 if c.reduced_flash else .6)*blink)
+			return Vector2(5,.84*(1-c.ss(t,.86,.90))+.3)
+		"liftdoor","rules_knock": return Vector2(8,.78*c.ss(t,.70,.90))
+		"trap_wall": return Vector2(4,.72*c.ss(t,.56,.86))
+	return Vector2.ZERO

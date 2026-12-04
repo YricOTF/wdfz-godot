@@ -4,8 +4,27 @@ extends "res://tests/support/test_suite.gd"
 func _test_patrol_rules() -> void:
 	var nav := CampusData.patrol_nav()
 	var data := CampusData.patrol_data()
-	check(not nav.grid("teach1").is_empty() and nav.nodes.size() == 121 and nav.edges.size() == 128, "patrol grids and the 121-node connection graph are exported")
-	check(data["route"]["nodes"].size() == 128 and data["zones"].size() == 9, "route of 128 nodes and nine report zones")
+	var route: Array = data.route.nodes
+	check(route.front() == route.back() and route.front() == "admin1:stairs" and data.zones.size() == 9, "the new campus route closes at its starting stair and keeps all report zones")
+	var covered := {}
+	for i in range(1, route.size()):
+		covered[[route[i-1], route[i]]] = true
+	for index: int in nav.patrol_edges:
+		var edge: Dictionary = nav.edges[index]
+		check(covered.has([edge.a, edge.b]) or covered.has([edge.b, edge.a]), "the patrol reaches the selected connection " + edge.a + " / " + edge.b)
+	for passage: String in CampusSpace.BRIDGES + CampusSpace.DORM_PASSAGES:
+		check(not nav.grid(passage).is_empty() and nav.nodes.has(passage + ":north") and nav.nodes.has(passage + ":south"), "the connection has a traversable navigation grid: " + passage)
+	var low: Dictionary = nav.nodes["out:terrace_bottom"]
+	var high: Dictionary = nav.nodes["out:terrace_top"]
+	var top_cell := nav.cell("out", high)
+	var host_nav := CampusData.make_patrol_nav()
+	var flat_nav := PatrolNav.new({"geometry": {"out": data.geometry.out}})
+	check(nav != host_nav and is_equal_approx(nav.cell_world("out", top_cell.x, top_cell.y).fy, high.fy)
+		and is_equal_approx(host_nav.cell_world("out", top_cell.x, top_cell.y).fy, high.fy)
+		and is_zero_approx(flat_nav.cell_world("out", top_cell.x, top_cell.y).fy),
+		"single-player and independent host grids use the terrace height while a terrain-free offline grid stays flat")
+	var climb := nav.path(low, high)
+	check(not climb.is_empty() and absf(high.fy - low.fy - 1.6) < .001, "the outdoor route crosses the half-storey at its west stair")
 	var a: Dictionary = nav.nodes["teach1:stairs"]
 	var b: Dictionary = nav.nodes["teach1:east"]
 	var way := nav.path(a, b)
@@ -297,12 +316,14 @@ func _test_anomaly_rules() -> void:
 	# No lethal anomaly in the first-day dream; the same kind never runs twice in a row.
 	var picks := {}
 	var lethal_early := 0
+	var outside := CampusData.layout("out")
+	var field := CampusLandmarks.plot_rect(outside, "field").get_center() * float(outside.SC)
 	for i in 60:
 		var pm := CampusData.make_anomaly()
 		pm.reset()
 		pm.set_seed(100 + i)
 		pm.hist = ["turn"]
-		pm.set_context(_actx("out", Vector2(1068, 1984), {"need_where": "自由"}))
+		pm.set_context(_actx("out", field, {"need_where": "自由"}))
 		var pick := pm._pick()
 		picks[pick] = true
 		if pick != "" and AnomalyModule.DEFS[pick].get("late", false):
@@ -311,7 +332,6 @@ func _test_anomaly_rules() -> void:
 			check(pick != "turn", "the previous anomaly is not picked again")
 	check(lethal_early == 0, "late anomalies stay out of the first-day dream")
 	# Lethal ones.
-	var field := Vector2(1068, 1984)
 	var rain := CampusData.make_anomaly()
 	rain.reset()
 	rain.set_seed(1)
@@ -343,7 +363,8 @@ func _test_anomaly_rules() -> void:
 	check(_kinds(got).has("kill") and got[got.size() - 1]["fx"] == "ring", "standing in the chalk circle kills in 2.2 s")
 	var necker := CampusData.make_anomaly()
 	necker.reset()
-	var edge := _actx("out", Vector2((830.0 - 20.0) * 2.0, 1500.0), {"need_where": "自由", "day": 2})
+	var wall := CampusLandmarks.point(outside, CampusData.campus(), "eastwall") / CampusGeometry.U2M
+	var edge := _actx("out", wall, {"need_where": "自由", "day": 2})
 	_an_force(necker, "necker", edge)
 	got = _an_run(necker, edge, 6.0, "kill")
 	check(_kinds(got).has("kill") and got[got.size() - 1]["fx"] == "neck", "next to the east wall the long-necked passer kills")

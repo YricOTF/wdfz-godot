@@ -19,10 +19,10 @@ const SPACES := {
 	"bell": {"size": 0.95, "damp": 0.45, "pre": 30.0},
 	"out": {"size": 0.2, "damp": 0.15, "pre": 45.0},
 	"dorm": {"size": 0.25, "damp": 0.55, "pre": 6.0}}
-const STINGERS := ["dread.knock", "dread.whisper", "dread.steps", "distant.slam", "distant.tinnitus", "distant.aah",
-	"dread.chair", "distant.ball", "distant.giggle", "dread.door", "dread.run"]
+const STINGERS := ["dread.knock", "dread.whisper", "dread.steps", "distant.aah",
+	"dread.chair", "distant.ball", "dread.door", "dread.run"]
 const MEL := [[220.0, 261.6, 293.7, 311.1, 392.0, 440.0, 523.3], [207.7, 246.9, 277.2, 311.1, 370.0, 415.3, 493.9]]
-const BUSES := ["Sfx", "SfxSoft", "SfxMuffled", "SceneClose", "Ui", "Beds"]
+const BUSES := ["AtmosWorld", "Sfx", "SfxSoft", "SfxMuffled", "SceneClose", "Ui", "Beds"]
 ## The baked Web takes have quiet transients. Give cues headroom above the continuous pads.
 const OUTPUT_GAIN_DB := 16.0
 const BED_GAIN_DB := 4.0
@@ -105,7 +105,8 @@ func _make_buses() -> void:
 		if AudioServer.get_bus_index(b) < 0:
 			AudioServer.add_bus()
 			AudioServer.set_bus_name(AudioServer.bus_count - 1, b)
-	AudioServer.set_bus_send(AudioServer.get_bus_index("Sfx"), "Master")
+	AudioServer.set_bus_send(AudioServer.get_bus_index("AtmosWorld"), "Master")
+	AudioServer.set_bus_send(AudioServer.get_bus_index("Sfx"), "AtmosWorld")
 	AudioServer.set_bus_send(AudioServer.get_bus_index("SfxSoft"), "Sfx")
 	AudioServer.set_bus_send(AudioServer.get_bus_index("SfxMuffled"), "Sfx")
 	AudioServer.set_bus_send(AudioServer.get_bus_index("SceneClose"), "Sfx")
@@ -115,7 +116,7 @@ func _make_buses() -> void:
 		return filter)
 	AudioServer.set_bus_send(AudioServer.get_bus_index("Ui"), "Master")
 	var beds_bus := AudioServer.get_bus_index("Beds")
-	AudioServer.set_bus_send(beds_bus, "Master")
+	AudioServer.set_bus_send(beds_bus, "AtmosWorld")
 	AudioServer.set_bus_volume_db(beds_bus, BED_GAIN_DB - OUTPUT_GAIN_DB)
 	# Muffled: audio.js chain() lowpass 350 + 9000·lp² (lp 0.35–0.55 behind a wall; 0.6–0.7 softer).
 	_ensure_effect("SfxMuffled", "AudioEffectLowPassFilter", func() -> AudioEffect:
@@ -137,6 +138,11 @@ func _make_buses() -> void:
 		r.wet = 0.12
 		r.room_size = 0.7
 		return r)
+	_ensure_effect("AtmosWorld", "AudioEffectLowPassFilter", func() -> AudioEffect:
+		var filter := AudioEffectLowPassFilter.new()
+		filter.cutoff_hz = 1750.0
+		return filter)
+	ear_pressure(0.0)
 	# Master: the old DynamicsCompressor (threshold −18 dB, ratio 4, attack 4 ms, release 250 ms).
 	_ensure_effect("Master", "AudioEffectCompressor", func() -> AudioEffect:
 		var c := AudioEffectCompressor.new()
@@ -191,12 +197,14 @@ func ids() -> Array:
 
 
 func _stream(rel: String, looped: bool) -> AudioStream:
-	if _streams.has(rel):
-		return _streams[rel]
-	var s: AudioStream = load("res://assets/audio/" + rel) as AudioStream
-	if s is AudioStreamOggVorbis:
+	var key := rel + ("|loop" if looped else "")
+	if _streams.has(key):
+		return _streams[key]
+	var s := load("res://assets/audio/" + rel) as AudioStream
+	if s is AudioStreamOggVorbis and (s as AudioStreamOggVorbis).loop != looped:
+		s = s.duplicate()
 		(s as AudioStreamOggVorbis).loop = looped
-	_streams[rel] = s
+	_streams[key] = s
 	return s
 
 
@@ -273,7 +281,8 @@ func play(id: String, opts: Dictionary = {}) -> bool:
 	var lp := float(opts.get("lp", 1.0))
 	var bus := "Ui" if d["cat"] == "ui" else ("SfxMuffled" if lp < 0.5 else ("SfxSoft" if lp < 0.98 else "Sfx"))
 	if opts.get("cinematic_close",false): bus = "SceneClose"
-	var stream := _stream("sfx/" + String(take["file"]), false)
+	if id == "distant.tinnitus": bus = "Master"
+	var stream := _stream("sfx/" + String(take["file"]), opts.get("sustain", false) and id == "distant.tinnitus")
 	var pan := float(opts.get("pan", 0.0))
 	var pos: Variant = opts.get("pos")
 	var cam := get_viewport().get_camera_3d() if get_viewport() != null else null
@@ -289,7 +298,7 @@ func play(id: String, opts: Dictionary = {}) -> bool:
 			p3.global_position = pos
 			p3.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
 			p3.unit_size = float(opts.get("unit", 5.0))
-			p3.max_distance = 80.0
+			p3.max_distance = float(opts.get("max_distance", 80.0))
 			p3.volume_db = db
 		else:
 			var az := clampf(pan, -1.0, 1.0) * PI * 0.5
@@ -366,7 +375,18 @@ func _cat_of(s: AudioStream) -> String:
 	return String((_index.get("sfx", {}) as Dictionary).get(id, {}).get("cat", ""))
 
 
+## Ringing bypasses the attenuated world mix; Master still controls every voice.
+func ear_pressure(intensity: float) -> void:
+	var bus := AudioServer.get_bus_index("AtmosWorld")
+	if bus < 0: return
+	var level := clampf(intensity, 0.0, 1.0)
+	AudioServer.set_bus_volume_db(bus, -9.0 * level)
+	if AudioServer.get_bus_effect_count(bus) > 0:
+		AudioServer.set_bus_effect_enabled(bus, 0, level > .025)
+
+
 func stop_all() -> void:
+	ear_pressure(0.0)
 	stop()
 	stop_audition()
 	for name: String in _beds:
@@ -401,12 +421,14 @@ func playing_ids() -> Array:
 func step_on(surface: String, k: float = 1.0, opts: Dictionary = {}) -> void:
 	_foot = 1 - _foot
 	var o := {"k": k, "pitch": 0.97 if _foot == 1 else 1.0, "pan": clampf(float(opts.get("pan", 0.0)) + (0.05 if _foot == 1 else -0.05), -1.0, 1.0)}
-	for key: String in ["lp", "pos", "at"]:
+	for key: String in ["lp", "pos", "at", "max_distance"]:
 		if opts.has(key):
 			o[key] = opts[key]
 	play("step." + surface if has("step." + surface) else "step.tile", o)
 	if surface == "court" and _rng.randf() < 0.12:
-		play("step.squeak", {"k": k, "pan": o["pan"], "at": float(opts.get("at", 0.0)) + 0.02})
+		var squeak := o.duplicate()
+		squeak["at"] = float(opts.get("at", 0.0)) + 0.02
+		play("step.squeak", squeak)
 	if bool(opts.get("wet", false)):
 		play("step.wet", o)
 
@@ -645,8 +667,13 @@ func _patrol(delta: float, ctx: Dictionary) -> void:
 		_patrol_t -= delta
 		if _patrol_t <= 0.0:
 			var locked := bool(ctx.get("chase", false))
-			_patrol_t = 0.4 if locked else 0.62
-			step_on(String(ctx.get("surface", "tile")), 1.5 if locked else 1.1, {"pos": pp, "lp": 0.55 if bool(ctx.get("patrol_behind", false)) else 1.0})
+			var ability := String(ctx.get("patrol_ability", ""))
+			_patrol_t = (0.4 if locked else 0.62) / (1.25 if ability == "haste" else 1.0)
+			var opts := {"pos": pp, "lp": 0.55 if bool(ctx.get("patrol_behind", false)) else 1.0,
+				"max_distance": 40.0 if ability == "quiet" else 80.0}
+			step_on(String(ctx.get("surface", "tile")), 1.5 if locked else 1.1, opts)
+			if ability == "haste":
+				play("dread.chair", {"pos": pp, "k": 0.17, "lp": 0.5, "at": 0.12})
 	else:
 		_patrol_t = 0.0
 
@@ -724,7 +751,14 @@ static func surface(scene: String, on_spiral: bool, w: Vector2, out_objects: Arr
 			return "court"
 		if o["k"] == "track":
 			hit = "track"
-		elif (o["k"] == "field" or o["k"] == "garden") and hit == "road":
+		elif o["k"] == "field" and o.get("id") == "field":
+			# The exported athletics field has four running lanes around rounded corners.
+			var half := Vector2(o["w"], o["h"]) * 0.5
+			var local := ((m - Vector2(o["x"], o["y"]) - half).abs() - half) * (sc * CampusGeometry.U2M)
+			var corner := local + Vector2(6.0, 6.0)
+			var edge := corner.max(Vector2.ZERO).length() + minf(maxf(corner.x, corner.y), 0.0) - 6.0
+			if edge <= 0.0: hit = "track" if edge >= -4.1 else "grass"
+		elif o["k"] in ["field", "garden", "lawn"] and hit == "road":
 			hit = "grass"
 	return hit
 

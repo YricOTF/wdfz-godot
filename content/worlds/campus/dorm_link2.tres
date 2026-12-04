@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="WorldDefinition" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://game/presentation/world/world_definition.gd" id="1"]
+[ext_resource type="PackedScene" path="res://game/presentation/world/campus/campus_world.tscn" id="2"]
+
+[resource]
+script = ExtResource("1")
+world_id = &"dorm_link2"
+scene = ExtResource("2")
+spawn_position = Vector3(-3.5000, 0.05, -47.5000)
+spawn_yaw_degrees = 0.0000
+advances_calendar = true
+properties = {"scene_id": "dorm_link2"}

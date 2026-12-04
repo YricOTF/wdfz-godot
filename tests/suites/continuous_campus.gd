@@ -5,6 +5,17 @@ func test_collision() -> void:
 	var worlds: Array[CampusWorld] = []
 	var space := CampusSpace.new(CampusData.rooms(),CampusData.layout("out"),CampusData.campus())
 	_check_footprint_index(space)
+	# Independent holes in one sheet of masonry keep one material surface throughout.
+	var panel := QuadMesh.new()
+	panel.size = Vector2(18, 3)
+	var cut_panel: Mesh = panel
+	for i in 7:
+		var x := float(i-3)*2.0
+		cut_panel = CampusShell._subtract(cut_panel, Transform3D.IDENTITY, AABB(Vector3(x-.30,-.8,-.2),Vector3(.60,1.6,.4)))
+		check(cut_panel.get_surface_count() == 1, "successive campus openings retain one surface per source material")
+	var panel_faces := cut_panel.generate_triangle_mesh()
+	check(panel_faces.intersect_segment(Vector3(0,0,.4),Vector3(0,0,-.4)).is_empty()
+		and not panel_faces.intersect_segment(Vector3(1,0,.4),Vector3(1,0,-.4)).is_empty(), "the cut wall keeps solid masonry between adjacent openings")
 	var wall := BoxMesh.new()
 	wall.size=Vector3(5,10,.2)
 	var xf := Transform3D(Basis.IDENTITY,Vector3(0,5,0))
@@ -63,12 +74,22 @@ func test_collision() -> void:
 				"the bridge and its room share the same physical threshold: " + id)
 			for d: float in [-.8,0,.8]:
 				free_at(space.frame(id)*Vector3(p.x+port.n.x*d,.92,p.y+port.n.y*d),"bridge "+id+" "+str(d))
+	# Ground-floor galleries originally left a street column inside a bridge,
+	# beyond the doorway itself. Sweep the approaches and the complete deck.
+	for id: String in ["link1_1", "link2_1"]:
+		var deck := space.local_bounds(id)
+		for offset: float in [-.85, -.28, 0, .28, .85]:
+			var from := space.frame(id) * Vector3(offset, 1.5, deck.position.y - .45)
+			var to := space.frame(id) * Vector3(offset, 1.5, deck.end.y + .45)
+			var ray := PhysicsRayQueryParameters3D.create(from, to, 1)
+			check(root.world_3d.direct_space_state.intersect_ray(ray).is_empty(),
+				"the ground-floor bridge stays open along its full length at %s/%s" % [id, offset])
 	for host: String in ["teach1", "gear1", "admin1", "lab1", "dorm1", "dorm4", "canteen1"]:
 		var center := space.frame(host).origin
 		var previous := {"position":[center.x, .05, center.z], "yaw":.4, "pitch":.1}
 		var safe := space.outdoor_resume_pose(previous)
 		check(safe.position != previous.position and safe.yaw == previous.yaw, "an old outdoor save inside " + host + " moves to its entrance")
-		free_at(Vector3(safe.position[0], .92, safe.position[2]), "old outdoor save outside " + host)
+		free_at(Vector3(safe.position[0], safe.position[1] + .87, safe.position[2]), "old outdoor save outside " + host)
 	for id: String in ["stair_teach_w", "stair_teach_e"]:
 		var centre := space.stair_bounds(id).get_center()
 		var safe := space.outdoor_resume_pose({"position": [centre.x, .05, centre.y], "yaw": .4, "pitch": .1})
@@ -117,12 +138,15 @@ func test_collision() -> void:
 				check(_shape_at(world, Vector3(table.x, .6, table.z), "desk") and not _shape_at(world, Vector3(table.x, 1.0, table.z), "desk"), "desk collision ends at its tabletop")
 				check(_shape_at(world, Vector3(chair.x, .3, chair.z), "chair") and not _shape_at(world, Vector3(chair.x, .9, chair.z), "chair"), "chair collision leaves the seated head and torso clear")
 	# The garage stair only replaces the middle of a seven-metre outdoor obstruction.
+	var kiosk: Dictionary = space.outside.objects.filter(func(o: Dictionary) -> bool: return o.id == "garw")[0]
+	var scale_m := float(space.outside.SC) * CampusGeometry.U2M
 	for dir: float in [-1,1]:
-		var x:=66.7222 if dir<0 else 73.7222
-		var outside:=Vector3(x+.2*dir,1.2,119.6)
+		var x := (float(kiosk.x) if dir < 0 else float(kiosk.x + kiosk.w)) * scale_m - dir * .055
+		var outside := Vector3(x+.2*dir,1.2,(float(kiosk.y)+.5*float(kiosk.h))*scale_m-.17)
 		var ray:=PhysicsRayQueryParameters3D.create(outside,outside-Vector3.RIGHT*dir*.4,1)
 		var hit:=root.world_3d.direct_space_state.intersect_ray(ray)
 		check(not hit.is_empty() and hit.collider.get_parent().scene_id=="out","shaft cut retains the outdoor wall beyond each side")
+	await _check_terrace(space)
 	await _check_garage_entrance(space)
 	for bounds: AABB in space.lift_walls():
 		var point:=bounds.get_center()
@@ -159,6 +183,30 @@ func _check_footprint_index(space: CampusSpace) -> void:
 		var nearby := CampusShell._candidates(box, footprints, grid)
 		check(CampusShell._box_owner(box, nearby, space) == CampusShell._box_owner(box, footprints, space),
 			"facade footprint index preserves shaft priority and shared edges at x=" + str(x))
+
+
+func _check_terrace(space: CampusSpace) -> void:
+	var terrace: Dictionary = space.outside.terrace
+	var stair: Dictionary = terrace.stairs
+	var center_x := .5 * float(stair.x0 + stair.x1)
+	var top := float(terrace.height)
+	var state := root.world_3d.direct_space_state
+	for x: float in [float(stair.x0)-1.0, float(stair.x1)+2.0, space.local_bounds("out").get_center().x]:
+		var edge := Vector3(x, top+.55, terrace.edge_z)
+		check(not state.intersect_ray(PhysicsRayQueryParameters3D.create(edge+Vector3.FORWARD,edge+Vector3.BACK,1)).is_empty(),"the raised garden rail blocks both sides of the stair opening")
+	var player: PlayerController = preload("res://game/presentation/actors/player.tscn").instantiate()
+	root.add_child(player)
+	player.set_physics_process(false)
+	for up in [true,false]:
+		player.global_position = Vector3(center_x, .045 if up else top+.045, float(stair.z0)-.9 if up else float(stair.z1)+.9)
+		player.velocity = Vector3.ZERO
+		for tick in 120:
+			await physics_frame
+			var direction := Vector2.DOWN if up else Vector2.UP
+			CharacterMotor.advance(player, direction if tick < 100 else Vector2.ZERO, 0.0, true, 1.0, 1.0/60.0)
+		var passed := player.global_position.z > float(stair.z1)+.3 if up else player.global_position.z < float(stair.z0)-.3
+		check(passed and player.is_on_floor() and absf(player.global_position.y-(top if up else 0.0)) < .03, "actual character walks across the terrace stair in both directions")
+	player.queue_free()
 
 
 func _check_garage_entrance(space: CampusSpace) -> void:
@@ -268,7 +316,7 @@ func test_runtime() -> void:
 			var progress := app.router.resident.regions.size() / 10
 			if progress != reported:
 				reported = progress
-				print("CASE: resident preparation ", app.router.resident.regions.size(), "/40")
+				print("CASE: resident preparation ", app.router.resident.regions.size(), "/", app.router.resident.space.frames.size())
 		await _frames(1)
 	print("CAMPUS LOAD: ",Time.get_ticks_msec()-loading_at," ms")
 	app.set_physics_process(false)
@@ -277,7 +325,8 @@ func test_runtime() -> void:
 	var school: CampusResident = app.router.resident
 	var model := app._campus_world().get_node("Model")
 	var collision := app._campus_world().get_node("Collision")
-	check(school.regions.size() == 40 and school.builds == 40, "all forty ordinary regions are prepared once")
+	check(school.regions.size() == school.space.frames.size() and school.builds == school.regions.size()
+		and (CampusSpace.BRIDGES + CampusSpace.DORM_PASSAGES).all(func(id: String) -> bool: return school.regions.has(id)), "every playable region and connecting floor is prepared once")
 	for region: CampusWorld in school.regions.values():
 		check(region.get_world_3d() == app.player.get_world_3d(), region.scene_id+" shares the school physics world")
 		check(region.door_previews.is_empty() and region._shaft_levels.is_empty(), region.scene_id+" uses real neighbours without preview copies")
@@ -328,9 +377,10 @@ func test_runtime() -> void:
 	check(entry.get("world") == "canteen1" and Vector3(returned[0], returned[1], returned[2]).distance_to(
 		Vector3(expected[0], expected[1], expected[2])) < .0001 and absf(float(entry.pose.yaw) - float(inward.yaw)) < .0001,
 		"the west courtyard door restores the dining hall's local position and facing")
-	for id: String in ["teach2","stair_teach_w","garage1","lift_teach","teach1"]:
+	var initial_builds := school.builds
+	for id: String in ["teach2", "link1_4", "stair_teach_w", "dorm_link3", "garage1", "lift_teach", "teach1"]:
 		app.travel(id,CampusData.rules().default_spawn(id),false)
-		check(school.builds==40,"visiting "+id+" creates no geometry")
+		check(school.builds == initial_builds, "visiting " + id + " reuses its existing physical region")
 	check(app._campus_world().get_node("Model")==model and app._campus_world().get_node("Collision")==collision,"returning retains original mesh and collider objects")
 	var lift:=app.elevator()
 	lift.reset()
@@ -373,7 +423,8 @@ func test_runtime() -> void:
 	check(app._campus_world().lighting.clock_minutes==1380,"read restores night lighting before the first frame")
 	var environments := school.find_children("*","WorldEnvironment",true,false)
 	check(environments.size()==1,"only one environment controls the persistent school")
-	var damaged := {"position": [68.55, -24.0, 124.58], "yaw": .7, "pitch": -.3}
+	var garage_junction := school.space.stair_bounds("stair_garage").get_center()
+	var damaged := {"position": [garage_junction.x, -24.0, garage_junction.y], "yaw": .7, "pitch": -.3}
 	app.travel("out", damaged, false)
 	app.save_game(true)
 	app.load_game()
@@ -457,12 +508,27 @@ func _portal_visuals(school: CampusResident) -> Array[bool]:
 
 func check_presentations(app: GameApp) -> void:
 	app.travel("lab1",CampusData.rules().default_spawn("lab1"),false)
+	var lab := app._campus_world()
 	var cut:=EndingCut.new()
 	app.add_child(cut)
-	cut.begin("portal",app._campus_world(),CampusData.layout("out"),app.player,app.ui)
-	cut.tick(4.0)
-	var shot:=EndingCut.portal_camera(.4,cut._device_at,cut._device.ring_y)
-	check(cut.cam.global_position.distance_to(cut._root.to_global(shot.from))<.001,"live portal camera follows the lab's translated frame")
+	cut.begin("portal",lab,CampusData.layout("out"),app.player,app.ui)
+	var bench := PortalDevice.bench_spot(lab.layout)
+	var ring := lab.to_global(Vector3(bench.x, cut._device.ring_y, bench.y))
+	check(cut._root.get_parent() == lab and cut.cam.is_current(), "the portal ending uses the real lab and its live camera")
+	cut.tick(3.0)
+	var open_eye := lab.to_global(Vector3(bench.x, 1.45, bench.y + 3.4))
+	check(cut.cam.global_position.distance_to(open_eye) < .001, "the open portal is framed from the front of the translated lab bench")
+	cut.tick(1.0)
+	check(lab.to_local(cut.cam.global_position).z > bench.y + 3.4
+		and (-cut.cam.global_basis.z).dot(cut.cam.global_position.direction_to(ring)) > .9999,
+		"the camera takes a half step back while looking at the real ring")
+	cut.tick(2.5)
+	check((-cut.cam.global_basis.z).dot(cut.cam.global_position.direction_to(ring)) < -.75, "the camera turns from the bench to look back at the live laboratory")
+	cut.tick(4.4)
+	var entry_eye := lab.to_global(Vector3(bench.x, cut._device.ring_y, bench.y + .05))
+	check(cut.cam.global_position.distance_to(entry_eye) < .001
+		and (-cut.cam.global_basis.z).dot(cut.cam.global_position.direction_to(ring)) > .9999,
+		"the final push returns to the physical ring in the lab")
 	cut.cancel()
 	cut.queue_free()
 	await _frames(2)
@@ -471,7 +537,7 @@ func check_presentations(app: GameApp) -> void:
 	app.add_child(cut)
 	cut.begin("beast",app._campus_world(),CampusData.layout("out"),app.player,app.ui)
 	cut.tick(4.5)
-	shot=BeastScene.frame(.5,CampusData.layout("teach1"),app.player.view_motion.shake_enabled)
+	var shot:=BeastScene.frame(.5,CampusData.layout("teach1"),app.player.view_motion.shake_enabled)
 	check(cut.cam.global_position.distance_to(cut._beast.to_global(shot.from))<.001,"live beast camera stays with the classroom")
 	cut.cancel()
 	cut.queue_free()
@@ -527,7 +593,7 @@ func test_nearby_visuals() -> void:
 	for world: CampusWorld in school.regions.values():
 		check(world.has_node("Collision"), "a cold Android room keeps its physical floor: " + world.scene_id)
 		if world.geometry_ready: models += 1
-	check(school.regions.size() == 40 and models <= 6 and school.regions.out.geometry_ready and school.regions.teach1.geometry_ready, "mobile entry loads the spawn, permanent models and at most two connected neighbours with all 40 collision regions")
+	check(school.regions.size() == school.space.frames.size() and models <= 6 and school.regions.out.geometry_ready and school.regions.teach1.geometry_ready, "mobile entry loads the spawn, permanent models and at most two connected neighbours with every shared collision region")
 	var lab: CampusWorld = school.regions.lab4
 	var body := lab.get_node("Collision")
 	var door: String = lab.door_keys()[0]
@@ -634,7 +700,8 @@ func test_cooperation() -> void:
 	sim.travel(sim.actor("b"),"portal_tunnel",CampusData.rules().default_spawn("portal_tunnel"))
 	check(first.get_world_3d()!=second.get_world_3d() and not sim.motion("a").players.has("b"),"special worlds stay physically and visually separate in cooperation")
 	var checkpoint := sim.capture()
-	checkpoint.actors.a.session.player.position = [68.55, -24.0, 124.58]
+	var garage_junction := sim.physics.space.stair_bounds("stair_garage").get_center()
+	checkpoint.actors.a.session.player.position = [garage_junction.x, -24.0, garage_junction.y]
 	sim.restore(checkpoint)
 	var reported: Array = sim.actor("a").pose.position
 	check(absf(first.global_position.y - .05) < .001 and first.position.is_equal_approx(Vector3(reported[0], reported[1], reported[2])), "cooperative restore moves the authority and replicated pose back onto the garage pavement")
@@ -643,7 +710,7 @@ func test_cooperation() -> void:
 	sim.restore(checkpoint)
 	var relocated: Array = sim.actor("a").pose.position
 	check(Vector3(relocated[0], relocated[1], relocated[2]).is_equal_approx(first.global_position)
-		and first.global_position.x < 135.0, "cooperative restore places an old outdoor pose on the courtyard side of the dining hall")
+		and first.global_position.x < old_position.x and first.global_position.y > 1.5, "cooperative restore places an old outdoor pose on the courtyard side of the dining hall")
 	avatars.queue_free()
 	sim.queue_free()
 	await _frames(2)

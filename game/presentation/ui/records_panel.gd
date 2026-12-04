@@ -56,6 +56,7 @@ func _init(store: RunRecords = null, rooms: Dictionary = {}) -> void:
 	box.add_theme_constant_override("separation", 8)
 	var header := HBoxContainer.new()
 	box.add_child(header)
+	GlassSurface.attach(header)
 	_head = Label.new()
 	_head.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_head.theme_type_variation = "HeadingLabel"
@@ -65,6 +66,7 @@ func _init(store: RunRecords = null, rooms: Dictionary = {}) -> void:
 	box.add_child(HSeparator.new())
 	_tabs = HFlowContainer.new()
 	box.add_child(_tabs)
+	GlassSurface.attach(_tabs)
 	_scroll = TouchScroll.new()
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_scroll.follow_focus = true
@@ -123,6 +125,7 @@ func reopen() -> void:
 
 func _btn(text: String, on: bool, call: Callable) -> Button:
 	var b := Button.new()
+	PaperSurface.paper_button(b)
 	b.custom_minimum_size.y = 44
 	b.text = text
 	b.toggle_mode = true

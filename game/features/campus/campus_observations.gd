@@ -35,17 +35,17 @@ const INDOORS := {
 	"link2": [3, 12, "e", "paper", "交接签", "教学楼和实验楼各自在交接签上描了半道裂纹。把两张纸的订孔合上，裂纹才接得起来。"],
 	"portal_tunnel": [1, 12, "w", "ruler", "隧道里程尺", "入口那间物理实验室在尺上只占零点。后面的格子没有房间名，试员用指甲一道道数过走回来的步子。"],
 }
-## Outdoor coordinates are in the printed campus map's units, identical to the gate signs.
+## Original record IDs persist. The first two entries are offsets in metres from the new plot edge.
 const OUTSIDE := {
-	"field": [289, 283, "w", "ruler", "跑道丈量桩", "体育老师把起跑线挪过半个鞋印。桩上钉着旧测绘照，照片里那条白线还是歪的。"],
-	"courts": [568, 380, "s", "paper", "球场借用夹", "篮球社和羽毛球队在同一张照片上圈了各自的场地。体育委员在照片背面抱怨，晒得睁不开眼的那天下午，全校都在拍照。"],
-	"shed": [569, 259, "w", "ruler", "车棚编号尺", "车棚横梁上留着一个废车位的编号。旁边的采集底片里，那辆早就被推走的自行车还锁在架上。"],
-	# Offsets from the relocated plots keep these markers by their paths.
-	"track": [8, -5, "n", "tape", "接力练习带", "田径队留的起跑口令，枪响前总有人小声问「哪一棒」。录音听得见那句话，名单上却没记说话的人。"],
-	"garden": [-5, 32, "e", "height", "花圃水位尺", "园丁在尺上写了去年积水的位置。旁边贴着取景当天的便条，「下雨另拍，晴天这张已经齐了」。"],
-	"north": [527, 116, "s", "drawing", "北门接人牌", "有人在接人牌上画了个扎辫子的小姑娘。下面是学生的字，「等家里人来就站在门里，别跑到车道上」。"],
-	"west": [224, 640, "e", "paper", "闸机维修联", "旧工单留着钳口的三个试咬印。维修员把毛边朝向一一描了下来，背面写着「验完还要看上联」。"],
-	"south": [376, 1376, "n", "paper", "南门集合册", "撤离名单封面印着南门。翻到内页，早、晚两次演练用了不同的带队签名，最后一栏都留给清点队尾的人。"],
+	"field": [-.7, 0, "w", "ruler", "跑道丈量桩", "体育老师把起跑线挪过半个鞋印。桩上钉着旧测绘照，照片里那条白线还是歪的。"],
+	"courts": [0, .7, "s", "paper", "球场借用夹", "篮球社和羽毛球队在同一张照片上圈了各自的场地。体育委员在照片背面抱怨，晒得睁不开眼的那天下午，全校都在拍照。"],
+	"shed": [-.7, 0, "w", "ruler", "车棚编号尺", "车棚横梁上留着一个废车位的编号。旁边的采集底片里，那辆早就被推走的自行车还锁在架上。"],
+	# The old track record now belongs to the north end of the merged track.
+	"track": [0, -.5, "n", "tape", "接力练习带", "田径队留的起跑口令，枪响前总有人小声问「哪一棒」。录音听得见那句话，名单上却没记说话的人。"],
+	"garden": [.5, 0, "e", "height", "花圃水位尺", "园丁在尺上写了去年积水的位置。旁边贴着取景当天的便条，「下雨另拍，晴天这张已经齐了」。"],
+	"north": [2.8, 2.6, "s", "drawing", "北门接人牌", "有人在接人牌上画了个扎辫子的小姑娘。下面是学生的字，「等家里人来就站在门里，别跑到车道上」。"],
+	"west": [3.2, 2.2, "e", "paper", "闸机维修联", "旧工单留着钳口的三个试咬印。维修员把毛边朝向一一描了下来，背面写着「验完还要看上联」。"],
+	"south": [2.8, -2.4, "w", "paper", "栖园门集合册", "撤离名单封面印着栖园门。翻到内页，早、晚两次演练用了不同的带队签名，最后一栏都留给清点队尾的人。"],
 }
 ## The index names a physical landing, starting at the lowest door in this shaft.
 const LANDINGS := {
@@ -68,13 +68,19 @@ static func sites(world: String, room: Variant, stairs: Array, outside: Dictiona
 	if world == "out":
 		for id: String in OUTSIDE:
 			var d: Array = OUTSIDE[id]
-			var at := Vector2(d[0], d[1])
-			if id in ["track", "garden"]:
-				for plot: Dictionary in outside["objects"]:
-					if plot.id == id:
-						at += Vector2(plot.x, plot.y)
-						break
-			result.append(_site("out." + id, d, CampusGeometry.to_scene(null, at * float(outside["SC"])), 0.0))
+			var at: Vector2
+			var offset := Vector2(d[0], d[1])
+			var gates := {"north": "n", "west": "w", "south": "s"}
+			if gates.has(id):
+				var gate: Dictionary = outside.get("gates", {}).get(gates[id], {})
+				if gate.is_empty():
+					continue
+				at = Vector2(gate["x"], gate["y"]) * float(outside["SC"]) * CampusGeometry.U2M + offset
+			else:
+				var anchors := {"field": ["field", Vector2(0, .72)], "track": ["field", Vector2(.48, 0)],
+					"courts": ["court2", Vector2(.72, 1)], "shed": ["shed", Vector2(0, .3)], "garden": ["garden", Vector2(1, .5)]}
+				at = CampusLandmarks.on_plot(outside, anchors[id][0], anchors[id][1], offset)
+			result.append(_site("out." + id, d, at, CampusGeometry.outdoor_height(outside, at)))
 	elif room != null and INDOORS.has(world):
 		var d: Array = INDOORS[world]
 		var face: Vector2 = CampusGeometry.NORMALS[d[2]]

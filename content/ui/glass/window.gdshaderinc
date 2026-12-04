@@ -4,6 +4,7 @@ uniform float corner_radius = 14.0;
 uniform int glass_variant = 0;
 uniform vec4 wiped_rects[8];
 uniform int wipe_count = 0;
+uniform vec4 selected_rect=vec4(0.0);
 uniform float fog_amount = 0.0;
 uniform float rain_amount = 0.0;
 uniform float clean = 0.0;
@@ -37,6 +38,7 @@ float pane_distance(vec2 p) {
 float paper_hash(vec2 p) { return fract(sin(dot(p,vec2(21.17,78.49)))*13467.251); }
 float text_mask(vec2 p) {
 	float mask=1.0;
+	if (selected_rect.z>0.0) { mask=smoothstep(0.0,3.0,rounded_pane(p-selected_rect.xy,selected_rect.zw,7.0)); }
 	for (int i=0;i<8;i++) {
 		if (i>=wipe_count) { break; }
 		vec4 r=wiped_rects[i];
@@ -60,10 +62,11 @@ vec4 window_color(vec2 uv, vec3 back, float bright, bool sampled, bool opaque, f
 	vec3 body=sampled ? mix(background,ink,fill) : ink;
 	float alpha=(sampled || opaque) ? 1.0 : fill;
 	if (opaque) { body=ink; }
-	float permitted=text_mask(p)*(1.0-clean);
-	float edge_fraction=clamp(-d/max(4.0,min(pane_size.x,pane_size.y)*0.5),0.0,1.0);
+	float permitted=(fog_amount>0.0 || rain_amount>0.0 || hand>0.0 || crack>0.0) ? text_mask(p)*(1.0-clean) : (1.0-clean);
+	// In a circle this band covers exactly the requested area; on an oblong pane it covers less.
+	float inward=min(pane_size.x,pane_size.y)*0.5*(1.0-sqrt(max(0.0,1.0-fog_amount)));
 	float wipe=sin((p.y+p.x*0.135)*0.14)*0.02;
-	float fog=(1.0-smoothstep(0.0,max(0.001,fog_amount),edge_fraction))*fog_amount;
+	float fog=(1.0-smoothstep(0.0,max(0.001,inward),-d))*fog_amount;
 	body+=vec3(0.19,0.21,0.20)*permitted*(fog+edge_band*0.035)*(1.0-float(opaque));
 	if (!opaque && rain_amount>0.0 && glass_variant==0) {
 		// 4 columns x 3 rows. Each cell holds at most one streak/drop.

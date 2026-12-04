@@ -25,10 +25,11 @@ func gather(world: String, at: Vector2) -> void:
 func garage_gate_walk() -> void:
 	var guest := sim.actor("c")
 	var lane := sim.campus()._garage_lane
-	sim.travel(guest, "out", {"position": [lane.end.x + 1.3, .05, lane.get_center().y], "yaw": PI * .5, "pitch": 0.0})
+	var mouth := Vector2(lane.get_center().x, lane.position.y)
+	sim.travel(guest, "out", {"position": [mouth.x, .05, mouth.y - 1.3], "yaw": PI, "pitch": 0.0})
 	var seq := 0
 	for from_world: String in ["out", "garage1"]:
-		var yaw := PI * .5 if from_world == "out" else -PI * .5
+		var yaw := PI if from_world == "out" else -PI * .5
 		for frame in 100:
 			if guest.location() != from_world: break
 			seq += 1
@@ -39,7 +40,7 @@ func garage_gate_walk() -> void:
 		if from_world == "out":
 			check(guest.location() == "garage1" and absf(p[0] - 28.5) < .2, "guest walks through the driveway gate to the basement arrival pose")
 		else:
-			check(guest.location() == "out" and p[0] > lane.end.x and absf(p[2] - lane.get_center().y) < .2, "guest returns to the outdoor driveway after walking out")
+			check(guest.location() == "out" and p[2] < mouth.y and absf(p[0] - mouth.x) < .2, "guest returns to the outdoor driveway after walking out")
 
 func car_entry() -> void:
 	var a := sim.actor("a")
@@ -79,8 +80,9 @@ func whitelist_entry() -> void:
 	check(tile(b, "admin3", "D"), "whitelist: real data terminal reachable")
 	command(b, "interact")
 	check(route.data_synced, "whitelist: teammate completes synchronization")
-	var gate: Dictionary = CampusData.campus()["gates"]["w"]
-	gather("out", Vector2(float(gate["x"]), float(gate["y"])) * 2)
+	var west := CampusLandmarks.point(CampusData.layout("out"), CampusData.campus(), "westgate") / CampusGeometry.U2M
+	check(route.gate_at(west) == "w", "whitelist: the walkable map approach reaches the west reader")
+	gather("out", west)
 	command(a, "interact")
 	for i in 3:
 		if a.choice.is_empty(): break
@@ -138,7 +140,8 @@ func cyber_entry() -> void:
 	# Long countdown uses the same authoritative shared scheduler as the running simulation.
 	for i in 1200: sim.gameplay.shared_tick(.5)
 	check(sim.gameplay.cyber_unlocked and not a.fate().over(), "cyber: elapsed countdown unlocks the north gate without a popup")
-	point(a, "out", CampusGeometry.gate_center(CampusData.campus(), "n"))
+	var north := CampusLandmarks.point(CampusData.layout("out"), CampusData.campus(), "northgate") / CampusGeometry.U2M
+	point(a, "out", north)
 	command(a, "interact")
 	check(a.fate().ended == "cyber" and sim.room.phase == "playing", "cyber: the north gate settles the person who uses it")
 
@@ -166,6 +169,7 @@ func dismissal_entry() -> void:
 		sim.gameplay.shared_tick(1)
 		if sim.room.phase == "ended": break
 	check(sim.room.phase == "ended" and sim.room.alive_ids().is_empty() and sim.room.ending == "dismissal", "dismissal: the actual crowd can lead each follower out")
+	check(a.point(CampusData.rooms()).distance_to(CampusGeometry.gate_center(CampusData.campus(), "n")) <= 45.0, "dismissal: followers settle within the north gate's actual exit radius")
 
 func international_entry() -> void:
 	var a := sim.actor("a")
@@ -174,7 +178,7 @@ func international_entry() -> void:
 	for person: CooperativeActor in sim.active_actors():
 		person.school().day = 2
 		person.school().tsec = 600
-	gather("out", Vector2(120, 222))
+	gather("out", visit.reception_point())
 	sim.gameplay.shared_tick(.1)
 	var lead: Vector2 = visit.members()[0]
 	point(a, "out", lead)
@@ -191,7 +195,8 @@ func international_entry() -> void:
 	command(a, "interact")
 	var tail: Vector2 = visit.members().back()
 	gather("out", tail + Vector2(4, 0))
-	point(sim.actor("b"), "out", Vector2(1600, 1300))
+	var south := CampusLandmarks.point(CampusData.layout("out"), CampusData.campus(), "southgate") / CampusGeometry.U2M
+	point(sim.actor("b"), "out", south)
 	sim.gameplay.shared_tick(ExchangeModule.GRACE + .1)
 	check(sim.gameplay._escort_lost.get("b", false), "international: distant member is marked as lagging")
 	tail = visit.members().back()
@@ -204,3 +209,4 @@ func international_entry() -> void:
 		sim.gameplay.shared_tick(.25)
 		if sim.room.phase == "ended": break
 	check(sim.room.phase == "ended" and sim.room.ending == "international", "international: each follower finishes the route at the escort destination")
+	check(visit.at(visit.route_length()).p.distance_to(CampusGeometry.gate_center(CampusData.campus(), "n")) * CampusGeometry.U2M < 2.0, "international: the escort finishes beside the relocated north gate")

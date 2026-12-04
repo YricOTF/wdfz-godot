@@ -50,8 +50,12 @@ var render_options: Dictionary = {}
 var visual_ground:=VisualGround.new()
 ## Authority worlds use exactly the same collision geometry, without loading any meshes.
 var collision_only := false
-## Archived death shots supply their own set and inherit the room's environment.
-var archive_backdrop := false
+## Real-site archive shots load a static campus. Impossible spaces only inherit its lighting.
+enum ArchiveView { NONE, SITE, LIGHT_ONLY }
+var archive_view := ArchiveView.NONE
+var archive_backdrop: bool:
+	get: return archive_view == ArchiveView.LIGHT_ONLY
+	set(value): archive_view = ArchiveView.LIGHT_ONLY if value else ArchiveView.NONE
 var resident := false
 var streamed_detail := false
 var space: CampusSpace
@@ -68,7 +72,11 @@ var _patrol_asset: PackedScene
 func _ready() -> void:
 	set_process(false)
 	layout = CampusData.layout(scene_id)
-	if archive_backdrop:
+	if scene_id == "out": visual_ground.outdoor_layout = layout
+	if archive_view != ArchiveView.NONE:
+		if archive_view == ArchiveView.SITE:
+			prepare_geometry()
+			set_fixed_props_visible(true)
 		_build_lighting()
 		return
 	if collision_only:
@@ -1415,11 +1423,16 @@ func _build_collision() -> void:
 		_build_stairwell(body, rules.stair_surfaces(scene_id))
 		return
 	var floors: Array[Rect2] = [extent if resident and is_room() else Rect2(extent.position - Vector2.ONE * 2, extent.size + Vector2.ONE * 4)]
-	if resident and scene_id == "out":
-		for opening in space.garage_openings():
+	if scene_id == "out":
+		var openings: Array[Rect2] = []
+		if resident: openings = space.garage_openings()
+		for obstacle: Dictionary in layout["boxes"]:
+			if obstacle.get("id") == "garage": openings.append(_rect_of(obstacle))
+		for opening in openings:
 			var remaining: Array[Rect2] = []
 			for rect in floors: remaining.append_array(CampusSpace.subtract_rect(rect, opening))
 			floors = remaining
+		if layout.has("terrace"): _add_terrace(body, extent)
 	for floor_rect: Rect2 in floors: _add_box(body, floor_rect, -0.12 if resident else -1.0, 0.0, "floor")
 	if is_room():
 		var cut := space.cabin_cut(scene_id) if resident else Rect2()
@@ -1483,6 +1496,9 @@ func _build_collision() -> void:
 			for wall: AABB in space.lift_walls():
 				_add_box(body,Rect2(wall.position.x,wall.position.z,wall.size.x,wall.size.z),wall.position.y,wall.end.y,"lift_shaft")
 		for b: Dictionary in layout["boxes"]:
+			if b.has("y0") and b.has("y1"):
+				_add_box(body, _rect_of(b), float(b.y0), float(b.y1), b.k)
+				continue
 			if b.get("id") == "garage":
 				_add_garage_driveway(body, _rect_of(b))
 				continue
@@ -1509,16 +1525,31 @@ func _build_collision() -> void:
 		_ring(body, inner, [])
 
 
-## garageRamp in the outdoor model has two low sidewalls, a covered tunnel
-## at the west end, and a waist-high barrier at the east entrance.
+## A continuous walking surface under the ten visible risers keeps both traversal directions smooth.
+func _add_terrace(body: StaticBody3D, extent: Rect2) -> void:
+	var terrace: Dictionary = layout.terrace
+	var height := float(terrace.height)
+	var edge := float(terrace.edge_z)
+	_add_box(body, Rect2(extent.position.x-2, edge, extent.size.x+4, extent.end.y-edge+2), -.12, height, "floor")
+	var step: Dictionary = terrace.stairs
+	_add_grade(body, Rect2(step.x0, step.z0, step.x1-step.x0, step.z1-step.z0), 0, height)
+
+
+func _add_grade(body: StaticBody3D, area: Rect2, north: float, south: float) -> void:
+	var points: Array = []
+	for x in [area.position.x, area.end.x]:
+		for y in [north, north-.18]: points.append(Vector3(x, y, area.position.y))
+		for y in [south, south-.18]: points.append(Vector3(x, y, area.end.y))
+	_convex(body, points)
+
+
 func _add_garage_driveway(body: StaticBody3D, lane: Rect2) -> void:
-	var curb := CampusGeometry.GARAGE_CURB
-	for z: float in [lane.position.y, lane.end.y - curb]:
-		_add_box(body, Rect2(lane.position.x, z, lane.size.x, curb), 0, .9, "wall")
-	_add_box(body, Rect2(lane.position, Vector2(curb, lane.size.y)), 0, 2.4, "wall")
-	_add_box(body, Rect2(lane.position + Vector2(.2, curb), Vector2(2.4, lane.size.y - 2 * curb)), 0, 2.6, "wall")
-	_add_box(body, Rect2(lane.position + Vector2(1.2, -.2), Vector2(3.6, lane.size.y + .4)), 2.68, 2.92, "wall")
-	_add_box(body, CampusGeometry.garage_barrier(lane), .80, .90, "garage_gate")
+	var curb := .24
+	for x: float in [lane.position.x, lane.end.x-curb]:
+		_add_box(body, Rect2(x, lane.position.y, curb, lane.size.y), -3.2, .96, "wall")
+	_add_box(body, Rect2(lane.position.x+curb, lane.end.y-.22, lane.size.x-2*curb, .22), -3.2, 0, "wall")
+	_add_grade(body, Rect2(lane.position.x+curb, lane.position.y, lane.size.x-2*curb, lane.size.y), 0, -3.2)
+	_add_box(body, CampusGeometry.garage_barrier(lane), .815, .905, "garage_gate")
 
 
 func ground_visible(eye: Vector3, at: Vector3) -> bool:

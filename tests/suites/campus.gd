@@ -3,7 +3,14 @@ extends "res://tests/support/test_suite.gd"
 
 func _test_campus_rules() -> void:
 	var rooms := CampusData.rooms()
-	check(rooms.size() == 42 and not CampusData.layout("out").is_empty(), "all 42 Web interiors and the outside are exported")
+	var registered := PackedStringArray()
+	for filename: String in ResourceLoader.list_directory("res://content/worlds/campus"):
+		if filename.ends_with(".tres") and filename != "out.tres": registered.append(filename.get_basename())
+	var passages: Array = CampusSpace.BRIDGES + CampusSpace.DORM_PASSAGES
+	check(registered.size() == rooms.size() and not rooms.is_empty()
+		and Array(registered).all(func(id: String) -> bool: return rooms.has(id))
+		and passages.all(func(id: String) -> bool: return rooms.has(id))
+		and not CampusData.layout("out").is_empty(), "every registered interior, connecting floor and the exterior have a layout")
 	var campus := CampusData.make_module()
 	campus.reset()
 	check(campus.start_world() == "teach1", "run starts in teach1 like the Web version")
@@ -62,7 +69,9 @@ func _test_campus_rules() -> void:
 	var expect := CampusGeometry.to_scene(t1, port["p"] - outward)
 	check(absf(p_in[0] - expect.x) < 0.001 and absf(p_in[2] - expect.y) < 0.001
 		and is_zero_approx(wrapf(entering.pose.yaw - walking_in.yaw, -PI, PI)), "threshold keeps the local position and facing after the campus rotation")
-	var garage := campus.interact_at("out", _campus_pose(null, Vector2(956, 326), PI * 0.5))
+	var lane := campus._garage_lane
+	var at_ramp := Vector2(lane.get_center().x, lane.position.y - .35) / CampusGeometry.U2M
+	var garage := campus.interact_at("out", _campus_pose(null, at_ramp, PI * .5))
 	check(garage.get("travel", {}).get("world") == "garage1", "E at the garage entrance enters garage1")
 	var entrance: Dictionary = t1["exit_world"]
 	var at_teach := campus.interact_at("out", _campus_pose(null, Vector2(entrance.x, entrance.y), Vector2(-facing.x, -facing.z).angle()))
@@ -99,7 +108,8 @@ func _test_campus_rules() -> void:
 	# The orange bridge meets the teach2 gallery on the same side as the classroom doors.
 	var t2: Dictionary = rooms["teach2"]
 	var link_cfg: Dictionary = CampusData.campus()["campus_link"]
-	var tp := CampusPortals.link_port(rooms, link_cfg["pairs"][3][0], 3)
+	var link := CampusPortals.link_ports(link_cfg, rooms, "teach2").filter(func(v: Dictionary) -> bool: return v.peer.room == "link2")
+	var tp: Dictionary = link[0].self
 	var bridge_out: Vector2 = tp["n"]
 	var bridged := campus.crossing("teach2", _campus_pose(t2, tp["p"] + bridge_out * .5, bridge_out.angle()))
 	check(bridged.get("world") == "link2", "walking out of teach2's north opening enters the bridge")
@@ -498,11 +508,15 @@ func _test_facility_rules() -> void:
 		and fac.rest_for(rooms["lab3"], "n") == "pc" and fac.rest_for(rooms["canteen1"], "k") == "eat", "the rest activities sit where they did")
 	fac.set_context(_fctx("canteen1", {"meal": false}))
 	check(fac.rest_for(rooms["canteen1"], "k") == "" and fac.hint(rooms["canteen1"], "k") == "打饭窗口", "outside meal times the canteen window wants a coin")
-	var field := Vector2.ZERO
-	for o: Dictionary in CampusData.layout("out")["objects"]:
-		if o["id"] == "field":
-			field = Vector2((float(o["x"]) + float(o["w"]) / 2.0) * 2.0, (float(o["y"]) + float(o["h"]) / 2.0) * 2.0)
-	check(fac.rest_out(field) == "run" and FacilitiesModule.rest_hint("run") == "沿跑道跑两圈（12 分钟）", "the field is for running two laps")
+	var outside := CampusData.layout("out")
+	var field := CampusLandmarks.plot_rect(outside, "field")
+	var court := CampusLandmarks.plot_rect(outside, "courtB")
+	var scale_factor := float(outside.get("SC", 2.0))
+	var runner := Vector2(field.position.x + 8.0, field.get_center().y) * scale_factor
+	var scorer := court.get_center() * scale_factor
+	check(fac.rest_out(runner) == "run" and FacilitiesModule.rest_hint("run") == "沿跑道跑两圈（12 分钟）", "running lanes offer the existing two-lap rest")
+	check(fac.rest_out(scorer) == "shoot", "a court inside the athletics field offers basketball")
+	check(AudioFx.surface("out", false, runner, outside.objects, scale_factor) == "track" and AudioFx.surface("out", false, scorer, outside.objects, scale_factor) == "court", "footsteps follow the lane and the court inside it")
 	fac.set_context(_fctx("teach1", {"rest_mul": 0.5, "clock": 800.0,"tsec":800.0}))
 	fac.rest("wash")
 	var ev := fac.take_events()

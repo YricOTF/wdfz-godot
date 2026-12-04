@@ -2,7 +2,7 @@ class_name MenuPreview
 extends TextureRect
 signal load_failed
 ## The campus behind the main menu: a 360° panorama of the real outdoor campus in the 18:00 evening fog,
-## from the courtyard between the teaching and lab buildings, panned slowly round (re-baked 2026-11-13).
+## from the courtyard between the teaching and lab buildings, panned slowly round (re-baked for the revised campus in December 2026).
 ##
 ## User request 2026-11-12: the orbit is a picture panned round, not a live render. The panorama is baked once
 ## from the real scene by tools/capture/capture_menu_panorama.gd (assets/ui/menu_panorama.jpg); at run time
@@ -14,7 +14,15 @@ const PANORAMA := "res://assets/ui/menu_panorama.jpg"
 const CLOCK := 1080.0                   # 18:00 in minutes: the time the panorama was baked at
 ## Where it was baked from (outdoor scene metres): the middle of the courtyard between the lab building
 ## (north) and the teaching building (south), a little above eye height.
-const EYE := Vector3(118.0, 2.2, 181.0)
+static func panorama_eye(outside: Dictionary) -> Vector3:
+	var lab := CampusLandmarks.plot_rect(outside, "lab")
+	var teach := CampusLandmarks.plot_rect(outside, "teach")
+	var west := maxf(lab.position.x, teach.position.x)
+	var east := minf(lab.end.x, teach.end.x)
+	var at := Vector2(lerpf(west, east, .24), (lab.end.y + teach.position.y) * .5)
+	at *= float(outside["SC"]) * CampusGeometry.U2M
+	return Vector3(at.x, CampusGeometry.outdoor_height(outside, at) + 2.2, at.y)
+
 const SHADER := """
 shader_type canvas_item;
 uniform float yaw = 0.0;      // the view's centre, as a fraction of the full circle

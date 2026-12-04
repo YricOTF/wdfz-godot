@@ -129,5 +129,5 @@ func test_touch_defaults_spaced() -> void:
 			var row := [r.manual, r.torch, r.hot1, r.hot2]
 			for i in range(1, 4):
 				ok = ok and is_equal_approx((row[i] as Rect2).position.y, (row[0] as Rect2).position.y) and (row[i] as Rect2).position.x > (row[i - 1] as Rect2).position.x
-			ok = ok and is_equal_approx((r.sprint as Rect2).position.x, (r.interact as Rect2).position.x) and (r.sprint as Rect2).position.y < (r.interact as Rect2).position.y
+			ok = ok and is_equal_approx((r.sprint as Rect2).get_center().x, (r.interact as Rect2).get_center().x) and (r.sprint as Rect2).position.y < (r.interact as Rect2).position.y
 	check(ok, "default tool buttons form one evenly ordered row and the action buttons one column on landscape screens")

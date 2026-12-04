@@ -18,6 +18,8 @@ uniform float san=1.0;
 uniform float gaze=0.0;
 uniform float red=0.0;
 uniform float hurt=0.0;
+uniform float atmos_light = 0.0;
+uniform float atmos_ripple = 0.0;
 uniform float night_vision=0.0;
 uniform bool lite=false;
 
@@ -47,6 +49,7 @@ void fragment(){
 		vec2 w=vec2(sin(p.y*6.0+t*.9)+.6*sin((p.x+p.y)*4.1-t*.7),sin(p.x*5.2-t*.8)+.6*sin((p.x-p.y)*3.7+t*1.1));
 		p+=w*.0125*warp*smoothstep(.03,.22,r)*fx;uv=p/asp+.5;
 	}
+	uv += dc * sin(e * 29.0 - atmos_ripple * 4.0) * .006 * atmos_ripple;
 	uv=clamp(uv,vec2(.001),vec2(.999));
 	float bpx=(mix(3.2*blur*blur,13.0*blur,smoothstep(.15,.85,e))+4.5*focus)*fx;
 	vec3 col=scene(uv);
@@ -78,6 +81,8 @@ void fragment(){
 	col=mix(col,col*vec3(1.12,.93,.66),gaze*.7);
 	col=mix(col,vec3(.022,.011,0),gaze*.85*smoothstep(.24,.86,vg*1.25));
 	col*=1.0-blink*fx;
+	col = mix(col, vec3(dot(col, vec3(.2126,.7152,.0722))), max(atmos_light, 0.0) * .45);
+	col *= 1.0 + max(atmos_light, 0.0) * .45 + min(atmos_light, 0.0) * (.14 + .35 * smoothstep(.2, .8, vg));
 	vec3 outc=srgb(col);float gn=hash(frag+floor(t*24.0)*17.31)-.5;
 	float glum=dot(outc,vec3(.299,.587,.114));float wob=clamp((.75-san)/.75,0.0,1.0);
 	outc+=vec3(.011)*(1.0-smoothstep(0.0,.3,glum))*fx;

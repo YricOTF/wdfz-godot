@@ -62,7 +62,7 @@ func _test_fake_people() -> void:
 
 func _test_call_budget() -> void:
 	var rooms := CampusData.rooms()
-	var radio := BroadcastModule.new(rooms, CampusData.patrol_nav())
+	var radio := BroadcastModule.new(rooms, CampusData.patrol_nav(), CampusData.campus())
 	radio.reset()
 	radio.set_seed(42)
 	var spot := _spot("teach1", [12, 18])
@@ -394,8 +394,8 @@ func _test_chalk_notes() -> void:
 func _test_day_banner() -> void:
 	var facade := DayBanner.facade(CampusData.layout("out"))
 	var at := facade * DayBanner.HANG_POSITION
-	check(at.is_equal_approx(Vector3((397.0 + 283.5 / 2.0) * 2.0 / 9.0, 5.55, 875.5 * 2.0 / 9.0 - 0.82)), "the banner hangs on the second floor above the north plaza")
-	check(facade.basis.z.is_equal_approx(Vector3.FORWARD), "the lettering and the dismissal shot face the green plaza")
+	check(at.is_equal_approx(Vector3(115.5, 5.55, 226.0 - .82)), "the second-floor banner hangs outside the teaching building's north wall")
+	check(facade.basis.z.is_equal_approx(Vector3.FORWARD), "the lettering and the dismissal shot face the northern approach")
 	check(DayBanner.facade({}) == Transform3D.IDENTITY, "no building, no facade")
 
 
@@ -454,12 +454,12 @@ func _test_portal_device() -> void:
 
 func _test_ending_cut() -> void:
 	check(EndingCut.has("face") and EndingCut.has("international") and EndingCut.has("dismissal") and EndingCut.has("portal") and EndingCut.has("cyber") and EndingCut.has("car"), "only the ported endings have a live scene")
-	check(EndingCut.needs_outdoor("face") and not EndingCut.needs_outdoor("international"), "the gate scene needs the outdoors, the stage scene does not")
-	check(EndingCut.intl_stage(3.9) == 0 and EndingCut.intl_stage(4.0) == 1 and EndingCut.intl_stage(9.0) == 2 and EndingCut.intl_stage(15.0) == 3 and EndingCut.intl_edge(4.0) == 1.0 and EndingCut.intl_edge(6.0) == 0.0 and is_equal_approx(EndingCut.intl_edge(19.6), 0.5), "the four stages and the fades between them")
+	check(EndingCut.needs_outdoor("face") and EndingCut.needs_outdoor("international"), "both gate endings use the real outdoor campus")
+	check(EndingCut.intl_stage(4.9) == 0 and EndingCut.intl_stage(5.0) == 1 and EndingCut.intl_stage(10.0) == 2 and EndingCut.intl_stage(15.0) == 3 and EndingCut.intl_edge(5.0) == 1.0 and EndingCut.intl_edge(6.0) == 0.0 and is_equal_approx(EndingCut.intl_edge(19.6), 0.5), "the four stages and the fades between them")
 	check(EndingCut.intl_caption(0, "multilingual").begins_with("「Alle da?」") and EndingCut.intl_caption(0, "exam").begins_with("队尾的人回头") and EndingCut.intl_caption(3, "exam").contains("武汉大学附属中学"), "the qualification branches lead to the same reception pass")
-	check(EndingCut.face_lamp(0.1) == Color("#d23a2e") and EndingCut.face_lamp(0.2) == Color("#e8e4d2"), "the gate's lamp is red, then white")
+	check(EndingCut.face_lamp(0.1) == Color("#d23a2e") and EndingCut.face_lamp(0.2) == Color("#61d693"), "the gate's lamp is red, then green")
 	check(EndingCut.face_fade(0.1) == 0.0 and EndingCut.face_fade(0.3) == 1.0 and is_equal_approx(EndingCut.face_fade(0.33), 0.5) and EndingCut.face_fade(0.6) == 0.0 and is_equal_approx(EndingCut.face_fade(0.95), 0.5), "black after the beep, clear outside, black at the end")
-	check(EndingCut.dis_stage(3.1) == 0 and EndingCut.dis_stage(7.8) == 2 and EndingCut.dis_stage(12.0) == 3 and EndingCut.dis_edge(3.2) == 1.0 and EndingCut.dis_edge(10.0) == 0.0 and EndingCut.dis_caption(12.5).contains("全体离校"), "the four stages of the dismissal, fades and captions")
+	check(EndingCut.dis_stage(3.1) == 0 and EndingCut.dis_stage(8.0) == 2 and EndingCut.dis_stage(12.0) == 3 and EndingCut.dis_edge(4.0) == 1.0 and EndingCut.dis_edge(10.0) == 0.0 and EndingCut.dis_caption(12.5).contains("北门外"), "the four stages of the dismissal, fades and captions")
 	check(EndingCut.dis_caption(14.0).contains("北门外") and EndingCut.dis_caption(17.0).contains("现实中的教学楼"), "dismissal watches the crowd from the real gate before looking up at the school")
 	check(EndingCut.portal_state(0.2)["charge"] < 1.0 and not EndingCut.portal_state(0.2)["open"] and EndingCut.portal_state(0.5)["open"] and EndingCut.portal_state(0.5)["enter"] == 0.0 and EndingCut.portal_state(1.0)["enter"] == 1.0, "the device charges, opens, then is entered")
 	var pc := EndingCut.portal_camera(0.55, Vector3.ZERO, 1.6)
@@ -470,7 +470,7 @@ func _test_ending_cut() -> void:
 	check(EndingCut.cy_archive_steps(7.0) == 0 and EndingCut.cy_archive_steps(7.4) == 1 and EndingCut.cy_archive_steps(10.3) == 9 and EndingCut.cy_fade(3.2) == 1.0 and EndingCut.cy_fade(5.0) == 0.0 and EndingCut.cy_fade(16.0) == 1.0, "the archive fills line by line, fades between stages")
 	check(EndingCut.car_lights(0.03) == 0.0 and EndingCut.car_lights(0.5) == 1.0 and not EndingCut.car_thing_visible(0.03) and not EndingCut.car_thing_visible(0.3) and EndingCut.car_fade(0.1) == 0.0 and EndingCut.car_fade(0.33) > 0.4 and EndingCut.car_fade(0.5) == 0.0 and is_equal_approx(EndingCut.car_fade(0.95), 0.5), "the garage lights flicker, something shows in the flicker only, black between garage and gate")
 	var g := EndingCut.gate_scene(CampusData.campus(), "w")
-	check(is_equal_approx(g.x, 200.0 * 2.0 / 9.0) and is_equal_approx(g.z, 624.0 * 2.0 / 9.0), "the gate is placed from the campus plan")
+	check(Vector2(g.x,g.z).is_equal_approx(CampusGeometry.to_scene(null,CampusGeometry.gate_center(CampusData.campus(),"w"))), "the gate is placed from the campus plan")
 
 
 func test_cinematic_cast() -> void:
@@ -501,7 +501,7 @@ func test_cinematic_cast() -> void:
 				cut.tick(5.0)
 				check(cut._walkers[0] is StudentAvatar and cut._walkers[0].animation.current_animation == "walk", "the ordinary pupils outside the gate use the animated student rig")
 			"false_normal":
-				check(cut._replacement.character == "xu" and cut._replacement.skeleton != null and not ClassmatesView._uniforms.is_empty(), "the assimilation classroom uses the selected player model and current ordinary classmates")
+				check(cut._replacement.character == "xu" and cut._replacement.skeleton != null and cut._replacement_arm.size() == 2 and cut._false_room.students.size() > 0, "the assimilation classroom uses the selected player model and current ordinary classmates")
 			"face":
 				cut.tick(6.0)
 				check(cut._figs[0] is OtherworldFigure and cut._figs[0].visible, "the whitelist gate reveals the current otherworld figures")
@@ -628,3 +628,114 @@ func _test_duty_roster_lifecycle() -> void:
 		"tier zero hides the rewritten boards and cancels pending work")
 	roster.queue_free()
 	await _frames(3)
+
+
+func test_ending_direction() -> void:
+	var stage := Node3D.new()
+	root.add_child(stage)
+	var world := CampusWorld.new()
+	world.archive_backdrop = true
+	stage.add_child(world)
+	var ui: GameUI = preload("res://game/presentation/ui/game_ui.tscn").instantiate()
+	stage.add_child(ui)
+	var player: PlayerController = preload("res://game/presentation/actors/player.tscn").instantiate()
+	stage.add_child(player)
+	_check_four_stage_endings(stage,world,player,ui)
+	for id: String in RealityWake.ROUTES:
+		var cut := EndingCut.new()
+		stage.add_child(cut)
+		cut.begin(id,world,CampusData.campus(),player,ui,Callable(),{"character":"xu"})
+		cut.tick(float(EndingCut.DEFS[id].dur)-1.38)
+		check(is_instance_valid(cut._wake) and cut._wake.visible and cut._wake._name == OpeningStory.student_name("xu"), "each true ending reaches its own selected student's classroom")
+		check(cut._wake.clock.rotation.z < 0 and cut._wake.students.size() > 0, "a working clock and normally posed classmates share the afternoon classroom")
+		cut.end(true)
+		check(not cut.on and player.camera.current and world.visible, "skipping the reality scene restores the player camera and original world")
+		cut.queue_free()
+		await _frames(1)
+	var dream := DreamWakeCut.new()
+	stage.add_child(dream)
+	dream.begin(player,ui,null,0,true,true)
+	check(paused and not player.enabled and dream.camera.current, "dream wake holds the world clock and input while its local camera is active")
+	dream.apply_frame(2.07)
+	var tremor := dream.hands[0].position.x
+	dream.apply_frame(2.16)
+	check(dream.hands[0].visible and not is_equal_approx(tremor,dream.hands[0].position.x), "the last dream leaves a visible tremor")
+	dream.finish()
+	check(not paused and player.camera.current and not dream.on, "dream skip returns control through the normal completion callback")
+	player.enabled = true
+	var save_pose := player.capture_pose()
+	var protection := SurvivalEffect.new()
+	ui.add_child(protection)
+	protection.begin("elixir",null,player.camera,true,null)
+	protection._process(.25)
+	check(not paused and player.enabled and player.capture_pose() == save_pose and protection.mouse_filter == Control.MOUSE_FILTER_IGNORE, "taking a protected hit leaves the clock, pose and inputs alone")
+	ui.show_death_card("最后一声铃响了。","名单上又少了一个名字。","错过了点名。",PackedStringArray(),PackedStringArray(),"","patrol",true)
+	var entry := {}
+	for row: Dictionary in CampusData.archive().deaths:
+		if row.id == "patrol": entry = row
+	if not entry.is_empty(): check(ui._death_text.text.contains(entry.d) and ui._death_title.text == entry.n, "the personal account and heading come from the earned entry")
+	check(ui._death_badge.visible and ui._death_review.text.contains("你可能错过的信号") and not ui._death_review.text.contains("提示　"), "the first death displays its omen and keeps repeat-only hints hidden")
+	ui.hide_death()
+	var card := RoutesModule.card("false_normal")
+	ui.show_ending(card.title,card.tag,card.lines,"",PackedStringArray(),"","false_normal")
+	check(ui._ending_text.visible_characters == 0 and not ui._ending_tag.text.contains("假"), "the false tag is withheld when the ending card opens")
+	var full_duration := ui._ending_text.text.length()*.035
+	ui._type_ending(full_duration+.1)
+	check(ui._ending_text.visible_characters == ui._ending_text.text.length() and not ui._ending_tag.text.contains("假"), "the final line appears before the false tag")
+	ui._type_ending(.5)
+	check(ui._ending_tag.text.contains("假"), "the false tag appears after a half-second")
+	ui.hide_ending()
+	var historical := ArchiveStage.new()
+	stage.add_child(historical)
+	historical.on = true
+	historical.ui = ui
+	historical._paper_file = {"n":"旧版片段","d":"两张纸在同一处留下缺口。"}
+	historical._done()
+	check(ui.ending_panel.visible and ui._ending_menu.text == "返回档案馆" and historical.on, "the migrated fragment reaches a read-only ending card")
+	ui._ending_menu.pressed.emit()
+	check(not historical.on and not ui.ending_panel.visible, "leaving the old card returns to the archive without starting a run")
+	var playback := ArchiveStage.new()
+	stage.add_child(playback)
+	var options := GameSettings.new(_test_path.get_base_dir().path_join("archive-comfort.json"))
+	options.set_value("reduce_flash",1)
+	options.set_value("shake",0)
+	var maps: Array[WorldDefinition] = [load("res://content/worlds/campus/teach1.tres")]
+	var error := playback.begin({"id":"end:false_normal","cut":"false_normal","stage":"teach1"},maps,ui,options,true,"xu")
+	check(error.is_empty() and playback.cut is EndingCut and (playback.cut as EndingCut)._reduced and not playback.player.view_motion.shake_enabled, "archive playback applies its no-flash and no-shake settings to the film and camera")
+	playback.cancel()
+	stage.queue_free()
+	await _frames(2)
+
+
+func _check_four_stage_endings(stage: Node3D, world: CampusWorld, player: PlayerController, ui: GameUI) -> void:
+	for id: String in ["knife","inception"]:
+		var cut := EndingCut.new()
+		stage.add_child(cut)
+		var completed: Array[bool] = []
+		cut.finished.connect(func(skipped: bool) -> void: completed.append(skipped))
+		cut.begin(id,world,CampusData.campus(),player,ui,Callable(),{"card_backdrop":true})
+		var seconds := 16 if id == "knife" else 20
+		for i in seconds*20-1: cut.tick(.05)
+		check(completed.is_empty() and cut.on and cut.cam.current and not world.visible, "the four-stage film keeps its local camera until its last frame: " + id)
+		var last_angle := 0.0
+		if id == "knife":
+			check(cut._events.has("class_bell") and is_equal_approx(cut._knife.clock.rotation.z,-TAU*14.0/60.0), "the class bell precedes the closing backwards second")
+		else:
+			last_angle = cut._inception.top_d.rotation.y
+		cut.tick(.051)
+		cut.tick(.05)
+		check(completed == [false] and not cut.on and player.camera.current and world.visible, "normal completion restores the world and camera exactly once: " + id)
+		if id == "inception":
+			var card := RoutesModule.card(id)
+			ui.show_ending(card.title,card.tag,card.lines,"",PackedStringArray(),"",id)
+			ui._start_card_top()
+			var desk := ui._card_top
+			var last := InceptionScene.frame(1)
+			check(desk.top_b == null and is_equal_approx(ui._card_cam.fov,player.camera.fov) and ui._card_cam.position.distance_to(last["from"]) < .00001
+				and absf(angle_difference(desk.top_d.rotation.y,last_angle)) < .00001,
+				"the result card holds the last shot and continues the actual top without building unused stages")
+			ui._type_ending(.25)
+			check(absf(angle_difference(desk.top_d.rotation.y,last_angle+float(last["spin_d"])*.25)) < .00001,
+				"the top continues at its last angular speed under the card")
+			ui.hide_ending()
+		cut.free()

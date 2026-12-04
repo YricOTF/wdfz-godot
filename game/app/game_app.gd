@@ -33,6 +33,8 @@ var _audio_period := ""
 var _bolt_next := 6.0
 var _drive_view: CarChaseView
 var playtest := Playtest.new()
+var atmosphere_view := AtmosPresentation.new()
+var _atmos_join_grace := 0.0
 var debug_panel: DebugPanel
 var debug_flow: DebugFlow
 var maze_flow: MazeFlow
@@ -108,6 +110,7 @@ func _ready() -> void:
 	ui.manual_requested.connect(_open_manual)
 	ui.torch_requested.connect(_touch_torch)
 	ui.hot_requested.connect(_touch_hot)
+	ui.glass.state.handprint_recorded.connect(_remember_window_marks)
 	ui.bag_closed.connect(_close_bag)
 	ui.debug_requested.connect(_toggle_debug)
 	ui.dlc_requested.connect(func() -> void:
@@ -143,6 +146,11 @@ func _ready() -> void:
 	ui.terminal_closed.connect(_terminal_closed)
 	ui.sound_toggled.connect(func(on: bool) -> void: audio.muted = not on)
 	ui.death_menu_requested.connect(return_to_menu)
+	ui.death_restart_requested.connect(func() -> void:
+		if session == null or lan.playing(): return
+		var difficulty := story().diff
+		return_to_menu()
+		_pick_talent(difficulty,false))
 	ui.load_requested.connect(_continue_with_loading)
 	ui.save_requested.connect(save_game)
 	ui.menu_requested.connect(return_to_menu)
@@ -385,6 +393,9 @@ var _lift_crowd_fx: LiftCrowdFx
 
 ## The prologue: the game waits (paused) until the pages are read or skipped.
 var _opening_cut: OpeningCut
+var _dream_wake: DreamWakeCut
+var _pause_after_dream_wake := false
+var _protection_cue: SurvivalEffect
 var _ending_cut: EndingCut
 
 
@@ -543,6 +554,7 @@ func import_legacy_save(text: String) -> String:
 	var why := candidate.validate(snapshot, router.known_ids())
 	if not why.is_empty():
 		return "旧存档无法恢复：" + why
+	snapshot = CampusMapMigration.single(snapshot)
 	why = router.switch_to(String(snapshot["world_id"]))
 	if not why.is_empty():
 		return why
@@ -806,6 +818,9 @@ func _unwire(old: GameSession) -> void:
 
 
 func _install_session(candidate: GameSession, pose: Dictionary) -> void:
+	atmosphere_view.clear(self)
+	_atmos_join_grace = 30.0 if player.network_driven else 0.0
+	if not playtest.recording: playtest.horror = HorrorStats.new()
 	_cancel_cinematics()
 	_fake_people_clear()
 	_close_mic()
@@ -815,6 +830,8 @@ func _install_session(candidate: GameSession, pose: Dictionary) -> void:
 		_unwire(session)
 		session.stop()
 	session = candidate
+	var mark_file:=_window_mark_file()
+	ui.glass.state.restore_limiter(_read_side(mark_file) if not mark_file.is_empty() else null)
 	_map_route = ""
 	_stream_tick = 0.0
 	_load_profile(achievements())
@@ -882,6 +899,7 @@ func _dead() -> bool:
 
 
 func save_game(quiet: bool = false) -> void:
+	if _death_phase == "dream_wake": return
 	if is_instance_valid(lan) and lan.playing():
 		lan.network.save()
 		return
@@ -893,9 +911,19 @@ func save_game(quiet: bool = false) -> void:
 		error = saves.write(snapshot)
 		if error.is_empty():
 			_persist_replay_checkpoint()
+			_remember_window_marks()
 	if not quiet or not error.is_empty():
 		ui.show_notice("已保存测试进度。" if error.is_empty() else error)
 	ui.set_save_available(saves.exists())
+
+
+func _window_mark_file() -> String:
+	var score:=runscore()
+	return "" if score==null or score.run.is_empty() else "ui-window-"+score.run.sha256_text().left(20)+".json"
+
+func _remember_window_marks() -> void:
+	var file:=_window_mark_file()
+	if not file.is_empty(): _write_side(file,ui.glass.state.limiter_record())
 
 
 func load_game() -> void:
@@ -918,6 +946,7 @@ func _load_save_result(result: Dictionary, with_loading: bool = false) -> void:
 	if not error.is_empty():
 		ui.show_notice(error)
 		return
+	data = CampusMapMigration.single(data)
 	if with_loading:
 		_load_then(data["world_id"], _restore_save.bind(candidate, data), data["player"], false, EntranceExam.pending_in(data))
 	else:
@@ -961,7 +990,7 @@ func _restore_loaded_world() -> void:
 	if atmos() != null and phone() != null:
 		atmos().set_seed(phone().run_seed)
 	if runscore() != null:
-		_runlog.restore(runscore().run, _read_side("runlog_cur.json"))
+		_runlog.restore(runscore().run, CampusMapMigration.replay(_read_side("runlog_cur.json")))
 	if dread() != null:
 		dread().set_context(_dread_context())
 		dread().enter(session.world_id, true)
@@ -973,7 +1002,7 @@ func _restore_loaded_world() -> void:
 
 
 func pause_game() -> void:
-	if ui.loading() or exam_flow.active(): return
+	if _death_phase == "dream_wake" or ui.loading() or exam_flow.active(): return
 	if playtest.recording and session != null and not get_tree().paused:
 		playtest.horror.pause()
 	if is_instance_valid(lan) and lan.playing():
@@ -1014,6 +1043,7 @@ func investigation_brief() -> String:
 
 
 func resume_game() -> void:
+	if _death_phase == "dream_wake": return
 	if is_instance_valid(lan) and lan.playing():
 		lan.resume()
 		return
@@ -1026,7 +1056,21 @@ func resume_game() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if ui.touch_enabled() else Input.MOUSE_MODE_CAPTURED
 
 
+func _cancel_dream_wake() -> void:
+	if is_instance_valid(_dream_wake):
+		_dream_wake.cancel()
+		_dream_wake.queue_free()
+		_dream_wake = null
+	if _death_phase == "dream_wake": _death_phase = ""
+	_pause_after_dream_wake = false
+
+
 func _cancel_cinematics() -> void:
+	_stop_death_cg()
+	_cancel_dream_wake()
+	if is_instance_valid(_protection_cue):
+		_protection_cue.queue_free()
+		_protection_cue = null
 	exam_flow.cancel()
 	_clear_plane()
 	if is_instance_valid(archive_flow): archive_flow.stop()
@@ -1050,6 +1094,7 @@ func _cancel_cinematics() -> void:
 
 
 func return_to_menu() -> void:
+	atmosphere_view.clear(self)
 	cancel_loading()
 	if is_instance_valid(lan) and lan.active(): lan.stop()
 	_cancel_cinematics()
@@ -1605,7 +1650,7 @@ func _apply_result(result: Dictionary) -> void:
 			ui.show_notice(sat["notice"])
 		return
 	if result.has("san") and school() != null:
-		school().san = maxf(0.0, school().san + float(result["san"]))
+		school().change_san(float(result["san"]), 0.0)
 	if result.has("maze_enter"):
 		maze_flow.begin_entry()
 		return
@@ -1638,6 +1683,7 @@ func _school_step(delta: float, rules: CampusModule, advance_calendar: bool = tr
 	var kid_line := wuda_kid().tick(delta)
 	if kid_line!="": ui.show_notice(kid_line)
 	if driving():
+		if patrol() != null: patrol().suspend_nightmare()
 		_drive_step(delta)
 		return
 	if day_rules.seated and player.wants_move():
@@ -1835,7 +1881,7 @@ func _can_stand_point(w: Vector2) -> bool:
 		return true
 	var s := CampusGeometry.to_scene(null, w)
 	var query := PhysicsPointQueryParameters3D.new()
-	query.position = Vector3(s.x, 1.0, s.y)
+	query.position = Vector3(s.x, CampusGeometry.outdoor_height(CampusData.layout("out"), s) + 1.0, s.y)
 	query.collision_mask = 1
 	return world.get_world_3d().direct_space_state.intersect_point(query, 1).is_empty()
 
@@ -2176,7 +2222,7 @@ func _handle_deaths() -> void:
 
 func kill(msg: String, fx: String, source: String) -> void:
 	var fate := story()
-	if fate == null or fate.over():
+	if _death_phase == "dream_wake" or fate == null or fate.over():
 		return
 	if source == "assimilation" and school().tt >= 100.0:
 		_reach_ending("false_normal")
@@ -2189,6 +2235,7 @@ func kill(msg: String, fx: String, source: String) -> void:
 	var immune := not elixir and not fate.dead and talent() != null and talent().prevent_death()
 	var result := fate.kill(msg, fx, source, {"day": school().day if school() != null else 1, "has_elixir": elixir, "immune": immune})
 	if result.has("protected"):
+		_show_protection(String(result.protected),source)
 		if result["protected"] == "elixir":
 			bag.remove("elixir")
 		fact({"kind": "protect", "by": String(result["protected"])})
@@ -2208,6 +2255,7 @@ func kill(msg: String, fx: String, source: String) -> void:
 		return
 	if not result.get("dead", false):
 		return
+	ui.crack_glass()
 	_clear_talent_view()
 	archive_flow.record(source, fx)
 	if playtest.recording:
@@ -2289,7 +2337,7 @@ var _death_cg: DeathCG
 func _start_death_cg(fx: String, variant: String = "full") -> void:
 	_stop_death_cg()
 	var world := _campus_world()
-	if world == null or not DeathCG.has(fx) or DisplayServer.get_name() == "headless":
+	if not DeathCG.has(fx) or DisplayServer.get_name() == "headless":
 		return
 	_death_cg = DeathCG.new()
 	_death_cg.name = "DeathCG"
@@ -2323,13 +2371,53 @@ func _death_step(delta: float) -> void:
 		_finish_death()
 
 
+func _show_protection(kind: String, source: String) -> void:
+	if DisplayServer.get_name() == "headless": return
+	if is_instance_valid(_protection_cue): _protection_cue.queue_free()
+	_protection_cue = SurvivalEffect.new()
+	ui.get_node("Root").add_child(_protection_cue)
+	var world := _campus_world()
+	var face := SurvivalEffect.visible_face(world,source,player.camera)
+	_protection_cue.begin(kind,face,player.camera,settings.get_int("reduce_flash") == 1,audio)
+
+
+func _present_dream_wake(left: int, notice := "") -> void:
+	if _death_phase == "dream_wake" or session == null or _dead(): return
+	if lan.playing() and lan.network.room.phase != "playing": return
+	_death_phase = "dream_wake"
+	var run := session
+	var previous_mouse := Input.mouse_mode
+	var resume_waking := func() -> void:
+		if session != run or _death_phase != "dream_wake": return
+		_death_phase = ""
+		_dream_wake = null
+		if _pause_after_dream_wake:
+			_pause_after_dream_wake = false
+			pause_game()
+		elif lan.playing():
+			lan._sync_input()
+		else:
+			resume_game()
+			Input.mouse_mode = previous_mouse
+		ui.show_notice(notice if not notice.is_empty() else "……我猛地抬起头，后背全是汗。我还坐在自己的位子上。\n刚才那些——是梦吗？可我记得每一条走廊。\n" +
+			("预知梦 · 还能再醒 %d 次" % left if left > 0 else "预知梦 · 下一次，不会再醒了"))
+	if DisplayServer.get_name() == "headless":
+		resume_waking.call()
+		return
+	_dream_wake = DreamWakeCut.new()
+	add_child(_dream_wake)
+	_dream_wake.finished.connect(resume_waking,CONNECT_ONE_SHOT)
+	_dream_wake.finished.connect(_dream_wake.queue_free,CONNECT_ONE_SHOT)
+	_dream_wake.begin(player,ui,audio,left,not lan.playing(),settings.get_int("reduce_flash") == 1)
+
+
 func _finish_death() -> void:
+	if _death_phase != "fade": return
 	_stop_death_cg()
 	var fate := story()
 	if fate.wake_pending:
 		var left := fate.finish_wake()
 		fact({"kind": "wake"})
-		audio.play("foley.wake")
 		if phone() != null:
 			phone().dream()
 		ui.hide_terminal()
@@ -2350,14 +2438,13 @@ func _finish_death() -> void:
 		var seated := school().start_seated("teach1")
 		travel("teach1", seated, false)
 		player.seated = true
-		player.enabled = true
+		player.enabled = false
 		ui.hide_death()
-		ui.show_notice("……我猛地抬起头，后背全是汗。我还坐在自己的位子上。\n刚才那些——是梦吗？可我记得每一条走廊。\n" +
-			("预知梦 · 还能再醒 %d 次" % left if left > 0 else "预知梦 · 下一次，不会再醒了"))
+		_present_dream_wake(left)
 		return
 	_death_phase = "card"
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	ui.show_death_card(fate.death_msg, fate.epitaph(), fate.cause(), StoryModule.hints(_read_death_log()), achievements().run_new_labels() if achievements() != null else PackedStringArray(), _death_score_line(), fate.death_source)
+	ui.show_death_card(fate.death_msg, fate.epitaph(), fate.cause(), StoryModule.hints(_read_death_log()), achievements().run_new_labels() if achievements() != null else PackedStringArray(), _death_score_line(), fate.death_source, int(_read_death_log().get("sources",{}).get(fate.death_source,0)) == 1)
 
 
 ## Player state the patroller reads (old S / HIDE / Inspection state).
@@ -2381,6 +2468,72 @@ func _patrol_context(room: Variant, pose: Dictionary) -> Dictionary:
 		"has_seal": bag != null and bag.has("seal"), "active_seconds": day_rules.active_seconds if day_rules != null else 0.0, "car_chase": false}
 
 
+## The phone camera photographs the actual viewport, so it shares this camera and its occluders.
+## The separate road and rear-view stage suspend the solo school simulation while driving.
+func _patrol_unobserved(point: Dictionary, landing: bool = false, listening: bool = false) -> bool:
+	var cam := get_viewport().get_camera_3d()
+	if cam == null or cam != player.camera: return false
+	var source := String(point["scene"])
+	var frame := Transform3D.IDENTITY
+	if router.same_space(source, session.world_id):
+		frame = router.resident.global_transform * router.resident.space.frame(source)
+	elif source == session.world_id and _campus_world() != null:
+		frame = _campus_world().global_transform
+	else:
+		# Detached regions cannot certify the presence of physical walls in this viewport.
+		return false
+	var feet := PatrolObservation.point_in_space(point, frame)
+	if landing and not PatrolObservation.can_stand(feet, cam.get_world_3d()): return false
+	var eye := PatrolObservation.view(cam.global_transform, PatrolObservation.half_angles(cam), patrol().nightmare.horizontal_margin)
+	var blocked := PatrolObservation.blocked_by_structure.bind(cam.get_world_3d())
+	return PatrolObservation.visually_hidden(feet, eye, blocked) if listening else PatrolObservation.hidden(feet, [eye], blocked)
+
+
+func _nightmare_context(context: Dictionary) -> Dictionary:
+	context["diff"] = story().diff
+	if story().diff != "hard": return context
+	context["run_seed"] = phone().run_seed
+	context["unobserved"] = _patrol_unobserved
+	context["safe_landing"] = _patrol_unobserved.bind(true)
+	context["nightmare_paused"] = ui.choice_open() or ui.loading() or opening_busy() or knife_flow.captured() or _paper_owns_input() \
+		or body().fall != null or _death_phase != "" or get_viewport().get_camera_3d() != player.camera
+	var local_velocity: Vector3 = player.get_parent_node_3d().global_transform.basis.inverse() * player.velocity
+	context["move_heading"] = Vector2(local_velocity.x, local_velocity.z)
+	return context
+
+
+func _play_patrol_cue(e: Dictionary) -> void:
+	var p: Dictionary = e["point"]
+	var source := String(p["scene"])
+	if source != session.world_id and not router.same_space(source, session.world_id): return
+	var frame := Transform3D.IDENTITY
+	if source != session.world_id:
+		var space := router.resident.space
+		frame = space.frame(session.world_id).affine_inverse() * space.frame(source)
+	var pos := PatrolObservation.point_in_space(p, frame) + Vector3.UP
+	var cue := String(e["cue"])
+	var reaching := player.scene_camera_transform().origin.distance_to(pos) <= (80.0 if cue == "teleport" else 30.0)
+	if reaching: _patrol_cue_sound(cue, {"pos": pos})
+
+
+func _patrol_cue_sound(cue: String, options: Dictionary, gain: float = 1.0) -> void:
+	var ids := {"haste": "dread.chair", "memory": "foley.door", "intercept": "dread.door", "breath": "threat.breath", "teleport": "foley.door"}
+	if not ids.has(cue): return
+	options["k"] = gain * (0.28 if cue == "breath" else 0.48)
+	options["lp"] = 0.6
+	audio.play(String(ids[cue]), options)
+	if cue == "memory":
+		var drawer := options.duplicate()
+		drawer["k"] = gain * 0.27
+		drawer["at"] = 0.25
+		audio.play("dread.desk", drawer)
+	if cue == "teleport" and settings.get_int("sub") > 0:
+		if ui.has_method("show_sound_caption"):
+			ui.call("show_sound_caption", "［远处的门关上了］")
+		else:
+			ui.show_notice("［远处的门关上了］")
+
+
 func _report_sanity() -> void:
 	var watcher := patrol()
 	if watcher == null or story().over(): return
@@ -2402,11 +2555,13 @@ func _patrol_step(delta: float, watcher: PatrolModule, day_rules: SchoolModule, 
 			fact(e)
 		elif e["kind"] == "rollcall_sound":
 			audio.play(e["cue"], {"k": .65})
-	watcher.set_context(_patrol_context(room, pose))
+	watcher.set_context(_nightmare_context(_patrol_context(room, pose)))
 	watcher.use_sense(watcher.sprint_report())
 	watcher.tick(delta)
 	for e: Dictionary in watcher.take_events():
 		match e["kind"]:
+			"patrol_cue":
+				_play_patrol_cue(e)
 			"violation":
 				day_rules.add_violation(float(e["amount"]))
 			"remove_item":
@@ -2454,19 +2609,32 @@ func _progress_step(watcher: PatrolModule, day_rules: SchoolModule, weird: Anoma
 
 ## The patroller heard before it is seen, in three tiers (patrol_precursor.gd, 2026-11-14 horror plan item 2).
 var patrol_precursor := PatrolPrecursor.new()
+var _precursor_blinks := 0
+var _await_blink_sound := false
 
 
 func _patrol_precursor_step(delta: float, watcher: PatrolModule) -> void:
 	var d := dread()
 	if watcher == null or d == null or story().dead or get_tree().paused:
 		patrol_precursor.step(delta, INF, false)
+		ui.glass.state.patrol(0,false)
 		return
+	var blinks := int(watcher.pat["nightmare"]["blinks"])
+	if blinks != _precursor_blinks:
+		patrol_precursor.step(0.0, INF, false)
+		_await_blink_sound = blinks > _precursor_blinks
+		_precursor_blinks = blinks
 	var metric := watcher.approach()
 	var heard: bool = not metric.is_empty() and watcher.pat["state"] == "walk" and not watcher.figure_visible()
+	if _await_blink_sound and not metric.is_empty() and not heard and watcher.pat["state"] == "walk":
+		heard = _patrol_unobserved(watcher.position(), false, true)
+		if not heard: _await_blink_sound = false
 	var metres := float(metric["distance"]) * CampusGeometry.U2M if not metric.is_empty() else INF
 	var cue := patrol_precursor.step(delta, metres, heard)
-	if cue.is_empty():
+	ui.glass.state.patrol(patrol_precursor.tier,watcher.local_threat() and bool(watcher.pat.get("locked",false)))
+	if cue.is_empty() or (cue["id"] == "dread.steps" and watcher.nightmare_ability() == "quiet" and metres > PatrolPrecursor.FAR_M * 0.5):
 		return
+	_await_blink_sound = false
 	d.set_context(_dread_context())
 	var dir: Variant = metric.get("direction")
 	var w := Vector2(float(dir["x"]), float(dir["y"])) if dir is Dictionary else Vector2(float(d._c.get("x", 0.0)), float(d._c.get("y", 0.0)))
@@ -2480,6 +2648,7 @@ func _audio_step(delta: float, watcher: PatrolModule, day_rules: SchoolModule, r
 		return
 	var weird := anomaly()
 	var an_id := weird.active_id() if weird != null else ""
+	ui.glass.state.weather(session.world_id=="out" and an_id in ["rain","raindots"],weird!=null and weird.under_roof(),day_rules.day)
 	var near := 0.0
 	var patrol_pos: Variant = null
 	if watcher != null and watcher.figure_visible():
@@ -2497,6 +2666,7 @@ func _audio_step(delta: float, watcher: PatrolModule, day_rules: SchoolModule, r
 	var night := 0.0
 	if cw != null and cw.lighting != null:
 		night = 1.0 - float(cw.lighting.sun_at(day_rules.tsec / 60.0)["day"])
+	ui.glass.environment_light(1.0-night,scene=="out")
 	var behind := false
 	if patrol_pos is Vector3:
 		var to_p: Vector3 = (patrol_pos as Vector3) - player.scene_camera_transform().origin
@@ -2509,7 +2679,7 @@ func _audio_step(delta: float, watcher: PatrolModule, day_rules: SchoolModule, r
 		"san": day_rules.san, "viol": day_rules.viol, "anomaly": an_id, "shelter": weird != null and weird.under_roof(), "brolly": items() != null and items().brolly_up, "moving": player.moving, "running": player.sprinting,
 		"hiding": player.hiding, "body": maxf(0.0, _sense_body), "bpm": float(_sense_view.get("bpm", 0.0)),
 		"chase": watcher != null and bool(watcher.pat["locked"]), "threat": watcher != null and watcher.local_threat(),
-		"patrol_pos": patrol_pos, "patrol_behind": behind, "big": big, "blackout": weird != null and weird.blackout_now(),
+		"patrol_pos": patrol_pos, "patrol_behind": behind, "patrol_ability": watcher.nightmare_ability() if watcher != null else "", "big": big, "blackout": weird != null and weird.blackout_now(),
 		"moth_near": cw.anomaly_fx.moth_nearness() if cw != null and cw.anomaly_fx != null and an_id == "moth" else 0.0,
 		"echo": dread() != null and dread().echo})
 	_patrol_precursor_step(delta, watcher)
@@ -2594,7 +2764,7 @@ func _facility_context_base() -> Dictionary:
 				bag.remove(id),
 		"anomaly": weird.pendulum_info() if weird != null else {},
 		"busy": (weird != null and weird.is_active()) or day_rules.inspection_pending() or (patrol() != null and patrol().local_chase()),
-		"gate_n_map": CampusData.campus().get("gates", {}).get("n", {"x": 514, "y": 95}), "bound_x1": float(CampusData.campus().get("bound_map", {}).get("x1", 830)),
+		"gate_n_map": CampusData.campus()["gates"]["n"], "bound_x1": float(CampusData.campus()["bound_map"]["x1"]),
 		"closed": DayModule.CLOSED if days() != null and days().today(day_rules.day, day_rules.tsec) == "occupied" else [], "drain_mul": _drain_mul()}
 
 
@@ -2828,10 +2998,54 @@ func _dread_step(delta: float) -> void:
 	var d := dread()
 	if d == null:
 		return
-	d.set_context(_dread_context())
+	var ctx := _dread_context()
+	d.set_context(ctx)
 	d.tick(delta)
 	_apply_dread_events()
+	ctx["surface"] = _atmos_surface()
+	ctx["blocked"] = _atmos_blocked()
+	ctx["safe"] = _atmos_safe()
+	ctx["diff"] = story().diff
+	var watcher := patrol()
+	ctx["watcher_at"] = func() -> Variant: return AtmosDirector.watcher_position(watcher, session.world_id, router.resident.space if is_instance_valid(router.resident) else null)
+	atmosphere_view.show_event(self, d.director.tick(delta, d, ctx))
 	_read_wall_notice()
+
+
+func _atmos_surface() -> int:
+	if _atmos_join_grace > 0.0: return AtmosDirector.BLOCKED
+	if ui._mode != "play" or ui.loading() or ui.choice_open() or ui.terminal_open() or snake_open(): return AtmosDirector.BLOCKED
+	if is_instance_valid(ui.map_panel) and ui.map_panel.visible:
+		return AtmosDirector.MAP if ui.map_view.player_pixel().is_finite() else AtmosDirector.BLOCKED
+	if phone_open(): return AtmosDirector.PHONE
+	if not player.enabled or ui.notes_open() or ui.bag_open(): return AtmosDirector.BLOCKED
+	return AtmosDirector.WORLD
+
+
+func _atmos_blocked() -> bool:
+	if session == null or not session.running or story().over() or opening_busy() or get_tree().paused: return true
+	if session.world_id in CampusSpace.SEPARATE or session.world_id in ElevatorModule.RIDE_ROOMS: return true
+	if is_instance_valid(_ending_cut) and _ending_cut.on: return true
+	# Optional survival presentations also take priority over a personal cue.
+	var waking: Variant = get("_dream_wake")
+	if (is_instance_valid(waking) and waking.on) or is_instance_valid(get("_protection_cue")): return true
+	if not _death_phase.is_empty() or knife_flow.captured() or _paper_owns_input() or driving() or player.hiding: return true
+	if lan.playing() and (lan.spectating() or lan._paused or lan._lost or lan.network.room.phase != "playing" or bool(lan.current.get("vehicle", false))): return true
+	return bool(patrol().pat.locked) or anomaly().is_active() or school().inspection_active() or days().waiting != null or fake_normal().active()
+
+
+func _atmos_safe() -> bool:
+	# The starting desk and dormitory are the places to rest and resume an investigation.
+	var room: Variant = campus().room(session.world_id)
+	return school().in_dorm(session.world_id) or school().at_my_seat(session.world_id, CampusGeometry.to_world(room, player.position.x, player.position.z))
+
+
+func _atmos_permits(cue: Dictionary) -> bool:
+	if _atmos_blocked() or (cue.id in AtmosDirector.STRONG and _atmos_safe()): return false
+	var surface := _atmos_surface()
+	if cue.id == "F4": return surface == AtmosDirector.PHONE and AtmosDirector.clock_safe(school().tsec)
+	if cue.id == "F5": return surface == AtmosDirector.MAP
+	return surface == AtmosDirector.WORLD
 
 
 ## A wall point from the dread module (a wall or door tile centre, world units) as the face towards the
@@ -3675,12 +3889,19 @@ func _phone_copy() -> String:
 	return copy
 
 
+func _phone_clock() -> void:
+	if not phone_open() or phone() == null: return
+	var d: Dictionary = phone().device
+	_phone_panel.status.text = "%s · 电量 %d%% · %s%s" % [SchoolClock.fmt_clock(atmosphere_view.clock_minutes(school().tsec)), floori(float(d["battery"])), "学校网络已连接" if d["network"] else "尚未联网", " · 耗电 ×2" if talent() != null and talent().has("tech") else ""]
+
+
 func _phone_paint() -> void:
 	var net := phone()
 	if net == null or not phone_open():
 		return
 	var d: Dictionary = net.device
-	_phone_panel.status.text = "电量 %d%% · %s%s" % [floori(float(d["battery"])), "学校网络已连接" if d["network"] else "尚未联网", " · 耗电 ×2" if talent() != null and talent().has("tech") else ""]
+	_phone_panel.battery(float(d["battery"]))
+	_phone_clock()
 	_phone_panel.copy.text = _phone_copy() if net.page != "plane" else ""
 	var action := ""
 	var label := ""
@@ -4859,20 +5080,9 @@ func _apply_body_events() -> void:
 func _land_outside(room_id: String, side: int) -> void:
 	var r: Variant = campus().room(room_id)
 	var host := String(r.get("host", "")) if r != null else ""
-	var target := Vector2(1000, 1000)
-	for o: Dictionary in CampusData.layout("out")["objects"]:
-		if o["id"] == host:
-			var cx := (float(o["x"]) + float(o["w"]) / 2.0) * 2.0
-			var cy := (float(o["y"]) + float(o["h"]) / 2.0) * 2.0
-			var off := (float(o["w"]) / 2.0 + 5.0) * 2.0 * float(side if side != 0 else 1)
-			target = Vector2(cx + off, cy)
-			for k in 12:
-				var tp := Vector2(cx + off + float(k % 3 - 1) * 6.0, cy + (floor(k / 3.0) - 1.5) * 10.0)
-				if _can_stand(tp, null, 0.0):
-					target = tp
-					break
-	var s := CampusGeometry.to_scene(null, target)
-	travel("out", {"position": [s.x, 0.05, s.y], "yaw": player.capture_pose()["yaw"], "pitch": 0.0}, false)
+	var landing := CampusLandmarks.bridge_landing(CampusData.layout("out"), CampusData.patrol_nav(), host, side)
+	if landing.is_finite():
+		travel("out", {"position": [landing.x, landing.y, landing.z], "yaw": player.capture_pose()["yaw"], "pitch": 0.0}, false)
 
 
 # ---- the fake-normal day and the escape ideas ----
@@ -4947,7 +5157,7 @@ func _route_hint(route: String) -> void:
 				_apply_route_events(r)
 	elif route == "trash":
 		if session.world_id != "trash1":
-			ui.show_notice("我：得先进垃圾房。")
+			ui.show_notice("我：得先进食堂后勤间。")
 		else:
 			r.use_trash("trash1", school().day)
 			_apply_route_events(r)
@@ -5093,15 +5303,13 @@ var _crowd_nodes: DepartingCrowd
 func _broadcast_context() -> Dictionary:
 	var ctx := _facility_context()
 	var weird := anomaly()
-	var gates: Dictionary = CampusData.campus().get("gates", {})
-	var gn: Dictionary = gates.get("n", {"x": 514, "y": 95})
 	var scare := dread()
 	ctx.merge({"dread_ok": scare != null and not bool(_dread_context()["busy"]) and scare.allow(1),
 		"operation_duration_mul": wuda_kid().factor(-0.15),
 		"day": school().day, "diff": story().diff, "dead": story().dead, "hiding": player.hiding, "night": SchoolClock.is_night(school().tsec),
 		"anomaly_active": weird != null and weird.is_active(), "anomaly_id": weird.active_id() if weird != null else "",
 		"inspection_pending": school().inspection_pending(), "inspection_quiet": school().inspection_pending(),
-		"gate_n": Vector2(float(gn["x"]) * 2.0, float(gn["y"]) * 2.0),
+		"gate_n": CampusGeometry.gate_center(CampusData.campus(), "n"),
 		"piano_closed": days() != null and days().closed("piano", school().day, school().tsec)}, true)
 	return ctx
 
@@ -5156,7 +5364,7 @@ func _show_crowd(radio: BroadcastModule) -> void:
 		if is_instance_valid(_crowd_nodes): _crowd_nodes.queue_free()
 		_crowd_nodes = DepartingCrowd.new()
 		world.add_child(_crowd_nodes)
-	_crowd_nodes.update(p)
+	_crowd_nodes.update(p, Callable(), radio.crowd)
 
 
 func _open_mic() -> void:
@@ -5391,9 +5599,7 @@ func _play_car_intro() -> void:
 
 
 func _enter_drive() -> void:
-	var gates: Dictionary = CampusData.campus().get("gates", {})
-	var gn: Dictionary = gates.get("n", {"x": 514, "y": 95})
-	var at := CampusGeometry.to_scene(null, Vector2(float(gn["x"]) * 2.0, (float(gn["y"]) + 40.0) * 2.0))
+	var at := CampusGeometry.to_scene(null, CampusGeometry.gate_center(CampusData.campus(), "n") + Vector2(0, 80))
 	# Older chase saves stored the player body on the detached road at Y=400.
 	if session.world_id != "out" or player.position.y > 100.0:
 		travel("out", {"position": [at.x, 0.05, at.y], "yaw": CampusGeometry.yaw_from_ang(-PI * 0.5), "pitch": 0.0}, false)
@@ -5406,7 +5612,7 @@ func _show_drive(driver: bool) -> void:
 	_clear_talent_view()
 	_drive_view = CarChaseView.new()
 	_drive_view.name = "CarChaseView"
-	_drive_view.position = Vector3(0, 400.0, 0)
+	_drive_view.position = CarChaseView.STAGE_ORIGIN
 	add_child(_drive_view)
 	var world := _campus_world()
 	if world != null:
@@ -5582,8 +5788,11 @@ func _reach_ending(id: String) -> void:
 		var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
 		if parsed is Dictionary:
 			seen_ends = parsed
+	var fresh_record := not bool(seen_ends.get(id,false))
 	if id == "face": seen_ends["faceElectronic"] = 1
 	seen_ends[id] = 1
+	if fresh_record and archive_flow.rules.mark_first_cut("end:"+id,int(Time.get_unix_time_from_system()*1000)):
+		archive_flow.store.write(archive_flow.rules)
 	DirAccess.make_dir_recursive_absolute(path.get_base_dir())
 	var file := FileAccess.open(path, FileAccess.WRITE)
 	if file != null:
@@ -5606,7 +5815,7 @@ func _reach_ending(id: String) -> void:
 		ui.show_ending(String(card["title"]), String(card["tag"]), card["lines"], meta, achievements().run_new_labels() if achievements() != null else PackedStringArray(),
 			"rated" if bool(_last_result.get("rated", false)) else ("debug" if bool(_last_result.get("debug", false)) else ""), memory, card.evidence)
 		ui.set_ending_wake(fake and not terminal_false)
-	if (id == "dismissal" or id == "cyber") and session != null and session.world_id != "out" and DisplayServer.get_name() != "headless":
+	if id in ["dismissal","cyber","international","car"] and session != null and session.world_id != "out" and DisplayServer.get_name() != "headless":
 		# The last stage of the dismissal is the real campus at the north gate: take the player outside first, then play (Engine.beginOutsideStage).
 		var gate := EndingCut.gate_scene(CampusData.campus(), "n")
 		travel("out", {"position": [gate.x, 0.05, gate.z - 4.0], "yaw": 0.0, "pitch": 0.0}, false)
@@ -5614,7 +5823,7 @@ func _reach_ending(id: String) -> void:
 		await get_tree().process_frame
 		if session != ending_session:
 			return
-	var cut := id
+	var cut := "car_tail" if id == "car" else id
 	if not card.evidence.get("sample", "").is_empty() and EndingCut.needs_outdoor(id) and session.world_id != "out":
 		cut = EndingCut.PAPER_REVIEW
 	if _play_ending_cut(cut, card.evidence, show_card): return
@@ -5626,6 +5835,7 @@ func _play_ending_cut(id: String, evidence: Dictionary, show_card: Callable) -> 
 	var world := _campus_world()
 	if world == null or session == null or DisplayServer.get_name() == "headless": return false
 	if id != EndingCut.PAPER_REVIEW and (not EndingCut.has(id) or (EndingCut.needs_outdoor(id) and session.world_id != "out")): return false
+	_cancel_dream_wake()
 	if is_instance_valid(_ending_cut):
 		_ending_cut.cancel()
 		_ending_cut.queue_free()
@@ -5641,7 +5851,8 @@ func _play_ending_cut(id: String, evidence: Dictionary, show_card: Callable) -> 
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		show_card.call())
 	_ending_cut.audio = audio
-	_ending_cut.begin(id, world, CampusData.campus(), player, ui, func() -> void: audio.play("ui.click"), {
+	_ending_cut.begin(id, world, CampusData.campus(), player, ui, Callable(), {
+		"card_backdrop":true, "reduce_flash":settings.get_int("reduce_flash") == 1,
 		"how": String(exchange().s.get("how", "exam")) if exchange() != null else "exam",
 		"tsec": school().tsec, "character": session.character_id, "evidence": evidence})
 	return true
@@ -5660,7 +5871,7 @@ func _anomaly_context(room: Variant, pose: Dictionary) -> Dictionary:
 	var tile := ""
 	if room != null:
 		tile = CampusGeometry.tile_at(room, w)
-	return {"fence_x": float(CampusData.layout("out")["bound"]["x1"]) * 2.0 - 6.0, "scene": session.world_id, "x": w.x, "y": w.y, "ang": CampusGeometry.ang_from_yaw(float(pose["yaw"])), "tsec": day_rules.tsec, "day": day_rules.day,
+	return {"scene": session.world_id, "x": w.x, "y": w.y, "ang": CampusGeometry.ang_from_yaw(float(pose["yaw"])), "tsec": day_rules.tsec, "day": day_rules.day,
 		"diff": story().diff if story() != null else "easy", "san": day_rules.san, "viol": day_rules.viol, "moving": player.moving, "running": player.sprinting,
 		"seated": day_rules.seated, "night": SchoolClock.is_night(day_rules.tsec), "need_where": SchoolClock.need_where(day_rules.tsec), "tile": tile,
 		"on_field": day_rules.on_field(session.world_id, w), "in_classroom": day_rules.in_classroom_here(session.world_id, w),
@@ -5945,6 +6156,10 @@ var _minimap_tick := 0.0
 
 
 func _process(delta: float) -> void:
+	atmosphere_view.step(self, delta)
+	if session != null and not get_tree().paused:
+		_atmos_join_grace = maxf(0.0, _atmos_join_grace - delta)
+		playtest.horror.observe_atmos(delta, player.rotation.y, player.moving, player.hiding)
 	_stream_tick -= delta
 	_minimap_tick -= delta
 	if _minimap_tick <= 0.0:
@@ -6070,7 +6285,10 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _notification(what: int) -> void:
 	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED] and is_node_ready():
-		pause_game()
+		if _death_phase == "dream_wake":
+			_pause_after_dream_wake = true
+		else:
+			pause_game()
 	if what in [NOTIFICATION_APPLICATION_FOCUS_IN, NOTIFICATION_APPLICATION_RESUMED] and is_node_ready() and not GameSettings.can_toggle_fullscreen():
 		_apply_window_mode.call_deferred()
 

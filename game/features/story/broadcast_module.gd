@@ -18,6 +18,8 @@ const TO := 1340.0
 const NORMAL_SECONDS := 15.0
 const HARD_SECONDS := 20.0
 const BELL_SECONDS := 60.0
+# The leader gathers 1.6 m along the road so all eight pairs fit outside the administration entrance.
+const CROWD_START_OFFSET := 1.6 / CampusGeometry.U2M
 const NOTES := [1, 3, 2, 5]
 const PAGES := ["第二天，第八节下课以后。请全体同学收好课本。", "第二天。请核对蓝黑墨水的通知，不要念红色的那一页。",
 	"第二天。听到长铃后，随同学们从北门离校。", "第二天。铃声结束前离校，明天见。"]
@@ -35,11 +37,13 @@ var _rooms: Dictionary = {}
 var _pending: Dictionary = {}
 var _crowd_path: Array = []
 var _nav: PatrolNav
+var _gate_centre := Vector2.ZERO
 
 
-func _init(rooms: Dictionary = {}, nav: PatrolNav = null) -> void:
+func _init(rooms: Dictionary = {}, nav: PatrolNav = null, campus: Dictionary = {}) -> void:
 	_rooms = rooms
 	_nav = nav
+	_gate_centre = CampusGeometry.gate_center(campus, "n")
 
 
 func module_id() -> StringName:
@@ -491,20 +495,26 @@ func _start_bell() -> void:
 	_emit("save")
 
 
+func _north_gate() -> Vector2:
+	if _c.has("gate_n"): return _c["gate_n"]
+	return _gate_centre
+
+
 ## Where the crowd of leaving students is (old world units), or {} outside the bell.
-func crowd() -> Dictionary:
+func crowd(behind: float = 0.0) -> Dictionary:
 	if b["phase"] != "bell" or _nav == null:
 		return {}
 	if _crowd_path.is_empty():
-		var a: Variant = _nav.nodes.get("out:teach")
-		var gate: Vector2 = _c.get("gate_n", Vector2(1028, 190))
+		var a: Variant = _nav.nodes.get("out:admin")
+		var gate := _north_gate()
 		var end := _nav.snap("out", PatrolNav.point("out", gate.x, gate.y + 15.0))
 		if a is Dictionary and not end.is_empty():
 			_crowd_path = _nav.path(a, end)
 	if _crowd_path.is_empty():
 		return {}
 	var total := _nav.length(_crowd_path)
-	var distance := minf(total, maxf(0.0, BELL_SECONDS - float(b["bell"]) - 3.0) * total / 46.0)
+	var elapsed := maxf(0.0, BELL_SECONDS - float(b["bell"]) - 3.0)
+	var distance := minf(total, CROWD_START_OFFSET + elapsed * total / 46.0) - behind
 	for i in range(1, _crowd_path.size()):
 		var p0: Dictionary = _crowd_path[i - 1]
 		var p1: Dictionary = _crowd_path[i]
@@ -525,7 +535,7 @@ func cover() -> bool:
 
 
 func try_exit(stop_crowd: bool = true) -> bool:
-	var gate: Vector2 = _c.get("gate_n", Vector2(1028, 190))
+	var gate := _north_gate()
 	if bool(_c.get("dead", false)) or b["phase"] != "bell" or int(b["completed"]) != 4 or not cover() or _here().distance_to(gate) > 45.0:
 		return false
 	if stop_crowd: stop()

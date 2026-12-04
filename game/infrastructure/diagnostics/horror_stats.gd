@@ -39,6 +39,44 @@ var _hide_t := -1.0
 var _last_death := ""
 
 
+## Personal, bounded in-memory observations; export remains opt-in through Playtest.
+var atmosphere: Array[Dictionary] = []
+var _atmos_time := 0.0
+var _atmos_last := -1.0
+var _reaction_until := -1.0
+var _reaction_yaws: Array = []
+var _was_moving := false
+var _still_since := -1.0
+
+func atmos_started(kind: String, area: String, moving: bool) -> void:
+	var gap: Variant = null if _atmos_last < 0.0 else snappedf(_atmos_time - _atmos_last, .1)
+	atmosphere.append({"kind": kind, "area": area, "seconds": snappedf(_atmos_time, .1), "interval": gap,
+		"reactions": {"stopped": false, "stayed": false, "lookedBack": false, "hid": false}})
+	if atmosphere.size() > 200: atmosphere.pop_front()
+	_atmos_last = _atmos_time
+	_reaction_until = _atmos_time + 5.0
+	_reaction_yaws.clear()
+	_was_moving = moving
+	_still_since = -1.0 if moving else _atmos_time
+
+
+func observe_atmos(dt: float, yaw: float, moving: bool, hiding: bool) -> void:
+	_atmos_time += maxf(dt, 0.0)
+	if atmosphere.is_empty() or _atmos_time > _reaction_until: return
+	var reaction: Dictionary = atmosphere.back().reactions
+	if _was_moving and not moving:
+		reaction.stopped = true
+		_still_since = _atmos_time
+	if not moving and _still_since >= 0.0 and _atmos_time - _still_since >= 1.0: reaction.stayed = true
+	if moving: _still_since = -1.0
+	_was_moving = moving
+	if hiding: reaction.hid = true
+	_reaction_yaws.append([_atmos_time, yaw])
+	while _reaction_yaws.size() > 1 and _atmos_time - float(_reaction_yaws[0][0]) > LOOK_WINDOW:
+		_reaction_yaws.pop_front()
+	if absf(wrapf(yaw - float(_reaction_yaws[0][1]), -PI, PI)) >= LOOK_TURN: reaction.lookedBack = true
+
+
 ## state: anomaly (bool, any anomaly on), lethal (bool, the one on can kill), chase, inspection, blackout,
 ## hiding (bool), yaw (radians), dead (bool).
 func tick(dt: float, state: Dictionary) -> void:
@@ -124,7 +162,7 @@ func report() -> Dictionary:
 	for g: float in gaps:
 		mean += g
 	mean = mean / gaps.size() if not gaps.is_empty() else 0.0
-	return {"seconds": snappedf(seconds, 0.1), "starts": starts.duplicate(),
+	return {"atmosphere": atmosphere.duplicate(true), "seconds": snappedf(seconds, 0.1), "starts": starts.duplicate(),
 		"gap": {"count": gaps.size(), "min": sorted[0] if not sorted.is_empty() else 0.0, "median": sorted[sorted.size() / 2] if not sorted.is_empty() else 0.0, "mean": snappedf(mean, 0.1), "max": sorted[sorted.size() - 1] if not sorted.is_empty() else 0.0},
 		"overlap": {"seconds": _rounded(overlap_seconds), "episodes": overlap_episodes.duplicate()},
 		"lookBacks": look_backs, "lookBacksPerMinute": snappedf(look_backs / maxf(seconds / 60.0, 1.0 / 60.0), 0.01),

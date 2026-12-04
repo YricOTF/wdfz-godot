@@ -338,7 +338,8 @@ func build(id: String, d: Dictionary, room: Variant, feet: Vector3, facing: Vect
 		"necker":
 			var x: float=CampusData.campus()["bound_map"]["x1"]*AnomalyModule.SC+16
 			var at:=CampusGeometry.to_scene(null,Vector2(x,feet.z/CampusGeometry.U2M))
-			_figure_horror("121619",Vector3(at.x,0,at.y),"neck",1.4,{"mouth":"closed","skew":.6},1.15)
+			var floor_y := CampusGeometry.outdoor_height(CampusData.layout("out"), at)
+			_figure_horror("121619",Vector3(at.x,floor_y,at.y),"neck",1.4,{"mouth":"closed","skew":.6},1.15)
 		"twin": _figure_horror("141a1d",_point(room,d) if d.has("x") else p,"tall",1.0,{"mouth":"closed","skew":.4})
 		"shadow":
 			# The painted court and track sit above the collision floor, at different heights.
@@ -742,6 +743,7 @@ func advance(dt: float, d: Dictionary, room: Variant, feet: Vector3, acc: float 
 			_visage.rotation=Vector3(-.23,PI+.22*sin(time*.72),.12)
 		"necker":
 			items[0].position.z+=(feet.z-items[0].position.z)*minf(1,dt*.9)
+			items[0].position.y=CampusGeometry.outdoor_height(CampusData.layout("out"),Vector2(items[0].position.x,items[0].position.z))
 			items[0].rotation.y=atan2(feet.x-items[0].position.x,feet.z-items[0].position.z)
 			items[0].rotation.z=sin(time*1.3)*.05
 			_visage.rotation.z=-.18-.12*sin(time*.75)

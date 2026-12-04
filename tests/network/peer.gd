@@ -484,7 +484,7 @@ func _ending_host() -> void:
 		stage = 2
 	elif stage == 2 and route.data_synced and original_guest_reconnected:
 		check(route.data_synced and network.connections.size() == count, "teammate syncs route and reconnects before gate")
-		var gate := CampusGeometry.to_scene(null, Vector2(401, 1250))
+		var gate := CampusGeometry.to_scene(null, (CampusGeometry.gate_center(CampusData.campus(), "w") + Vector2(1,2)))
 		for actor: CooperativeActor in sim.actors.values(): sim.travel(actor, "out", {"position": [gate.x, 0.05, gate.y], "yaw": 0.0, "pitch": 0.0})
 		network.command("interact", {"scene": a.scene_version})
 		stage = 3

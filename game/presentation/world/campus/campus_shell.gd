@@ -9,12 +9,14 @@ const FOOTPRINT_CELL := 32.0
 
 
 static func partition(model: Node3D, space: CampusSpace) -> Dictionary:
+	var holes := space.bridge_volumes(true)
+	holes.append_array(space.bridge_openings())
 	for opening in space.garage_openings():
 		# The exported kiosk has a solid front across the upper landing. Clear
 		# the same doorway and flights as the paving, up to the doorway header.
-		carve_box(model, AABB(Vector3(opening.position.x, -0.6, opening.position.y),
+		holes.append(AABB(Vector3(opening.position.x, -0.6, opening.position.y),
 			Vector3(opening.size.x, 0.6 + StairLining.CLEAR_HEIGHT, opening.size.y)))
-	for opening: AABB in space.bridge_volumes() + space.bridge_openings(): carve_box(model, opening)
+	carve_boxes(model, holes)
 	var groups := {}
 	var footprints: Array[Dictionary] = []
 	var bands_by_floor := {}
@@ -172,7 +174,9 @@ static func _box_owner(box: AABB, footprints: Array[Dictionary], space: CampusSp
 static func _storey(y: float, floors: Array, space: CampusSpace) -> String:
 	var chosen: String = floors[0]
 	for id: String in floors:
-		if space.frame(id).origin.y <= y + .005: chosen = id
+		var floor_base := space.frame(id).origin.y
+		if id in CampusSpace.BRIDGES: floor_base -= CampusSpace.BRIDGE_SLAB_MARGIN
+		if floor_base <= y + .005: chosen = id
 	return chosen
 
 
@@ -299,10 +303,22 @@ static func _transform(node: Node3D, root: Node3D) -> Transform3D:
 
 
 static func carve_box(model: Node3D, hole: AABB) -> void:
+	carve_boxes(model, [hole])
+
+
+static func _overlapping_holes(bounds: AABB, holes: Array[AABB]) -> Array[AABB]:
+	var result: Array[AABB] = []
+	for hole in holes:
+		if bounds.intersects(hole): result.append(hole)
+	return result
+
+
+static func carve_boxes(model: Node3D, holes: Array[AABB]) -> void:
 	for node: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
 		if node.mesh == null: continue
 		var xf := _transform(node, model)
-		if (xf * node.mesh.get_aabb()).intersects(hole): node.mesh = _subtract(node.mesh, xf, hole)
+		var cuts := _overlapping_holes(xf * node.mesh.get_aabb(), holes)
+		if not cuts.is_empty(): node.mesh = _subtract_holes(node.mesh, xf, cuts)
 	for node: MultiMeshInstance3D in model.find_children("*", "MultiMeshInstance3D", true, false):
 		var parent := _transform(node, model)
 		var source := node.multimesh
@@ -311,10 +327,11 @@ static func carve_box(model: Node3D, hole: AABB) -> void:
 		var bounds := source.mesh.get_aabb()
 		for i in source.instance_count:
 			var it := CampusPreview.instance_transform(node, i)
-			if not ((parent * it) * bounds).intersects(hole): continue
+			var cuts := _overlapping_holes((parent * it) * bounds, holes)
+			if cuts.is_empty(): continue
 			removed.append(i)
 			var copy := MeshInstance3D.new()
-			copy.mesh = _subtract(source.mesh, parent * it, hole)
+			copy.mesh = _subtract_holes(source.mesh, parent * it, cuts)
 			copy.transform = it
 			if source.use_colors and colors.size() >= (i + 1) * 3:
 				copy.mesh = CampusPreview.clip_mesh(copy.mesh, Plane(Vector3.UP, -10000), Color(colors[i*3], colors[i*3+1], colors[i*3+2]))
@@ -334,29 +351,54 @@ static func carve_box(model: Node3D, hole: AABB) -> void:
 
 
 static func _subtract(mesh: Mesh, xf: Transform3D, box: AABB) -> ArrayMesh:
+	return _subtract_holes(mesh, xf, [box])
+
+
+## A GLB can store the entire exterior in one material surface. Partition its indices
+## once so that a door across campus cannot repeatedly copy and clip the whole mesh.
+static func _subtract_holes(mesh: Mesh, xf: Transform3D, holes: Array[AABB]) -> ArrayMesh:
 	var result := ArrayMesh.new()
-	var surfaces: Array[Array] = []
-	var remaining: Array[PackedInt32Array] = []
-	for s in mesh.get_surface_count():
-		var arrays := mesh.surface_get_arrays(s)
-		surfaces.append(arrays)
-		var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX] if arrays[Mesh.ARRAY_INDEX] != null else PackedInt32Array()
-		if indices.is_empty(): indices = PackedInt32Array(range(arrays[Mesh.ARRAY_VERTEX].size()))
-		remaining.append(indices)
 	var inverse := xf.affine_inverse()
-	for plane: Plane in [Plane(Vector3.LEFT,-box.position.x), Plane(Vector3.RIGHT,box.end.x),
-		Plane(Vector3.DOWN,-box.position.y), Plane(Vector3.UP,box.end.y),
-		Plane(Vector3.FORWARD,-box.position.z), Plane(Vector3.BACK,box.end.z)]:
-		var local := inverse * plane
-		for s in surfaces.size():
-			var indices := remaining[s]
-			if indices.is_empty(): continue
-			var arrays := surfaces[s]
-			var outside := CampusPreview.clip_triangles(arrays, indices, local)
-			if not outside.is_empty():
-				result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, _compact(arrays, outside))
-				result.surface_set_material(result.get_surface_count() - 1, mesh.surface_get_material(s))
-			remaining[s] = CampusPreview.clip_triangles(arrays, indices, Plane(-local.normal,-local.d))
+	var cuts: Array[Dictionary] = []
+	for box in holes:
+		var planes: Array[Plane] = []
+		for plane: Plane in [Plane(Vector3.LEFT,-box.position.x), Plane(Vector3.RIGHT,box.end.x),
+			Plane(Vector3.DOWN,-box.position.y), Plane(Vector3.UP,box.end.y),
+			Plane(Vector3.FORWARD,-box.position.z), Plane(Vector3.BACK,box.end.z)]:
+			planes.append(inverse * plane)
+		cuts.append({"bounds": (inverse * box).grow(.0001), "planes": planes})
+	for surface in mesh.get_surface_count():
+		var arrays := mesh.surface_get_arrays(surface)
+		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX] if arrays[Mesh.ARRAY_INDEX] != null else PackedInt32Array()
+		if indices.is_empty(): indices = PackedInt32Array(range(vertices.size()))
+		var cells := {}
+		for i in range(0,indices.size(),3):
+			var a := vertices[indices[i]]
+			var b := vertices[indices[i+1]]
+			var c := vertices[indices[i+2]]
+			var cell := Vector3i(((a+b+c)/(3.0*16.0)).floor())
+			if not cells.has(cell): cells[cell] = {"bounds":AABB(a,Vector3.ZERO), "indices":PackedInt32Array()}
+			var batch: Dictionary = cells[cell]
+			var bounds: AABB = batch.bounds
+			batch.bounds = bounds.expand(a).expand(b).expand(c)
+			for j in 3: batch.indices.append(indices[i+j])
+		var outside := PackedInt32Array()
+		for batch: Dictionary in cells.values():
+			var kept: PackedInt32Array = batch.indices
+			for cut: Dictionary in cuts:
+				if kept.is_empty() or not cut.bounds.intersects(batch.bounds): continue
+				var inside := kept
+				kept = PackedInt32Array()
+				for plane: Plane in cut.planes:
+					if inside.is_empty(): break
+					kept.append_array(CampusPreview.clip_triangles(arrays, inside, plane))
+					inside = CampusPreview.clip_triangles(arrays, inside, Plane(-plane.normal,-plane.d))
+			outside.append_array(kept)
+		# Each input material has one output surface, even after dozens of holes.
+		if outside.is_empty(): continue
+		result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, _compact(arrays, outside))
+		result.surface_set_material(result.get_surface_count() - 1, mesh.surface_get_material(surface))
 	return result
 
 
@@ -395,8 +437,11 @@ static func _bands(floors: Array, space: CampusSpace) -> Array[Dictionary]:
 		var base:=space.frame(floor_id).origin.y
 		var low:=base if i>0 else -INF
 		var high:=space.frame(floors[i+1]).origin.y if i+1<floors.size() else INF
+		if floor_id in CampusSpace.BRIDGES:
+			low -= CampusSpace.BRIDGE_SLAB_MARGIN
+			high -= CampusSpace.BRIDGE_SLAB_MARGIN
 		var ceiling:=high
-		if floor_id not in ["garage1","teach6","link1","link2"]:
+		if floor_id not in ["garage1","teach6"] and floor_id not in CampusSpace.BRIDGES:
 			ceiling=minf(high,base+(9.8 if floor_id=="bell1" else 3.0))
 		result.append({"id":floor_id,"low":low,"high":ceiling})
 		if ceiling < high: result.append({"id":ROOFLINE,"low":ceiling,"high":high})

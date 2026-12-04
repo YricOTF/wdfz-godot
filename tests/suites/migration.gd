@@ -76,7 +76,9 @@ func test_reference_collision() -> void:
 			if changed.has(index):
 				expected = not expected
 				adjusted_total += 1
-			query.transform = Transform3D(Basis.IDENTITY, Vector3(float(sample[0]), 1.0, float(sample[1])))
+			var xy := Vector2(float(sample[0]), float(sample[1]))
+			var base := CampusGeometry.outdoor_height(CampusData.layout("out"), xy) if scene.id == "out" else 0.0
+			query.transform = Transform3D(Basis.IDENTITY, Vector3(xy.x, base + 1.0, xy.y))
 			var blocked := not root.world_3d.direct_space_state.intersect_shape(query, 1).is_empty()
 			if blocked != expected:
 				mismatches.append(sample)
@@ -87,7 +89,7 @@ func test_reference_collision() -> void:
 			node.queue_free()
 		await _frames(2)
 	check(data["scenes"].size() == 34 and total == 55954, "collision comparison covers 34 planar scenes and 55,954 original-game samples")
-	check(adjusted_total == 4803, "all 4,803 intentional geometry changes remain under test")
+	check(adjusted_total == 5177, "all expected collision changes remain under test")
 
 
 func test_camera_lifecycle() -> void:

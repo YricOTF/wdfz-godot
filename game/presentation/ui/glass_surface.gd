@@ -14,6 +14,8 @@ var phone_system := false
 var is_pause_rail := false
 var wiped_rects: Array[Rect2] = []
 var pipeline := -1
+var mask_source: Control
+var manual_mask := false
 var host: Control
 var backdrop: Variant
 var params := {}
@@ -90,13 +92,13 @@ func _queue_mask() -> void:
 
 func refresh_mask() -> void:
 	_pending_mask = false
-	if not is_inside_tree() or not is_visible_in_tree() or host == null: return
+	if not is_inside_tree() or not is_visible_in_tree() or host == null or manual_mask: return
 	var rects: Array[Rect2] = []
 	if host is Label or host is Button or host is RichTextLabel:
 		var protected := Rect2(Vector2.ZERO,size).grow(-4.0)
 		rects.append(protected)
 	else:
-		_collect_text(host, rects)
+		_collect_text(mask_source if is_instance_valid(mask_source) else host, rects)
 	set_wipes(rects)
 
 func _collect_text(parent: Node, rects: Array[Rect2]) -> void:

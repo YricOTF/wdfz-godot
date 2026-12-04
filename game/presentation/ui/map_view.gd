@@ -3,23 +3,28 @@ extends Control
 ## The handbook's map pages (exploration-map.js and ui.js renderMap): the walked-floor sketch of one
 ## room, or the campus plan. Drawn on a dark paper; only what was seen is inked.
 
-const PAPER := Color("#14110e")
-const DOT := Color(0.867, 0.835, 0.769, 0.07)
-const WALL_FILL := Color("#3a342c")
-const WALL_LINE := Color("#c2b596")
-const FLOOR_A := Color("#272119")
-const FLOOR_B := Color("#2a241c")
-const TONES := {"route": Color("#e6dcc4"), "seal": Color("#e0675c"), "brass": Color("#e2bd6a"), "done": Color("#8fa28a"), "prop": Color("#9c9384")}
+const PAPER := PaperSurface.PAPER
+const DOT := Color("a8a29a")
+const WALL_FILL := Color("898477")
+const WALL_LINE := PaperSurface.INK
+const FLOOR_A := Color("e6dece")
+const FLOOR_B := Color("e1d8c7")
+const TONES := {"route": PaperSurface.INK, "seal": PaperSurface.RED, "brass": Color("70592e"), "done": Color("3a5c4d"), "prop": PaperSurface.PEN}
 const MARKS := {"S": "梯", "J": "电", "L": "廊", "O": "出", "H": "藏", "T": "台", "K": "台", "D": "机", "Q": "服", "u": "书", "j": "门", "M": "售", "d": "桌", "f": "柜", "R": "架", "q": "柜", "k": "台", "N": "镜", "C": "仪", "Y": "球", "Z": "摆"}
 const PLAN_LABELS := ["roof", "plaza", "garden", "link"]
 const AERIAL := preload("res://assets/ui/campus_satellite.jpg")
-const PLAYER_PIN := Color("adf2dc")
+const PLAYER_PIN := PaperSurface.RED
 const TARGET_PIN := Color("ffd681")
 
 var room: Dictionary = {}
 var seen: PackedByteArray
 var label_of: Callable           # (room, c, r) -> String, for the dynamic marks (open, locked, left behind)
 var me := Vector2.ZERO           # world position and facing on this sketch
+var appearance_offset := Vector2.ZERO:
+	set(value):
+		if appearance_offset != value:
+			appearance_offset = value
+			queue_redraw()
 var ang := 0.0
 var here := false
 var cell := 12.0
@@ -106,6 +111,13 @@ func player_pixel() -> Vector2:
 	return (me - Vector2(room["ox"], room["oy"])) / Vector2(room["tw"], room["th"]) * cell
 
 
+## Scrolling and navigation always use player_pixel(). Only the ink shifts.
+func displayed_player_pixel() -> Vector2:
+	var at := player_pixel()
+	if not at.is_finite() or appearance_offset == Vector2.ZERO: return at
+	return (at + appearance_offset).clamp(Vector2.ONE * 8.0, size.max(Vector2.ONE * 16.0) - Vector2.ONE * 8.0)
+
+
 static func pointer(at: Vector2, angle: float, length: float) -> PackedVector2Array:
 	return PackedVector2Array([at + Vector2.from_angle(angle) * length,
 		at + Vector2.from_angle(angle + 2.5) * length * .70,
@@ -129,14 +141,15 @@ func _draw() -> void:
 	var rows := int(room["rows"])
 	var grid: Array = room["grid"]
 	draw_rect(Rect2(Vector2.ZERO, size), PAPER)
-	for gy in rows:
-		for gx in cols:
-			draw_rect(Rect2(gx * cell + cell / 2.0 - 0.5, gy * cell + cell / 2.0 - 0.5, 1, 1), DOT)
+	for x in cols+1: draw_line(Vector2(x*cell,0),Vector2(x*cell,rows*cell),DOT,1.0)
+	for y in rows+1: draw_line(Vector2(0,y*cell),Vector2(cols*cell,y*cell),DOT,1.0)
 	var is_seen := func(c: int, r: int) -> bool: return c >= 0 and r >= 0 and c < cols and r < rows and seen[r * cols + c] != 0
 	for r in rows:
 		var row := String(grid[r])
 		for c in cols:
 			if not is_seen.call(c, r):
+				var pen:=Vector2(c,r)*cell
+				draw_line(pen+Vector2(2,cell-2),pen+Vector2(cell-2,2),Color(PaperSurface.PEN,0.26),1.0,true)
 				continue
 			if row.substr(c, 1) == "#":
 				draw_rect(Rect2(c * cell, r * cell, cell, cell), WALL_FILL)
@@ -194,12 +207,14 @@ func _draw() -> void:
 		var dp := Vector2((dwp.x - float(room["ox"])) / float(room["tw"]), (dwp.y - float(room["oy"])) / float(room["th"])) * cell
 		draw_circle(dp, cell * (0.35 + minf(float(dw["r"]), 4.0) * 0.18), Color(0.85, 0.28, 0.24, 0.28))
 	if here:
-		var px := (me.x - float(room["ox"])) / float(room["tw"]) * cell
-		var py := (me.y - float(room["oy"])) / float(room["th"]) * cell
+		var ink := displayed_player_pixel()
+		var px := ink.x
+		var py := ink.y
 		var L := maxf(9.0, cell * 0.9)
 		var pts := PackedVector2Array([Vector2(px, py) + Vector2(cos(ang), sin(ang)) * L, Vector2(px, py) + Vector2(cos(ang + 2.45), sin(ang + 2.45)) * L * 0.62,
 			Vector2(px, py) + Vector2(cos(ang - 2.45), sin(ang - 2.45)) * L * 0.62])
-		draw_colored_polygon(pts, Color("#d9473e"))
+		draw_arc(Vector2(px, py), L + 1.0, 0.0, TAU, 32, PLAYER_PIN, 2.0, true)
+		draw_colored_polygon(pts, PLAYER_PIN)
 		draw_polyline(PackedVector2Array([pts[0], pts[1], pts[2], pts[0]]), PAPER, 2.0)
 
 
@@ -213,6 +228,8 @@ static func road_rects(data: Dictionary, sc: float) -> Array[Rect2]:
 
 ## Original UI.renderMap label placement. Text metrics are provided by the active font.
 static func plan_labels(data: Dictionary, sc: float, extent: Vector2, measure: Callable) -> Array[Dictionary]:
+	if not data.get("terrace", {}).is_empty():
+		return _campus_labels(data, sc, extent, measure)
 	var labels: Array[Dictionary] = []
 	var boxes: Array[Rect2] = []
 	var used: Array[Rect2] = []
@@ -263,6 +280,57 @@ static func plan_labels(data: Dictionary, sc: float, extent: Vector2, measure: C
 	return labels
 
 
+## Place mandatory landmarks first. Near a dense group, try alternate positions
+## around the same feature instead of discarding its name when the text overlaps.
+static func _campus_labels(data: Dictionary, sc: float, extent: Vector2, measure: Callable) -> Array[Dictionary]:
+	var origin := Vector2(data["bound"]["x0"], data["bound"]["y0"])
+	var features: Array[Dictionary] = []
+	for gate: Array in data["gates"]:
+		features.append({"text": gate[0], "point": Vector2(gate[1], gate[2]), "gate": true})
+	var stairs: Dictionary = data["terrace"]["stairs"]
+	var top := Vector2((float(stairs["x0"]) + float(stairs["x1"])) * .5, float(stairs["z1"]))
+	features.append({"text": "高台台阶", "point": top / float(data["unit_scale"]), "gate": false})
+	for o: Dictionary in data["objects"]:
+		if o["k"] not in ["roof", "link", "passage", "lawn", "fixture", "field", "garden", "plaza"]: continue
+		features.append({"text": o["name"], "point": Vector2(o["x"], o["y"]) + Vector2(o["w"], o["h"]) * .5, "gate": false})
+	var labels: Array[Dictionary] = []
+	var occupied: Array[Rect2] = []
+	for feature: Dictionary in features:
+		var fs := 11 if feature["gate"] else 10
+		var width := float(measure.call(feature["text"], fs))
+		var at: Vector2 = (feature["point"] - origin) * sc
+		var found := false
+		for row: int in [0, -1, 1, -2, 2, -3, 3, -4, 4]:
+			for column: int in [0, 1, -1]:
+				var pos := at + Vector2(-width * .5 + column * (width * .55 + 4), 4 + row * (fs + 7))
+				pos = pos.clamp(Vector2(4, fs + 2), Vector2(extent.x - width - 4, extent.y - 6))
+				var tag := Rect2(pos - Vector2(3, fs), Vector2(width + 6, fs + 5))
+				if occupied.any(func(other: Rect2) -> bool: return tag.intersects(other)):
+					continue
+				occupied.append(tag)
+				labels.append({"text": feature["text"], "size": fs, "pos": pos, "gate": feature["gate"]})
+				found = true
+				break
+			if found: break
+	return labels
+
+
+func _draw_terrace(bounds: Rect2, extent: Vector2) -> void:
+	var terrace: Dictionary = plan.get("terrace", {})
+	if terrace.is_empty(): return
+	var unit := float(plan["unit_scale"])
+	var stairs: Dictionary = terrace["stairs"]
+	var y := (float(terrace["edge_z"]) / unit - bounds.position.y) * plan_scale
+	var left := (float(stairs["x0"]) / unit - bounds.position.x) * plan_scale
+	var right := (float(stairs["x1"]) / unit - bounds.position.x) * plan_scale
+	draw_line(Vector2(0, y), Vector2(left, y), Color("d0c5a5"), 1.0)
+	draw_line(Vector2(right, y), Vector2(extent.x, y), Color("d0c5a5"), 1.0)
+	for i in 4:
+		var z := lerpf(float(stairs["z0"]), float(stairs["z1"]), float(i) / 3)
+		var sy := (z / unit - bounds.position.y) * plan_scale
+		draw_line(Vector2(left, sy), Vector2(right, sy), TARGET_PIN, 1.0)
+
+
 func _draw_plan() -> void:
 	var bounds := aerial_bounds(plan)
 	var extent := bounds.size * plan_scale
@@ -270,6 +338,7 @@ func _draw_plan() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), Color("0d161b"))
 	draw_texture_rect(AERIAL, Rect2(Vector2.ZERO, extent), false, Color("c5d1cb"))
 	draw_rect(Rect2(Vector2.ZERO, extent), Color("527068"), false, 1.0)
+	_draw_terrace(bounds, extent)
 	var measure := func(text: String, font_size: int) -> float: return font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
 	var labels := plan_labels(plan, plan_scale, extent, measure)
 	labels.reverse() # Give the three gates first claim on the available label space.
@@ -295,7 +364,8 @@ func _draw_plan() -> void:
 		draw_circle(pin, 9, Color(0.06, 0.10, 0.12, 0.85))
 		draw_arc(pin, 8, 0, TAU, 24, TARGET_PIN, 2.0, true)
 		draw_circle(pin, 2.5, TARGET_PIN)
-	var at := player_pixel()
+	var at := displayed_player_pixel()
 	if not at.is_finite(): return
 	draw_circle(at, 10, Color(0.06, 0.10, 0.12, 0.94))
-	draw_colored_polygon(pointer(at, float(plan["ang"]), 9.0), PLAYER_PIN)
+	draw_arc(at,9.0,0.0,TAU,36,PLAYER_PIN,2.0,true)
+	draw_colored_polygon(pointer(at, float(plan["ang"]), 7.0), PLAYER_PIN)

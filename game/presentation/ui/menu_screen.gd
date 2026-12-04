@@ -10,6 +10,10 @@ var _hero: VBoxContainer
 var _card: PanelContainer
 var _title: Label
 var _run_status: Label
+var _mist := ColorRect.new()
+var _window := ShaderMaterial.new()
+var _reveal: Tween
+var _rail: GlassSurface
 var _commands: VBoxContainer
 var _grids: Array[GridContainer] = []
 
@@ -19,6 +23,12 @@ func setup(content: VBoxContainer) -> void:
 	theme = NightMenuTheme.shared()
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_mist.name="PauseWindowMist"
+	_mist.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	_mist.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_window.shader=preload("res://content/ui/glass/pause_mist.gdshader")
+	_mist.material=_window
+	add_child(_mist)
 	_layout = BoxContainer.new()
 	add_child(_layout)
 	# Wrapped labels can report a tall minimum before their first layout.
@@ -40,7 +50,7 @@ func setup(content: VBoxContainer) -> void:
 	_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_title.theme_type_variation = "HeadingLabel"
 	var rule := ColorRect.new()
-	rule.color = NightMenuTheme.VERMILION
+	rule.color = UISkin.WARM
 	rule.custom_minimum_size = Vector2(40, 2)
 	rule.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -58,6 +68,9 @@ func setup(content: VBoxContainer) -> void:
 	_card = PanelContainer.new()
 	_card.add_theme_stylebox_override("panel", NightMenuTheme.board(18))
 	_layout.add_child(_card)
+	_layout.move_child(_card,0)
+	_rail=GlassSurface.attach(_card,GlassSurface.THICK,14.0)
+	_rail.is_pause_rail=true
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 10)
 	_card.add_child(box)
@@ -125,8 +138,20 @@ func set_run_status(place_and_period: String, time: String) -> void:
 
 
 func reveal(reduced: bool) -> void:
-	UISkin.reveal(_hero, reduced, 0.32)
-	UISkin.reveal(_card, reduced, 0.24)
+	if _reveal!=null: _reveal.kill()
+	var contents:=_card.get_child(0) as Control
+	contents.modulate.a=1.0
+	_mist.visible = not is_instance_valid(_rail.backdrop) or _rail.backdrop.effective==0
+	_window.set_shader_parameter(&"veil",1.0)
+	_window.set_shader_parameter(&"wipe",1.0)
+	if reduced or not _mist.visible: return
+	contents.modulate.a=0
+	_window.set_shader_parameter(&"veil",0.0)
+	_window.set_shader_parameter(&"wipe",0.0)
+	_reveal=create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	_reveal.tween_method(func(v: float) -> void: _window.set_shader_parameter(&"veil",v),0.0,1.0,0.30).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_reveal.tween_method(func(v: float) -> void: _window.set_shader_parameter(&"wipe",v),0.0,1.0,0.12)
+	_reveal.parallel().tween_property(contents,"modulate:a",1.0,0.12)
 
 
 func refit() -> void:
@@ -134,12 +159,12 @@ func refit() -> void:
 	var view := get_viewport_rect().size
 	var text_scale := get_theme_default_font_size() / 16.0
 	var compact := view.x < 690
-	var width := minf(840, view.x - 48)
+	var width := minf(1080, view.x - 48)
 	var height_limit := view.y - 48
 	var separation := 12 if compact else 30
 	_layout.vertical = compact
 	_layout.add_theme_constant_override("separation", separation)
-	_card.custom_minimum_size.x = 0 if compact else minf(460, width * 0.55)
+	_card.custom_minimum_size.x = 0 if compact else minf(390, width * 0.43)
 	_card.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_title.add_theme_font_size_override("font_size", roundi((32.0 if compact else 54.0) * sqrt(text_scale)))
 	for grid: GridContainer in _grids:

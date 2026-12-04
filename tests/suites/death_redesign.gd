@@ -139,7 +139,21 @@ func test_live() -> void:
 	var wake_mouse:=Input.mouse_mode
 	app.kill("梦醒演出测试","grip","patrol")
 	app._death_step(app._death_hold+.01)
-	check(not app.story().dead and app.story().wakes==1 and app.player.enabled,"dream death still returns control to the seated player")
+	if DisplayServer.get_name() != "headless":
+		var wake := app._dream_wake
+		check(is_instance_valid(wake) and wake.on and wake.camera.current and not app.player.enabled,
+			"the live death hands the restored seat to the private wake camera")
+		if is_instance_valid(wake):
+			var skip := InputEventScreenTouch.new()
+			skip.position = Vector2(24,24)
+			skip.pressed = true
+			Input.parse_input_event(skip)
+			await _frames(1)
+			skip.pressed = false
+			Input.parse_input_event(skip)
+			await _frames(1)
+	check(not app.story().dead and app.story().wakes==1 and app.player.seated and app.player.enabled and app.player.camera.current,
+		"dream death still returns control to the seated player")
 	check(Input.mouse_mode==wake_mouse,"dream wake restores the mouse mode borrowed by the skip controls")
 	await _dispose(app)
 

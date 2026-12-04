@@ -35,7 +35,7 @@ static func create() -> GameSession:
 		AchievementsModule.new(AnomalyModule.IDS.size() - 1),
 		GarageModule.new(CampusData.layout("garage1")),
 		FacilitiesModule.new(rooms, outdoor, campus),
-		BroadcastModule.new(rooms, nav),
+		BroadcastModule.new(rooms, nav, campus),
 		PhoneModule.new(kid),
 		entrance,
 		talents,

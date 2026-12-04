@@ -5,6 +5,8 @@ extends RefCounted
 
 static func validate(data: Dictionary) -> String:
 	if not LanProtocol.safe(data) or data.get("format") != "wdfz-godot-coop" or data.get("version") != 1: return "合作存档格式不兼容。"
+	var revision: Variant = data.get("map_version", 1)
+	if not SaveSchema.is_integer(revision, 1, SaveSchema.MAP_VERSION): return "合作存档的地图版本不兼容。"
 	for key: String in ["room", "calendar", "actors", "items", "patrol", "gameplay", "leases"]:
 		if not data.get(key) is Dictionary: return "合作存档缺少 " + key
 	var room: Dictionary = data["room"]
@@ -34,6 +36,7 @@ static func validate(data: Dictionary) -> String:
 			if not StudentCast.valid(character) or characters.has(character): return "合作角色分配无效。"
 			characters[character] = true
 		if not actor_data.get("session") is Dictionary or not actor_data.get("life") is Dictionary or not actor_data.get("seat") is String: return "合作角色状态无效。"
+		if actor_data["session"].get("map_version", 1) != revision: return "合作成员与房主存档的地图版本不一致。"
 		if member.has("character") and actor_data["session"].has("character") and member["character"] != actor_data["session"]["character"]: return "成员与个人存档的角色不一致。"
 		if member.get("state") not in ["loading", "alive", "dead", "escaped", "departed"] or not SaveSchema.number_in(member.get("remaining"), 0, CooperativeRoom.RESERVATION_SECONDS): return "合作成员阶段无效。"
 		if member.has("participation"):
@@ -114,6 +117,11 @@ static func validate(data: Dictionary) -> String:
 	if not data["patrol"].get("reports") is Array or data["patrol"]["reports"].size() > 16 or not data["patrol"].get("permanent") is Dictionary: return "合作目击证据无效。"
 	for key: String in ["regions", "lockers"]:
 		if not data["patrol"].get(key) is Dictionary: return "合作巡察个人状态无效。"
+	var warnings: Variant = data["patrol"].get("nightmare_warnings", {})
+	if not warnings is Dictionary: return "合作巡察预警无效。"
+	for id: Variant in warnings:
+		var w: Variant = warnings[id]
+		if not actors.has(id) or not w is Dictionary or not w.get("near") is bool or not SaveSchema.number_in(w.get("remaining"), 0.0, 3.6): return "合作巡察预警无效。"
 	for report: Variant in data["patrol"]["reports"]:
 		if not report is Dictionary or not actors.has(report.get("member")) or not report.get("signal") is Dictionary or not report["signal"].get("point") is Dictionary: return "合作报点目标无效。"
 		if report["signal"].has("kind"):

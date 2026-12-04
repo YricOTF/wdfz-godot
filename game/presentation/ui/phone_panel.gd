@@ -12,6 +12,7 @@ signal flash_pressed
 
 const APPS := [["home", "主页"], ["wireless", "无线接入"], ["location", "巡察查询"], ["sync", "门禁同步"], ["container", "容器状态"], ["camera", "相机"], ["plane", "纸飞机"]]
 
+var _system_glass: Array[GlassSurface]=[]
 var status: Label
 var copy: Label
 var hint: Label
@@ -52,6 +53,7 @@ func _init() -> void:
 	box.add_theme_constant_override("separation", 12)
 	var header := HBoxContainer.new()
 	box.add_child(header)
+	_system_glass.append(GlassSurface.attach(header))
 	var top := Label.new()
 	top.text = "校园手机"
 	top.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -165,7 +167,12 @@ func _init() -> void:
 	close.custom_minimum_size.y = 44
 	close.theme_type_variation = "QuietButton"
 	close.pressed.connect(func() -> void: closed.emit())
-	header.add_child(close)
+	var dock:=HBoxContainer.new()
+	dock.alignment=BoxContainer.ALIGNMENT_END
+	box.add_child(dock)
+	dock.add_child(close)
+	_system_glass.append(GlassSurface.attach(dock))
+	for pane in _system_glass: pane.phone_system=true
 	add_child(box)
 	minimum_size_changed.connect(func() -> void: _fit.call_deferred())
 	visibility_changed.connect(func() -> void: _fit.call_deferred())
@@ -186,6 +193,10 @@ func _fit() -> void:
 
 
 ## Select the app visually. action: "" hides the button; label its text.
+func battery(value: float) -> void:
+	var dim:=clampf((20.0-value)/20.0,0.0,1.0)
+	for pane in _system_glass: pane.parameter(&"dark_battery",dim)
+
 func select(app: String, action: String, label: String, disabled: bool) -> void:
 	if app != _selected_app:
 		_nav_scroll.stop_motion()

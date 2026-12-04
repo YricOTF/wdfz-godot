@@ -8,6 +8,7 @@ signal action_requested(action: String)
 signal dismissed
 
 const TABS := {"tasks": "任务", "clues": "线索", "rules": "校规"}
+var dock_rect:=Rect2()
 var search: LineEdit
 var entries: VBoxContainer
 var _body: TouchScroll
@@ -19,6 +20,7 @@ var _page := "tasks"
 func _ready() -> void:
 	name = "NotesPanel"
 	add_theme_stylebox_override("panel", UISkin.panel(14))
+	PaperSurface.attach(self,PaperSurface.NOTEBOOK)
 	var layout := VBoxContainer.new()
 	layout.add_theme_constant_override("separation", 7)
 	add_child(layout)
@@ -28,6 +30,7 @@ func _ready() -> void:
 	title.text = "手册"
 	title.theme_type_variation = "HeadingLabel"
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title.add_theme_color_override("font_color",PaperSurface.INK)
 	header.add_child(title)
 	var close := Button.new()
 	close.name = "NotesClose"
@@ -35,6 +38,7 @@ func _ready() -> void:
 	close.theme_type_variation = "QuietButton"
 	close.custom_minimum_size = Vector2(68, 44)
 	close.pressed.connect(dismiss)
+	PaperSurface.paper_button(close)
 	header.add_child(close)
 	var tabs := HBoxContainer.new()
 	tabs.add_theme_constant_override("separation", 6)
@@ -50,6 +54,7 @@ func _ready() -> void:
 		tab.custom_minimum_size.y = 44
 		tab.pressed.connect(set_page.bind(id))
 		_tabs[id] = tab
+		PaperSurface.paper_button(tab)
 		tabs.add_child(tab)
 	search = LineEdit.new()
 	search.name = "NotesSearch"
@@ -66,7 +71,7 @@ func _ready() -> void:
 	layout.add_child(_body)
 	get_viewport().size_changed.connect(_fit)
 	minimum_size_changed.connect(func() -> void: _fit.call_deferred())
-	UIArt.decorate(self)
+
 	hide()
 
 
@@ -97,7 +102,7 @@ func set_page(id: String) -> void:
 
 
 func _fit() -> void:
-	PanelLayout.fit(self, _body, 650.0, 400.0)
+	PanelLayout.fit(self,_body,650.0,400.0,-1.0,dock_rect)
 
 
 func _render() -> void:
@@ -116,8 +121,8 @@ func _render() -> void:
 func _tasks() -> void:
 	var route := String(_data.get("focus", ""))
 	var routes: Array = _data.get("routes", [])
-	var goal := UISkin.card(entries)
-	UIArt.heading(goal, "当前目标", UIArt.route_hint(route), UISkin.ACCENT)
+	var goal := _paper_block()
+	UIArt.heading(goal, "当前目标", UIArt.route_hint(route), PaperSurface.RED)
 	_line(goal, String(_data.get("goal", "")), UISkin.INK, 18)
 	if not String(_data.get("landmark", "")).is_empty():
 		var pin := Button.new()
@@ -149,9 +154,16 @@ func _tasks() -> void:
 			bar.add_child(button)
 		entries.add_child(bar)
 	for progress: Array in _data.get("progress", []):
-		var card := UISkin.card(entries)
+		var card := _paper_block()
 		_line(card, ("✓  " if progress[2] else "") + String(progress[0]), UISkin.ACCENT)
 		_line(card, String(progress[1]), UISkin.INK)
+
+
+func _paper_block() -> VBoxContainer:
+	var column:=VBoxContainer.new()
+	column.add_theme_constant_override("separation",5)
+	entries.add_child(column)
+	return column
 
 
 func _clues() -> void:
@@ -170,13 +182,13 @@ func _clues() -> void:
 
 
 func _clue_card(row: Dictionary) -> void:
-	var card := UISkin.card(entries)
+	var card := _paper_block()
 	_line(card, "%s   ·   第 %d 天   ·   %s" % [row["kind"], int(row.get("day", 1)), row["source"]], UISkin.ACCENT)
 	_line(card, String(row["text"]), UISkin.INK)
 
 
 func _rules() -> void:
-	var basics := UISkin.card(entries)
+	var basics := _paper_block()
 	_line(basics, "学生会检查", UISkin.ACCENT)
 	_line(basics, "回教室，停下脚步，移开看向黑影的视线。", UISkin.INK)
 	_line(basics, "巡察者", UISkin.ACCENT)
@@ -202,6 +214,6 @@ func _line(parent: Control, words: String, tint: Color, size: int = 0) -> void:
 	var label := Label.new()
 	label.text = words
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	label.add_theme_color_override("font_color", tint)
+	label.add_theme_color_override("font_color", PaperSurface.RED if tint in [UISkin.WARM,UISkin.ACCENT] else PaperSurface.INK)
 	if size > 0: label.add_theme_font_size_override("font_size", size)
 	parent.add_child(label)

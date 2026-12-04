@@ -33,10 +33,11 @@ func test_location_draws() -> void:
 
 
 func _window(building: String = "lab") -> Vector2:
-	for o: Dictionary in CampusData.layout("out")["objects"]:
-		if o["id"] == building:
-			return Vector2(float(o["x"]) * 2 - 9, (float(o["y"]) + float(o["h"]) * 0.5) * 2)
-	return Vector2.ZERO
+	var outside := CampusData.layout("out")
+	# The teaching building's west wall adjoins another wing. Its east windows face the road.
+	var side := Vector2.RIGHT if building == "teach" else Vector2.LEFT
+	var wall := CampusLandmarks.on_plot(outside, building, (side + Vector2.ONE) * .5, side)
+	return wall / CampusGeometry.U2M
 
 
 func _natural_cup() -> AnomalyModule:
@@ -137,6 +138,10 @@ func test_boundaries() -> void:
 
 
 func test_reachability() -> void:
+	var outside := CampusData.layout("out")
+	var shed := CampusLandmarks.on_plot(outside, "shed", Vector2(0,.5), Vector2.LEFT)
+	var field := CampusLandmarks.plot_rect(outside, "field").get_center() * float(outside.SC)
+	var fence := CampusLandmarks.point(outside, CampusData.campus(), "eastwall")
 	var cases := [
 		_actx("teach1", CampusGeometry.tile_center(CampusData.layout("teach1"), 40, 9), {"in_classroom": true}),
 		_actx("teach1", CampusGeometry.tile_center(CampusData.layout("teach1"), 30, 17), {"night": true}),
@@ -145,9 +150,9 @@ func test_reachability() -> void:
 		_actx("canteen1", CampusGeometry.tile_center(CampusData.layout("canteen1"), 10, 5), {"tsec": 750.0}),
 		_actx("teach6", CampusGeometry.tile_center(CampusData.layout("teach6"), 20, 10)),
 		_outside(_window()),
-		_outside(Vector2(1150, 776)),
-		_outside(Vector2(1300, 2100), {"on_field": true}),
-		_outside(Vector2(1610, 2100)),
+		_outside(shed / CampusGeometry.U2M),
+		_outside(field, {"on_field": true}),
+		_outside(fence / CampusGeometry.U2M),
 	]
 	var reached := {}
 	for ctx: Dictionary in cases:

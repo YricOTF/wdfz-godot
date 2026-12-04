@@ -27,16 +27,16 @@ func _run() -> void:
 	app.start_new_game("easy")
 	for _i in 10:
 		await process_frame
-	var gate := CampusGeometry.to_scene(null, Vector2(200, 624) * 2.0)
-	app.travel("out", {"position": [gate.x - 2.0, 0.05, gate.y], "yaw": 0.0, "pitch": 0.0}, false)
+	var gate := EndingCut.gate_scene(CampusData.campus(), "w")
+	app.travel("out", {"position": [gate.x - 2.0, 0.05, gate.z], "yaw": 0.0, "pitch": 0.0}, false)
 	for _i in 20:
 		await process_frame
 	app.player.enabled = false
 	app._reach_ending("face")
 	var cut: EndingCut = app._ending_cut
 	cut.set_process(false)
-	for spec: Array in [["face-1-red-lamp", 0.1], ["face-2-white-lamp", 0.22], ["face-3-turning", 0.45], ["face-4-crowd", 0.8]]:
-		cut.k = float(spec[1])
+	for spec: Array in [["face-1-red-lamp", 1.55], ["face-2-green-lamp", 3.55], ["face-3-turning", 8.45], ["face-4-crowd", 10.18], ["face-5-classroom", 13.21]]:
+		cut.k = float(spec[1]) / cut._dur
 		cut._apply(cut.k)
 		await _shot(String(spec[0]))
 	quit()

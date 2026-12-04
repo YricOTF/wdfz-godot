@@ -7,11 +7,11 @@ extends RefCounted
 
 const IDS := ["stick", "sprint", "interact", "manual", "torch", "hot1", "hot2"]
 const LABELS := {"stick": "移动摇杆", "sprint": "奔跑", "interact": "交互", "manual": "手册", "torch": "手电", "hot1": "1", "hot2": "2"}
-const BASE := {"stick": Vector2(160, 160), "sprint": Vector2(120, 58), "interact": Vector2(120, 58),
-	"manual": Vector2(60, 48), "torch": Vector2(60, 48), "hot1": Vector2(60, 48), "hot2": Vector2(60, 48)}
+const BASE := {"stick": Vector2(168,168), "sprint": Vector2(64,64), "interact": Vector2(72,72),
+	"manual": Vector2(56,56), "torch": Vector2(56,56), "hot1": Vector2(56,56), "hot2": Vector2(56,56)}
 ## Smallest size on any screen: 44 px touch targets, a stick that can still be steered.
-const MIN := {"stick": Vector2(100, 100), "sprint": Vector2(80, 44), "interact": Vector2(80, 44),
-	"manual": Vector2(52, 44), "torch": Vector2(52, 44), "hot1": Vector2(52, 44), "hot2": Vector2(52, 44)}
+const MIN := {"stick": Vector2(100, 100), "sprint": Vector2(48,48), "interact": Vector2(48,48),
+	"manual": Vector2(44,44), "torch": Vector2(44,44), "hot1": Vector2(44,44), "hot2": Vector2(44,44)}
 ## Default places: the version-1 group centres (percent) plus a pixel offset per control, scaled with the controls,
 ## so the tool row and the two action buttons stay evenly spaced on every screen width.
 const DEFAULTS := {"stick": Vector2(20, 82), "sprint": Vector2(85, 82), "interact": Vector2(85, 82),
@@ -75,6 +75,14 @@ static func resolve(view: Vector2, raw: Dictionary, percent: int, reserved: Arra
 		extent *= minf(1.0, maxf(.5, (view.y - 92) / 300.0))
 		extent = extent.max(MIN[id]).min(bounds.size)
 		var at: Vector2 = DEFAULTS[id] * view / 100 + DEFAULT_OFFSET[id] * (extent.y / BASE[id].y)
+		if id in ["sprint","interact"] and not layout.has("sprint") and not layout.has("interact"):
+			# The two different circles share a centreline; move the pair up together near a safe edge.
+			var ratio := extent.y / float(BASE[id].y)
+			var top_height := maxf(MIN.sprint.y,BASE.sprint.y*ratio)
+			var bottom_height := maxf(MIN.interact.y,BASE.interact.y*ratio)
+			var spacing := maxf(70.0*ratio,(top_height+bottom_height)*0.5+8.0)
+			var midpoint := clampf(DEFAULTS[id].y*view.y/100.0,bounds.position.y+spacing*0.5+top_height*0.5,bounds.end.y-spacing*0.5-bottom_height*0.5)
+			at.y = midpoint+spacing*(0.5 if id=="interact" else -0.5)
 		if layout.has(id):
 			at = Vector2(float(layout[id].x), float(layout[id].y)) * view / 100
 		var desired := _clamp(Rect2(at - extent * .5, extent), bounds)

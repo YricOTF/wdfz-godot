@@ -54,6 +54,34 @@ func test_queue_and_late_seeds() -> void:
 	stream.clear()
 
 
+func test_mesh_loading_backend() -> void:
+	var resident := CampusResident.new()
+	resident.space = CampusSpace.new(CampusData.rooms(), CampusData.layout("out"), CampusData.campus())
+	root.add_child(resident)
+	var previous_tier := CampusData.tier
+	CampusData.tier = 0
+	var has_renderer := DisplayServer.get_name() != "headless" and RenderingServer.get_current_rendering_method() != "dummy"
+	var previews := CampusStream.new()
+	check(previews.main_thread_geometry == (not has_renderer or OS.get_name() == "Android"),
+		"standalone portal previews use the same renderer ownership rule")
+	for id: String in ["out", "lab1"]:
+		# Cover the desktop exterior prefetch and the Android room reader.
+		resident.mobile_streaming = id == "lab1"
+		var region := resident.prepare(id, false)
+		var floor_body := region.get_node("Collision")
+		resident.warm_entry_models(PackedStringArray([id]))
+		resident._start_model(id)
+		check((resident._worker != null) == has_renderer and region.geometry_ready != has_renderer,
+			"the renderer determines whether the cold scene is read asynchronously: " + id)
+		var deadline := Time.get_ticks_msec() + 30000
+		while resident.entry_models_left() > 0 and Time.get_ticks_msec() < deadline:
+			await _frames(1)
+		check(region.geometry_ready and region.visual_tier == 0 and region.get_node("Collision") == floor_body,
+			"raw or baked geometry installs on the original collision body: " + id)
+	resident.free()
+	CampusData.tier = previous_tier
+
+
 ## The exporter folds small furniture batches into static geometry on lower tiers.
 ## Every table still needs exactly one replacement at its playable tile.
 func test_campus_fittings() -> void:
@@ -149,6 +177,12 @@ func test_connections() -> void:
 		for level in (stair["rooms"] as Array).size():
 			var ids := CampusConnections.nearby(String(stair["id"]), Vector3(0, level * float(stair["rise"]), 0))
 			check(ids.has(String(stair["rooms"][level])) and ids.size() <= 2, "%s level %d warms its landing without loading the whole building" % [stair["id"], level])
+	var cfg: Dictionary = CampusData.campus().campus_link
+	for passage: String in CampusSpace.BRIDGES + CampusSpace.DORM_PASSAGES:
+		for link: Dictionary in CampusPortals.link_ports(cfg, CampusData.rooms(), passage):
+			var local := CampusGeometry.to_scene(CampusData.layout(passage), link.self.p)
+			var neighbours := CampusConnections.nearby(passage, Vector3(local.x, 0, local.y))
+			check(neighbours.has(link.peer.room), "approaching the passage threshold prepares " + link.peer.room)
 	check(CampusConnections.nearby("missing", Vector3.ZERO).is_empty(), "unregistered space cannot request arbitrary assets")
 
 

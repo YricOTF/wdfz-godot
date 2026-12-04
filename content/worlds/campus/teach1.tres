@@ -7,7 +7,7 @@
 script = ExtResource("1")
 world_id = &"teach1"
 scene = ExtResource("2")
-spawn_position = Vector3(-1.0000, 0.05, 9.5000)
+spawn_position = Vector3(13.0000, 0.05, 9.5000)
 spawn_yaw_degrees = 0.0000
 advances_calendar = true
 properties = {"scene_id": "teach1"}

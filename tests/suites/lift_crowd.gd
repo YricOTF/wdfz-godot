@@ -189,15 +189,17 @@ func test_app() -> void:
 		app._lift_crowd_step(.1)
 	check(app.story().dead and app.story().death_source=="crowd" and app.elevator().ride.is_empty(),"staying inside triggers real death and cancels the ride")
 	if DisplayServer.get_name()!="headless":
-		check(is_instance_valid(app._death_cg) and app._death_cg.fx=="crowd","native play starts the correct live death scene")
-		for t in [0.0,1.4,2.4,3.5,4.19]:
-			app._death_cg.update(t)
-			await _frames(1)
-		check(app._death_cg.d["card"].visible and not app._death_cg.d["hands"][0].visible,"the final shot contains only the abandoned student card")
+		var scene := app._death_cg
+		check(is_instance_valid(scene) and scene.fx == "crowd" and is_equal_approx(scene.dur,5.4),"native play starts the full 5.4-second cabin scene")
+		app._death_step(2.8)
+		check(not scene.d.card.visible and scene.d.hands.any(func(hand: Node3D) -> bool: return hand.visible),"the hands reach the player before the student card appears")
+		app._death_step(scene.dur-.05-app._death_wait)
+		check(scene.d.out.visible and scene.d.card.visible and scene.d.photo.visible and scene.d.hands.all(func(hand: Node3D) -> bool: return not hand.visible),"the doors open onto the abandoned student card after every hand withdraws")
 	app.return_to_menu()
+	check(app._death_cg == null,"leaving the final shot releases its camera and presentation")
 	app.start_new_game("hard","code")
 	app.set_physics_process(false)
-	check(not app._camera_context()["crowd"] and app.player.camera.rotation.is_equal_approx(Vector3(-.06,0,0)) and is_equal_approx(app.player.camera.position.y,CameraMotion.SEATED_EYE),"death exit/new game restores the seated camera and clears crowd presentation")
+	check(not app._camera_context()["crowd"] and app.player.camera.current and app.player.camera.rotation.is_equal_approx(Vector3(-.06,0,0)) and app.player.camera.position.is_equal_approx(Vector3(0,CameraMotion.SEATED_EYE,0)),"death exit/new game restores the seated camera and clears crowd presentation")
 	app.queue_free()
 	await _frames(2)
 	CampusData.clear_caches()

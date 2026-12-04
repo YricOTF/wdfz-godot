@@ -1,5 +1,25 @@
+diff --git a/game3d/js/app/space-layout.js b/game3d/js/app/space-layout.js
+index 5684bf2..234422c 100644
+--- a/game3d/js/app/space-layout.js
++++ b/game3d/js/app/space-layout.js
+@@ -17,12 +17,12 @@ var SpaceLayout={
+   ensureOutside:function(){
+     if(SpaceLayout.outsideReady)return;
+     var k=new $imports.SpatialKit($imports.CollisionAssets),scale=$imports.SC*$imports.U2M;
+-    (0,$imports.addOutdoorProps)(k,$imports.BOUND.x0*scale,$imports.BOUND.y0*scale,$imports.BOUND.x1*scale,$imports.BOUND.y1*scale);
++
+     $imports.OBJ.forEach(function(o){
+       var w=(0,$imports.objWorld)(o),px=(w.x+w.w/2)*$imports.U2M,pz=(w.y+w.h/2)*$imports.U2M,sw=w.w*$imports.U2M,sd=w.h*$imports.U2M;
+       if(o.id==='garw')(0,$imports.garagePed)(k,px,pz,sw,sd);
+-      else if(o.k==='field')(0,$imports.fieldModel)(k,o,px,pz,sw,sd);
+-      else if(['court','track','garden'].indexOf(o.k)>=0)(0,$imports.courtModel)(k,o,px,pz,sw,sd);
++
++      else if(['court'].indexOf(o.k)>=0)(0,$imports.courtModel)(k,o,px,pz,sw,sd);
+       (0,$imports.addStructureSolids)(k,o,px,pz,sw,sd,scale);              /* 柱廊、连廊落地柱、车棚棚下的钢架和车 */
+     });
+     OUT_SOLID=k.solids;SpaceLayout.outsideReady=true;
 diff --git a/game3d/js/content/outdoor-recipe.js b/game3d/js/content/outdoor-recipe.js
-index ef637d7..26efccb 100644
+index ef637d7..f0a5fb7 100644
 --- a/game3d/js/content/outdoor-recipe.js
 +++ b/game3d/js/content/outdoor-recipe.js
 @@ -9,21 +9,7 @@
@@ -21,7 +41,7 @@ index ef637d7..26efccb 100644
 -  [651,1335,690,1353], /* 南宿舍东门 → 东干道 */
 -  [718,1124,792,1142]  /* 到垃圾房 */
 -];
-+var ROADS=window.NATIVE_CAMPUS_LAYOUT.roads.concat([window.NativeCampus.plazaRoad()]);
++var ROADS=window.NATIVE_CAMPUS_LAYOUT.roads;
  function M(v){ return v*$imports.SC*$imports.U2M; }
  function inRect(mx,my,r,pad){ pad=pad||0; return mx>r[0]-pad&&mx<r[2]+pad&&my>r[1]-pad&&my<r[3]+pad; }
  function onRoad(mx,my,pad){ for(var i=0;i<ROADS.length;i++) if(inRect(mx,my,ROADS[i],pad)) return true; return false; }
@@ -44,7 +64,7 @@ index ef637d7..26efccb 100644
 @@ -229,34 +215,14 @@ function addOutdoorProps(K, x0, y0, x1, y1){
      CURB_V.forEach(function(q){ if(q.b-q.a>0.1) K.bevel('concrete',q.c,0.07,(q.a+q.b)/2,0.16,0.14,q.b-q.a,0xb4b0a6,1.0,0.02); });
    })();
-
+ 
 -  /* ---- 花园：一座不锈钢雕塑（几根斜杆托着一个环）+ 校训牌 ---- */
 -  (function(){
 -    var gx=M(535), gz=M(1057.1);
@@ -91,7 +111,7 @@ index ef637d7..26efccb 100644
      var px2=M(bmx), pz2=M(bmy), sl;
      if(!K.asset('bench_park',px2,0,pz2,0)){
 diff --git a/game3d/js/content/room-recipe.js b/game3d/js/content/room-recipe.js
-index ee812ac..7fecdc8 100644
+index ee812ac..6e9c1ef 100644
 --- a/game3d/js/content/room-recipe.js
 +++ b/game3d/js/content/room-recipe.js
 @@ -50,7 +50,7 @@ function buildRoomRecipe(R,K,view){
@@ -99,8 +119,8 @@ index ee812ac..7fecdc8 100644
      }
    })();
 -  function isWall(x,y){ return G(y,x)==='#'&&!STAIR_CUT[x+','+y]&&!(R.openWall&&R.openWall(x,y)); }   /* R.openWall：只是不画（连续校园的外廊由室外模型画栏杆），碰撞仍按格子 */
-+  function isWall(x,y){ return !((R.host==='c1'||R.host==='c2')&&(x===0||x===W-1))&&G(y,x)==='#'&&!STAIR_CUT[x+','+y]&&!(R.openWall&&R.openWall(x,y)); }   /* R.openWall：只是不画（连续校园的外廊由室外模型画栏杆），碰撞仍按格子 */
-
++  function isWall(x,y){ return !((['c1','c2','c3'].includes(R.host))&&(x===0||x===W-1))&&G(y,x)==='#'&&!STAIR_CUT[x+','+y]&&!(R.openWall&&R.openWall(x,y)); }   /* R.openWall：只是不画（连续校园的外廊由室外模型画栏杆），碰撞仍按格子 */
+ 
    /* ---- 地面：每格一块，棋盘格深浅；教学楼走廊换水磨石 ---- */
    var fy, fx;
 @@ -81,19 +81,22 @@ function buildRoomRecipe(R,K,view){
@@ -155,15 +175,15 @@ index ee812ac..7fecdc8 100644
        }
      }
    }
-@@ -128,6 +128,7 @@ function buildRoomRecipe(R,K,view){
+@@ -127,6 +133,7 @@ function buildRoomRecipe(R,K,view){
+     for(x=0;x<W;x++){
        var ch=R.grid[y][x]; if(ch===undefined||ch==='.'||ch==='#') continue;
        var cx=CX(x), cz=CZ(y);
 +      if(R.host==='admin'&&window.NativeOffices.render(c,x,y)) continue;
        if(ch==='=') { roomDoor(c,x,y,cx,cz); continue; }
        if(ch==='O') { roomExit(c,x,y,cx,cz); continue; }
        if(ch==='S') { roomStairs(c,x,y,cx,cz); continue; }
-       K.cap=[];
-@@ -157,16 +163,20 @@ function roomDoor(c,x,y,cx,cz){
+@@ -157,16 +164,20 @@ function roomDoor(c,x,y,cx,cz){
    var K=c.K, R=c.R;
    var l=R.grid[y][x-1], r=R.grid[y][x+1];
    var horiz=(l==='#'||l==='='||r==='#'||r==='=');
@@ -187,22 +207,24 @@ index ee812ac..7fecdc8 100644
 +  if(c.doors) c.doors.push({x:x,y:y,cx:cx,cz:cz,horiz:horiz,leafZ:thin?.07:.38,dbl:dbl,dbr:dbr});
  }
  /* 门扇：关着的在门洞里；开着的转 90° 贴着门洞边。一间房所有的门扇画进同一个 Kit（只多几次绘制） */
-
-@@ -352,12 +362,7 @@ function roomDecor(c,isRoof){
-
+ 
+@@ -351,13 +362,8 @@ function roomDecor(c,isRoof){
+   }
+ 
    /* 连廊：两侧整排窗，地上一条导视带 */
-   if(R.host==='c1'||R.host==='c2'){
+-  if(R.host==='c1'||R.host==='c2'){
 -    var cy2;
 -    for(cy2=1;cy2<H-1;cy2+=2){
 -      var wz2=CZ(cy2)+0.5;
 -      wallWindow(K,-halfW+tw,wz2,1,0,1.8,0.95,2.40,2);
 -      wallWindow(K, halfW-tw,wz2,-1,0,1.8,0.95,2.40,2);
 -    }
++  if(['c1','c2','c3'].includes(R.host)){
 +    window.NativeCampus.bridgeWalls(K,halfW,halfH,c.RWH,c.theme.wallMat,c.theme.wall);
      K.g('decal').quad(-0.15,-(H-2)*th*0.48,0.15,-(H-2)*th*0.48,0.15,(H-2)*th*0.48,-0.15,(H-2)*th*0.48,0.006,0x59636b);
    }
-
-@@ -371,10 +376,25 @@ function roomDecor(c,isRoof){
+ 
+@@ -371,10 +377,25 @@ function roomDecor(c,isRoof){
      var lx;
      for(lx=3;lx<W-3;lx+=4){
        if(lx>=56&&lx<=61) continue;
@@ -229,7 +251,7 @@ index ee812ac..7fecdc8 100644
      /* 走廊外墙：宣传栏 + 消防栓箱 */
      var bx2;
      for(bx2=6;bx2<W-6;bx2+=13){
-@@ -459,7 +479,7 @@ function corridorExtras(c,zWallS,zWallN){
+@@ -459,7 +480,7 @@ function corridorExtras(c,zWallS,zWallN){
      }
    }
    /* 应急灯：教室门之间、走廊北墙上 */
@@ -238,7 +260,7 @@ index ee812ac..7fecdc8 100644
    /* 厕所隔墙外面：饮水机 + 分类垃圾桶 */
    var tx=-1;
    for(x=W-2;x>0;x--) if(R.grid[H-5]&&R.grid[H-5][x]==='#'&&R.grid[H-5][x-1]==='.'){ tx=x; break; }
-@@ -552,6 +572,7 @@ function classroomWest(c,i,c0,c1){
+@@ -552,6 +573,7 @@ function classroomWest(c,i,c0,c1){
    function X(t){ return t*c.tw-c.halfW; }
    function Z(t){ return t*c.th-c.halfH; }
    var xw=X(c0), xe=X(c1+1), zn=Z(r0), zs=Z(r1+1), zb=Z(L.mid);
@@ -247,7 +269,7 @@ index ee812ac..7fecdc8 100644
    K.asset('blackboard',xw,1.70,zb,Math.PI/2);                                                     /* 铝框、板面、粉笔槽、粉笔、板擦 */
    if(c.view.board){ var b=c.view.board(xw+0.082,1.70,zb,4.8,0.98,seed); b.rotation.y=Math.PI/2; c.meshes.push(b); }
 diff --git a/game3d/js/content/sports-recipe.js b/game3d/js/content/sports-recipe.js
-index f36a7b1..70942a5 100644
+index f36a7b1..557b247 100644
 --- a/game3d/js/content/sports-recipe.js
 +++ b/game3d/js/content/sports-recipe.js
 @@ -71,7 +71,10 @@ function courtModel(K,o,px,pz,sw,sd){
@@ -262,6 +284,15 @@ index f36a7b1..70942a5 100644
      return;
    }
    var along=(sw>sd);
+@@ -81,7 +84,7 @@ function courtModel(K,o,px,pz,sw,sd){
+ function courtGear(K,o,px,pz,sw,sd){
+   var along=(sw>sd), i;
+   if(o.id.indexOf('bad')===0){
+-    var nC=(o.id==='bad3')?3:2;
++    var nC=1;
+     for(i=0;i<nC;i++){
+       var cxn=along?(px-sw/2+(i+0.5)*sw/nC):px, czn=along?pz:(pz-sd/2+(i+0.5)*sd/nC);
+       var len=along?sd*0.86:sw*0.86;
 diff --git a/game3d/js/content/stairwell-layout.js b/game3d/js/content/stairwell-layout.js
 index 0d8c0d7..e72c6f3 100644
 --- a/game3d/js/content/stairwell-layout.js
@@ -278,7 +309,7 @@ index 0d8c0d7..e72c6f3 100644
   {id:'stair_lab',host:'lab',rooms:['lab1','lab2','lab3','lab4','lab5'],rise:3.2,col:3,row:19,n:[0,1]},
   {id:'stair_dormN',host:'dormN',rooms:['dorm1','dorm2','dorm3'],rise:3,col:0,row:7,n:[-1,0]},
 diff --git a/game3d/js/content/structure-recipe.js b/game3d/js/content/structure-recipe.js
-index 6c9258b..91d02fa 100644
+index 6c9258b..6f8b1a2 100644
 --- a/game3d/js/content/structure-recipe.js
 +++ b/game3d/js/content/structure-recipe.js
 @@ -11,11 +11,11 @@ var STRUCTURE_CFG={
@@ -309,6 +340,8 @@ index 6c9258b..91d02fa 100644
  function addStructureSolids(K,o,px,pz,sw,sd,scale){
    var C=STRUCTURE_CFG;
 -  if(o.k==='roof'&&o.open1f)colonnadeColumns(px,pz,sw,sd).forEach(function(c){K.solidM(c.x,c.z,C.colonnade.half,C.colonnade.half,scale);});
+-  if(o.k==='link')linkPillars(px,pz,sw,sd).forEach(function(c){K.solidM(c.x,c.z,C.link.half,C.link.half,scale);});
+-  if(o.id==='teach')teachSouth(px,pz,sw,sd).towers.forEach(function(b){K.solidM(b.x,(b.z0+b.z1)/2,b.half,(b.z1-b.z0)/2,scale);});   /* 楼前的楼梯塔、电梯井 */
 +  if(o.id==='teach'){
 +    window.NativeCampus.teachingColumns(px,pz,sw,sd).forEach(function(c){
 +      K.solidM(2*px-c.x,2*pz-c.z,C.colonnade.half,C.colonnade.half,scale);
@@ -316,20 +349,38 @@ index 6c9258b..91d02fa 100644
 +    window.NativeCampus.teachingTowerBounds(px,pz,sw,sd).forEach(function(b){
 +      K.solidM(b.x,(b.z0+b.z1)/2,b.half,(b.z1-b.z0)/2,scale);
 +    });
-+  }else if(o.k==='roof'&&o.open1f)colonnadeColumns(px,pz,sw,sd).forEach(function(c){K.solidM(c.x,c.z,C.colonnade.half,C.colonnade.half,scale);});
-   if(o.k==='link')linkPillars(px,pz,sw,sd).forEach(function(c){K.solidM(c.x,c.z,C.link.half,C.link.half,scale);});
--  if(o.id==='teach')teachSouth(px,pz,sw,sd).towers.forEach(function(b){K.solidM(b.x,(b.z0+b.z1)/2,b.half,(b.z1-b.z0)/2,scale);});   /* 楼前的楼梯塔、电梯井 */
++  }else if(o.k==='roof'&&o.open1f)window.NativeCampus.galleryColumns(o.id,px,pz,sw,sd).forEach(function(c){K.solidM(c.x,c.z,C.colonnade.half,C.colonnade.half,scale);});
++  if(o.id==='c2')linkPillars(px,pz,sw,sd).forEach(function(c){K.solidM(c.x,c.z,C.link.half,C.link.half,scale);});
    if(o.id==='shed'){
      var L=shedLayout(px,pz,sw,sd);
      L.frames.forEach(function(z){L.colX.forEach(function(x){K.solidM(x,z,C.shed.frameHalf,C.shed.frameHalf,scale);});});
 diff --git a/game3d/js/map.js b/game3d/js/map.js
-index 950f52c..d6a5fe5 100644
+index 950f52c..7084942 100644
 --- a/game3d/js/map.js
 +++ b/game3d/js/map.js
-@@ -272,19 +272,13 @@ function buildInteriorData(){
-   mkFloor('trash1','垃圾房','trash',-1,trashFloor());
-   mkFloor('link1','连廊①','c1',2,linkFloor());
-   mkFloor('link2','连廊②','c2',2,linkFloor());
+@@ -168,11 +168,11 @@ function trashFloor(){
+   g[H-1][5]='O'; g[H-1][6]='O';                     /* 南门（两格），对着去垃圾房的路 */
+   return g;
+ }
+-function linkFloor(){
+-  var W=5,H=24,g=blank(W,H,'.');
++function linkFloor(W=5){
++  var H=24,g=blank(W,H,'.');
+   border(g,W,H,'#');
+-  g[1][2]='L';
+-  g[H-2][2]='L';
++  g[1][Math.floor(W/2)]='L';
++  g[H-2][Math.floor(W/2)]='L';
+   return g;
+ }
+ function bellFloor(){
+@@ -269,23 +269,16 @@ function buildInteriorData(){
+     mkFloor('dorm'+f,(f<=3?'北宿舍 ':'南宿舍 ')+df+'F',f<=3?'dormN':'dormS',df,dormFloor(df));
+   }
+   mkFloor('garage1','地下车库','garw',-1,garageFloor());
+-  mkFloor('trash1','垃圾房','trash',-1,trashFloor());
+-  mkFloor('link1','连廊①','c1',2,linkFloor());
+-  mkFloor('link2','连廊②','c2',2,linkFloor());
 -  var gA2=INTERIORS['admin2'].grid, gL2=INTERIORS['lab2'].grid, gT2=INTERIORS['teach2'].grid;
 -  /* 连廊入口（吊牌和门垫）：连续校园 A2 起连廊从楼的南／北墙接进来（门洞由 campus-link 模块开，端口表 CAMPUS_LINK） */
 -  if(gA2&&gA2[20]) gA2[20][47]='L';                         /* 行政楼二楼南墙东头 → 连廊① 北 */
@@ -339,6 +390,8 @@ index 950f52c..d6a5fe5 100644
 -    for(var tr=1;tr<=15;tr++) for(var tc=5;tc<=7;tc++) gT2[tr][tc]='.';
 -    gT2[1][6]='L';
 -  }
++  mkFloor('trash1','食堂后勤间','trash',-1,trashFloor());
++  window.NativeCampus.addPassages(mkFloor,blank,border,linkFloor);
 +  window.NativeCampus.bridgeApproaches(INTERIORS);
    mkFloor('bell1','钟楼','bell',1,bellFloor()).spiral=true;
    mkFloor('guard1','保安岗','guard',1,guardFloor());
@@ -348,17 +401,25 @@ index 950f52c..d6a5fe5 100644
    GameModules.emit('interiors');                                /* 模块在这里加 / 改房间（例如 void-maze 改写 lift_dream） */
 +  window.NativeOffices.arrange(INTERIORS);
  }
-
-@@ -315,6 +308,7 @@ var OBJ=[
+ 
+ var OBJ=[
+@@ -315,10 +308,11 @@ var OBJ=[
    {id:'dormS',  n:'南宿舍',         x:453,y:1312,w:198,h:72,k:'roof', door:'e', ic:[552,1205]},
    {id:'trash',  n:'垃圾房',         x:741,y:1059.5,w:54, h:63, k:'roof'}   /* 连续校园 A3：12×14 格，中心不变 */
  ];
 +window.NativeCampus.placeBuildings(OBJ);
  /* 三个校门都落在围墙线上（以前离墙 5–10 米，门是"浮"在校园里的，墙上也没有口子） */
- var GATE_N={x:514,y:95}, GATE_W={x:200,y:624}, GATE_S={x:386,y:1396};   /* 连续校园 A3：南墙从 1290 推到 1396 */
- var BOUND={x0:200,y0:95,x1:830,y1:1396};
+-var GATE_N={x:514,y:95}, GATE_W={x:200,y:624}, GATE_S={x:386,y:1396};   /* 连续校园 A3：南墙从 1290 推到 1396 */
+-var BOUND={x0:200,y0:95,x1:830,y1:1396};
+-var ELEV_Y=990;
++var GATE_N=window.NATIVE_CAMPUS_LAYOUT.gates.n, GATE_W=window.NATIVE_CAMPUS_LAYOUT.gates.w, GATE_S=window.NATIVE_CAMPUS_LAYOUT.gates.s;
++var BOUND=window.NATIVE_CAMPUS_LAYOUT.bound;
++var ELEV_Y=window.NATIVE_CAMPUS_LAYOUT.terrace.edge_z*4.5;
+ 
+ function objById(id){ for(var i=0;i<OBJ.length;i++) if(OBJ[i].id===id) return OBJ[i]; return null; }
+ function objWorld(o){ return {x:o.x*$imports.SC,y:o.y*$imports.SC,w:o.w*$imports.SC,h:o.h*$imports.SC}; }
 diff --git a/game3d/js/model/building.js b/game3d/js/model/building.js
-index 4c0a376..c31efb1 100644
+index 4c0a376..423e0be 100644
 --- a/game3d/js/model/building.js
 +++ b/game3d/js/model/building.js
 @@ -55,6 +55,7 @@ function objHeightM(b){
@@ -437,7 +498,7 @@ index 4c0a376..c31efb1 100644
        if(f[4]) K.box('plaster',m,y,f[2],L,h,out,col||$imports.WHITEBAND,1.0);
 @@ -264,7 +284,7 @@ function roofTop(K,px,top,pz,sw,sd,seed){
  }
-
+ 
  /* ---- 大门口：门洞暗腔、双开门、门套、雨棚（有柱廊的楼不要雨棚）、台阶、门牌 ---- */
 -function addEntrance(K, grp, px, pz, sw, sd, face, colonnade, name, seam){
 +function addEntrance(K, grp, px, pz, sw, sd, face, colonnade, name, seam, openArcade){
@@ -500,7 +561,8 @@ index 4c0a376..c31efb1 100644
 @@ -429,6 +449,7 @@ function bldClassroom(K,grp,o,px,pz,sw,sd){
    })();
    /* 柱廊：正中让出大门。位置来自 content/structure-recipe.js，碰撞用同一份 */
-   (0,$imports.colonnadeColumns)(px,pz,sw,sd).forEach(function(c){
+-  (0,$imports.colonnadeColumns)(px,pz,sw,sd).forEach(function(c){
++  window.NativeCampus.galleryColumns(o.id,px,pz,sw,sd).forEach(function(c){
 +    if((base.s||[]).some(function(g){return c.x+.31>g[0]&&c.x-.31<g[1];})) return;
      K.bevel('brick',c.x,g0/2,c.z,0.46,g0,0.46,$imports.BRICK,1.02,0.03);
      K.bevel('stone',c.x,0.16,c.z,0.62,0.32,0.62,$imports.BASE_GREY,0.95,0.03);
@@ -677,7 +739,7 @@ index 4c0a376..c31efb1 100644
    var spans=faceFreeSpans(o,balFace), sp2;
    for(dfl=1;dfl<=dn;dfl++){
      var dy=dfl*(dh/(dn+0.5));
-@@ -792,27 +836,24 @@ function ebikeModel(K,x,z,rot,col,low){
+@@ -792,52 +836,24 @@ function ebikeModel(K,x,z,rot,col,low){
  }
  /* ---- 连廊：每层一条走道，两侧玻璃 + 栏杆，柱子落地 ---- */
  function bldLink(K,o,px,pz,sw,sd){
@@ -697,37 +759,73 @@ index 4c0a376..c31efb1 100644
 -      K.rod('metal',px+sw/2-0.10,ly+1.08,pz-sd/2,px+sw/2-0.10,ly+1.08,pz+sd/2,0.05,0.05,6,0x7a3226,1.0);
 -      K.box('glass',px-sw/2+0.06,ly+1.95,pz,0.02,1.4,sd*0.98,0x9fb0ba,1.1);
 -      K.box('glass',px+sw/2-0.06,ly+1.95,pz,0.02,1.4,sd*0.98,0x9fb0ba,1.1);
--    }
-+  /* 两座连廊都只有二楼通路。室内导出的连廊在 Godot 中常驻，替换这份外观。 */
-+  var lift=3.2;
-+  var start=pz-sd/2+.04, end=pz+sd/2-.04;
-+  var length=end-start, width=sw-.08;
-+  K.box('concrete',px,lift-.062,pz,width,.12,length,$imports.BRICK,1);
-+  K.box('plaster',px,lift+2.94,pz,width,.12,length,$imports.WHITEBAND,1);
-+  for(var side=-1;side<=1;side+=2){
-+    var x=px+side*(width/2-.05);
-+    K.box('brick',x,lift+.43,pz,.08,.86,length,$imports.BRICK,1);
-+    K.box('glass',x,lift+1.70,pz,.035,1.68,length,0x9fb0ba,1);
++  var bridge=window.NATIVE_CAMPUS_LAYOUT.bridges.find(b=>b.id===o.id);
++  for(const deck of bridge.decks){
++    const level=deck[3], lift=(level-1)*3.2, width=sw-.08, length=sd-.08;
++    K.box('concrete',px,lift-.062,pz,width,.12,length,$imports.BRICK,1);
++    K.box('plaster',px,lift+2.94,pz,width,.12,length,$imports.WHITEBAND,1);
++    for(const side of [-1,1]){
++      const x=px+side*(width/2-.05);
++      K.box('brick',x,lift+.43,pz,.08,.86,length,$imports.BRICK,1);
++      K.box('glass',x,lift+1.70,pz,.035,1.68,length,0x9fb0ba,1);
+     }
    }
 -  /* 落地柱：位置来自 content/structure-recipe.js，碰撞用同一份 */
 -  (0,$imports.linkPillars)(px,pz,sw,sd).forEach(function(c){ K.bevel('brick',c.x,8.0,c.z,0.42,16.0,0.42,$imports.BRICK,0.94,0.03); });
 -  K.bevel('concrete',px,16.20,pz,sw*1.02,0.30,sd*1.02,0x8b3a2e,1.0,0.04);
-+  /* Deck and supports share their centreline with both doorway thresholds. */
-+  var piers=(0,$imports.linkPillars)(px,pz,sw,sd), rows=[];
-+  piers.forEach(function(p){
-+    K.bevel('brick',p.x,1.45,p.z,.42,2.90,.42,$imports.BRICK,.94,.03);
-+    if(rows.indexOf(p.z)<0) rows.push(p.z);
-+  });
-+  rows.forEach(function(z){K.box('concrete',px,2.94,z,sw+.42,.22,.50,$imports.WHITEBAND,1);});
++  if(!bridge.decks.some(d=>d[3]===1)){
++    (0,$imports.linkPillars)(px,pz,sw,sd).forEach(p=>K.bevel('brick',p.x,1.45,p.z,.42,2.9,.42,$imports.BRICK,.94,.03));
++  }
  }
  /* ---- 地下车库车道：两侧矮墙 + 一段往下斜的坡 + 门头 ---- */
  function garageRamp(K,px,pz,sw,sd){
-@@ -982,13 +1023,14 @@ var BLD_BY_KIND={
+-  var x0=px-sw/2, x1=px+sw/2;
+-  K.bevel('concrete',px,0.45,pz-sd/2+0.15,sw,0.9,0.3,0xb8b2a8,1.0,0.03);
+-  K.bevel('concrete',px,0.45,pz+sd/2-0.15,sw,0.9,0.3,0xb8b2a8,1.0,0.03);
+-  K.box('concrete',x0+0.15,1.2,pz,0.3,2.4,sd,0xb8b2a8,1.0);
+-  var n=12, i;
+-  for(i=0;i<n;i++){
+-    var t0=i/n, h=-0.05-(1-t0)*2.6;
+-    K.box('concrete',x0+0.3+(i+0.5)*(sw-0.3)/n,h,pz,(sw-0.3)/n+0.02,0.1,sd-0.6,0x2b3339,1.0);
+-    K.box('decal',x0+0.3+(i+0.5)*(sw-0.3)/n,h+0.055,pz,0.10,0.01,sd-0.6,0xc8b24a,1.1);
+-  }
+-  K.box('dark',x0+1.4,1.3,pz,2.4,2.6,sd-0.6,0x05080a,1.0);
+-  K.bevel('concrete',x0+3.0,2.8,pz,3.6,0.24,sd+0.4,0xc9c4bb,1.05,0.04);
+-  K.box('plastic',x0+3.0,3.3,pz+sd/2+0.25,3.4,0.6,0.08,0x1d3a5a,1.1);
+-  if(K.asset('barrier_cabinet',x1-0.4,0,pz-sd/2+0.8,0)){                             /* 道闸：机箱是模型，拦杆红白相间按车道宽画 */
+-    var az0=pz-sd/2+0.8+0.30, az1=pz+sd/2-0.8, an=Math.max(2,Math.round((az1-az0)/0.5)), al=(az1-az0)/an, ak;
+-    for(ak=0;ak<an;ak++) K.bevel('plastic',x1-0.4,0.85,az0+(ak+0.5)*al,0.04,0.09,al,ak%2?0xe8e8e2:0xd84a3a,1.05,0.008);
+-    K.box('plastic',x1-0.4,0.85,az1+0.01,0.05,0.10,0.02,0x2a2e30,1.0);
+-  }else{
+-  K.cyl('metal',x1-0.4,0,pz-sd/2+0.8,0.08,0.08,1.1,8,0x8a9298,1.0);                   /* 道闸 */
+-  K.bevel('metal',x1-0.4,1.2,pz-sd/2+0.8,0.24,0.3,0.24,0xd8d4cc,1.0,0.02);
+-  K.rod('plastic',x1-0.4,1.2,pz-sd/2+0.8,x1-0.4,1.2,pz+sd/2-0.8,0.04,0.04,6,0xd84a3a,1.1);
+-  }
++  window.CampusGrounds.ramp(K,px,pz,sw,sd);
+ }
+ /* ---- 地下车库人行口：一个玻璃顶的楼梯间 ---- */
+ 
+@@ -978,50 +994,81 @@ var BLD_BY_ID={
+   shed:  function(K,grp,o,px,pz,sw,sd){ bldShed(K,o,px,pz,sw,sd); }
+ };
+ var BLD_BY_KIND={
+-  field: function(K,grp,o,px,pz,sw,sd){ (0,$imports.fieldModel)(K,o,px,pz,sw,sd); },
++  fixture:function(){}, lawn:function(){}, garden:function(){},
++  passage:function(K,grp,o,px,pz,sw,sd){
++    var openings=window.NativeCampus.bridgeOpenings(o.id);
++    window.NativeCampus.exteriorWalls(K,px,pz,sw,sd,9.0,0xc5bca0,openings);
++    for(let f=0;f<4;f++) K.box('concrete',px,f*3-.06,pz,sw+.08,.12,sd+.08,0xaaa89b,1);
++    for(let f=0;f<3;f++) for(let z=pz-sd/2+2.6;z<pz+sd/2;z+=4.2) {
++      K.box('glass',px+sw/2+.025,f*3+1.57,z,.045,1.05,2.0,0x849b97,1);
++      K.box('metal',px+sw/2+.054,f*3+1.58,z,.035,1.07,.05,0x63746b,1);
++    }
++  },
++  field:function(K,grp,o,px,pz,sw,sd){ window.CampusGrounds.track(K,px,pz,sw,sd); },
    court: function(K,grp,o,px,pz,sw,sd){ (0,$imports.courtModel)(K,o,px,pz,sw,sd); },
    link:  function(K,grp,o,px,pz,sw,sd){ bldLink(K,o,px,pz,sw,sd); }
  };
 -BLD_BY_KIND.track=BLD_BY_KIND.court; BLD_BY_KIND.garden=BLD_BY_KIND.court; BLD_BY_ID.dormS=BLD_BY_ID.dormN;
-+BLD_BY_KIND.plaza=function(){}; BLD_BY_KIND.track=BLD_BY_KIND.court; BLD_BY_KIND.garden=BLD_BY_KIND.court; BLD_BY_ID.dormS=BLD_BY_ID.dormN;
++BLD_BY_KIND.plaza=function(){}; BLD_BY_KIND.track=BLD_BY_KIND.court;  BLD_BY_ID.dormS=BLD_BY_ID.dormN;
  function bldBuilderOf(o){
    return BLD_BY_ID[o.id]||BLD_BY_KIND[o.k]||(o.open1f?function(K,grp,o2,px,pz,sw,sd){ bldClassroom(K,grp,o2,px,pz,sw,sd); }
                                                      :function(K,grp,o2,px,pz,sw,sd){ bldSmall(K,grp,o2,px,pz,sw,sd); });
@@ -739,7 +837,18 @@ index 4c0a376..c31efb1 100644
    var x0=$imports.BOUND.x0*$imports.SC*$imports.U2M, y0=$imports.BOUND.y0*$imports.SC*$imports.U2M;
    var x1=$imports.BOUND.x1*$imports.SC*$imports.U2M, y1=$imports.BOUND.y1*$imports.SC*$imports.U2M;
    var cx=(x0+x1)/2, cz=(y0+y1)/2;
-@@ -1000,11 +1042,25 @@ function buildOutdoorGeometry(){
+   $imports.OUTX={treeN:0};
+   K.solids=[]; K.lamps=[];
+-  (0,$imports.addOutdoorProps)(K, x0, y0, x1, y1);
++  window.CampusGrounds.terrain(K);
++  const props=window.CampusGrounds.fixtures(K);
++  K.lamps=props.lamps;
++  var upper=new $imports.THREE.Group(), upperKit=new $imports.Kit(options);
++  upper.position.y=window.NATIVE_CAMPUS_LAYOUT.terrace.height;
++  function upperAt(z){return z>=window.NATIVE_CAMPUS_LAYOUT.terrace.edge_z;}
++
+ 
+   for(i=0;i<$imports.OBJ.length;i++){
      var o=$imports.OBJ[i], ow=(0,$imports.objWorld)(o);
      var px=(ow.x+ow.w/2)*$imports.U2M, pz=(ow.y+ow.h/2)*$imports.U2M;
      var sw=ow.w*$imports.U2M, sd=ow.h*$imports.U2M;
@@ -758,16 +867,41 @@ index 4c0a376..c31efb1 100644
 +      shell.rotation.y=Math.PI;
 +      grp.add(shell);
 +    }else{
-+      bldBuilderOf(o)(K,grp,o,px,pz,sw,sd);
++      bldBuilderOf(o)(upperAt(pz)?upperKit:K,upperAt(pz)?upper:grp,o,px,pz,sw,sd);
 +    }
    }
 -  FAC.o=null; FAC.gap=null;
 +  FAC.o=null; FAC.gap=null; FAC.stairs=[];
 +  K.unframe();
-+  window.STAIR_LAYOUT.forEach(function(stair){window.NativeCampus.stairExterior(K,stair,$imports.BRICK,$imports.WHITEBAND);});
++  window.STAIR_LAYOUT.forEach(function(stair){window.NativeCampus.stairExterior(upperAt(window.objById(stair.host).y*2/9)?upperKit:K,stair,$imports.BRICK,$imports.WHITEBAND);});
    if(!$imports.DEV_HIDE.fence){
-     var gN=$imports.GATE_N.x*$imports.SC*$imports.U2M, gWz=$imports.GATE_W.y*$imports.SC*$imports.U2M, gS=$imports.GATE_S.x*$imports.SC*$imports.U2M;
+-    var gN=$imports.GATE_N.x*$imports.SC*$imports.U2M, gWz=$imports.GATE_W.y*$imports.SC*$imports.U2M, gS=$imports.GATE_S.x*$imports.SC*$imports.U2M;
++    var gN=$imports.GATE_N.x*$imports.SC*$imports.U2M, gWz=$imports.GATE_W.y*$imports.SC*$imports.U2M, gS=$imports.GATE_S.y*$imports.SC*$imports.U2M;
      var NW=12.0, WW=5.0, SW2=5.4;
+     gateModel(K,grp,$imports.GATE_N.x,$imports.GATE_N.y,NW,true,false);
+     gateModel(K,grp,$imports.GATE_W.x,$imports.GATE_W.y,WW,false,true);
+-    gateModel(K,grp,$imports.GATE_S.x,$imports.GATE_S.y,SW2,false,false);
++    gateModel(upperKit,upper,$imports.GATE_S.x,$imports.GATE_S.y,SW2,false,true);
+     /* 墙段从校门门柱的外侧面开始（端头那根墙柱正好贴着门柱）；东西两侧的墙段从南北墙的外侧面开始，拐角不再两段叠在一起 */
+     var GP=$imports.Assets.has('gate_pillar')?0.35+0.07:0.35+0.21, CW=0.36+0.21;   /* 门柱是模型时，墙段从门柱基座外沿开始，挨着门柱的那头不立墙柱 */
+     fenceSide(K,true,  y0, x0, x1, [[gN,NW/2+GP]]);
+-    fenceSide(K,true,  y1, x0, x1, [[gS,SW2/2+GP]]);
+-    fenceSide(K,false, x0, y0+CW, y1-CW, [[gWz,WW/2+GP]]);
+-    fenceSide(K,false, x1, y0+CW, y1-CW, []);
++    fenceSide(upperKit,true, y1, x0, x1, []);
++    var edge=window.NATIVE_CAMPUS_LAYOUT.terrace.edge_z;
++    fenceSide(K,false, x0, y0+CW, edge, [[gWz,WW/2+GP]]);
++    fenceSide(upperKit,false,x0, edge, y1-CW, [[gS,SW2/2+GP]]);
++    fenceSide(K,false,x1,y0+CW,edge,[]); fenceSide(upperKit,false,x1,edge,y1-CW,[]);
+   }
+   $imports.OUTX.treeN=K.treeN;$imports.OUT_LAMPS=K.lamps;
+-  K.build(grp);
+-  try{ (0,$imports.addGrass)(grp); }catch(e){}
+-  try{ if(!$imports.DEV_HIDE.sign) addGardenSign(grp); }catch(e){}
++  K.build(grp); upperKit.build(upper); grp.add(upper);
+   return grp;
+ }
+ 
 diff --git a/game3d/js/model/room.js b/game3d/js/model/room.js
 index 1ed641e..03695e8 100644
 --- a/game3d/js/model/room.js
@@ -791,7 +925,7 @@ index 1ed641e..03695e8 100644
    }
    /* 自己的课桌：右前角立着一张对折的名牌（写着名字，看不清）。桌子的局部坐标里人在 +z，转 90° 以后局部 (x, z) 落到场景的 (z, −x) */
 diff --git a/game3d/js/modules/campus-link/doors.js b/game3d/js/modules/campus-link/doors.js
-index 03f071d..d939ff9 100644
+index 03f071d..6d6a585 100644
 --- a/game3d/js/modules/campus-link/doors.js
 +++ b/game3d/js/modules/campus-link/doors.js
 @@ -9,7 +9,7 @@
@@ -821,7 +955,7 @@ index 03f071d..d939ff9 100644
    function doorsOf(room){ return CAMPUS_DOOR.doors.filter(function(d){ return d.room===room; }); }
    function byHost(host){ return CAMPUS_DOOR.doors.filter(function(d){ return d.host===host; })[0]||null; }
    /* 室内这一侧：门洞里、门槛线外 1.5 格以内，侧向留出身体半径 */
-@@ -63,8 +63,12 @@
+@@ -63,8 +63,12 @@ var CampusDoor=(function(){
    function install(){
      CAMPUS_DOOR.doors.forEach(function(d){
        var R=$imports.INTERIORS[d.room], o=(0,$imports.objById)(d.host); if(!R||!o) return;
@@ -835,7 +969,7 @@ index 03f071d..d939ff9 100644
          var prev=R.annexAt;
          R.annexAt=function(x,y){ return inAnnex(R,x,y)||(prev?prev.call(this,x,y):false); };
          R.openExitAt=function(x,y){ return openAt(R,x,y); };
-@@ -72,7 +76,7 @@
+@@ -72,7 +76,7 @@ var CampusDoor=(function(){
        }
        /* 房间坐标（R.ox）要等 world.js 的 buildRoomBounds 算好，所以缺口用到时才算，算一次 */
        var gaps=null;
@@ -851,7 +985,7 @@ index e1f71f9..e290f41 100644
 @@ -9,13 +9,7 @@
     · 连廊入口的吊牌和门垫（'L' 格）保留当指示，不再能按 E「走连廊」。拿掉本模块就回到原来按 E 换场景。 */
  'use strict';
-
+ 
 -/* 版本 2（连续校园 A2）：连廊是楼端头的南北向直桥，从楼的南／北墙接进来（以前在东／西端墙上、要转 90°）；四对都只差一个平移 */
 -var CAMPUS_LINK={version:2,width:3,annex:1.5,pairs:[
 -  [{room:'admin2',edge:'s',at:47},{room:'link1',edge:'n',at:2}],
@@ -864,11 +998,24 @@ index e1f71f9..e290f41 100644
    var own={owner:'campus-link'}, NORMAL={n:[0,-1],s:[0,1],w:[-1,0],e:[1,0]};
    /* 端口：门槛线中点（房间网格的外沿）、朝外的法线、门洞占的格子 */
 diff --git a/game3d/js/modules/patrol-world/navigation.js b/game3d/js/modules/patrol-world/navigation.js
-index 51b08cc..4dd7ac0 100644
+index 51b08cc..3c71977 100644
 --- a/game3d/js/modules/patrol-world/navigation.js
 +++ b/game3d/js/modules/patrol-world/navigation.js
-@@ -145,10 +145,10 @@ var PatrolNav=(function(){
-         if(last)edge(last,st,'stairs',f<=5&&['admin','lab','teach'].includes(host));last=st;
+@@ -28,7 +28,7 @@ var PatrolNav=(function(){
+     return true;}
+ 
+   function cell(id,p){var g=grid(id);return [Math.floor((p.x-g.ox)/g.step),Math.floor((p.y-g.oy)/g.step)];}
+-  function world(id,i,j){var g=grid(id);return point(id,g.ox+(i+.5)*g.step,g.oy+(j+.5)*g.step);}
++  function world(id,i,j){var g=grid(id),x=g.ox+(i+.5)*g.step,y=g.oy+(j+.5)*g.step;return point(id,x,y,id==='out'?window.CampusGrounds.height(x*$imports.U2M,y*$imports.U2M):0);}
+   function snap(id,p){
+     if($imports.StairWorld.config(id))return $imports.StairWorld.navSnap(id,p);
+     var g=grid(id);if(!g)return null;var c=cell(id,p),best=null,bd=Infinity;
+@@ -142,21 +142,21 @@ var PatrolNav=(function(){
+     }
+     ['admin','lab','teach','dormN','dormS'].forEach(function(host){var max=(0,$imports.topFloorOf)(host),last=null,lastEast=null;
+       for(var f=1;f<=max;f++){var id=(0,$imports.floorIdOf)(host,f),R=$imports.INTERIORS[id],st=node(id+':stairs',$imports.StairWorld.insidePort($imports.STAIR_LAYOUT.find(function(s){return s.rooms.includes(id)&&s.id!=='stair_teach_e';}),f-1,0));
+-        if(last)edge(last,st,'stairs',f<=5&&['admin','lab','teach'].includes(host));last=st;
++        if(last)edge(last,st,'stairs',f<=5);last=st;
          if(['admin','lab','teach'].includes(host)&&f<=5){
            var row=host==='teach'?18.5:host==='admin'?19:17;
 -          var east=node(id+':east',snap(id,tilePoint(id,host==='teach'?54:R.cols-5,row)));edge(st,east,'walk',true);
@@ -882,23 +1029,54 @@ index 51b08cc..4dd7ac0 100644
              if(lastEast)edge(lastEast,eastStairs,'stairs',true);lastEast=eastStairs;
            }
          }
-@@ -180,7 +180,8 @@ var PatrolNav=(function(){
+-        if(f===1){node(id+':entry',entry(id,'O'));edge(id+':entry',st,'walk',false);}
++        if(f===1){node(id+':entry',entry(id,'O'));edge(id+':entry',st,'walk',host.startsWith('dorm'));}
+         if((host==='teach'||host==='lab')&&f<=5){var landing=$imports.Elevator.landing(host,f);node(id+':lift',snap(id,point(id,landing.x,landing.y)));edge(st,id+':lift','walk',false);}
+       }
+     });
+-    [['link1','admin2','lab2',true],['link2','lab2','teach2',false]].forEach(function(v){
++    window.NativeCampus.decks().forEach(function(v){
+       var id=v[0],a=v[1],b=v[2],R=$imports.INTERIORS[id],Ra=$imports.INTERIORS[a],Rb=$imports.INTERIORS[b];
+       /* 连续校园（campus-link）：门洞两侧紧贴门槛线的两点，跨过去和楼梯口一样不计时间；没有这个模块时按原来的「走连廊」换场景 */
+       var cl=typeof $imports.CampusLink!=='undefined'&&$imports.CampusLink.navPair?$imports.CampusLink:null,na2=cl&&cl.navPair(a,id),nb2=cl&&cl.navPair(b,id);
+@@ -178,11 +178,16 @@ var PatrolNav=(function(){
+       node('out:'+host,snap('out',point('out',pos.x,pos.y)));
+       if(!g.nodes[id+':entry'])node(id+':entry',entry(id,'O'));
        if(host==='garw'){var shaft=$imports.StairWorld.config('stair_garage');node('garage1:ped-stairs',$imports.StairWorld.insidePort(shaft,0,0));connectStairs('garage1:ped-stairs','out:'+host,false);edge('garage1:ped-stairs',id+':entry','walk',false);}
-       else edge('out:'+host,id+':entry','entrance',false);
+-      else edge('out:'+host,id+':entry','entrance',false);
++      else edge('out:'+host,id+':entry','entrance',host.startsWith('dorm'));
      });
 -    [['garden',534,992],['southgate',386,1276],['eastroad',704,750],['northgate',514,112],['playground',410,380],['westgate',220,624]].forEach(function(v){node('out:'+v[0],snap('out',point('out',v[1]*$imports.SC,v[2]*$imports.SC)));});
-+    var garden=(0,$imports.objById)('garden');
-+    [['garden',garden.x-9,garden.y+garden.h/2],['southgate',window.GATE_S.x,window.GATE_S.y-13],['eastroad',704,750],['northgate',514,112],['playground',410,380],['westgate',220,624]].forEach(function(v){node('out:'+v[0],snap('out',point('out',v[1]*$imports.SC,v[2]*$imports.SC)));});
-     var tour=['admin','garw','westgate','teach','bell','garden','dormN','canteen','dormS','southgate','trash','eastroad','northgate','guard','garage','playground','gear','lab','admin'];
-     for(var i=1;i<tour.length;i++)edge('out:'+tour[i-1],'out:'+tour[i],'walk',true);
+-    var tour=['admin','garw','westgate','teach','bell','garden','dormN','canteen','dormS','southgate','trash','eastroad','northgate','guard','garage','playground','gear','lab','admin'];
+-    for(var i=1;i<tour.length;i++)edge('out:'+tour[i-1],'out:'+tour[i],'walk',true);
++    Object.entries(window.NATIVE_CAMPUS_LAYOUT.landmarks).forEach(([id,p])=>{
++      node('out:'+id,snap('out',point('out',p[0]/$imports.U2M,p[1]/$imports.U2M)));
++    });
++    var tour=['admin','garw','westgate','teach','bell','terrace_bottom','terrace_top','garden','dormN','canteen','dormS','southgate','trash','terrace_top','terrace_bottom','eastroad','northgate','guard','garage','playground','gear','lab','admin'];
++    for(var i=1;i<tour.length;i++){
++      var a='out:'+tour[i-1],b='out:'+tour[i];
++      if(!g.edges.some(e=>(e.a===a&&e.b===b)||(e.a===b&&e.b===a))) edge(a,b,'walk',true);
++    }
      /* 主路线进出行政与教学楼；其他入口为追逐适配。 */
+     [['admin1:entry','admin1:stairs'],['teach1:entry','teach1:stairs'],['out:admin','admin1:entry'],['out:teach','teach1:entry']].forEach(function(v){
+       var idx=g.edges.findIndex(function(e){return e.a===v[0]&&e.b===v[1]||e.b===v[0]&&e.a===v[1];});if(idx>=0&&!g.patrolEdges.includes(idx))g.patrolEdges.push(idx);
+@@ -247,7 +252,8 @@ var PatrolNav=(function(){
+     });});return best;
+   }
+   function doorAt(p){var R=$imports.INTERIORS[p.scene];if(!R)return null;var c=Math.floor((p.x-R.ox)/R.tw),r=Math.floor((p.y-R.oy)/R.th);return R.grid[r]&&R.grid[r][c]==='='?R.id+':'+c+':'+r:null;}
+-  return {doorAt:doorAt,point:point,grid:grid,free:free,snap:snap,segment:segment,path:path,length:length,entry:entry,tilePoint:tilePoint,graph:build,route:route,los:los,localEdge:localEdge,nearestRoute:nearestRoute,observedExit:observedExit,approach:approach};
++  function resetExport(){graph=null;grids={};localCache={};shortCache={};}
++  return {resetExport:resetExport,doorAt:doorAt,point:point,grid:grid,free:free,snap:snap,segment:segment,path:path,length:length,entry:entry,tilePoint:tilePoint,graph:build,route:route,los:los,localEdge:localEdge,nearestRoute:nearestRoute,observedExit:observedExit,approach:approach};
+ })();
+ 
+ /* @module-exports */
 diff --git a/game3d/js/world.js b/game3d/js/world.js
 index 5f8d5ae..a0211e3 100644
 --- a/game3d/js/world.js
 +++ b/game3d/js/world.js
 @@ -138,6 +138,7 @@ function moveBy(dx,dy,dt){
  }
-
+ 
  function doorWorld(o){
 +  var nativeDoor=window.NativeCampus.doorPoint(o); if(nativeDoor) return nativeDoor;
    var f=o.door||'s';

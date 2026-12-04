@@ -13,9 +13,11 @@ window.NativeCampus = (() => {
     return building.x + (building.turn === 2 ? building.w - along : along);
   }
   function placeBuildings(objects) {
+    for (let i = objects.length - 1; i >= 0; i--)
+      if (layout.retired_objects.includes(objects[i].id)) objects.splice(i, 1);
     const byId = Object.fromEntries(objects.map(o => [o.id, o]));
     for (const [id, placement] of Object.entries(layout.buildings)) {
-      if (!byId[id]) throw new Error('Unknown campus building: ' + id);
+      if (!byId[id]) { byId[id] = {id}; objects.push(byId[id]); }
       Object.assign(byId[id], placement);
     }
     for (const {host, edge} of Object.values(layout.entrances)) byId[host].door = physicalEdge(edge, byId[host].turn);
@@ -28,7 +30,7 @@ window.NativeCampus = (() => {
       }
       Object.assign(bridge, {n: name, x: bridgeX(a, north) - bridge.w / 2, y: a.y + a.h});
     }
-    objects.push({...layout.plaza});
+
   }
   function entryApproaches(rooms) {
     for (const [id, entrance] of Object.entries(layout.entrances)) {
@@ -57,20 +59,50 @@ window.NativeCampus = (() => {
     if (!Number.isFinite(port?.x) || !Number.isFinite(port?.y)) return null;
     return {x: port.x + port.n[0] * 26, y: port.y + port.n[1] * 26};
   }
+  function decks() {
+    return layout.bridges.flatMap(bridge => bridge.decks).concat(layout.dorm_connection.decks);
+  }
+  function addPassages(make, blank, border, linkFloor) {
+    for (const bridge of layout.bridges) for (const [id, , , floor] of bridge.decks)
+      make(id, bridge.name + ' ' + floor + 'F', bridge.id, floor, linkFloor(Math.round(layout.buildings[bridge.id].w / 4.5)));
+    const spine = layout.dorm_connection;
+    for (const [id, , , floor] of spine.decks) {
+      const grid = blank(spine.width, spine.length, '.');
+      border(grid, spine.width, spine.length, '#');
+      make(id, '宿舍东廊 ' + floor + 'F', spine.host, floor, grid);
+    }
+  }
   function bridgePairs() {
-    return layout.bridges.flatMap(({id, north, south}) => {
-      const room = 'link' + id.slice(1);
-      return [
-        [{edge:'s', ...north}, {room, edge:'n', at:2}],
-        [{edge:'n', ...south}, {room, edge:'s', at:2}]
-      ];
-    });
+    const academic = layout.bridges.flatMap(({id, north, south, decks}) => decks.flatMap(([room, a, b]) => [
+      [{edge:'s', ...north, room:a}, {room, edge:'n', at:Math.floor(layout.buildings[id].w / 9)}],
+      [{edge:'n', ...south, room:b}, {room, edge:'s', at:Math.floor(layout.buildings[id].w / 9)}]
+    ]));
+    const spine = layout.dorm_connection;
+    return academic.concat(spine.decks.flatMap(([room, north, south]) => [
+      [{edge:'e', room:north, at:spine.wing_at}, {edge:'w', room, at:spine.north_at}],
+      [{edge:'e', room:south, at:spine.wing_at}, {edge:'w', room, at:spine.south_at}]
+    ]));
   }
   function bridgeApproaches(rooms) {
-    for (const [port] of bridgePairs()) {
-      const grid = rooms[port.room].grid;
-      grid[port.edge === 's' ? grid.length - 2 : 1][port.at] = 'L';
+    for (const port of bridgePairs().flat()) {
+      const grid = rooms[port.room].grid, last = grid.length - 2, right = grid[0].length - 2;
+      const alongX = port.edge === 's' || port.edge === 'n';
+      const col = alongX ? port.at : port.edge === 'e' ? right : 1;
+      const row = alongX ? port.edge === 's' ? last : 1 : port.at;
+      grid[row][col] = 'L';
     }
+  }
+  // A ground-floor link meets the south gallery at grade. Keep the exterior
+  // column and its matching collision box outside the complete bridge deck.
+  function galleryColumns(host, px, pz, width, depth) {
+    const scale = window.SC * window.U2M;
+    const groundDecks = layout.bridges.filter(bridge =>
+      bridge.decks.some(([, north, , floor]) => floor === 1 && north === host + '1'));
+    return window.colonnadeColumns(px, pz, width, depth).filter(column =>
+      groundDecks.every(({id}) => {
+        const bridge = layout.buildings[id];
+        return column.x + .31 < bridge.x * scale || column.x - .31 > (bridge.x + bridge.w) * scale;
+      }));
   }
   function teachingColumns(px, pz, width, depth) {
     const shape = window.teachSouth(px, pz, width, depth);
@@ -90,12 +122,8 @@ window.NativeCampus = (() => {
     return {x: room.cx + shift.x + c*x + s*y, y: room.cy + shift.y - s*x + c*y,
       n: [c*port.n[0] + s*port.n[1], -s*port.n[0] + c*port.n[1]]};
   }
-  function plazaRoad() {
-    const {x, y, w, h} = layout.plaza;
-    return [x, y, x + w, y + h];
-  }
   function partition(room, x, y) {
-    if (room.host === 'c1' || room.host === 'c2') {
+    if (['c1', 'c2', 'c3'].includes(room.host)) {
       if (x === 0) return 'bridge_w';
       if (x === room.cols - 1) return 'bridge_e';
     }
@@ -158,12 +186,12 @@ window.NativeCampus = (() => {
     });
   }
   function bridgeOpenings(host) {
-    return layout.bridges.flatMap(({north, south}) => [
-      {edge: 's', ...north}, {edge: 'n', ...south},
-    ]).filter(port => port.room.slice(0, -1) === host).map(port => {
-      const building = window.objById(host);
-      const centre = (building.x + (port.at + .5) * 4.5) * window.SC * window.U2M;
-      return {face: port.edge, lo: centre - 1.52, hi: centre + 1.52, base: 3.2, rise: 0, levels: 1};
+    return bridgePairs().flat().filter(port => window.INTERIORS[port.room]?.host === host).map(port => {
+      const room = window.INTERIORS[port.room], building = window.objById(host);
+      const side = port.edge === 'w' || port.edge === 'e';
+      const centre = ((side ? building.y : building.x) + (port.at + .5) * 4.5) * window.SC * window.U2M;
+      const rise = host.startsWith('dorm') ? 3 : 3.2;
+      return {face: port.edge, lo: centre - 1.52, hi: centre + 1.52, base: (room.floor-1)*rise, rise: 0, levels: 1};
     });
   }
   function entryOpening(o, px, pz) {
@@ -250,5 +278,5 @@ window.NativeCampus = (() => {
   }
   return {depth, partition, bounds, frame, leaves, spansOutside, stairOpenings, bridgeOpenings, entryOpening,
     exteriorWalls, bridgeWalls, stairExterior, placeBuildings, entryApproaches, entryDoors, doorPoint, retiredDoors,
-    bridgePairs, bridgeApproaches, outsidePort, plazaRoad, teachingColumns, teachingTowerBounds};
+    bridgePairs, bridgeApproaches, outsidePort, decks, addPassages, galleryColumns, teachingColumns, teachingTowerBounds};
 })();

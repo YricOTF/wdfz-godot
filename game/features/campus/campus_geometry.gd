@@ -20,9 +20,23 @@ const GARAGE_CURB := 0.30
 const SOLID_CH := "#S"
 
 
-## The exported driveway's east barrier sits 40 cm inside the end of the ramp.
+## The exposed driveway descends south from its north barrier.
 static func garage_barrier(lane: Rect2) -> Rect2:
-	return Rect2(lane.end.x - .42, lane.position.y + .8, .04, lane.size.y - 1.6)
+	return Rect2(lane.position.x + .78, lane.position.y + .365, lane.size.x - 1.56, .07)
+
+
+## Height of the walkable exterior surface at a point in local Godot metres.
+static func outdoor_height(outside: Dictionary, at: Vector2) -> float:
+	var terrace: Dictionary = outside.get("terrace", {})
+	if terrace.is_empty():
+		return 0.0
+	var height := float(terrace["height"])
+	if at.y >= float(terrace["edge_z"]):
+		return height
+	var stairs: Dictionary = terrace["stairs"]
+	if at.x >= float(stairs["x0"]) and at.x <= float(stairs["x1"]):
+		return height * clampf(inverse_lerp(float(stairs["z0"]), float(stairs["z1"]), at.y), 0.0, 1.0)
+	return 0.0
 
 
 static func gate_center(campus: Dictionary, key: String) -> Vector2:
@@ -239,4 +253,4 @@ static func shift_of(room: Dictionary) -> Vector2:
 static func campus_frame(room: Dictionary) -> Transform3D:
 	var center := (Vector2(float(room["cx"]), float(room["cy"])) + shift_of(room)) * U2M
 	var basis := Basis(Vector3.UP, int(room.get("campus_turn", 0)) * PI * 0.5)
-	return Transform3D(basis, Vector3(center.x, 0.0, center.y))
+	return Transform3D(basis, Vector3(center.x, float(room.get("outside_ground_y", 0)), center.y))

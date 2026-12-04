@@ -18,8 +18,8 @@ func test_sites() -> void:
 	var worlds := CampusData.rooms().keys() + ["out"]
 	for world: String in worlds:
 		var sites := rules.observations(world)
-		if world in SPECIAL:
-			check(sites.is_empty(), world + " retains its own panel or spatial puzzle")
+		if world in SPECIAL or world.begins_with("link1_") or world == "link2_1" or world.begins_with("dorm_link"):
+			check(sites.is_empty(), world + " is a transit or special space without a separate collectible")
 			continue
 		check(not sites.is_empty(), world + " has an observation")
 		for site: Dictionary in sites:
@@ -206,14 +206,22 @@ func test_player() -> void:
 	await app._reach_ending("dismissal")
 	if is_instance_valid(app._ending_cut):
 		var cut := app._ending_cut
-		cut._apply(12.7 / 18)
-		check(cut._dis_desk.visible and not cut._world.visible, "the broadcast returns to the real classroom before the gate")
-		cut._apply(14.7 / 18)
+		cut._apply(6.0 / 21.0)
+		var classroom := cut._room_models[1] as Node3D
+		check(classroom.is_visible_in_tree() and classroom.get_parent() == cut._st[1] and not cut._world.visible,
+			"the classroom scene appears between the announcement and the north gate")
+		cut._apply(14.7 / 21.0)
 		var hidden := cut._dis_model_props.duplicate()
-		check(not cut._dis_desk.visible and cut._world.visible and not hidden.is_empty() and hidden.all(func(n: Node3D) -> bool: return not n.visible), "only the physical campus appears after school")
+		check(not classroom.is_visible_in_tree() and cut._ledger.is_visible_in_tree() and cut._world.visible
+			and not hidden.is_empty() and hidden.all(func(n: Node3D) -> bool: return not n.visible), "only the physical campus appears at the north gate")
+		cut._apply(19.2 / 21.0)
+		var first_tick := cut._wake.clock.rotation.z
+		cut._apply(20.2 / 21.0)
+		check(cut._wake.is_visible_in_tree() and is_equal_approx(cut._wake.clock.rotation.z, first_tick - TAU / 60.0),
+			"the final classroom clock advances one second before the evidence card")
 		cut.end(true)
-		check(hidden.all(func(n: Node3D) -> bool: return n.visible), "skipping the gate shot restores exactly the borrowed visibility")
-	check(app.ui._ending_text.text.contains("甲纸上边少了半圆") and app.ui._ending_papers.visible and app.ui._ending_papers._samples == "甲", "the normal ending screen displays the real sheets the player earned")
+		check(hidden.all(func(n: Node3D) -> bool: return n.visible), "skipping the last shot restores exactly the borrowed visibility")
+	check(app.ui._ending_evidence.text.contains("甲纸上边少了半圆") and app.ui._ending_papers.visible and app.ui._ending_papers._samples == "甲", "the normal ending screen displays the real sheets the player earned")
 	check(not app.ui.hud.visible and not app.ui.touch_controls.visible, "the simulated clock, location, and controls stay off the physical evidence")
 	app.queue_free()
 	await _frames(3)

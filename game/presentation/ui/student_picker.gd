@@ -78,6 +78,7 @@ func _ready() -> void:
 	column.add_child(grid)
 	for id: String in StudentCast.IDS:
 		var card := Button.new()
+		PaperSurface.paper_button(card)
 		card.name = "Cast_" + id
 		card.custom_minimum_size = Vector2(78,47)
 		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -107,6 +108,7 @@ func _ready() -> void:
 		card.pressed.connect(_select.bind(id))
 		cards[id] = card
 	var footer := HBoxContainer.new()
+	GlassSurface.attach(footer)
 	column.add_child(footer)
 	_back = _button(footer, "返回", close)
 	_pose = _button(footer, "试走", _cycle)

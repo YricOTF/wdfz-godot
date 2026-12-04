@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Bake original campus architecture from the game's own layout, in metres.
 
-Visual reference: 武汉大学附属中学VR实景校园, https://www.720yuntu.com/tour/7e11b56b6f8381ab
 Run python3 tools/remodel/campus_architecture.py from any directory (numpy, Pillow).
 """
 import json
@@ -9,11 +8,10 @@ from math import atan2, cos, pi, sin, tau
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageDraw
+from PIL import Image
 
 from campus_mesh import Part, save
 from campus_furniture import furniture
-from campus_planting import garden_beds
 
 ROOT = Path(__file__).resolve().parents[2]
 DEST = ROOT / 'assets/campus/architecture'
@@ -210,99 +208,9 @@ def courts(obj):
     return p
 
 
-def geography(x,z):
-    p = Part()
-    stone, light, bronze = 'b6b3a3','e9e3cd','877452'
-    solids = []
-    # The open-sided pavilion stands on the game's garden path.
-    for r,y,h in ((2.20,0,.09),(2.03,.09,.09),(1.88,.18,.08)):
-        p.disk(x,y,z,r,h,stone if y<.18 else light,sides=48)
-    for i in range(8):
-        t = tau*i/8+pi/8
-        xx, zz = x+1.62*cos(t),z+1.62*sin(t)
-        for y,r,h,rt in ((.26,.23,.15,.23),(.41,.18,.12,.13),(.53,.122,2.37,.106),
-                         (2.90,.13,.11,.18),(3.01,.20,.12,.20)):
-            p.disk(xx,y,zz,r,h,light,rt,16)
-        solids.append((xx,zz,.22,3.15))
-    p.disk(x,3.12,z,1.96,.16,light,2.04,48)
-    for i in range(7):
-        lo,hi = 1.38*i/7,1.38*(i+1)/7
-        p.disk(x,3.28+sin(lo)*.89,z,2.01*cos(lo),(sin(hi)-sin(lo))*.89,
-               ['467b94','51869c','508198'][i%3],2.01*cos(hi),48)
-    p.disk(x,4.15,z,.39,.10,bronze,.24)
-    p.disk(x,4.25,z,.078,.22,bronze,.022)
-    gx,gz = x-6.2,z+.18
-    p.disk(gx,.02,gz,1.10,.15,stone,sides=40)
-    p.disk(gx,.17,gz,.63,.35,'c2ac89',.49)
-    p.disk(gx,.52,gz,.37,.23,bronze,.27)
-    center=np.array((gx,1.49,gz))
-    # Hand-drawn continental silhouettes on a sphere, with raised graticules.
-    land = Image.new('L',(1024,512))
-    draw = ImageDraw.Draw(land)
-    for coast in [[(-165,68),(-139,70),(-120,61),(-98,76),(-64,57),(-61,44),(-82,24),(-90,17),(-83,8),(-103,19),(-119,29),(-130,48)],
-                  [(-80,10),(-62,13),(-51,4),(-35,-5),(-43,-22),(-57,-37),(-69,-55),(-76,-23)],
-                  [(-18,30),(3,37),(25,33),(35,25),(49,11),(42,-2),(33,-25),(20,-35),(12,-17),(8,1),(-8,5)],
-                  [(-10,37),(1,48),(-6,57),(15,71),(27,61),(54,68),(95,78),(145,72),(172,61),(163,50),(139,44),(126,35),(119,22),(107,6),(95,20),(80,8),(68,24),(48,29),(42,15),(30,31)],
-                  [(113,-22),(124,-14),(140,-12),(154,-27),(146,-39),(132,-33),(114,-34)],
-                  [(-53,60),(-43,62),(-20,82),(-43,84),(-61,76)],[(47,-13),(50,-16),(46,-26),(43,-23)]]:
-        draw.polygon([((lon+180)*1024/360,(90-lat)*512/180) for lon,lat in coast],fill=255)
-    iy,ix = np.indices((512,1024))
-    variation = np.sin(ix/13+np.cos(iy/8))*3 + np.cos(iy/5+ix/31)*2
-    blue = np.array([54,133,164]) + (variation+6*np.sin(iy/32))[:,:,None]
-    green = np.array([152,156,92]) + (variation*1.6+8*np.cos(ix/22+iy/13))[:,:,None]
-    map_image = Image.fromarray(np.uint8(np.where(np.asarray(land)[:,:,None]>0,green,blue)))
-    ink = ImageDraw.Draw(map_image)
-    for lon in range(0,360,15):
-        line = lon*1024/360
-        ink.line([(line,0),(line,512)],fill=(122,161,159))
-    for lat in range(15,180,15):
-        line = lat*512/180
-        ink.line([(0,line),(1024,line)],fill=(134,169,159))
-    map_image.save(DEST/'globe.png',optimize=True)
-    sphere = Part(texture='globe.png')
-    def globe(lon,lat,r=.79):
-        a,b = np.radians([lon,lat])
-        return np.array([cos(b)*cos(a),sin(b),cos(b)*sin(a)])*r
-    for lon in range(-180,180,10):
-        for lat in range(-90,90,10):
-            coords=[(lon,lat),(lon,lat+10),(lon+10,lat+10),(lon+10,lat)]
-            if lat==-90: coords=coords[:3]
-            if lat==80: coords=[coords[0],coords[1],coords[3]]
-            pts=[globe(*v) for v in coords]
-            sphere.face([center+v for v in pts], 'ffffff', [v/.79 for v in pts],
-                        [((a+180)/360,(90-b)/180) for a,b in coords])
-    # Curved meridian bearing and two end collars support the globe.
-    tilt=.28
-    def bearing(t):
-        return center+np.array([.87*cos(t)*cos(tilt),.87*sin(t),.87*cos(t)*sin(tilt)])
-    for a,b in zip(np.linspace(-pi/2,pi/2,23)[:-1],np.linspace(-pi/2,pi/2,23)[1:]):
-        p.beam(bearing(a),bearing(b),.038,.043,bronze)
-    solids.append((gx,gz,.79,2.29))
-    return p, sphere, solids
-
-
-def collision_scene(solids, x, z, objects):
-    data = ['[gd_scene format=3]', '']
-    cylinders = list(dict.fromkeys((r,h) for _,_,r,h in solids))
-    for i,(r,h) in enumerate(cylinders):
-        data += [f'[sub_resource type="CylinderShape3D" id="Cylinder_{i}"]',
-                 f'radius = {r:g}', f'height = {h:g}', '']
-    data += ['[sub_resource type="BoxShape3D" id="PorticoPier"]',
-             'size = Vector3(0.54, 1.39, 0.40)', '']
-    points = []
-    for y,r in ((-.02,2.28),(.26,1.88)):
-        for k in range(32):
-            points.extend((round(r*cos(tau*k/32),5),y,round(r*sin(tau*k/32),5)))
-    data += ['[sub_resource type="ConvexPolygonShape3D" id="PavilionSteps"]',
-             'points = PackedVector3Array('+', '.join(map(str,points))+')','',
-             '[node name="Courtyard" type="Node3D"]', '',
-             '[node name="PavilionSteps" type="CollisionShape3D" parent="."]',
-             f'position = Vector3({x:.5f}, 0, {z:.5f})',
-             'shape = SubResource("PavilionSteps")', '']
-    for i,(x,z,r,h) in enumerate(solids):
-        data += [f'[node name="GardenPost{i}" type="CollisionShape3D" parent="."]',
-                 f'position = Vector3({x:.5f}, {h/2:.5f}, {z:.5f})',
-                 f'shape = SubResource("Cylinder_{cylinders.index((r,h))}")', '']
+def collision_scene(objects):
+    data = ['[gd_scene format=3]', '', '[sub_resource type="BoxShape3D" id="PorticoPier"]',
+            'size = Vector3(0.54, 1.39, 0.40)', '', '[node name="Courtyard" type="Node3D"]', '']
     for host in ('lab','admin'):
         origin, axes = entrance_frame(objects[host])
         for side in (-1,1):
@@ -317,10 +225,17 @@ def collision_scene(solids, x, z, objects):
 def main():
     DEST.mkdir(exist_ok=True)
     pavers()
-    objects = {o['id']:o for o in json.loads((LAYOUT/'out.json').read_text())['objects']}
-    link_gaps = [(x,x+w) for x,_,w,_ in (footprint(objects[k]) for k in ('c1','c2'))]
-    parts = {host+'Trim':facade(host,objects[host],link_gaps) for host in ('teach','lab','admin','dormN','dormS','canteen')}
-    parts.update({key:courts(objects[key]) for key in ('courtA','courtB','court2')})
+    outdoor = json.loads((LAYOUT/'out.json').read_text())
+    objects = {o['id']:o for o in outdoor['objects']}
+    link_gaps = [(x,x+w) for x,_,w,_ in (footprint(objects[k]) for k in ('c1','c2','c3'))]
+    parts = {}
+    for host in ('teach','lab','admin','dormN','dormS','canteen'):
+        part = facade(host, objects[host], link_gaps)
+        if footprint(objects[host])[1] >= outdoor['terrace']['edge_z']:
+            rise = np.array((0, outdoor['terrace']['height'], 0))
+            part.vertices = [v + rise for v in part.vertices]
+        parts[host+'Trim'] = part
+    parts.update({key:courts(objects[key]) for key in ('courtA','courtB','courtC','court2','courtEast')})
     x, _, z = entrance_frame(objects['teach'])[0]
     plaza, inlay = Part(tiled=True), Part()
     left,right,front,back=x-6.4,x+6.4,z-9.3,z-.15
@@ -330,24 +245,7 @@ def main():
     for zz in (front+.55,back-.55):
         inlay.floor(left,zz-.065,right,zz+.065,.042,'b47e6a')
     parts.update(TeachingForecourt=plaza, TerracottaInsets=inlay)
-    x,z,w,d = footprint(objects['plaza'])
-    center_z = z + d/2
-    square, tile_lines = Part(tiled=True), Part()
-    square.floor(x,z,x+w,z+d,.028,'e6e8df')
-    for xx in np.arange(x+4,x+w-1,5):
-        tile_lines.floor(xx-.06,z,xx+.06,z+d,.032,'8b6758')
-    for zz in (z+.62,center_z,z+d-.62):
-        tile_lines.floor(x,zz-.055,x+w,zz+.055,.033,'8b6758')
-    parts.update(GreenPlaza=square, PlazaInsets=tile_lines)
-    x,z,w,d = footprint(objects['garden'])
-    paths = Part(tiled=True)
-    paths.floor(x-1,z+d*.5-1.15,x+w-.5,z+d*.5+1.15,.023,'c9c7a4')
-    paths.floor(x-1,z-.5,x+1.2,z+d+.5,.023,'c9c7a4')
-    parts['GardenPath'] = paths
-    parts['GardenTrunks'],parts['GardenLeaves'] = garden_beds(x,z,w,d)
-    pavilion = (x+w*.62, z+d*.5)
-    parts['GeographyGarden'],parts['Globe'],solids = geography(*pavilion)
-    collision_scene(solids, *pavilion, objects)
+    collision_scene(objects)
     save(DEST/'courtyard.glb',parts)
     save(DEST/'gallery.glb',bridge(False))
     save(DEST/'orange_walk.glb',bridge(True))

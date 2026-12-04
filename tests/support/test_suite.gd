@@ -161,7 +161,7 @@ func _spot(room_id: String, at: Array) -> Vector2:
 func _bctx(scene: String, at: Vector2, bag: Array, extra: Dictionary = {}) -> Dictionary:
 	var c := _fctx(scene, {"bag": bag, "x": at.x, "y": at.y})
 	c.merge({"day": 2, "tsec": 1100.0, "diff": "easy", "dead": false, "hiding": false, "night": false, "anomaly_active": false, "anomaly_id": "",
-		"inspection_pending": false, "inspection_quiet": false, "gate_n": Vector2(1028, 190)}, true)
+		"inspection_pending": false, "inspection_quiet": false, "gate_n": CampusGeometry.gate_center(CampusData.campus(), "n")}, true)
 	c.merge(extra, true)
 	return c
 

@@ -41,7 +41,7 @@ func sync(list: Array) -> void:
 
 
 func _floor_y(x: float, y: float, z: float) -> float:
-	if ground_height.is_valid() and y > -0.6 and y < 1.6:
+	if ground_height.is_valid():
 		var gy := float(ground_height.call(x, z))
 		if is_finite(gy) and absf(gy - y) < 0.35:
 			return gy

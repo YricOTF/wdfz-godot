@@ -276,16 +276,16 @@ func _portal_crossing(world_id: String, pose: Dictionary, ang: float) -> Diction
 	return {}
 
 
-func _garage_driveway_exit(ang: float, pitch: float) -> Dictionary:
-	var street := Vector2(_garage_lane.end.x + .9, _garage_lane.get_center().y)
-	return {"world": "out", "pose": _pose(street, ang, pitch), "seamless": false}
+func _garage_driveway_exit(_ang: float, pitch: float) -> Dictionary:
+	var street := Vector2(_garage_lane.get_center().x, _garage_lane.position.y - .9)
+	return {"world": "out", "pose": _pose(street, -PI * .5, pitch), "seamless": false}
 
 
 func _at_garage_gate(p: Array, reach: float) -> bool:
 	if not _garage_lane.has_area() or not _rooms.has("garage1") or absf(p[1]) >= .4: return false
 	var gate := CampusGeometry.garage_barrier(_garage_lane)
-	var from_curb := minf(float(p[2]) - _garage_lane.position.y, _garage_lane.end.y - float(p[2]))
-	return float(p[0]) >= gate.position.x and float(p[0]) <= _garage_lane.end.x + reach and from_curb >= CampusGeometry.GARAGE_CURB + CampusGeometry.PRAD * CampusGeometry.U2M
+	var from_curb := minf(float(p[0]) - _garage_lane.position.x, _garage_lane.end.x - float(p[0]))
+	return float(p[2]) <= gate.end.y and float(p[2]) >= _garage_lane.position.y - reach and from_curb >= CampusGeometry.GARAGE_CURB + CampusGeometry.PRAD * CampusGeometry.U2M
 
 
 func _outdoor_entry(me: Vector2, p: Array) -> Dictionary:

@@ -70,6 +70,8 @@ func _init() -> void:
 	page.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	page.modulate = Color(0.85, 0.9, 0.88)
 	body.add_child(page)
+	PaperSurface.attach(body,PaperSurface.NOTEBOOK)
+	PaperSurface.ink_text.call_deferred(body)
 	bar = ProgressBar.new()
 	bar.show_percentage = false
 	bar.custom_minimum_size = Vector2(0, 8)
@@ -84,7 +86,7 @@ func _init() -> void:
 	var small := Label.new()
 	small.text = "松开会重读当前段。广播响起时巡察者会来调查；先停播，再躲藏或从另一扇门离开。"
 	small.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	small.modulate = Color(1, 1, 1, 0.55)
+	small.modulate = Color.WHITE
 	small.add_theme_font_size_override("font_size", 12)
 	body.add_child(small)
 	add_child(box)

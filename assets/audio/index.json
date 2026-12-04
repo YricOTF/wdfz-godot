@@ -47,6 +47,30 @@
   }
  },
  "sfx": {
+  "death2.patrol.strike": {
+   "cat": "foley",
+   "len": 0.73,
+   "stereo": false,
+   "vary": {
+    "p": 0.045,
+    "g": 0.08
+   },
+   "wet": 0.22,
+   "files": [
+    {
+     "file": "death2.patrol.strike.0.ogg",
+     "db": -22.69
+    },
+    {
+     "file": "death2.patrol.strike.1.ogg",
+     "db": -23.24
+    },
+    {
+     "file": "death2.patrol.strike.2.ogg",
+     "db": -22.03
+    }
+   ]
+  },
   "anomaly.base": {
    "cat": "event",
    "len": 2.95,
@@ -3252,6 +3276,118 @@
     {
      "file": "threat.crowd.0.ogg",
      "db": -25.34
+    }
+   ]
+  },
+  "scene.gateBeep": {
+   "cat": "scene",
+   "len": 0.25,
+   "stereo": false,
+   "vary": {
+    "p": 0,
+    "g": 0
+   },
+   "wet": 0.12,
+   "files": [
+    {
+     "file": "scene.gateBeep.0.ogg",
+     "db": -20.86
+    }
+   ]
+  },
+  "scene.page": {
+   "cat": "scene",
+   "len": 0.46,
+   "stereo": false,
+   "vary": {
+    "p": 0,
+    "g": 0
+   },
+   "wet": 0.12,
+   "files": [
+    {
+     "file": "scene.page.0.ogg",
+     "db": -23.18
+    }
+   ]
+  },
+  "scene.tick": {
+   "cat": "scene",
+   "len": 0.11,
+   "stereo": false,
+   "vary": {
+    "p": 0,
+    "g": 0
+   },
+   "wet": 0.12,
+   "files": [
+    {
+     "file": "scene.tick.0.ogg",
+     "db": -29.38
+    }
+   ]
+  },
+  "scene.wiper": {
+   "cat": "scene",
+   "len": 0.7,
+   "stereo": false,
+   "vary": {
+    "p": 0,
+    "g": 0
+   },
+   "wet": 0.12,
+   "files": [
+    {
+     "file": "scene.wiper.0.ogg",
+     "db": -23.77
+    }
+   ]
+  },
+  "scene.fanStop": {
+   "cat": "scene",
+   "len": 0.72,
+   "stereo": false,
+   "vary": {
+    "p": 0,
+    "g": 0
+   },
+   "wet": 0.12,
+   "files": [
+    {
+     "file": "scene.fanStop.0.ogg",
+     "db": -22.06
+    }
+   ]
+  },
+  "scene.swallow": {
+   "cat": "scene",
+   "len": 0.38,
+   "stereo": false,
+   "vary": {
+    "p": 0,
+    "g": 0
+   },
+   "wet": 0.12,
+   "files": [
+    {
+     "file": "scene.swallow.0.ogg",
+     "db": -23.22
+    }
+   ]
+  },
+  "scene.relay": {
+   "cat": "scene",
+   "len": 0.08,
+   "stereo": false,
+   "vary": {
+    "p": 0,
+    "g": 0
+   },
+   "wet": 0.12,
+   "files": [
+    {
+     "file": "scene.relay.0.ogg",
+     "db": -29.25
     }
    ]
   }

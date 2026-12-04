@@ -134,7 +134,9 @@ func epitaph() -> String:
 
 
 func cause() -> String:
-	return String(SOURCES.get(death_source, {}).get("cause", ""))
+	var line := String(SOURCES.get(death_source, {}).get("cause", ""))
+	if diff == "hard" and death_source == "patrol": line += "远处的门关上时，巡察者可能已经换了方向。"
+	return line
 
 
 ## Count this death in a cross-run log (deathLogAdd); the adapter stores the dictionary.

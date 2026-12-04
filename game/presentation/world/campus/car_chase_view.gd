@@ -5,6 +5,7 @@ extends Node3D
 ## the two forks with their signs, and the camera at the driver's seat. Unlit primitives; it only
 ## reads the chase state.
 
+const STAGE_ORIGIN := Vector3(0, 400.0, 0)
 const ROAD_W := 9.0
 const EYE := 1.25
 

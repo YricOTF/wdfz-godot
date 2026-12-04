@@ -3,6 +3,7 @@ render_mode unshaded, blend_mix;
 
 // Android presents the 3D color attachment directly. This pass only blends
 // sensory cues over it, so a missing screen copy can never replace the world.
+uniform float atmos_light = 0.0;
 uniform float tunnel = 0.0;
 uniform float blink = 0.0;
 uniform float normal = 0.0;
@@ -37,5 +38,6 @@ void fragment() {
 		alpha += vision_alpha;
 	}
 	float eyelid = clamp(blink * otherworld, 0.0, 1.0);
-	COLOR = vec4(mix(tint, vec3(0.0), eyelid), mix(clamp(alpha, 0.0, 0.78), 1.0, eyelid));
+	float dim = -min(atmos_light, 0.0) * (.14 + .35 * edge);
+	COLOR = vec4(mix(tint, vec3(0.0), max(eyelid, dim)), mix(clamp(alpha, 0.0, 0.78), 1.0, max(eyelid, dim)));
 }

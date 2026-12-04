@@ -202,20 +202,32 @@ func test_app() -> void:
 	cut.queue_free()
 	app.return_to_menu()
 	check(not is_instance_valid(app._mates_nodes),"menu releases classroom presentation")
-	# The outdoor crowd uses the real outdoor physics for the old side-line fallback.
+	# Compare the original formation at the same moments on today's path to the north gate.
 	app.start_new_game("hard","none")
-	app.travel("out",{"position":[158,0,180],"yaw":0,"pitch":0},false)
+	var bell := app.broadcast()
+	bell._start_bell()
+	var gathering := bell.crowd()
+	app.travel("out",_campus_pose(null,Vector2(gathering.x, gathering.y),gathering.angle),false)
 	await _frames(3)
 	var crowd := DepartingCrowd.new()
 	app._campus_world().add_child(crowd)
 	for sample: Dictionary in fixture()["crowd"]:
-		crowd.update(sample["p"])
-		var heading := Vector2.from_angle(float(sample["p"]["angle"]))
+		var original: Dictionary = sample.p
+		bell.b.bell = original.left
+		var current := bell.crowd()
+		crowd.update(current, Callable(), bell.crowd)
+		var heading := Vector2.from_angle(float(current.angle))
+		var turn := float(current.angle) - float(original.angle)
+		var from := CampusGeometry.to_scene(null,Vector2(original.x, original.y))
+		var to := CampusGeometry.to_scene(null,Vector2(current.x, current.y))
 		var equal := true
 		for i in crowd.people.size():
 			var ref: Dictionary = sample["figures"][i]
-			var p := Vector3(ref["p"][0],ref["p"][1],ref["p"][2])
+			var place := to + (Vector2(ref.p[0], ref.p[2]) - from).rotated(turn)
+			var p := Vector3(place.x, ref.p[1], place.y)
 			var actual := crowd.people[i].position
+			if original.left == BroadcastModule.BELL_SECONDS:
+				equal = equal and actual.distance_to(p) < .0001
 			if crowd.blocked(CampusGeometry.to_world(null, p.x, p.z)):
 				# Keep the same place in the procession when a present-day campus prop blocks an old lane.
 				var shift := Vector2(actual.x - p.x, actual.z - p.z)
@@ -223,7 +235,20 @@ func test_app() -> void:
 			else:
 				equal = equal and actual.distance_to(p) < .0001
 			equal = equal and crowd.people[i].visible and not crowd.blocked(CampusGeometry.to_world(null, actual.x, actual.z))
-			equal = equal and absf(actual.y - p.y)<.0001 and absf(wrapf(crowd.people[i].rotation.y-float(ref["yaw"]),-PI,PI))<.0001
+			equal = equal and absf(actual.y - p.y)<.0001 and absf(wrapf(crowd.people[i].rotation.y - (float(ref.yaw) - turn),-PI,PI))<.0001
 		check(equal,"original sixteen students, spacing, collision fallback, bob and facing at "+str(sample["p"]["left"]))
+	# The last pair rounds the new guard post on its own part of the route.
+	for left: float in [15.5, 15.4]:
+		bell.b.bell = left
+		app._show_crowd(bell)
+		var actual := app._crowd_nodes
+		var last := bell.crowd(7 * 5.5)
+		var cross_lane := Vector2(-sin(last.angle),cos(last.angle)) * 3.1
+		for last_student in [14,15]:
+			var actor := actual.people[last_student]
+			var place := CampusGeometry.to_world(null, actor.position.x, actor.position.z)
+			var spot := Vector2(last.x,last.y) + cross_lane * (-1 if last_student==14 else 1)
+			check(actor.visible and not actual.blocked(place) and place.distance_to(spot) < .001,
+				"the last pair stays visible in its own lanes around the north gate guard post")
 	app.queue_free()
 	await _frames(3)
