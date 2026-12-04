@@ -43,6 +43,12 @@ func test_sequence() -> void:
 		elif value in NightmarePatrol.ABILITIES: abilities += 1
 	check(teleports in range(430, 571) and abilities in range(900, 1101), "10000 exclusive decisions: %d teleports, %d abilities" % [teleports, abilities])
 	var patrol := CampusData.make_patrol()
+	var tuned := CampusData.NIGHTMARE_TUNING.duplicate() as NightmarePatrolConfig
+	tuned.cadence = 8.0
+	tuned.quiet_enabled = false
+	var custom_rules := tuned.make_rules(null)
+	check(custom_rules.cadence == 8.0 and "quiet" not in custom_rules.enabled(), "the tuning resource configures cadence and individual abilities")
+	check(patrol.nightmare.cadence == 5.0 and patrol.nightmare.enabled() == NightmarePatrol.ABILITIES, "game instances retain the authored tuning")
 	patrol.reset()
 	patrol.pat["nightmare"] = state
 	state["elapsed"] = 4.9
@@ -132,8 +138,9 @@ func test_navigation() -> void:
 	check(not next.is_empty() and NightmarePatrol.xy(next).distance_to(entrance[1]) < 8.0, "H4 picks the nearest reachable exit ahead of the last seen heading")
 
 	# Across a real entrance, the route contains both navigable legs and its portal cost.
-	var campus_nav := CampusData.make_patrol().nav
-	var cross := NightmarePatrol.new()
+	var campus_patrol := CampusData.make_patrol()
+	var campus_nav := campus_patrol.nav
+	var cross := campus_patrol.nightmare
 	var at_door: Dictionary = campus_nav.nodes["teach1:entry"]
 	var outside: Dictionary = campus_nav.nodes["out:teach"]
 	var anchors := cross._approaches(campus_nav, at_door, "out")

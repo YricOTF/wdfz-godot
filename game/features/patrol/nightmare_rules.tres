@@ -1,6 +1,6 @@
-[gd_resource type="Resource" script_class="NightmarePatrol" format=3]
+[gd_resource type="Resource" script_class="NightmarePatrolConfig" format=3]
 
-[ext_resource type="Script" path="res://game/features/patrol/nightmare_patrol.gd" id="1"]
+[ext_resource type="Script" path="res://game/infrastructure/content/nightmare_patrol_config.gd" id="1"]
 
 [resource]
 script = ExtResource("1")

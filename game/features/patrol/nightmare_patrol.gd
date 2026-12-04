@@ -1,20 +1,20 @@
 class_name NightmarePatrol
-extends Resource
-## Dream difficulty tuning. Rolls are independent of AI navigation, presentation and other RNGs.
+extends RefCounted
+## Dream difficulty decisions and navigation. The content adapter supplies tuning and campus frames.
 ## Saving PCG seeds/states as decimal strings preserves all 64 bits through JSON.
-@export var cadence := 5.0
-@export var unseen_delay := 1.0
-@export var horizontal_margin := 10.0
-@export var teleport_chance := 0.05
-@export var ability_chance := 0.10
-@export var ability_duration := 20.0
-@export var teleport_cooldown := 30.0
-@export var chase_min_metres := 50.0
-@export var chase_tolerance_metres := 2.0
-@export var haste_enabled := true
-@export var quiet_enabled := true
-@export var memory_enabled := true
-@export var intercept_enabled := true
+var cadence := 5.0
+var unseen_delay := 1.0
+var horizontal_margin := 10.0
+var teleport_chance := 0.05
+var ability_chance := 0.10
+var ability_duration := 20.0
+var teleport_cooldown := 30.0
+var chase_min_metres := 50.0
+var chase_tolerance_metres := 2.0
+var haste_enabled := true
+var quiet_enabled := true
+var memory_enabled := true
+var intercept_enabled := true
 
 const ABILITIES := ["haste", "quiet", "memory", "intercept"]
 
@@ -128,7 +128,11 @@ static func xy(p: Dictionary) -> Vector2:
 var _space: CampusSpace
 
 
-func _level(nav: PatrolNav, p: Dictionary) -> float:
+func _init(space: CampusSpace = null) -> void:
+	_space = space
+
+
+func _level(p: Dictionary) -> float:
 	var scene := String(p["scene"])
 	if special(scene) or scene == "bell1" or not _space.contains(scene): return INF
 	return _space.frame(scene).origin.y + float(p["fy"])
@@ -139,16 +143,14 @@ func _level(nav: PatrolNav, p: Dictionary) -> float:
 ## moving target/landing endpoints need fresh grid queries for each decision.
 func _approaches(nav: PatrolNav, target: Dictionary, scene: String) -> Array:
 	if scene == target["scene"]: return [{"point":target, "cost":0.0, "first":Vector2.ZERO}]
-	if nav._rooms.is_empty(): return []
-	if _space == null: _space = CampusSpace.new(nav._rooms, CampusData.layout("out"), nav._campus)
-	if not _space.contains(scene) or not _space.contains(target["scene"]): return []
-	var level := _level(nav, target)
+	if _space == null or not _space.contains(scene) or not _space.contains(target["scene"]): return []
+	var level := _level(target)
 	if not is_finite(level): return []
 	var pending: Dictionary = {}
 	var routes: Dictionary = {}
 	for id: String in nav.nodes:
 		var point: Dictionary = nav.nodes[id]
-		if point["scene"] != target["scene"] or absf(_level(nav, point) - level) > 0.3: continue
+		if point["scene"] != target["scene"] or absf(_level(point) - level) > 0.3: continue
 		var leg := _walk_metric(nav, target, point)
 		var cost := float(leg["distance"])
 		if not is_finite(cost): continue
@@ -171,7 +173,7 @@ func _approaches(nav: PatrolNav, target: Dictionary, scene: String) -> Array:
 		for link: Dictionary in nav._adj.get(start, []):
 			var id := String(link["to"])
 			var q: Dictionary = nav.nodes[id]
-			if absf(_level(nav, q) - level) > 0.3: continue
+			if absf(_level(q) - level) > 0.3: continue
 			var cost := cheapest + float(link["weight"]) * nav.speed
 			if not is_finite(cost) or (routes.has(id) and float(routes[id]["cost"]) <= cost): continue
 			routes[id] = {"point":q, "cost":cost, "first":route["first"]}
@@ -214,12 +216,12 @@ func _metric(nav: PatrolNav, anchors: Array, q: Dictionary) -> Dictionary:
 	return best
 
 
-func _in_scene(nav: PatrolNav, p: Dictionary, scene: String) -> Vector2:
+func _in_scene(p: Dictionary, scene: String) -> Vector2:
 	if scene == p["scene"]: return xy(p)
-	var sample := CampusGeometry.to_scene(nav._rooms.get(p["scene"]), xy(p))
+	var sample := CampusGeometry.to_scene(_space.rooms.get(p["scene"]), xy(p))
 	var world := _space.frame(p["scene"]) * Vector3(sample.x, float(p["fy"]), sample.y)
 	var local := _space.frame(scene).affine_inverse() * world
-	return CampusGeometry.to_world(nav._rooms.get(scene), local.x, local.z)
+	return CampusGeometry.to_world(_space.rooms.get(scene), local.x, local.z)
 
 
 ## Candidate and current route lengths are measured on the same walkable surface. Never guess a
@@ -243,7 +245,7 @@ func valid_chase_destination(nav: PatrolNav, origin: Dictionary, goal: Dictionar
 	var distance := float(metric["distance"])
 	if not is_finite(distance) or distance < old_length or (distance - old_length) * CampusGeometry.U2M > chase_tolerance_metres: return false
 	if distance * CampusGeometry.U2M <= 60.0 and move.length_squared() > 0.001:
-		var heading := (_in_scene(nav, q, goal["scene"]) - xy(goal)).normalized()
+		var heading := (_in_scene(q, goal["scene"]) - xy(goal)).normalized()
 		var first: Vector2 = metric["first"]
 		if maxf(heading.dot(move.normalized()), first.dot(move.normalized())) >= cos(deg_to_rad(30.0)): return false
 	return hidden.is_valid() and bool(hidden.call(q))
@@ -258,7 +260,7 @@ func chase_destination(nav: PatrolNav, origin: Dictionary, goal: Dictionary, mov
 	if not is_finite(old_length) or old_length * CampusGeometry.U2M < chase_min_metres: return {}
 	var rng := RandomNumberGenerator.new()
 	rng.state = rng_state
-	var center := _in_scene(nav, goal, scene)
+	var center := _in_scene(goal, scene)
 	var radius := xy(origin).distance_to(center)
 	var angle := rng.randf_range(0.0, TAU)
 	# Constant work per decision, independent of map size. Most candidates fail the cheap guards.

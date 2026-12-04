@@ -349,7 +349,7 @@ index 6c9258b..6f8b1a2 100644
 +    window.NativeCampus.teachingTowerBounds(px,pz,sw,sd).forEach(function(b){
 +      K.solidM(b.x,(b.z0+b.z1)/2,b.half,(b.z1-b.z0)/2,scale);
 +    });
-+  }else if(o.k==='roof'&&o.open1f)colonnadeColumns(px,pz,sw,sd).forEach(function(c){K.solidM(c.x,c.z,C.colonnade.half,C.colonnade.half,scale);});
++  }else if(o.k==='roof'&&o.open1f)window.NativeCampus.galleryColumns(o.id,px,pz,sw,sd).forEach(function(c){K.solidM(c.x,c.z,C.colonnade.half,C.colonnade.half,scale);});
 +  if(o.id==='c2')linkPillars(px,pz,sw,sd).forEach(function(c){K.solidM(c.x,c.z,C.link.half,C.link.half,scale);});
    if(o.id==='shed'){
      var L=shedLayout(px,pz,sw,sd);
@@ -561,7 +561,8 @@ index 4c0a376..423e0be 100644
 @@ -429,6 +449,7 @@ function bldClassroom(K,grp,o,px,pz,sw,sd){
    })();
    /* 柱廊：正中让出大门。位置来自 content/structure-recipe.js，碰撞用同一份 */
-   (0,$imports.colonnadeColumns)(px,pz,sw,sd).forEach(function(c){
+-  (0,$imports.colonnadeColumns)(px,pz,sw,sd).forEach(function(c){
++  window.NativeCampus.galleryColumns(o.id,px,pz,sw,sd).forEach(function(c){
 +    if((base.s||[]).some(function(g){return c.x+.31>g[0]&&c.x-.31<g[1];})) return;
      K.bevel('brick',c.x,g0/2,c.z,0.46,g0,0.46,$imports.BRICK,1.02,0.03);
      K.bevel('stone',c.x,0.16,c.z,0.62,0.32,0.62,$imports.BASE_GREY,0.95,0.03);

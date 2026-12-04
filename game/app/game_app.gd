@@ -2245,7 +2245,7 @@ func kill(msg: String, fx: String, source: String) -> void:
 		return
 	if not result.get("dead", false):
 		return
-	if ui.has_method("crack_glass"): ui.call("crack_glass")
+	ui.crack_glass()
 	_clear_talent_view()
 	archive_flow.record(source, fx)
 	if playtest.recording:

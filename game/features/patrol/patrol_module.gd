@@ -34,8 +34,7 @@ const LIFT_REACH := 7.0
 const BEHAVIORS := ["patrol", "investigate", "chase", "search", "return", "transit"]
 const U2M := CampusGeometry.U2M
 
-const NIGHTMARE_RULES := preload("res://game/features/patrol/nightmare_rules.tres")
-var nightmare := NIGHTMARE_RULES.duplicate() as NightmarePatrol
+var nightmare: NightmarePatrol
 var nav: PatrolNav
 var elevator: ElevatorModule
 var zones: Array = []
@@ -60,7 +59,9 @@ var _last_san_scene := ""
 var _next_san_report := -INF
 
 
-func _init(navigation: PatrolNav = null, rooms: Dictionary = {}, data: Dictionary = {}) -> void:
+func _init(navigation: PatrolNav = null, rooms: Dictionary = {}, data: Dictionary = {},
+		dream_rules: NightmarePatrol = null) -> void:
+	nightmare = dream_rules if dream_rules != null else NightmarePatrol.new()
 	nav = navigation
 	_rooms = rooms
 	zones = data.get("zones", [])

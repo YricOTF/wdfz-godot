@@ -643,7 +643,7 @@ func _snapshot(data: Dictionary) -> void:
 		_death_seen = true
 		_death_t = 0.0
 		_death_card_shown = false
-		if app.ui.has_method("crack_glass"): app.ui.call("crack_glass")
+		app.ui.crack_glass()
 		app.player.enabled = false
 		app.player.clear_input()
 		_reset_local_modals()
