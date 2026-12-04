@@ -69,6 +69,17 @@ func test_budget() -> void:
 		else: aligned = aligned and dx > 0.0
 		_later(laugh, 65.0)
 	check(aligned and decoys >= 255 and decoys <= 345, "30%% of 1000 seeded laughs misdirect (%d)" % decoys)
+	var disconnected := _ctx()
+	disconnected.watcher_at = null
+	var missing_truths := 0
+	var missing_decoys := 0
+	for i in 32:
+		var cue := laugh.director.offer("F2", laugh, disconnected)
+		if not cue.is_empty():
+			if cue.decoy: missing_decoys += 1
+			else: missing_truths += 1
+		_later(laugh, 65.)
+	check(missing_decoys > 0 and missing_truths == 0, "only deliberate decoys sound when the patrol has no bearing from this room")
 	var low := _budget()
 	check(not low.director.offer("F8", low, c).is_empty(), "low SAN can reveal a classmate along a real corridor")
 	c.san = 85.

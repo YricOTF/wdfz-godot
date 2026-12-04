@@ -2666,7 +2666,7 @@ func set_ending_wake(shown: bool) -> void:
 		_fit_ending.call_deferred()
 
 
-func show_ending(title: String, tag: String, lines: Array, meta: String, achieved: PackedStringArray = PackedStringArray(), result_note: String = "", ending_id: String = "", evidence: Dictionary = {}) -> void:
+func show_ending(title: String, tag: String, lines: Array, meta: String, achieved: PackedStringArray = PackedStringArray(), result_note: String = "", ending_id: String = "", evidence: Dictionary = {}, on_return: Callable = Callable()) -> void:
 	if ending_panel == null:
 		ending_panel = PanelContainer.new()
 		ending_panel.name = "EndingPanel"
@@ -2732,11 +2732,14 @@ func show_ending(title: String, tag: String, lines: Array, meta: String, achieve
 		_ending_wake.pressed.connect(func() -> void: ending_wake_requested.emit())
 		actions.add_child(_ending_wake)
 		var back := Button.new()
+		_ending_menu = back
 		back.name = "EndingMenu"
 		back.text = "回到主菜单"
 		back.custom_minimum_size=Vector2(144,60)
 		back.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		back.pressed.connect(func() -> void: death_menu_requested.emit())
+		back.pressed.connect(func() -> void:
+			if _ending_return.is_valid(): _ending_return.call()
+			else: death_menu_requested.emit())
 		actions.add_child(back)
 		_ending_backdrop = TextureRect.new()
 		_ending_backdrop.name = "EndingBackdrop"
@@ -2752,6 +2755,8 @@ func show_ending(title: String, tag: String, lines: Array, meta: String, achieve
 		_ending_evidence.add_theme_color_override("font_color",PaperSurface.INK)
 
 		ending_panel.visibility_changed.connect(_refresh_play_controls)
+	_ending_return = on_return
+	_ending_menu.text = "返回档案馆" if on_return.is_valid() else "回到菜单"
 	_ending_art.texture = UIArt.memory("end:" + ending_id)
 	_ending_art.visible = _ending_art.texture != null
 	_ending_papers.set_evidence(evidence)
@@ -2791,6 +2796,8 @@ func _fit_ending() -> void:
 		PanelLayout.fit(ending_panel,_ending_scroll,640,clampf(body.get_combined_minimum_size().y,110,446))
 
 
+var _ending_menu: Button
+var _ending_return: Callable
 var _ending_results: Button
 var _ending_note: Label
 var _ending_wake: Button
@@ -2866,6 +2873,7 @@ func _handle_ending_input(event: InputEvent) -> void:
 
 
 func hide_ending() -> void:
+	_ending_return = Callable()
 	if is_instance_valid(_card_film):
 		_card_film.queue_free()
 		_card_film = null

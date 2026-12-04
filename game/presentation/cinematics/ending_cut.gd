@@ -538,7 +538,10 @@ func _capture_card_frame(seconds: float) -> void:
 	if frame == null or frame.is_empty(): return
 	if frame.get_width() > 960:
 		frame.resize(960,maxi(1,roundi(960.0*frame.get_height()/frame.get_width())),Image.INTERPOLATE_BILINEAR)
-	_ui.set_card_frame("car" if kind == "car_tail" else kind, ImageTexture.create_from_image(frame))
+	var card_id := kind
+	if kind == "car_tail": card_id = "car"
+	elif kind == PAPER_REVIEW: card_id = "facePaper" if _paper_exit else "face"
+	_ui.set_card_frame(card_id,ImageTexture.create_from_image(frame))
 
 
 func _process(delta: float) -> void:

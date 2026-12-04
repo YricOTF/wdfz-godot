@@ -683,5 +683,14 @@ func test_ending_direction() -> void:
 	ui._type_ending(.5)
 	check(ui._ending_tag.text.contains("假"), "the false tag appears after a half-second")
 	ui.hide_ending()
+	var historical := ArchiveStage.new()
+	stage.add_child(historical)
+	historical.on = true
+	historical.ui = ui
+	historical._paper_file = {"n":"旧版片段","d":"两张纸在同一处留下缺口。"}
+	historical._done()
+	check(ui.ending_panel.visible and ui._ending_menu.text == "返回档案馆" and historical.on, "the migrated fragment reaches a read-only ending card")
+	ui._ending_menu.pressed.emit()
+	check(not historical.on and not ui.ending_panel.visible, "leaving the old card returns to the archive without starting a run")
 	stage.queue_free()
 	await _frames(2)

@@ -140,6 +140,8 @@ func offer(kind: String, budget: DreadModule, ctx: Dictionary) -> Dictionary:
 			if threat is Vector2 and me.distance_squared_to(threat) > 1.0:
 				angle = me.direction_to(threat).angle()
 				if decoy: angle += rng.randf_range(PI * .60, TAU - PI * .60)
+			elif not decoy:
+				return {}
 			var point := me + Vector2.from_angle(angle) * rng.randf_range(6.0, 15.0) / CampusGeometry.U2M
 			event.merge({"x": point.x, "y": point.y, "muffled": budget.place(point).muffled, "decoy": decoy})
 		"F4":

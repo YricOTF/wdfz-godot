@@ -17,6 +17,8 @@ var _lift: ElevatorModule
 var _skip: CanvasLayer
 var _stop: Button
 var _clock := 700.0
+var _paper_file: Dictionary = {}
+var _reading_paper := false
 
 # Map cells, measured from the room's own origin. The third value is the
 # sightline in degrees. Outdoor anchors below follow the active campus layout.
@@ -62,6 +64,8 @@ static func seconds_for(entry: Dictionary) -> float:
 
 func begin(entry: Dictionary, worlds: Array[WorldDefinition], view: GameUI, options: GameSettings, muted: bool = false, character: String = StudentCast.DEFAULT, omen_only: bool = false) -> String:
 	ui = view
+	_paper_file = entry if entry.get("end") == "facePaper" else {}
+	_reading_paper = false
 	settings = options
 	var kind := String(entry.get("cut",""))
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -169,7 +173,9 @@ func begin(entry: Dictionary, worlds: Array[WorldDefinition], view: GameUI, opti
 		ending.finished.connect(func(_skipped: bool) -> void: _done())
 		if kind == "portal": (router.world_instance() as CampusWorld).show_portal(true)
 		var opts := {"tsec":_clock, "paper_exit":entry.get("end") == "facePaper", "character":character}
-		if opts["paper_exit"]: (router.world_instance() as CampusWorld).show_west_trial(1)
+		if opts["paper_exit"]:
+			opts["card_backdrop"] = true
+			(router.world_instance() as CampusWorld).show_west_trial(1)
 		if kind == "car": opts["switch"] = _car_out
 		ending.begin(EndingCut.PAPER_REVIEW if opts.paper_exit else kind,router.world_instance(),CampusData.campus(),player,ui,Callable(),opts)
 	else:
@@ -235,7 +241,7 @@ func _process(dt: float) -> void:
 		if elapsed >= duration: _done()
 
 func _input(event: InputEvent) -> void:
-	if not on: return
+	if not on or _reading_paper: return
 	var key: bool = event is InputEventKey and event.pressed and not event.echo and event.physical_keycode in [KEY_SPACE,KEY_ENTER,KEY_ESCAPE]
 	var tap: bool = event is InputEventScreenTouch and event.pressed
 	var click: bool = event is InputEventMouseButton and event.pressed
@@ -245,10 +251,21 @@ func _input(event: InputEvent) -> void:
 
 func _done() -> void:
 	if not on: return
+	if not _paper_file.is_empty() and not _reading_paper:
+		if cut is EndingCut and (cut as EndingCut).on:
+			(cut as EndingCut).end(true)
+			return
+		_reading_paper = true
+		if is_instance_valid(_skip): _skip.hide()
+		ui.cut_mode(false)
+		ui.show_ending(String(_paper_file.n),"旧版片段",[_paper_file.d],"",PackedStringArray(),"","facePaper",{},_done)
+		return
 	cancel()
 	finished.emit()
 
 func cancel() -> void:
+	if _reading_paper and is_instance_valid(ui): ui.hide_ending()
+	_reading_paper = false
 	on = false
 	if is_instance_valid(cut): cut.cancel()
 	if is_instance_valid(death): death.finish()
