@@ -19,10 +19,10 @@ const SPACES := {
 	"bell": {"size": 0.95, "damp": 0.45, "pre": 30.0},
 	"out": {"size": 0.2, "damp": 0.15, "pre": 45.0},
 	"dorm": {"size": 0.25, "damp": 0.55, "pre": 6.0}}
-const STINGERS := ["dread.knock", "dread.whisper", "dread.steps", "distant.slam", "distant.tinnitus", "distant.aah",
-	"dread.chair", "distant.ball", "distant.giggle", "dread.door", "dread.run"]
+const STINGERS := ["dread.knock", "dread.whisper", "dread.steps", "distant.aah",
+	"dread.chair", "distant.ball", "dread.door", "dread.run"]
 const MEL := [[220.0, 261.6, 293.7, 311.1, 392.0, 440.0, 523.3], [207.7, 246.9, 277.2, 311.1, 370.0, 415.3, 493.9]]
-const BUSES := ["Sfx", "SfxSoft", "SfxMuffled", "SceneClose", "Ui", "Beds"]
+const BUSES := ["AtmosWorld", "Sfx", "SfxSoft", "SfxMuffled", "SceneClose", "Ui", "Beds"]
 ## The baked Web takes have quiet transients. Give cues headroom above the continuous pads.
 const OUTPUT_GAIN_DB := 16.0
 const BED_GAIN_DB := 4.0
@@ -105,7 +105,8 @@ func _make_buses() -> void:
 		if AudioServer.get_bus_index(b) < 0:
 			AudioServer.add_bus()
 			AudioServer.set_bus_name(AudioServer.bus_count - 1, b)
-	AudioServer.set_bus_send(AudioServer.get_bus_index("Sfx"), "Master")
+	AudioServer.set_bus_send(AudioServer.get_bus_index("AtmosWorld"), "Master")
+	AudioServer.set_bus_send(AudioServer.get_bus_index("Sfx"), "AtmosWorld")
 	AudioServer.set_bus_send(AudioServer.get_bus_index("SfxSoft"), "Sfx")
 	AudioServer.set_bus_send(AudioServer.get_bus_index("SfxMuffled"), "Sfx")
 	AudioServer.set_bus_send(AudioServer.get_bus_index("SceneClose"), "Sfx")
@@ -115,7 +116,7 @@ func _make_buses() -> void:
 		return filter)
 	AudioServer.set_bus_send(AudioServer.get_bus_index("Ui"), "Master")
 	var beds_bus := AudioServer.get_bus_index("Beds")
-	AudioServer.set_bus_send(beds_bus, "Master")
+	AudioServer.set_bus_send(beds_bus, "AtmosWorld")
 	AudioServer.set_bus_volume_db(beds_bus, BED_GAIN_DB - OUTPUT_GAIN_DB)
 	# Muffled: audio.js chain() lowpass 350 + 9000·lp² (lp 0.35–0.55 behind a wall; 0.6–0.7 softer).
 	_ensure_effect("SfxMuffled", "AudioEffectLowPassFilter", func() -> AudioEffect:
@@ -137,6 +138,11 @@ func _make_buses() -> void:
 		r.wet = 0.12
 		r.room_size = 0.7
 		return r)
+	_ensure_effect("AtmosWorld", "AudioEffectLowPassFilter", func() -> AudioEffect:
+		var filter := AudioEffectLowPassFilter.new()
+		filter.cutoff_hz = 1750.0
+		return filter)
+	ear_pressure(0.0)
 	# Master: the old DynamicsCompressor (threshold −18 dB, ratio 4, attack 4 ms, release 250 ms).
 	_ensure_effect("Master", "AudioEffectCompressor", func() -> AudioEffect:
 		var c := AudioEffectCompressor.new()
@@ -191,12 +197,14 @@ func ids() -> Array:
 
 
 func _stream(rel: String, looped: bool) -> AudioStream:
-	if _streams.has(rel):
-		return _streams[rel]
-	var s: AudioStream = load("res://assets/audio/" + rel) as AudioStream
-	if s is AudioStreamOggVorbis:
+	var key := rel + ("|loop" if looped else "")
+	if _streams.has(key):
+		return _streams[key]
+	var s := load("res://assets/audio/" + rel) as AudioStream
+	if s is AudioStreamOggVorbis and (s as AudioStreamOggVorbis).loop != looped:
+		s = s.duplicate()
 		(s as AudioStreamOggVorbis).loop = looped
-	_streams[rel] = s
+	_streams[key] = s
 	return s
 
 
@@ -273,7 +281,8 @@ func play(id: String, opts: Dictionary = {}) -> bool:
 	var lp := float(opts.get("lp", 1.0))
 	var bus := "Ui" if d["cat"] == "ui" else ("SfxMuffled" if lp < 0.5 else ("SfxSoft" if lp < 0.98 else "Sfx"))
 	if opts.get("cinematic_close",false): bus = "SceneClose"
-	var stream := _stream("sfx/" + String(take["file"]), false)
+	if id == "distant.tinnitus": bus = "Master"
+	var stream := _stream("sfx/" + String(take["file"]), opts.get("sustain", false) and id == "distant.tinnitus")
 	var pan := float(opts.get("pan", 0.0))
 	var pos: Variant = opts.get("pos")
 	var cam := get_viewport().get_camera_3d() if get_viewport() != null else null
@@ -366,7 +375,18 @@ func _cat_of(s: AudioStream) -> String:
 	return String((_index.get("sfx", {}) as Dictionary).get(id, {}).get("cat", ""))
 
 
+## Ringing bypasses the attenuated world mix; Master still controls every voice.
+func ear_pressure(intensity: float) -> void:
+	var bus := AudioServer.get_bus_index("AtmosWorld")
+	if bus < 0: return
+	var level := clampf(intensity, 0.0, 1.0)
+	AudioServer.set_bus_volume_db(bus, -9.0 * level)
+	if AudioServer.get_bus_effect_count(bus) > 0:
+		AudioServer.set_bus_effect_enabled(bus, 0, level > .025)
+
+
 func stop_all() -> void:
+	ear_pressure(0.0)
 	stop()
 	stop_audition()
 	for name: String in _beds:

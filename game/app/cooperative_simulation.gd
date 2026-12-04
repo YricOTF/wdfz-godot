@@ -335,7 +335,9 @@ func input(id: String, data: Dictionary) -> void:
 	if not is_participating(id) or actor(id).fate().over() or room.phase != "playing" or room.paused_left > 0 or data.get("epoch") != room.epoch or not room.members[id]["connected"]: return
 	if exam_pending(): return
 	if data.has("frames"):
-		actors[id].queue_inputs(LanProtocol.inputs(data), data.get("phone") == true and actor(id).bag().has("phone"))
+		var surface: Variant = data.get("surface", AtmosDirector.WORLD)
+		if not SaveSchema.is_integer(surface, AtmosDirector.WORLD, AtmosDirector.BLOCKED): surface = AtmosDirector.BLOCKED
+		actors[id].queue_inputs(LanProtocol.inputs(data), data.get("phone") == true and actor(id).bag().has("phone"), int(surface))
 	elif LanProtocol.input_valid(data):
 		actors[id].accept_input(data)
 

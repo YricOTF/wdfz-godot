@@ -18,6 +18,7 @@ uniform float san=1.0;
 uniform float gaze=0.0;
 uniform float red=0.0;
 uniform float hurt=0.0;
+uniform float atmos_light = 0.0;
 uniform float night_vision=0.0;
 uniform bool lite=false;
 
@@ -78,6 +79,8 @@ void fragment(){
 	col=mix(col,col*vec3(1.12,.93,.66),gaze*.7);
 	col=mix(col,vec3(.022,.011,0),gaze*.85*smoothstep(.24,.86,vg*1.25));
 	col*=1.0-blink*fx;
+	col = mix(col, vec3(dot(col, vec3(.2126,.7152,.0722))), max(atmos_light, 0.0) * .45);
+	col *= 1.0 + max(atmos_light, 0.0) * .45 + min(atmos_light, 0.0) * (.14 + .35 * smoothstep(.2, .8, vg));
 	vec3 outc=srgb(col);float gn=hash(frag+floor(t*24.0)*17.31)-.5;
 	float glum=dot(outc,vec3(.299,.587,.114));float wob=clamp((.75-san)/.75,0.0,1.0);
 	outc+=vec3(.011)*(1.0-smoothstep(0.0,.3,glum))*fx;

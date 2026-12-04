@@ -33,6 +33,7 @@ const PACE := {"half": 60.0, "rest": 0.7, "quiet_after": 150.0, "quiet_boost": 1
 ## Corridor notice: chance per second while eligible (about once in 90 s of free time indoors).
 const NOTICE_RATE := 1.0 / 90.0
 
+var director := AtmosDirector.new()
 var visits: Dictionary = {}     # "day:room" → visits that day (saved: revisits replay on load)
 var t := 0.0
 var last: Dictionary = {}
@@ -69,6 +70,7 @@ func state_version() -> int:
 
 
 func reset() -> void:
+	director = AtmosDirector.new()
 	visits = {}
 	_reset_run()
 
@@ -90,10 +92,26 @@ func _reset_run() -> void:
 
 
 func capture() -> Dictionary:
-	return {"random": RandomState.capture(_rng), "visits": visits.duplicate()}
+	return {"random": RandomState.capture(_rng), "visits": visits.duplicate(), "director": director.capture(),
+		"budget": {"global": _cooldowns(last), "areas": _cooldowns(area_last)}}
+
+
+func _cooldowns(stamps: Dictionary) -> Dictionary:
+	var out := {}
+	for key: String in stamps:
+		var since := maxf(0, t - float(stamps[key]))
+		if since < float(CFG.strong_area): out[key] = since
+	return out
 
 
 func validate(data: Dictionary) -> String:
+	if data.has("budget"):
+		if not data.budget is Dictionary: return "氛围预算无效"
+		for key: String in ["global", "areas"]:
+			if not data.budget.get(key) is Dictionary: return "氛围预算无效"
+			for stamp: Variant in data.budget[key].values():
+				if not SaveSchema.number_in(stamp, 0.0, float(CFG.strong_area)): return "氛围预算无效"
+	if not AtmosDirector.valid(data.get("director", {})): return "氛围调度无效"
 	if not (data.get("visits", {}) is Dictionary):
 		return "氛围状态无效"
 	for v: Variant in (data.get("visits", {}) as Dictionary).values():
@@ -105,6 +123,10 @@ func validate(data: Dictionary) -> String:
 func restore(data: Dictionary) -> void:
 	reset()
 	RandomState.restore(_rng, data)
+	director.restore(data.get("director", {}))
+	var budget: Dictionary = data.get("budget", {})
+	for key: String in budget.get("global", {}): last[key] = -float(budget.global[key])
+	for key: String in budget.get("areas", {}): area_last[key] = -float(budget.areas[key])
 	for k: String in (data.get("visits", {}) as Dictionary):
 		visits[k] = int(data["visits"][k])
 
@@ -325,15 +347,21 @@ func enter(room: String, restoring: bool = false) -> void:
 	note("visit:" + kind, 0, {"room": room, "visit": n})
 
 
+## Cooperative worlds do not play the single-player false-threat generator. Each
+## member still uses the same clock, pressure model and budget for director cues.
+func advance_pressure(dt: float) -> void:
+	t += dt
+	_pace_step(dt)
+
+
 ## Real seconds; called only in normal play.
 func tick(dt: float) -> void:
-	t += dt
+	advance_pressure(dt)
 	if left_at > 0.0 and t >= left_at:
 		left_at = 0.0
 		var sp: Variant = spot(5.0, 14.0)
 		if sp != null:
 			_emit("dread", {"cue": "desk", "place": place(sp)})
-	_pace_step(dt)
 	var busy := bool(_c.get("busy", false))
 	var nxt := float(_c.get("an_next", -1.0))
 	if not bool(_c.get("an_active", false)) and nxt > 0.0 and nxt < float(CFG["pre_lead"]) and pre_for != int(_c.get("an_next0", 0)):

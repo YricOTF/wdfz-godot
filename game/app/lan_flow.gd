@@ -755,6 +755,8 @@ func loaded() -> void:
 
 func _event(e: Dictionary) -> void:
 	match e["kind"]:
+		"atmosphere":
+			if not _spectating: app.atmosphere_view.show_event(app, e)
 		"seat_witness":
 			if app.session.world_id != "teach1" or app.story().over(): return
 			var left := minf(6.0, float(e["expires"]) - app.school().active_seconds)
@@ -972,7 +974,7 @@ func _step_input(dt: float) -> void:
 	# Capping prediction also bounds the amount of stale movement on release.
 	if not network.transport.serving and _input_seq - _host_ack >= CooperativeActor.MAX_INPUT_LEAD and not _input_window.is_empty():
 		if Engine.get_physics_frames() % 2 == 0:
-			network.input({"seq": _input_seq, "scene": _scene, "frames": _input_window, "phone": app.phone_open()})
+			network.input({"seq": _input_seq, "scene": _scene, "frames": _input_window, "phone": app.phone_open(), "surface": app._atmos_surface()})
 		player.moving = false
 		player.sprinting = false
 		if not vehicle and not player.debug_frozen and not app.story().over() and app.body().fall == null:
@@ -993,7 +995,7 @@ func _step_input(dt: float) -> void:
 	# Two physics ticks per datagram, including enough prior ticks to repair loss.
 	if _input_seq % 2 == 0 or network.transport.serving:
 		var frames := [_input_window.back()] if network.transport.serving else _input_window
-		network.input({"seq": _input_seq, "scene": _scene, "frames": frames, "phone": app.phone_open()})
+		network.input({"seq": _input_seq, "scene": _scene, "frames": frames, "phone": app.phone_open(), "surface": app._atmos_surface()})
 
 
 func _physics_process(dt: float) -> void:

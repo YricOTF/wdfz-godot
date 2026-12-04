@@ -33,6 +33,8 @@ var _audio_period := ""
 var _bolt_next := 6.0
 var _drive_view: CarChaseView
 var playtest := Playtest.new()
+var atmosphere_view := AtmosPresentation.new()
+var _atmos_join_grace := 0.0
 var debug_panel: DebugPanel
 var debug_flow: DebugFlow
 var maze_flow: MazeFlow
@@ -806,6 +808,8 @@ func _unwire(old: GameSession) -> void:
 
 
 func _install_session(candidate: GameSession, pose: Dictionary) -> void:
+	atmosphere_view.clear(self)
+	_atmos_join_grace = 30.0 if player.network_driven else 0.0
 	_cancel_cinematics()
 	_fake_people_clear()
 	_close_mic()
@@ -1050,6 +1054,7 @@ func _cancel_cinematics() -> void:
 
 
 func return_to_menu() -> void:
+	atmosphere_view.clear(self)
 	cancel_loading()
 	if is_instance_valid(lan) and lan.active(): lan.stop()
 	_cancel_cinematics()
@@ -2828,10 +2833,52 @@ func _dread_step(delta: float) -> void:
 	var d := dread()
 	if d == null:
 		return
-	d.set_context(_dread_context())
+	var ctx := _dread_context()
+	d.set_context(ctx)
 	d.tick(delta)
 	_apply_dread_events()
+	ctx["surface"] = _atmos_surface()
+	ctx["blocked"] = _atmos_blocked()
+	ctx["safe"] = _atmos_safe()
+	ctx["diff"] = story().diff
+	var watcher := patrol()
+	ctx["watcher_at"] = func() -> Variant: return AtmosDirector.watcher_position(watcher, session.world_id, router.resident.space if is_instance_valid(router.resident) else null)
+	atmosphere_view.show_event(self, d.director.tick(delta, d, ctx))
 	_read_wall_notice()
+
+
+func _atmos_surface() -> int:
+	if _atmos_join_grace > 0.0: return AtmosDirector.BLOCKED
+	if ui._mode != "play" or ui.loading() or ui.choice_open() or ui.terminal_open() or snake_open(): return AtmosDirector.BLOCKED
+	if is_instance_valid(ui.map_panel) and ui.map_panel.visible:
+		return AtmosDirector.MAP if ui.map_view.player_pixel().is_finite() else AtmosDirector.BLOCKED
+	if phone_open(): return AtmosDirector.PHONE
+	if not player.enabled or ui.notes_open() or ui.bag_open(): return AtmosDirector.BLOCKED
+	return AtmosDirector.WORLD
+
+
+func _atmos_blocked() -> bool:
+	if session == null or not session.running or story().over() or opening_busy() or get_tree().paused: return true
+	if session.world_id in CampusSpace.SEPARATE or session.world_id in ElevatorModule.RIDE_ROOMS: return true
+	if is_instance_valid(_ending_cut) and _ending_cut.on: return true
+	# Optional survival presentations also take priority over a personal cue.
+	var waking: Variant = get("_dream_wake")
+	if (is_instance_valid(waking) and waking.on) or is_instance_valid(get("_protection_cue")): return true
+	if not _death_phase.is_empty() or knife_flow.captured() or _paper_owns_input() or driving() or player.hiding: return true
+	if lan.playing() and (lan.spectating() or lan._paused or lan._lost or lan.network.room.phase != "playing" or bool(lan.current.get("vehicle", false))): return true
+	return bool(patrol().pat.locked) or anomaly().is_active() or school().inspection_active() or days().waiting != null or fake_normal().active()
+
+
+func _atmos_safe() -> bool:
+	# The starting desk and dormitory are the places to rest and resume an investigation.
+	var room: Variant = campus().room(session.world_id)
+	return (room is Dictionary and room.get("host", "") in ["dormN", "dormS"]) or school().at_my_seat(session.world_id, CampusGeometry.to_world(room, player.position.x, player.position.z))
+
+
+func _atmos_permits(cue: Dictionary) -> bool:
+	if _atmos_blocked() or (cue.id in AtmosDirector.STRONG and _atmos_safe()): return false
+	var surface := _atmos_surface()
+	return surface == AtmosDirector.WORLD
 
 
 ## A wall point from the dread module (a wall or door tile centre, world units) as the face towards the
@@ -5945,6 +5992,9 @@ var _minimap_tick := 0.0
 
 
 func _process(delta: float) -> void:
+	atmosphere_view.step(self, delta)
+	if session != null and not get_tree().paused:
+		_atmos_join_grace = maxf(0.0, _atmos_join_grace - delta)
 	_stream_tick -= delta
 	_minimap_tick -= delta
 	if _minimap_tick <= 0.0:

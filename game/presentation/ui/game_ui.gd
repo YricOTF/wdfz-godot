@@ -245,6 +245,11 @@ func _input(event: InputEvent) -> void:
 
 
 func _process(delta: float) -> void:
+	if _sound_seconds > 0.0:
+		_sound_seconds -= delta
+		if _sound_seconds <= 0.0 or _mode != "play" or opening_on():
+			_sound_caption.hide()
+			_sound_seconds = 0.0
 	tick_opening(delta)
 	if _sense != null and _sense.visible:
 		_sense.tick(delta)
@@ -2074,6 +2079,10 @@ func show_touch_layout_editor() -> void:
 
 ## sub: the size of guidance and transient notices.
 func apply_hint_scale(mult: float) -> void:
+	_sound_level = 0 if mult < 1.0 else (2 if mult > 1.0 else 1)
+	if is_instance_valid(_sound_caption):
+		if _sound_level == 0: _sound_caption.hide()
+		_sound_glass.visible = _sound_level == 2
 	_guidance.add_theme_font_size_override("font_size", roundi(15.0 * mult))
 	_fit_guidance()
 	%Toast.add_theme_font_size_override("font_size", roundi(18.0 * mult))
@@ -2937,6 +2946,50 @@ func set_save_available(available: bool) -> void:
 	%LoadGame.disabled = not available
 	%Reload.disabled = not available
 	menu_screen.set_save_available(available)
+
+
+var _sound_caption: Label
+var _sound_glass: Control
+var _sound_level := 1
+var _sound_seconds := 0.0
+
+func show_sound_caption(line: String) -> void:
+	if _sound_level == 0 or _mode != "play" or line.is_empty(): return
+	if not is_instance_valid(_sound_caption):
+		_sound_caption = Label.new()
+		_sound_caption.name = "AtmosSoundCaption"
+		_sound_caption.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_sound_caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_sound_caption.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		_sound_caption.add_theme_color_override("font_outline_color", Color.BLACK)
+		_sound_caption.add_theme_constant_override("outline_size", 5)
+		_sound_caption.add_theme_font_size_override("font_size", 21)
+		$Root.add_child(_sound_caption)
+		_sound_caption.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+		_sound_caption.offset_top = -122.0
+		_sound_caption.offset_bottom = -76.0
+		var glass_script := "res://game/presentation/ui/glass_surface.gd"
+		if ResourceLoader.exists(glass_script):
+			_sound_glass = (load(glass_script) as Script).call("attach", _sound_caption)
+			_sound_glass.set("menu_surface", false)
+		else:
+			var backing := Panel.new()
+			var tint := StyleBoxFlat.new()
+			tint.bg_color = Color(.04, .07, .09, .78)
+			tint.set_corner_radius_all(12)
+			backing.add_theme_stylebox_override("panel", tint)
+			backing.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			backing.show_behind_parent = true
+			_sound_caption.add_child(backing)
+			backing.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+			_sound_glass = backing
+	var half := 18.0 + _sound_caption.get_theme_font("font").get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, 21).x * .5
+	_sound_caption.offset_left = -half
+	_sound_caption.offset_right = half
+	_sound_caption.text = line
+	_sound_caption.show()
+	_sound_glass.visible = _sound_level == 2
+	_sound_seconds = 2.0
 
 
 func show_notice(text: String) -> void:

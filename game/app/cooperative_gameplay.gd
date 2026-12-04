@@ -134,6 +134,37 @@ func _owner(source: String) -> CooperativeActor:
 	return null
 
 
+## The host owns quotas, cooldowns and the notebook. The unreliable input window
+## describes which display the member actually has open; only that member hears it.
+func _atmosphere(a: CooperativeActor, ctx: Dictionary, dt: float) -> void:
+	var budget := a.feature(&"story.dread") as DreadModule
+	var director_ctx := ctx.duplicate()
+	var watching := a.watcher()
+	director_ctx["an_active"] = ctx.anomaly_active
+	director_ctx["chase"] = ctx.patrol_chase or bool(watching.pat.locked)
+	director_ctx["inspect"] = a.school().inspection_active()
+	director_ctx["surface"] = a.atmos_surface
+	director_ctx["safe"] = a.school().in_dorm(a.location()) or a.school().at_my_seat(a.location(), ctx.w)
+	director_ctx["blocked"] = (not sim.room.members[a.id].connected or a.fate().over() or ctx.anomaly_active
+		or director_ctx.chase or director_ctx.inspect or a.vehicle or ctx.hiding or ctx.choice_open or a.terminal or a.mic
+		or ctx.in_lift or a.location() in CampusSpace.SEPARATE or not a.activities.game.is_empty()
+		or (a.feature(&"story.knife") as KnifeModule).captured()
+		or (a.feature(&"story.paper_plane") as PaperPlaneModule).phase() in ["read", "flight"]
+		or (a.feature(&"school.days") as DayModule).waiting != null or (a.feature(&"story.fake_normal") as FakeNormalModule).active())
+	director_ctx["door_open"] = func(c: int, row: int) -> bool: return sim.campus().is_open("%s:%d:%d" % [a.location(), c, row])
+	director_ctx["watcher_at"] = func() -> Variant: return AtmosDirector.watcher_position(watching, a.location(), sim.physics.space)
+	budget.set_context(director_ctx)
+	budget.advance_pressure(dt)
+	var cue := budget.director.tick(dt, budget, director_ctx)
+	if cue.is_empty(): return
+	if cue.id == "F2":
+		var notebook := a.feature(&"story.investigation") as InvestigationModule
+		if not notebook.visible("hall:laughter"):
+			notebook.set_context(CooperativeContext.investigation(a, ctx))
+			notebook.record("hall:laughter", AtmosDirector.LAUGH_NOTE, "推测")
+	a.event("atmosphere", cue)
+
+
 func personal(a: CooperativeActor, dt: float) -> void:
 	if a.fate().dead:
 		a.death_elapsed += dt
@@ -153,6 +184,7 @@ func personal(a: CooperativeActor, dt: float) -> void:
 		var line := (a.feature(&"story.wuda_kid") as WudaKidModule).tick(dt)
 		if not line.is_empty(): a.event("notice", {"text": line})
 	var ctx := prepare(a)
+	_atmosphere(a, ctx, dt)
 	if a.vehicle: return
 	var paper := a.school().seat_card
 	if paper.clearance == 1:
