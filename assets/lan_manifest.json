@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "digest": "d1dd0705839eb87a08f35552b26c25f456b9e1ebc6e431828c0fab1e9f9a9b7b",
+  "digest": "4f95b368e5951f9936bc141ae53b0b2e8869f04a0643c495854a780534f3a30b",
   "files": {
     "assets/campus/architecture/courtyard_collision.tscn": "6ee93d9e1cc3a3181e225918af93939b1b0535de5f219f6efeaeeb5f662ac523",
     "assets/campus/archive.json": "542c7b9b76bac2a772366438dc137f9a9a9bce5b3d939ba0e900f1724dd63394",
@@ -63,9 +63,9 @@
     "game/app/cooperative_simulation.gd": "d277455813821f016ca759b3529527f03fa56455389e15ce1905ed8c18faa492",
     "game/app/cooperative_stories.gd": "5cc4b4ea4b04653716f12a0eaaa4a9ca5312c047d55a3eafa46dc19ccb6456e7",
     "game/app/cooperative_validation.gd": "19bb10a0d8e44e20af7e690738eea3292c0274f7ce08c7c10781ca9da553f4fd",
-    "game/app/debug_flow.gd": "3eeb362e3ccfa8c59d196d5dd31935b4292182ec60577174ec3bb40900a04736",
+    "game/app/debug_flow.gd": "2e1d08d04a81a3a5262ed27f23c9cd97348167113a2d9b01973f792b57e1b1fd",
     "game/app/entrance_exam_flow.gd": "02fd863b713eb4ea936acf50678aca3d467c71d5a09e4e9810564ae656d055dc",
-    "game/app/game_app.gd": "23cfdef707b376458dc70b8d83243790c304dc0b3bdefdebca8cd4b9cc02f338",
+    "game/app/game_app.gd": "ac9b8234e62e24dafa67c894943807ffad8f83face497f2fbffa73a7b2709bbd",
     "game/app/inception_flow.gd": "8701b5c5eb77f0cec5ab5993057e3d4cd5bc4ff9af4d2dfb965b9556ba693a0e",
     "game/app/knife_flow.gd": "b6d97c7256ed90281aa4eb8b8cf27c86bac8c435e2e6cd4a76230d0e7ee64270",
     "game/app/lan_flow.gd": "5ec2b9311c90e38d1829ae28ea482170ca9e9a1f5582a287b7b8499bc8606a19",

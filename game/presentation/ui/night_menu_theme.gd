@@ -2,15 +2,15 @@ class_name NightMenuTheme
 extends RefCounted
 ## Ink, paper and the red light at the classroom door. Scoped to the menus.
 const TITLE: Font = preload("res://content/fonts/menu-title.otf")
-const CHALK := Color("f2ebd9")
-const MUTED := Color("b9bcb0")
+const CHALK := UISkin.INK
+const MUTED := UISkin.MUTED
 const VERMILION := Color("cc5943")
-const INK := Color("272921")
-const PENCIL := Color("514f40")
-const RED_INK := Color("812f25")
-const PAPER := Color("dcd4bd")
-const SHADE := Color("090e0a")
-const BOARD := Color("161c18")
+const INK := PaperSurface.INK
+const PENCIL := PaperSurface.PEN
+const RED_INK := PaperSurface.RED
+const PAPER := PaperSurface.PAPER
+const SHADE := UISkin.SHADE
+const BOARD := UISkin.GLASS
 const EDGE := Color("50564a")
 
 static var _shared: Theme
@@ -22,16 +22,16 @@ static func shared() -> Theme:
 	var row := _row(Color("1b211ccf"), Color("51564b"))
 	var quiet := _row(Color.TRANSPARENT, Color("6a6c584d"))
 	var hover := _row(Color("354137"), Color("939b7c"))
-	var chosen := _row(Color("394337"), VERMILION)
-	chosen.border_width_left = 4
+	var chosen := _row(Color("2d3637"), UISkin.ACCENT)
+	chosen.border_width_left = 3
 	var disabled := _row(Color("191d1977"), Color("383e35"))
 	var focus := StyleBoxFlat.new()
 	focus.draw_center = false
-	focus.border_color = Color("e7a274")
+	focus.border_color = UISkin.WARM
 	focus.set_border_width_all(2)
-	var primary := _row(PAPER, VERMILION)
+	var primary := _row(UISkin.ACCENT, UISkin.ACCENT)
 	primary.border_width_left = 5
-	var bright := _row(Color("f0e8d3"), VERMILION)
+	var bright := _row(Color("abebd7"), UISkin.WARM)
 	bright.border_width_left = 5
 	for kind: StringName in [&"CommandButton", &"PrimaryButton", &"QuietButton", &"RailButton"]:
 		skin.set_type_variation(kind, &"Button")

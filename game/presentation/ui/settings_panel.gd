@@ -29,7 +29,7 @@ const PAGES := [
 		["shake", "镜头晃动", "关闭后减少步行与奔跑时的镜头起伏。", []],
 		["distortion", "视野扭曲", "调整低 SAN 时的动态扭曲强度。", [["关闭",0],["减弱",1],["完整",2]]],
 		["reduce_flash", "减少闪光", "减弱灯光闪烁和强光变化，停用菜单动画。", []],
-		["sub", "提示文字大小", "调整左上角引导与游戏内临时提示。", [["小",0],["中",1],["大",2]]],
+		["sub", "提示文字与字幕", "小档关闭声音字幕，中档为描边字幕，大档为玻璃底字幕，同时调整提示字号。", [["小",0],["中",1],["大",2]]],
 		["text", "界面文字大小", "调整菜单与界面文字，下面可直接预览。", [85,150,5]],
 	]],
 	["数据", []],
@@ -38,6 +38,7 @@ const QUALITY_NOTES := ["桌面 360p，移动端 480p。双线性放大，最多
 const PRESET_ROW := ["quality","画质预设","可从预设开始，再逐项调整。保留帧率上限、垂直同步与舒适设置。",[["流畅",0],["均衡",1],["精细",2],["高清",3],["极清",4],["自定义",5]]]
 const GRAPHICS_SECTIONS := [
 	["显示",[
+		["glass","界面玻璃","完整仅在精细及以上共享背景模糊；简化保留静态磨砂，功耗较低；不透明使用实色。",[["完整",0],["简化",1],["不透明",2]]],
 		["fps_limit","帧率上限","默认 60 FPS。较低上限有助于控制发热；0 表示不限，也可输入 20–360。",[0,360,1]],
 		["vsync","垂直同步","减少画面撕裂；开启后实际帧率也受屏幕刷新率限制。",[]],
 		["bright","亮度","调整游戏画面的整体明暗。",[50,150,5]],
@@ -70,6 +71,7 @@ const GRAPHICS_SECTIONS := [
 	]],
 ]
 
+var actual_glass := ""
 var selected := "画面"
 var reduce_motion := false
 var fullscreen_toggle_allowed := GameSettings.can_toggle_fullscreen()
@@ -552,7 +554,7 @@ func set_values(current: Dictionary) -> void:
 			for option: int in control:
 				control[option].set_pressed_no_signal(option == value)
 				control[option].disabled=unavailable or (key=="upscaler" and option==1 and mobile_renderer)
-	_quality_note.text = QUALITY_NOTES[clampi(int(values.get("quality",2)),0,5)]
+	_quality_note.text = QUALITY_NOTES[clampi(int(values.get("quality",2)),0,5)] + ("\n界面玻璃当前生效 · " + actual_glass if not actual_glass.is_empty() else "")
 	_graphics_summary.text = "画质 · %s" % GameSettings.QUALITY_LABELS[clampi(int(values.get("quality", 2)), 0, 5)]
 	var scale := float(values.get("text",100)) / 100.0
 	if not is_equal_approx(scale,_font_scale):

@@ -62,6 +62,8 @@ signal quit_requested
 @onready var stick: TouchStick = %MovePad
 @onready var look_pad: TouchLook = %LookPad
 
+var glass := GlassBackdrop.new()
+var subtitle_mode := 1
 var _mode := "menu"
 var fullscreen_toggle_allowed := GameSettings.can_toggle_fullscreen()
 var choice_panel: PanelContainer
@@ -83,6 +85,10 @@ var _toast_seconds := 0.0
 
 
 func _ready() -> void:
+	glass.name = "GlassBackdrop"
+	$Root.add_child(glass)
+	$Root.move_child(glass,0)
+	glass.quality_changed.connect(_glass_quality_changed)
 	%NewGame.pressed.connect(func() -> void: new_requested.emit())
 	%LoadGame.pressed.connect(func() -> void: load_requested.emit())
 	%Resume.pressed.connect(func() -> void: resume_requested.emit())
@@ -1356,43 +1362,61 @@ func _death_material() -> ShaderMaterial:
 uniform vec4 tint : source_color = vec4(0.1, 0.0, 0.0, 1.0);
 uniform float progress = 0.0;
 uniform int style = 0;
+uniform bool gentle = false;
 float h(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 void fragment() {
 	vec2 uv = UV;
+	float p = clamp(progress,0.0,1.0);
+	float side = 2.0 * min(uv.x,1.0-uv.x);
+	float lid = 2.0 * min(uv.y,1.0-uv.y);
+	float r = length(uv-0.5)*1.4142;
 	float a = 0.0;
-	float d = distance(uv, vec2(0.5)) * 1.4142;
+	vec3 ink = tint.rgb;
 	if (style == 0) {
-		a = smoothstep(1.0 - progress, 1.25 - progress * 0.5, d);
-		a = max(a, progress * 0.55);
+		a = smoothstep(.96-p,1.18-p,r);
 	} else if (style == 1) {
-		float lvl = 1.0 - progress;
-		a = smoothstep(lvl - 0.04, lvl + 0.04, uv.y) * 0.9;
-		a = max(a, progress * 0.3);
+		float ripple = sin(uv.x*26.0 + p*8.0)*.013 + sin(uv.x*7.0-p*4.0)*.012;
+		float water = uv.y - (1.04-p*1.10 + ripple);
+		a = smoothstep(-.018,.038,water);
+		ink += vec3(.10,.16,.17) * (1.0-smoothstep(.0,.032,abs(water)));
 	} else if (style == 2) {
-		float t = floor(TIME * 14.0);
-		float s = step(0.95 - progress * 0.35, h(floor(uv * vec2(90.0, 50.0)) + t));
-		a = max(s * 0.9, progress * 0.5);
+		float grain = h(floor(uv*vec2(140.,82.)));
+		a = smoothstep(grain*.76,grain*.76+.25,p);
 	} else if (style == 3) {
-		a = progress * progress;
-		a = max(a, smoothstep(0.0, 1.0, (1.0 - uv.y) * progress) * 0.8);
-		float st = step(0.985, h(vec2(floor(uv.x * 60.0), floor(TIME * 20.0))));
-		a = max(a, st * progress * 0.6);
+		float line = h(vec2(floor(uv.x*90.),0.));
+		a = smoothstep(.85-p,1.2-p,uv.y*.64+line*.36);
+	} else if (style == 4 || style == 8) {
+		float seam = (style == 8 ? sin(uv.y*10.)*.009 : sin(uv.y*4.)*.07)*(1.0-p);
+		a = 1.0-smoothstep(p-.07,p+.02,side+seam);
+	} else if (style == 5) {
+		a = 1.0-smoothstep(p-.10,p+.025,lid-(uv.x-.5)*(uv.x-.5)*.55*(1.0-p));
+	} else if (style == 6) {
+		float dust = h(floor(uv*vec2(180.,92.)))*.065;
+		a = 1.0-smoothstep(p-.10,p+.025,uv.x*.92+dust);
+	} else if (style == 7) {
+		a = 1.0-smoothstep(p-.06,p+.01,uv.y*.98+uv.x*.018);
+	} else if (style == 9) {
+		float fold = abs(uv.x-.50)*1.6 + abs(uv.y-.5)*.20;
+		a = smoothstep(.96-p,1.06-p,fold);
 	} else {
-		float side = min(uv.x, 1.0 - uv.x);
-		a = smoothstep(progress * 0.5, progress * 0.5 - 0.12, side);
-		a = max(a, progress * 0.45);
+		ink = vec3(.87,.88,.86);
+		a = smoothstep(0.,1.,p);
 	}
-	COLOR = vec4(tint.rgb, clamp(a, 0.0, 0.95));
+	// Finite feather at both endpoints, without flickering time-dependent noise.
+	a = max(a,smoothstep(.88,1.,p));
+	COLOR = vec4(ink,clamp(a*smoothstep(0.,gentle ? .22 : .07,p),0.,1.));
 }"""
 	var mat := ShaderMaterial.new()
 	mat.shader = shader
 	return mat
 
 
-func show_death_scene(fx: String, progress: float) -> void:
+func show_death_scene(fx: String, progress: float, veil: int = -1, gentle: bool = false) -> void:
+	if not is_instance_valid(_death_fade): return
 	var info := death_style(fx)
 	var mat := _death_fade.material as ShaderMaterial
-	mat.set_shader_parameter("style", int(info[0]))
+	mat.set_shader_parameter("style", int(info[0]) if veil < 0 else veil)
+	mat.set_shader_parameter("gentle",gentle)
 	mat.set_shader_parameter("tint", info[1])
 	mat.set_shader_parameter("progress", clampf(progress, 0.0, 1.0))
 	_death_fade.visible = progress > 0.0
@@ -1908,9 +1932,22 @@ func reset_post() -> void:
 var settings_panel: GameSettingsPanel
 
 
+func apply_glass_settings(values: Dictionary) -> void:
+	glass.configure(values)
+	subtitle_mode = int(values.get("sub",1))
+	if is_instance_valid(_cut_caption) and _cut_caption.has_meta(&"glass_surface"):
+		(_cut_caption.get_meta(&"glass_surface") as GlassSurface).visible = subtitle_mode==2
+	_glass_quality_changed()
+
+func _glass_quality_changed() -> void:
+	if is_instance_valid(settings_panel):
+		settings_panel.actual_glass = glass.actual_label()
+		if settings_panel.visible and not settings_panel.values.is_empty(): settings_panel.set_values(settings_panel.values)
+
 func show_settings(values: Dictionary, bindings: Dictionary = {}) -> void:
 	if settings_panel == null:
 		settings_panel = GameSettingsPanel.new()
+		settings_panel.actual_glass = glass.actual_label()
 		settings_panel.fullscreen_toggle_allowed = fullscreen_toggle_allowed
 		settings_panel.reduce_motion = reduce_motion
 		settings_panel.hide()

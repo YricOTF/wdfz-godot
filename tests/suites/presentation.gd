@@ -402,7 +402,8 @@ func _test_day_banner() -> void:
 func _test_death_cg() -> void:
 	for c: String in DeathCG.CAUSES:
 		check((StoryModule.DURATIONS.has(c) or DeathCG.LENGTH.has(c)) and DeathCG.has(c), "death scene %s has a duration and a scene" % c)
-	check(DeathCG.duration("misread", 2.0) == 4.6 and DeathCG.duration("trash", 3.6) == 4.4 and DeathCG.has("window_gaze") and DeathCG.has("paper_sender") and DeathCG.has("campus_fall"), "redesigned cause-specific scenes have explicit presentation lengths")
+	check(DeathCG.duration("misread", 2.0) == 5.6 and DeathCG.duration("trash", 3.6) == 5.6, "the broadcast and closed-bin scenes retain their 5.6-second timelines")
+	check(DeathCG.has("window_gaze") and DeathCG.has("paper_sender") and DeathCG.has("campus_fall"), "the window figure, paper plane and campus fall retain their dedicated scenes")
 	check(not DeathCG.has("unknown") and DeathCG.seg(0.5, 0.0, 1.0) == 0.5 and DeathCG.seg(-1.0, 0.0, 1.0) == 0.0 and DeathCG.ss(0.5, 0.0, 1.0) == 0.5 and DeathCG.ss(2.0, 0.0, 1.0) == 1.0, "the easing helpers clamp")
 
 

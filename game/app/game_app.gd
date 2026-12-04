@@ -2224,13 +2224,12 @@ func kill(msg: String, fx: String, source: String) -> void:
 	_clear_plane()
 	player.enabled = false
 	player.clear_input()
-	audio.stop_all()
+	audio.stop("threat")
 	if is_instance_valid(_lift_crowd_fx):
 		_lift_crowd_fx.clear()
 	var death_world := _campus_world()
 	if death_world!=null and death_world.atmos_fx!=null:
 		death_world.atmos_fx.clear()
-	audio.death(fx)
 	ui.hide_choice()
 	ui.hide_bag()
 	if bag != null:
@@ -2246,10 +2245,11 @@ func kill(msg: String, fx: String, source: String) -> void:
 	_death_wait = 0.0
 	_death_phase = "fade"
 	var scene := DeathCG.resolve(source,fx)
-	_death_hold = DeathCG.duration(scene,_death_hold)
-	_start_death_cg(scene)
-	ui.show_notice(msg)
-	var updated := fate.log_death(_read_death_log(), school().day if school() != null else 1, session.world_id)
+	var record := _read_death_log()
+	var variant := DeathSceneCatalog.variant_for(scene,int(record.get("sources",{}).get(source,0))+1)
+	_death_hold = DeathSceneCatalog.SHORT_SECONDS if variant == "short" else DeathCG.duration(scene,_death_hold)
+	_start_death_cg(scene,variant)
+	var updated := fate.log_death(record, school().day if school() != null else 1, session.world_id)
 	_write_death_log(updated)
 	if not fate.cause().is_empty():
 		_record({"id": "failure:" + fate.death_source, "text": fate.cause(), "kind": "验证", "source": "刚才的经历"})
@@ -2259,7 +2259,7 @@ func kill(msg: String, fx: String, source: String) -> void:
 			ui.set_save_available(saves.exists())
 		else:
 			var rec_d := _read_speedrun()
-			ui.show_notice(msg + "\n" + _speedrun_result(speedrun.fail("failed", rec_d), rec_d))
+			_speedrun_result(speedrun.fail("failed", rec_d), rec_d)
 
 
 func _death_log_path() -> String:
@@ -2286,7 +2286,7 @@ var _death_cg: DeathCG
 
 
 ## The cause's own scene (death_cg.gd), when it has one and there is a picture to draw on; else the fade effect only.
-func _start_death_cg(fx: String) -> void:
+func _start_death_cg(fx: String, variant: String = "full") -> void:
 	_stop_death_cg()
 	var world := _campus_world()
 	if world == null or not DeathCG.has(fx) or DisplayServer.get_name() == "headless":
@@ -2295,8 +2295,9 @@ func _start_death_cg(fx: String) -> void:
 	_death_cg.name = "DeathCG"
 	add_child(_death_cg)
 	_death_cg.audio = audio
+	_death_cg.options = settings
 	_death_cg.character = session.character_id
-	_death_cg.begin_live(fx, player, world, ui, DeathCG.duration(fx, StoryModule.duration(fx)), settings.get_int("reduce_flash") == 1)
+	_death_cg.begin_live(fx, player, world, ui, DeathCG.duration(fx, StoryModule.duration(fx)), settings.get_int("reduce_flash") == 1,variant)
 	if _death_phase == "fade":
 		_death_cg.offer_skip(_finish_death)
 
@@ -2963,6 +2964,7 @@ func _bindings_saved(note: String) -> void:
 func _apply_settings() -> void:
 	audio.volume = float(settings.get_int("vol")) / 100.0
 	audio.ambience = settings.get_int("amb") == 1
+	ui.apply_glass_settings(settings.values)
 	ui.apply_hint_scale(float(GameSettings.SUB_MULT[settings.get_int("sub")]))
 	ui.apply_text_scale(settings.get_int("text"))
 	ui.apply_touch_scale(settings.get_int("touch_size"), settings.touch_layout)

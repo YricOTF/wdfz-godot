@@ -2,14 +2,15 @@ class_name UISkin
 extends RefCounted
 ## Shared visual vocabulary for every menu, document and tool window.
 const THEME: Theme = preload("res://content/ui/theme.tres")
-const INK := Color("eff4f8")
-const MUTED := Color("afbecc")
-const ACCENT := Color("a9dddf")
+const INK := Color("ece6da")
+const MUTED := Color("a9b3b8")
+const ACCENT := Color("8fd6c0")
 const WARM := Color("e6c492")
-const DANGER := Color("eda9ad")
+const DANGER := Color("f0a0a0")
 const CARD := Color("1b2734")
 const CARD_EDGE := Color("2f4152")
-const SHADE := Color("070e16")
+const SHADE := Color("0b1016")
+const GLASS := Color("10161c")
 
 static func panel(margin: int = 16) -> StyleBoxFlat:
 	var style := THEME.get_stylebox("panel","PanelContainer").duplicate() as StyleBoxFlat

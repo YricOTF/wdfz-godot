@@ -22,7 +22,7 @@ const SPACES := {
 const STINGERS := ["dread.knock", "dread.whisper", "dread.steps", "distant.slam", "distant.tinnitus", "distant.aah",
 	"dread.chair", "distant.ball", "distant.giggle", "dread.door", "dread.run"]
 const MEL := [[220.0, 261.6, 293.7, 311.1, 392.0, 440.0, 523.3], [207.7, 246.9, 277.2, 311.1, 370.0, 415.3, 493.9]]
-const BUSES := ["Sfx", "SfxSoft", "SfxMuffled", "Ui", "Beds"]
+const BUSES := ["Sfx", "SfxSoft", "SfxMuffled", "SceneClose", "Ui", "Beds"]
 ## The baked Web takes have quiet transients. Give cues headroom above the continuous pads.
 const OUTPUT_GAIN_DB := 16.0
 const BED_GAIN_DB := 4.0
@@ -108,6 +108,11 @@ func _make_buses() -> void:
 	AudioServer.set_bus_send(AudioServer.get_bus_index("Sfx"), "Master")
 	AudioServer.set_bus_send(AudioServer.get_bus_index("SfxSoft"), "Sfx")
 	AudioServer.set_bus_send(AudioServer.get_bus_index("SfxMuffled"), "Sfx")
+	AudioServer.set_bus_send(AudioServer.get_bus_index("SceneClose"), "Sfx")
+	_ensure_effect("SceneClose","AudioEffectLowPassFilter",func() -> AudioEffect:
+		var filter := AudioEffectLowPassFilter.new()
+		filter.cutoff_hz = 1100.0
+		return filter)
 	AudioServer.set_bus_send(AudioServer.get_bus_index("Ui"), "Master")
 	var beds_bus := AudioServer.get_bus_index("Beds")
 	AudioServer.set_bus_send(beds_bus, "Master")
@@ -267,6 +272,7 @@ func play(id: String, opts: Dictionary = {}) -> bool:
 	var pitch := maxf(0.05, float(opts.get("pitch", 1.0)) * (1.0 + (_rng.randf() * 2.0 - 1.0) * float(vary.get("p", 0.0))))
 	var lp := float(opts.get("lp", 1.0))
 	var bus := "Ui" if d["cat"] == "ui" else ("SfxMuffled" if lp < 0.5 else ("SfxSoft" if lp < 0.98 else "Sfx"))
+	if opts.get("cinematic_close",false): bus = "SceneClose"
 	var stream := _stream("sfx/" + String(take["file"]), false)
 	var pan := float(opts.get("pan", 0.0))
 	var pos: Variant = opts.get("pos")
@@ -330,6 +336,16 @@ func fade_owned(owner_id: String) -> void:
 
 
 ## Stop every one-shot of a category (or all), revoking pending fades and delayed plays.
+## Stop just the voices belonging to a completed local cinematic.
+func stop_owned(owner_id: String) -> void:
+	if owner_id.is_empty(): return
+	for voices in [_pool,_pool3]:
+		for voice in voices:
+			if voice.get_meta("sound_owner","") == owner_id:
+				voice.stop()
+				voice.set_meta("sound_owner","")
+
+
 func stop(cat: String = "") -> void:
 	for p in _pool:
 		if cat == "" or _cat_of(p.stream) == cat:

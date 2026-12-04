@@ -163,6 +163,7 @@ func snapshot() -> Dictionary:
 		"renderer":RenderingServer.get_current_rendering_method(),"rendering_driver":RenderingServer.get_current_rendering_driver_name(),
 		"quality":app.settings.get_int("quality"),"quality_label":GameSettings.QUALITY_LABELS[app.settings.get_int("quality")],
 		"model_detail":CampusData.tier,"lighting_detail":app.settings.get_int("lighting_detail"),
+		"glass_ms": app.ui.glass.last_ms, "glass_gpu":app.ui.glass.gpu_ms, "glass_tier":app.ui.glass.actual_label(), "glass_copies":app.ui.glass.copies,
 		"fps_limit":app.settings.get_int("fps_limit"),"vsync":app.settings.get_int("vsync"),
 		"render_scale":app.get_viewport().scaling_3d_scale,"render_size":Vector2i(Vector2(app.get_window().size)*app.get_viewport().scaling_3d_scale),
 		"local_lights":app._campus_world().lighting.local_light_count() if app._campus_world()!=null and app._campus_world().lighting!=null else 0,
