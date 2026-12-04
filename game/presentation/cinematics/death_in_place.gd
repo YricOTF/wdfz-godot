@@ -18,6 +18,7 @@ var _coda: Node3D
 var _placement := {}
 var _subject := ""
 var _reach_y := Vector2.ZERO
+var _archive_physics_frame := -1
 var clearance := REACH
 var _eye := Transform3D.IDENTITY
 var _borrowed: Array[Dictionary] = []
@@ -32,6 +33,8 @@ func build() -> void:
 	layout = DeathSceneCatalog.layout(c.fx)
 	_eye = c.cam.global_transform
 	clearance = _clearance()
+	if c._world is CampusWorld and (c._world as CampusWorld).archive_view == CampusWorld.ArchiveView.SITE:
+		_archive_physics_frame = Engine.get_physics_frames()+1
 	root = Node3D.new()
 	root.name = "OnSiteDeathEffects"
 	c.F.add_child(root)
@@ -64,6 +67,16 @@ func _clearance() -> float:
 
 
 func present(t: float) -> void:
+	# New archive rooms join the physics space after the first tick. Live rooms
+	# are already resident. Recheck the effect cone and camera against the room
+	# before showing any coda from an immediate replay or a timeline seek.
+	if _archive_physics_frame>=0 and Engine.get_physics_frames()>=_archive_physics_frame:
+		_archive_physics_frame = -1
+		var measured := _clearance()
+		root.scale *= measured/clearance
+		clearance = measured
+		_measure_vertical_clearance()
+		if not _subject.is_empty(): _build_aftermath()
 	_reset_borrowed()
 	_pose(t)
 	call("_show_"+layout+"_here",t)
@@ -1104,12 +1117,16 @@ func _show_swarm_here(t: float) -> void:
 		p["wings"].multimesh.set_instance_transform(i*2,MothShape.pose(at,angle,flap,Vector3.ONE))
 		p["wings"].multimesh.set_instance_transform(i*2+1,MothShape.pose(at,angle,-flap,Vector3(-1,1,1)))
 
-func _build_details() -> void:
+func _measure_vertical_clearance() -> void:
 	var space := c._player.get_world_3d().direct_space_state
 	for i in 2:
 		var direction := Vector3.DOWN if i==0 else Vector3.UP
 		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(_eye.origin,_eye.origin+direction,1,[c._player.get_rid()]))
 		_reach_y[i] = .85 if hit.is_empty() else clampf(_eye.origin.distance_to(hit.position)-.14,0,.85)
+
+func _build_details() -> void:
+	_measure_vertical_clearance()
+	var space := c._player.get_world_3d().direct_space_state
 	match c.fx:
 		"car_entry":
 			p["dome"] = _soft("disc",Vector2(1.15,.42),Color(.83,.71,.45,.25),Vector3(.02,.55,.85))
@@ -1340,11 +1357,17 @@ func _build_aftermath() -> void:
 	var height: float = {"speaker":1.0,"bin":.52,"lift":.94,"rail":.82,"window":1.10,"prints":.88,"stairs":1.0,"roof":1.0,"vehicle":.65,"seat":.76,"line":.9,"circle":.4}.get(_subject,.14)
 	var aim := ground + Vector3.UP*height
 	_placement = Aftermath.place(_eye,aim,space,exclude)
-	if _placement.is_empty(): return
+	if _placement.is_empty():
+		if is_instance_valid(_coda): _coda.hide()
+		return
+	var subject_pose := Transform3D(Basis(Vector3.UP,c._player.global_rotation.y),ground)
+	if is_instance_valid(_coda):
+		_coda.global_transform = subject_pose
+		return
 	_coda = Node3D.new()
 	_coda.name = "Aftermath"
 	c.F.add_child(_coda)
-	_coda.global_transform = Transform3D(Basis(Vector3.UP,c._player.global_rotation.y),ground)
+	_coda.global_transform = subject_pose
 	_coda.hide()
 	match _subject:
 		"speaker":
@@ -1370,6 +1393,7 @@ func _build_aftermath() -> void:
 			for i in (7 if _subject=="line" else 6):
 				var angle := i*TAU/6
 				var actor := _silhouette("person")
+				actors.erase(actor) # The subjective formation must not animate the fixed coda figures.
 				actor.reparent(_coda,false)
 				actor.position = Vector3((i-3)*.37,0,0) if _subject=="line" else Vector3(cos(angle)*.7,0,sin(angle)*.7)
 				actor.rotation.y = angle+PI/2 if _subject=="circle" else PI
@@ -1405,7 +1429,7 @@ func _build_aftermath() -> void:
 func present_aftermath(t: float, full: bool) -> bool:
 	if _subject == "": return false
 	var start: float = minf(DeathSceneCatalog.BEATS[c.fx].coda[0],1.0-.8/float(DeathSceneCatalog.SCENES[c.fx][2]))
-	var active := full and t >= start and not _placement.is_empty()
+	var active := full and t >= start and _archive_physics_frame<0 and not _placement.is_empty()
 	root.visible = not active
 	if is_instance_valid(_coda): _coda.visible = active
 	if active:

@@ -127,11 +127,15 @@ func test_archive_omen() -> void:
 		check(is_instance_valid(stage) and flow.active(),"the actual archive button opens "+id)
 		if not is_instance_valid(stage): continue
 		stage.set_process(false)
+		await _frames(2)
+		stage.death.update(0)
 		var cause := DeathCG.resolve(id,entry.fx)
 		var onsite := DeathSceneCatalog.uses_live_world(cause)
 		var world := stage.router.world_instance() as CampusWorld
 		var seconds := ArchiveStage.seconds_for(entry)*float(DeathSceneCatalog.BEATS[cause].omen[1])
 		check(world.scene_id==entry.stage and world.has_node("Model")==onsite and world.has_node("Collision")==onsite,"source uses its own map geometry during the omen: "+id)
+		if onsite and not String(DeathSceneCatalog.BEATS[cause].aftermath).is_empty():
+			check(_clear_archive_coda(stage),"the settled room has a clear physical coda or a black fallback: "+id)
 		check(stage.player!=app.player and app.session==null and is_equal_approx(stage.duration,seconds) and stage.death.variant=="full","only the first beat is scheduled in the separate archive world: "+id)
 		stage._process(seconds-.01)
 		check(flow.active(),"the full omen remains visible before the beat boundary: "+id)
@@ -143,3 +147,21 @@ func test_archive_omen() -> void:
 		check(snapshots.files(app.saves.path.get_base_dir())==bytes,"replay preserves every profile file: "+id)
 	app.queue_free()
 	await _frames(2)
+
+func _clear_archive_coda(stage: ArchiveStage) -> bool:
+	var shot := stage.death.shots as DeathInPlace
+	if shot._placement.is_empty(): return not is_instance_valid(shot._coda) or not shot._coda.visible
+	var eye: Vector3 = shot._placement.camera.origin
+	var target: Vector3 = shot._placement.focus
+	var exclude: Array[RID] = [stage.player.get_rid()]
+	var ray := PhysicsRayQueryParameters3D.create(eye,target,1,exclude)
+	ray.hit_from_inside = true
+	var lens := SphereShape3D.new()
+	lens.radius = .15
+	var occupancy := PhysicsShapeQueryParameters3D.new()
+	occupancy.shape = lens
+	occupancy.transform = Transform3D(Basis.IDENTITY,eye)
+	occupancy.collision_mask = 1
+	occupancy.exclude = exclude
+	var space := stage.player.get_world_3d().direct_space_state
+	return eye.distance_to(target)>=1.6 and space.intersect_shape(occupancy,1).is_empty() and space.intersect_ray(ray).is_empty()

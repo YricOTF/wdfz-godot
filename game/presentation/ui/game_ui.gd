@@ -2696,10 +2696,12 @@ func show_ending(title: String, tag: String, lines: Array, meta: String, achieve
 		_ending_title.add_theme_font_size_override("font_size",28)
 		_ending_text = Label.new()
 		_ending_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_ending_text.visible_characters_behavior = TextServer.VC_CHARS_AFTER_SHAPING
 		_ending_text.custom_minimum_size = Vector2.ZERO
 		_ending_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		box.add_child(_ending_text)
 		_ending_evidence = _card_label(box)
+		_ending_evidence.visible_characters_behavior = TextServer.VC_CHARS_AFTER_SHAPING
 		var pen := SystemFont.new()
 		pen.font_names = PackedStringArray(["KaiTi","STKaiti","Noto Serif CJK SC","serif"])
 		var base := preload("res://content/ui/theme.tres").default_font

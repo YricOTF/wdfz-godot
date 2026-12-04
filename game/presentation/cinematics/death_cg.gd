@@ -84,6 +84,7 @@ func _present_scene(time: float) -> void:
 			if live_scene: _direct_lost(t)
 		"abyss":
 			MazeDeath.update_fall(self,t*3.6 if live_scene else time)
+			if not d.mark.visible: d.mark.transform = Transform3D.IDENTITY
 			if live_scene:
 				d.man.sample("idle",source_time)
 				if _ui != null: _ui.cut_flash(0 if reduced_flash else .14*ss(t,.79,.83)*(1-ss(t,.84,.90)))
@@ -121,7 +122,8 @@ func _present_scene(time: float) -> void:
 		_skip_button.visible = time >= .6
 
 func _direct_crowd(t: float) -> void:
-	var coda := float(DeathSceneCatalog.BEATS[fx].coda[0])
+	cam.transform = _camera_transform
+	var coda := minf(float(DeathSceneCatalog.BEATS[fx].coda[0]),1.0-.8/float(LENGTH[fx]))
 	var cabin_time := 3.24*t/coda if t < coda else lerpf(3.31,4.2,(t-coda)/(1-coda))
 	CrowdDeath.update(self,cabin_time)
 	for i in d.hands.size():

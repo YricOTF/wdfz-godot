@@ -36,22 +36,26 @@ const ROOM_SITES := {
 static func _outside_pose(id: String) -> Dictionary:
 	var campus := CampusData.campus()
 	var outside := CampusData.layout("out")
-	var where: Dictionary = CampusData.archive().outdoor
-	var w := Vector2(where.x,where.y)
-	var yaw := float(where.ang)
-	var scale_map := float(outside.SC)
-	var object_id: String = {"an:exercise":"track","an:moth":"plaza","an:rain":"garden","an:cup":"teach","car_chase":"garage"}.get(id,"")
-	for item: Dictionary in outside.objects:
-		if item.id != object_id: continue
-		w = Vector2(item.x+item.w*.5,item.y+item.h+.9)*scale_map
-		yaw = -PI*.5
-		break
-	if id in ["trap_out","trap_beg","an:necker","trap_wall"]:
-		var gate: Dictionary = campus.gates.w if id=="trap_beg" else campus.gates.n
-		w = Vector2(gate.x+(5 if id=="trap_wall" else 0),gate.y+(2 if id!="trap_beg" else 0))*scale_map
-		yaw = PI if id=="trap_beg" else -PI*.5
-	var at := CampusGeometry.to_scene(null,w)
-	return {"position":[at.x,0,at.y],"yaw":CampusGeometry.yaw_from_ang(yaw),"pitch":0.0}
+	var fallback: Dictionary = CampusData.archive().outdoor
+	var at := CampusGeometry.to_scene(null,Vector2(fallback.x,fallback.y))
+	var heading := -PI*.5
+	match id:
+		"an:exercise":
+			at = CampusLandmarks.point(outside,campus,"playground")
+			heading = PI
+		"an:rain": at = CampusLandmarks.point(outside,campus,"garden")
+		"an:moth": at = CampusLandmarks.on_plot(outside,"plaza",Vector2(.5,.5))
+		"an:cup": at = CampusLandmarks.on_plot(outside,"teach",Vector2(.63,1),Vector2(0,1.9))
+		"car_chase": at = CampusLandmarks.on_plot(outside,"garage",Vector2(.5,1),Vector2(0,1.7))
+		"trap_out","an:necker","trap_wall":
+			at = CampusLandmarks.point(outside,campus,"northgate")
+			if id=="an:necker": at.x -= 6
+			if id=="trap_wall": at.x += 6
+		"trap_beg":
+			at = CampusLandmarks.point(outside,campus,"westgate")
+			heading = PI
+		_: heading = float(fallback.ang)
+	return {"position":[at.x,CampusGeometry.outdoor_height(outside,at),at.y],"yaw":CampusGeometry.yaw_from_ang(heading),"pitch":0.0}
 
 static func seconds_for(entry: Dictionary) -> float:
 	var kind := String(entry.get("cut",""))

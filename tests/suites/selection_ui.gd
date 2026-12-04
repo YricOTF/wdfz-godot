@@ -384,9 +384,8 @@ func test_ending_navigation() -> void:
 			ui.show_ending("闸门","真结局",["车窗外的道路终于有了颜色。".repeat(70)],"第 1 天",PackedStringArray(),"rated","car")
 			ui.set_ending_wake(true)
 			await _frames(8)
-			var back: Button
-			for child in ui.ending_panel.find_children("*","Button",true,false):
-				if child.text == "回到主菜单": back = child
+			var back: Button = ui._ending_menu
+			check(back.text == "回到菜单", "a live ending offers the main menu")
 			var bounds := root.get_visible_rect()
 			check(bounds.encloses(ui.ending_panel.get_global_rect()), "long ending text fits the landscape panel at %s / %d" % [screen,scale])
 			for button: Button in [back,ui._ending_results,ui._ending_wake]:

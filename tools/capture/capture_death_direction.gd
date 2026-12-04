@@ -48,6 +48,8 @@ func _run() -> void:
 		if not error.is_empty(): push_error(error); quit(1); return
 		stage.set_process(false)
 		stage._skip.hide()
+		await physics_frame
+		await physics_frame
 		var death := stage.death
 		if verify_flash:
 			var maximum := await _luminance_step(death)
