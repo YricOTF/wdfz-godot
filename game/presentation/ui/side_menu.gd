@@ -42,6 +42,7 @@ var _rule_row: HBoxContainer
 var _school: Button
 var _rule_tag: Label
 var _lead_arrow: Label
+var _rail: Control
 var _new_game: Button
 var _load: Button
 var _play_actions: VBoxContainer
@@ -69,6 +70,9 @@ func setup(source: VBoxContainer) -> void:
 	content.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	content.add_theme_constant_override("separation", 8)
 	add_child(content)
+	var rail_glass := _rail.get_meta(&"glass_surface") as GlassSurface
+	rail_glass.mask_source=content
+	content.item_rect_changed.connect(rail_glass._queue_mask)
 	var masthead := HBoxContainer.new()
 	masthead.add_theme_constant_override("separation", 10)
 	content.add_child(masthead)
@@ -165,22 +169,12 @@ func setup(source: VBoxContainer) -> void:
 
 
 func _add_scrim() -> void:
-	# One baked gradient over either campus photo. No screen texture or blur pass.
-	var ramp := Gradient.new()
-	ramp.offsets = PackedFloat32Array([0.0, 0.30, 0.46, 0.68, 1.0])
-	ramp.colors = PackedColorArray([
-		Color("0a100de6"), Color("0b110dcc"),
-		Color("0a0f0d7d"), Color("0b0d0c12"), Color("06090700"),
-	])
-	var gradient := GradientTexture2D.new()
-	gradient.gradient = ramp
-	gradient.width = 512
-	gradient.height = 4
-	var veil := UIArt.view(gradient, Vector2.ZERO)
-	veil.name = "MenuScrim"
-	veil.stretch_mode = TextureRect.STRETCH_SCALE
-	veil.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(veil)
+	# Only the menu rail receives glass; the campus photograph remains unobstructed.
+	_rail = Control.new()
+	_rail.name = "MenuScrim"
+	_rail.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_rail)
+	GlassSurface.attach(_rail,GlassSurface.THICK,10.0)
 
 
 func _build_footer() -> void:
@@ -318,6 +312,8 @@ func refit() -> void:
 	var top := 10.0 if dense else clampf(view.y * 0.032, 14.0, 32.0)
 	var width := minf(354.0 * sqrt(text_scale), view.x * 0.45)
 	if compact: width = view.x - margin * 2.0
+	_rail.position = Vector2(margin-18, maxi(2,roundi(top)-6))
+	_rail.size = Vector2(width+36,view.y-_rail.position.y*2)
 	content.position = Vector2(margin, top)
 	content.size = Vector2(width, view.y - top * 2.0)
 	content.add_theme_constant_override("separation", 4 if dense else 6)

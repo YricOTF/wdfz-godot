@@ -58,7 +58,7 @@ func open(tab: String = "") -> void:
 			var meta := "直接解锁 · 没有亲历"
 			if real:
 				meta = ("已达成" if entry.has("end") else "已看过") if entry.has("cut") else ("旧版本记录" if rules.state["legacy"].has(entry["id"]) else "经历 %d 次" % int(rules.state["count"].get(entry["id"],1)))
-			rows.append({"id":entry["id"],"text":"%02d · %s" % [entry["no"],entry["n"] if unlocked else "尚未记录"],"on":unlocked,
+			rows.append({"id":entry["id"],"text":"%02d · %s" % [entry["no"],entry["n"]] if unlocked else "编号 %02d" % entry["no"],"on":unlocked,
 				"memo":String(entry["d"])+"\n"+meta,"action":play.bind(String(entry["id"])) if unlocked else Callable(),"label":"重看"})
 	elif section == "结算":
 		var grades := app.runs().grades()
@@ -74,17 +74,22 @@ func open(tab: String = "") -> void:
 	else:
 		var records := _records()
 		var dlc := RulesDlcModule.new(CampusData.rules_dlc(),CampusData.rooms())
-		public = 8
+		public = 1
 		var unlocked: bool = records.has("rules.h.reply") or rules.state["granted"].has(KNOCK["id"])
 		known += 1 if unlocked else 0
-		rows.append({"id":KNOCK["id"],"text":KNOCK["n"] if unlocked else "封存的死亡档案","on":unlocked,"memo":KNOCK["d"],"action":play.bind(KNOCK["id"]) if unlocked else Callable(),"label":"重看"})
+		rows.append({"id":KNOCK["id"],"text":KNOCK["n"] if unlocked else "编号 01","on":unlocked,"memo":KNOCK["d"],"action":play.bind(KNOCK["id"]) if unlocked else Callable(),"label":"重看"})
 		for entry: Dictionary in dlc.content["achievements"]:
 			var id := "x.rules."+String(entry["id"]).trim_prefix("rules.")
 			unlocked = records.has(entry["id"]) or rules.state["granted"].has(id)
-			known += 1 if unlocked else 0
+			if entry.get("hidden",false):
+				if not unlocked: continue
+				hidden += 1
+			else:
+				public += 1
+				if unlocked: known += 1
 			var record: Dictionary = records.get(entry["id"],{})
 			var meta := "直接解锁 · 没有亲历" if record.is_empty() else "规则 v%s%s · 只记录，不给加成" % [record.get("ver","1.0.0")," · 规则组 "+String(record["bundle"]) if record.has("bundle") else ""]
-			rows.append({"id":id,"text":("？？？" if entry.get("hidden",false) and not unlocked else String(entry["name"]))+" · "+String(entry["tier"]),"on":unlocked,"memo":meta})
+			rows.append({"id":id,"text":String(entry["name"])+" · "+String(entry["tier"]) if unlocked else "编号 %02d"%public,"on":unlocked,"memo":meta})
 	var title := "CG 档案馆 · %s  %d / %d%s" % [section,known,public," · 隐藏 %d" % hidden if hidden else ""]
 	if int(rules.state["pending"]) > 0: rows.append({"text":"另有 %d 条旧死亡记录来源不明，未解锁档案。" % rules.state["pending"],"on":true,"memo":""})
 	var tabs := []

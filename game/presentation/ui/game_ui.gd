@@ -64,6 +64,7 @@ signal quit_requested
 
 var glass := GlassBackdrop.new()
 var subtitle_mode := 1
+var _pause_still := TextureRect.new()
 var _mode := "menu"
 var fullscreen_toggle_allowed := GameSettings.can_toggle_fullscreen()
 var choice_panel: PanelContainer
@@ -89,6 +90,15 @@ func _ready() -> void:
 	$Root.add_child(glass)
 	$Root.move_child(glass,0)
 	glass.quality_changed.connect(_glass_quality_changed)
+	_pause_still.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	_pause_still.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+	_pause_still.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_pause_still.hide()
+	pause_panel.add_child(_pause_still)
+	pause_panel.move_child(_pause_still,0)
+	glass.frozen_changed.connect(func(texture: Texture2D) -> void:
+		_pause_still.texture=texture
+		_pause_still.visible=texture!=null)
 	%NewGame.pressed.connect(func() -> void: new_requested.emit())
 	%LoadGame.pressed.connect(func() -> void: load_requested.emit())
 	%Resume.pressed.connect(func() -> void: resume_requested.emit())
@@ -253,6 +263,10 @@ func _process(delta: float) -> void:
 			_sound_caption.hide()
 			_sound_seconds = 0.0
 	tick_opening(delta)
+	if _mode=="menu" and is_instance_valid(menu_preview) and menu_preview.orbit and menu_preview.texture!=null:
+		var preview:=menu_preview
+		var span:=preview.tall*preview.texture.get_height()*preview.size.x/maxf(1.0,preview.size.y*preview.texture.get_width())
+		glass.menu_pan(preview.angle,span/preview.zoom,preview.tall/preview.zoom,preview.centre)
 	if is_instance_valid(_status_glyph): _status_glyph.set_level(2 if glass.state.locked else _status_signal)
 	if _sense != null and _sense.visible:
 		_sense.tick(delta)
@@ -292,6 +306,9 @@ func _resize() -> void:
 	_fit_settings.call_deferred()
 	_fit_menu_scrolls.call_deferred()
 	_resize_list.call_deferred()
+	if is_instance_valid(notes_panel) and notes_panel.visible:
+		notes_panel.dock_rect=_pause_document_rect()
+		notes_panel._fit.call_deferred()
 	if is_instance_valid(map_panel) and map_panel.visible:
 		_map_generation += 1
 		_map_center_pending = true
@@ -700,6 +717,16 @@ func _style_hud() -> void:
 	cross.add_theme_constant_override("outline_size", 3)
 
 
+func _pause_document_rect() -> Rect2:
+	if _mode!="pause" or not is_instance_valid(pause_screen): return Rect2()
+	var view:=get_viewport().get_visible_rect().size
+	if view.x < 900.0 or get_window().size.x<900: return Rect2()
+	var start:=pause_screen._card.get_global_rect().end.x+24.0
+	var rect:=Rect2(Vector2(start,24),Vector2(view.x-start-24.0,view.y-48))
+	if rect.size.x<390.0: return Rect2()
+	return rect
+
+
 func _fit_status_glass() -> void:
 	_status_layout.vertical=get_viewport().get_visible_rect().size.x<900
 	_status_layout.add_theme_constant_override("separation",0 if _status_layout.vertical else 12)
@@ -910,6 +937,7 @@ func _build_bag() -> void:
 	discard.name = "BagConfirmDrop"
 	discard.custom_minimum_size.y = 48
 	discard.theme_type_variation = "DangerButton"
+	discard.add_theme_color_override("font_color",UISkin.DANGER)
 	discard.pressed.connect(func() -> void:
 		var id := _bag_pending_drop
 		_cancel_drop()
@@ -934,6 +962,10 @@ func _build_bag() -> void:
 	close.pressed.connect(func() -> void: bag_closed.emit())
 	foot.add_child(close)
 	box.add_child(foot)
+	GlassSurface.attach(head)
+	GlassSurface.attach(foot)
+	PaperSurface.attach(_bag_scroll,PaperSurface.DESK)
+	PaperSurface.attach(detail_panel,PaperSurface.NOTEBOOK)
 	bag_panel.add_child(box)
 	$Root.add_child(bag_panel)
 	bag_panel.minimum_size_changed.connect(func() -> void: _fit_bag.call_deferred())
@@ -1189,6 +1221,7 @@ func _bag_entry(id: String) -> Dictionary:
 
 
 func _show_bag_detail() -> void:
+	PaperSurface.ink_text.call_deferred(_bag_detail)
 	for child in _bag_detail.get_children():
 		_bag_detail.remove_child(child)
 		child.queue_free()
@@ -1249,10 +1282,12 @@ func _show_bag_detail() -> void:
 	_bag_actions.add_theme_constant_override("h_separation", 8)
 	_bag_actions.add_theme_constant_override("v_separation", 8)
 	_bag_detail.add_child(_bag_actions)
+	GlassSurface.attach(_bag_actions)
 	_bag_detail.add_child(desc)
 	for spec: Array in [["使用", -1, "interact"], ["快捷栏 1", 0, ""], ["快捷栏 2", 1, ""], ["丢弃", -2, "close"]]:
 		if spec[1] == -2 and bool(entry.get("bound", false)): continue
 		var b := Button.new()
+		if spec[1]==-2: b.add_theme_color_override("font_color",UISkin.DANGER)
 		b.text = spec[0]
 		b.custom_minimum_size = Vector2(84, 48)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1559,6 +1594,7 @@ func show_achievements(entries: Array, points: int, tab: String = "") -> void:
 	show_list("成就  %d / %d　·　积分 %d" % [got, entries.size(), points], rows)
 	if _ach_tabs == null:
 		_ach_tabs = HFlowContainer.new()
+		GlassSurface.attach(_ach_tabs)
 		_ach_tabs.name = "AchievementTabs"
 		var box: Node = _ach_head.get_parent()
 		box.add_child(_ach_tabs)
@@ -1580,7 +1616,8 @@ func show_achievements(entries: Array, points: int, tab: String = "") -> void:
 func show_archive(rows: Array, known: int, total: int) -> void:
 	var list: Array = []
 	for r: Dictionary in rows:
-		list.append({"text": "%02d · %s%s" % [r["no"], r["name"] if r["on"] else "？？？", "  ×%d" % r["count"] if r["on"] and r["count"] > 1 else ""], "on": r["on"], "memo": r["memo"]})
+		var caption: String = "%02d · %s%s" % [r["no"],r["name"],"  ×%d"%r["count"] if r["count"]>1 else ""] if r["on"] else "编号 %02d"%r["no"]
+		list.append({"id":r.get("id",""),"text":caption,"on":r["on"],"memo":r["memo"]})
 	show_list("CG 档案馆 · 死亡与结局  已记录 %d / %d" % [known, total], list)
 
 
@@ -1604,6 +1641,7 @@ func show_list(head: String, rows: Array) -> void:
 		_ach_head.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		_ach_head.add_theme_color_override("font_color", NightMenuTheme.CHALK)
 		box.add_child(_ach_head)
+		GlassSurface.attach(_ach_head)
 		var scroll := TouchScroll.new()
 		scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 		scroll.follow_focus = true
@@ -1619,6 +1657,7 @@ func show_list(head: String, rows: Array) -> void:
 		close.custom_minimum_size.y = 44
 		close.pressed.connect(func() -> void: ach_panel.visible = false)
 		box.add_child(close)
+		GlassSurface.attach(close)
 		ach_panel.add_child(box)
 		UIArt.decorate(ach_panel)
 		_add_menu_sheet(ach_panel)
@@ -1633,6 +1672,7 @@ func show_list(head: String, rows: Array) -> void:
 		child.queue_free()
 	for r: Dictionary in rows:
 		var row := UISkin.card(_ach_list)
+		PaperSurface.attach(row.get_parent() as Control,PaperSurface.ARCHIVE)
 		var details := HBoxContainer.new()
 		details.add_theme_constant_override("separation", 12)
 		var art := UIArt.view(UIArt.entry(String(r.get("id", "")), bool(r["on"])), Vector2(76, 76))
@@ -1645,7 +1685,7 @@ func show_list(head: String, rows: Array) -> void:
 		if r["on"] and not String(r["memo"]).is_empty():
 			text += "\n    " + String(r["memo"])
 		line.text = ("✓ " if r["on"] else "· ") + text
-		line.modulate = Color(1, 1, 1, 1) if r["on"] else Color(1, 1, 1, 0.55)
+		line.add_theme_color_override("font_color",PaperSurface.INK if r["on"] else PaperSurface.PEN)
 		details.add_child(line)
 		row.add_child(details)
 		var action: Callable = r.get("action",Callable())
@@ -1664,6 +1704,7 @@ func show_list(head: String, rows: Array) -> void:
 func list_tabs(tabs: Array) -> void:
 	if _ach_tabs == null:
 		_ach_tabs = HFlowContainer.new()
+		GlassSurface.attach(_ach_tabs)
 		_ach_head.get_parent().add_child(_ach_tabs)
 		_ach_head.get_parent().move_child(_ach_tabs,1)
 	for child in _ach_tabs.get_children():
@@ -2001,6 +2042,8 @@ func apply_glass_settings(values: Dictionary) -> void:
 	_glass_quality_changed()
 
 func _glass_quality_changed() -> void:
+	if is_instance_valid(terminal_panel):
+		(terminal_panel.get_meta(&"paper_surface") as PaperSurface).set_reduced(glass.state.reduced)
 	if is_instance_valid(settings_panel):
 		settings_panel.actual_glass = glass.actual_label()
 		if settings_panel.visible and not settings_panel.values.is_empty(): settings_panel.set_values(settings_panel.values)
@@ -2167,6 +2210,7 @@ func show_notes(data: Dictionary) -> void:
 		notes_panel.action_requested.connect(handbook_action_requested.emit)
 		notes_panel.dismissed.connect(documents_closed.emit)
 		$Root.add_child(notes_panel)
+	notes_panel.dock_rect=_pause_document_rect()
 	notes_panel.open(data)
 
 
@@ -2204,6 +2248,7 @@ func open_map(options: Array, selected: String, head: String, note: String, rout
 		map_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
 		var back := UISkin.panel(12)
 		map_panel.add_theme_stylebox_override("panel", back)
+		PaperSurface.attach(map_panel,PaperSurface.GRAPH)
 		var outer := VBoxContainer.new()
 		outer.add_theme_constant_override("separation", 6)
 		_map_header = HBoxContainer.new()
@@ -2295,8 +2340,9 @@ func open_map(options: Array, selected: String, head: String, note: String, rout
 			if lead[0] == route: selected_route = index
 		_map_route_select.select(selected_route)
 		_map_route_select.set_item_disabled(0, true)
+	PaperSurface.ink_text(map_panel)
 	_map_head.text = head
-	_map_note.text = note + ("\n\n浅绿色箭头是你，金色圆标是调查地点。" if selected == "campus" else "")
+	_map_note.text = note + ("\n\n红笔圈标记你的位置，金色圆标是调查地点。" if selected == "campus" else "")
 	map_panel.visible = true
 	map_panel.move_to_front()
 	_map_generation += 1
@@ -2309,8 +2355,9 @@ func open_map(options: Array, selected: String, head: String, note: String, rout
 
 func _fit_map() -> void:
 	if not is_instance_valid(map_panel) or not map_panel.visible: return
-	var screen := get_viewport().get_visible_rect().size
-	var width := minf(660.0, screen.x - 24.0)
+	var region:=_pause_document_rect()
+	var screen := region.size if region.has_area() else get_viewport().get_visible_rect().size
+	var width := minf(660.0,screen.x if region.has_area() else screen.x-24.0)
 	var style := map_panel.get_theme_stylebox("panel")
 	var inner_width := width - style.get_minimum_size().x
 	var wide := inner_width >= 500.0
@@ -2334,7 +2381,7 @@ func _fit_map() -> void:
 		map_view.show_floor(map_view.room, map_view.seen, map_view.label_of, map_view.me, map_view.ang, map_view.here, picture_width - 14.0, _map_zoom)
 	_map_scroll.custom_minimum_size = Vector2(0.0, height)
 	map_panel.reset_size()
-	map_panel.position = (screen-map_panel.size)*.5
+	map_panel.position = region.position+(screen-map_panel.size)*.5
 	if _map_center_pending:
 		_map_center_pending = false
 		_center_map_player.call_deferred(_map_generation)
@@ -2389,6 +2436,7 @@ func show_terminal(history: String, status: String) -> void:
 		terminal_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
 		var back := UISkin.panel(12)
 		terminal_panel.add_theme_stylebox_override("panel", back)
+		PaperSurface.attach(terminal_panel,PaperSurface.CRT)
 		var box := VBoxContainer.new()
 		var head := Label.new()
 		head.text = "机房 · 模拟 Linux 终端　（世界仍在运行。留意脚步与灯光；Esc 退出）"
@@ -2436,6 +2484,7 @@ func show_terminal(history: String, status: String) -> void:
 		terminal_panel.add_child(box)
 		UIArt.decorate(terminal_panel)
 		$Root.add_child(terminal_panel)
+	(terminal_panel.get_meta(&"paper_surface") as PaperSurface).set_reduced(glass.state.reduced)
 	_term_out.text = history
 	_term_status.text = status
 	if not terminal_panel.visible:
@@ -2682,6 +2731,7 @@ var _choice_cancellable := true
 
 
 func show_choice(text: String, labels: Array, cancellable: bool = true, illustrations: Array = []) -> void:
+	glass.set_overlay(true)
 	if notes_open(): notes_panel.hide()
 	if is_instance_valid(map_panel): map_panel.hide()
 	if is_instance_valid(selection_panel): selection_panel.hide()
@@ -2698,6 +2748,7 @@ func show_choice(text: String, labels: Array, cancellable: bool = true, illustra
 	for i in labels.size():
 		var b := Button.new()
 		b.text = "%d. %s" % [i + 1, labels[i]]
+		if i==0: b.theme_type_variation = "PrimaryButton"
 		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		b.custom_minimum_size.y = 48
 		if i < illustrations.size() and illustrations[i] is Texture2D:
@@ -2756,6 +2807,7 @@ func _refit_choice_later() -> void:
 
 
 func hide_choice() -> void:
+	glass.set_overlay(false)
 	choice_panel.visible = false
 	if is_instance_valid(selection_panel): selection_panel.hide()
 	_paper_read = false

@@ -78,6 +78,7 @@ func _ready() -> void:
 	var sheet := NightMenuTheme.paper(14)
 	sheet.content_margin_left = 24
 	detail.add_theme_stylebox_override("panel", sheet)
+	PaperSurface.attach(detail,PaperSurface.ARCHIVE)
 	detail.draw.connect(_rule_sheet.bind(detail))
 	detail.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_layout.add_child(detail)
@@ -116,6 +117,7 @@ func _ready() -> void:
 	_effects.add_child(_limit)
 	box.add_child(HSeparator.new())
 	var footer := HBoxContainer.new()
+	GlassSurface.attach(footer)
 	footer.add_theme_constant_override("separation", 12)
 	box.add_child(footer)
 	back_button = Button.new()

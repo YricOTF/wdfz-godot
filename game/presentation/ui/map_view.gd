@@ -3,17 +3,17 @@ extends Control
 ## The handbook's map pages (exploration-map.js and ui.js renderMap): the walked-floor sketch of one
 ## room, or the campus plan. Drawn on a dark paper; only what was seen is inked.
 
-const PAPER := Color("#14110e")
-const DOT := Color(0.867, 0.835, 0.769, 0.07)
-const WALL_FILL := Color("#3a342c")
-const WALL_LINE := Color("#c2b596")
-const FLOOR_A := Color("#272119")
-const FLOOR_B := Color("#2a241c")
-const TONES := {"route": Color("#e6dcc4"), "seal": Color("#e0675c"), "brass": Color("#e2bd6a"), "done": Color("#8fa28a"), "prop": Color("#9c9384")}
+const PAPER := PaperSurface.PAPER
+const DOT := Color("a8a29a")
+const WALL_FILL := Color("898477")
+const WALL_LINE := PaperSurface.INK
+const FLOOR_A := Color("e6dece")
+const FLOOR_B := Color("e1d8c7")
+const TONES := {"route": PaperSurface.INK, "seal": PaperSurface.RED, "brass": Color("70592e"), "done": Color("3a5c4d"), "prop": PaperSurface.PEN}
 const MARKS := {"S": "梯", "J": "电", "L": "廊", "O": "出", "H": "藏", "T": "台", "K": "台", "D": "机", "Q": "服", "u": "书", "j": "门", "M": "售", "d": "桌", "f": "柜", "R": "架", "q": "柜", "k": "台", "N": "镜", "C": "仪", "Y": "球", "Z": "摆"}
 const PLAN_LABELS := ["roof", "plaza", "garden", "link"]
 const AERIAL := preload("res://assets/ui/campus_satellite.jpg")
-const PLAYER_PIN := Color("adf2dc")
+const PLAYER_PIN := PaperSurface.RED
 const TARGET_PIN := Color("ffd681")
 
 var room: Dictionary = {}
@@ -141,14 +141,15 @@ func _draw() -> void:
 	var rows := int(room["rows"])
 	var grid: Array = room["grid"]
 	draw_rect(Rect2(Vector2.ZERO, size), PAPER)
-	for gy in rows:
-		for gx in cols:
-			draw_rect(Rect2(gx * cell + cell / 2.0 - 0.5, gy * cell + cell / 2.0 - 0.5, 1, 1), DOT)
+	for x in cols+1: draw_line(Vector2(x*cell,0),Vector2(x*cell,rows*cell),DOT,1.0)
+	for y in rows+1: draw_line(Vector2(0,y*cell),Vector2(cols*cell,y*cell),DOT,1.0)
 	var is_seen := func(c: int, r: int) -> bool: return c >= 0 and r >= 0 and c < cols and r < rows and seen[r * cols + c] != 0
 	for r in rows:
 		var row := String(grid[r])
 		for c in cols:
 			if not is_seen.call(c, r):
+				var pen:=Vector2(c,r)*cell
+				draw_line(pen+Vector2(2,cell-2),pen+Vector2(cell-2,2),Color(PaperSurface.PEN,0.26),1.0,true)
 				continue
 			if row.substr(c, 1) == "#":
 				draw_rect(Rect2(c * cell, r * cell, cell, cell), WALL_FILL)
@@ -311,4 +312,5 @@ func _draw_plan() -> void:
 	var at := displayed_player_pixel()
 	if not at.is_finite(): return
 	draw_circle(at, 10, Color(0.06, 0.10, 0.12, 0.94))
-	draw_colored_polygon(pointer(at, float(plan["ang"]), 9.0), PLAYER_PIN)
+	draw_arc(at,9.0,0.0,TAU,36,PLAYER_PIN,2.0,true)
+	draw_colored_polygon(pointer(at, float(plan["ang"]), 7.0), PLAYER_PIN)

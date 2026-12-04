@@ -43,6 +43,7 @@ func _init() -> void:
 	var content := VBoxContainer.new()
 	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_scroll.add_child(content)
+	PaperSurface.attach(_scroll,PaperSurface.REPORT)
 	box.add_child(_scroll)
 	hero = GradeScreen.new()
 	hero.custom_minimum_size.x = 0
@@ -83,6 +84,7 @@ func _init() -> void:
 	back_button.pressed.connect(func() -> void: back_pressed.emit())
 	_feet.add_child(back_button)
 	box.add_child(_feet)
+	GlassSurface.attach(_feet)
 	add_child(box)
 	UIArt.decorate(self)
 	UIArt.button(foot_button, UIArt.nav("footprint"))
@@ -196,6 +198,7 @@ func _section(title: String) -> void:
 
 ## Open for a record (or a result). opts: replay (the replay pack, for the report card), back_label, silent, reduce.
 func open(m: Dictionary, opts: Dictionary = {}) -> void:
+	PaperSurface.ink_text.call_deferred(_scroll)
 	_scroll.stop_motion()
 	current = m
 	_grade_art.texture = UIArt.grade(String(m["grade"]))
