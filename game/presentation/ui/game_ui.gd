@@ -62,6 +62,8 @@ signal quit_requested
 @onready var stick: TouchStick = %MovePad
 @onready var look_pad: TouchLook = %LookPad
 
+var glass := GlassBackdrop.new()
+var subtitle_mode := 1
 var _mode := "menu"
 var fullscreen_toggle_allowed := GameSettings.can_toggle_fullscreen()
 var choice_panel: PanelContainer
@@ -83,6 +85,10 @@ var _toast_seconds := 0.0
 
 
 func _ready() -> void:
+	glass.name = "GlassBackdrop"
+	$Root.add_child(glass)
+	$Root.move_child(glass,0)
+	glass.quality_changed.connect(_glass_quality_changed)
 	%NewGame.pressed.connect(func() -> void: new_requested.emit())
 	%LoadGame.pressed.connect(func() -> void: load_requested.emit())
 	%Resume.pressed.connect(func() -> void: resume_requested.emit())
@@ -1908,9 +1914,22 @@ func reset_post() -> void:
 var settings_panel: GameSettingsPanel
 
 
+func apply_glass_settings(values: Dictionary) -> void:
+	glass.configure(values)
+	subtitle_mode = int(values.get("sub",1))
+	if is_instance_valid(_cut_caption) and _cut_caption.has_meta(&"glass_surface"):
+		(_cut_caption.get_meta(&"glass_surface") as GlassSurface).visible = subtitle_mode==2
+	_glass_quality_changed()
+
+func _glass_quality_changed() -> void:
+	if is_instance_valid(settings_panel):
+		settings_panel.actual_glass = glass.actual_label()
+		if settings_panel.visible and not settings_panel.values.is_empty(): settings_panel.set_values(settings_panel.values)
+
 func show_settings(values: Dictionary, bindings: Dictionary = {}) -> void:
 	if settings_panel == null:
 		settings_panel = GameSettingsPanel.new()
+		settings_panel.actual_glass = glass.actual_label()
 		settings_panel.fullscreen_toggle_allowed = fullscreen_toggle_allowed
 		settings_panel.reduce_motion = reduce_motion
 		settings_panel.hide()

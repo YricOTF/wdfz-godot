@@ -3126,6 +3126,7 @@ func _guidance_text() -> String:
 			return "名牌已经立好，可以留在外面继续调查。"
 		var here := CampusGeometry.to_world(campus().room(session.world_id), player.position.x, player.position.z)
 		if rules.at_my_seat(session.world_id, here):
+	ui.apply_glass_settings(settings.values)
 			return "坐稳，等学生会检查结束。"
 		return "检查开始前，回教学楼一楼坐到自己的座位。"
 	var inv := investigation()

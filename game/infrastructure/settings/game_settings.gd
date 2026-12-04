@@ -14,8 +14,8 @@ extends RefCounted
 ## The Web "graphics mode" (WebGL / WebGPU) is replaced by Godot's renderer. Touch layout is
 ## stored separately from numeric settings and from gameplay saves.
 
-const VERSION := 5
-const DEFAULTS := {"vol": 70, "amb": 1, "sub": 1, "distortion": 2, "reduce_flash": 0, "bright": 100, "grain": 1,
+const VERSION := 6
+const DEFAULTS := {"glass": 0, "vol": 70, "amb": 1, "sub": 1, "distortion": 2, "reduce_flash": 0, "bright": 100, "grain": 1,
 	"mouse": 100, "touch": 100, "text": 100, "touch_size": 100, "quality": 2, "auto_land": 1, "full_screen": 0, "shake": 1,
 	"fps_limit":60, "vsync":1, "render_scale":100, "render_budget":2, "model_detail":2, "lighting_detail":2,
 	"particle_detail":2, "upscaler":1, "msaa":0, "fxaa":1, "lod_detail":1,
@@ -23,7 +23,7 @@ const DEFAULTS := {"vol": 70, "amb": 1, "sub": 1, "distortion": 2, "reduce_flash
 	"torch_shadows":1, "post_detail":1, "grain_strength":100, "menu_orbit":0}
 const LIMITS := {"vol": [0,100], "bright": [50,150], "mouse": [25,250], "touch": [25,250], "text": [85,150], "touch_size": [85,125],
 	"fps_limit":[0,360], "render_scale":[50,100], "grain_strength":[0,100]}
-const CHOICES := {"amb":2, "sub":3, "distortion":3, "reduce_flash":2, "grain":2, "quality":6, "auto_land":2, "full_screen":2, "shake":2,
+const CHOICES := {"glass":3, "amb":2, "sub":3, "distortion":3, "reduce_flash":2, "grain":2, "quality":6, "auto_land":2, "full_screen":2, "shake":2,
 	"vsync":2, "render_budget":7, "model_detail":4, "lighting_detail":5, "particle_detail":5, "upscaler":2,
 	"msaa":2, "fxaa":2, "lod_detail":3, "sun_shadows":2, "sun_shadow_detail":2,
 	"shadow_resolution":3, "shadow_filter":2, "torch_shadows":2, "post_detail":2, "menu_orbit":2}
@@ -49,6 +49,7 @@ var rules_armed := false # bundled DLC selection applies to subsequent new runs 
 func _init(file: String = "user://settings.json", platform_name: String = OS.get_name()) -> void:
 	path = file
 	platform = platform_name
+	values.glass = int(platform == "Android")
 	_enforce_platform()
 
 
@@ -63,6 +64,7 @@ func _enforce_platform() -> void:
 ## Clamp or default every entry; unknown keys are dropped.
 static func normalize(raw: Dictionary, platform_name: String = OS.get_name()) -> Dictionary:
 	var out := DEFAULTS.duplicate()
+	out.glass = int(platform_name == "Android")
 	var tier: Variant=raw.get("quality",2)
 	if not (tier is int or tier is float) or not is_finite(float(tier)): tier=2
 	tier=int(round(float(tier)))
@@ -92,7 +94,7 @@ func load_file(touch_device: bool = false) -> bool:
 	wuda_armed=false
 	rules_armed=false
 	if not FileAccess.file_exists(path):
-		values = DEFAULTS.duplicate()
+		values = normalize({},platform)
 		if touch_device:
 			set_value("quality",0)
 		_enforce_platform()
@@ -103,7 +105,7 @@ func load_file(touch_device: bool = false) -> bool:
 	var version: Variant = parsed.get("version", 0) if parsed is Dictionary else 0
 	if not (version is int or version is float) or not is_finite(float(version)): version = 0
 	var raw: Dictionary = parsed.get("values", {}) if parsed is Dictionary and parsed.get("values") is Dictionary else {}
-	if int(version) < VERSION:
+	if int(version) < 5:
 		raw = raw.duplicate()
 		# An old preset adopts its replacement budget; custom profiles retain supported
 		# choices, clamped below. Retired effects are dropped by normalize().
