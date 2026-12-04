@@ -1,4 +1,4 @@
-[gd_scene load_steps=50 format=3]
+[gd_scene load_steps=57 format=3]
 
 [ext_resource type="Script" path="res://game/app/game_app.gd" id="1"]
 [ext_resource type="Script" path="res://game/presentation/world/world_router.gd" id="2"]
@@ -20,6 +20,9 @@
 [ext_resource type="Resource" path="res://content/worlds/campus/dorm4.tres" id="campus_dorm4"]
 [ext_resource type="Resource" path="res://content/worlds/campus/dorm5.tres" id="campus_dorm5"]
 [ext_resource type="Resource" path="res://content/worlds/campus/dorm6.tres" id="campus_dorm6"]
+[ext_resource type="Resource" path="res://content/worlds/campus/dorm_link1.tres" id="campus_dorm_link1"]
+[ext_resource type="Resource" path="res://content/worlds/campus/dorm_link2.tres" id="campus_dorm_link2"]
+[ext_resource type="Resource" path="res://content/worlds/campus/dorm_link3.tres" id="campus_dorm_link3"]
 [ext_resource type="Resource" path="res://content/worlds/campus/dream_top.tres" id="campus_dream_top"]
 [ext_resource type="Resource" path="res://content/worlds/campus/garage1.tres" id="campus_garage1"]
 [ext_resource type="Resource" path="res://content/worlds/campus/gear1.tres" id="campus_gear1"]
@@ -33,7 +36,11 @@
 [ext_resource type="Resource" path="res://content/worlds/campus/lift_lab.tres" id="campus_lift_lab"]
 [ext_resource type="Resource" path="res://content/worlds/campus/lift_teach.tres" id="campus_lift_teach"]
 [ext_resource type="Resource" path="res://content/worlds/campus/link1.tres" id="campus_link1"]
+[ext_resource type="Resource" path="res://content/worlds/campus/link1_1.tres" id="campus_link1_1"]
+[ext_resource type="Resource" path="res://content/worlds/campus/link1_3.tres" id="campus_link1_3"]
+[ext_resource type="Resource" path="res://content/worlds/campus/link1_4.tres" id="campus_link1_4"]
 [ext_resource type="Resource" path="res://content/worlds/campus/link2.tres" id="campus_link2"]
+[ext_resource type="Resource" path="res://content/worlds/campus/link2_1.tres" id="campus_link2_1"]
 [ext_resource type="Resource" path="res://content/worlds/campus/portal_tunnel.tres" id="campus_portal_tunnel"]
 [ext_resource type="Resource" path="res://content/worlds/campus/stair_admin.tres" id="campus_stair_admin"]
 [ext_resource type="Resource" path="res://content/worlds/campus/stair_dormN.tres" id="campus_stair_dormN"]
@@ -61,7 +68,7 @@ process_mode = 1
 unique_name_in_owner = true
 script = ExtResource("2")
 continuous_campus = true
-worlds = Array[ExtResource("6")]([ExtResource("5"), ExtResource("campus_out"), ExtResource("campus_admin1"), ExtResource("campus_admin2"), ExtResource("campus_admin3"), ExtResource("campus_admin4"), ExtResource("campus_admin5"), ExtResource("campus_bell1"), ExtResource("campus_canteen1"), ExtResource("campus_dorm1"), ExtResource("campus_dorm2"), ExtResource("campus_dorm3"), ExtResource("campus_dorm4"), ExtResource("campus_dorm5"), ExtResource("campus_dorm6"), ExtResource("campus_dream_top"), ExtResource("campus_garage1"), ExtResource("campus_gear1"), ExtResource("campus_guard1"), ExtResource("campus_lab1"), ExtResource("campus_lab2"), ExtResource("campus_lab3"), ExtResource("campus_lab4"), ExtResource("campus_lab5"), ExtResource("campus_lift_dream"), ExtResource("campus_lift_lab"), ExtResource("campus_lift_teach"), ExtResource("campus_link1"), ExtResource("campus_link2"), ExtResource("campus_portal_tunnel"), ExtResource("campus_stair_admin"), ExtResource("campus_stair_dormN"), ExtResource("campus_stair_dormS"), ExtResource("campus_stair_garage"), ExtResource("campus_stair_lab"), ExtResource("campus_stair_teach_e"), ExtResource("campus_stair_teach_w"), ExtResource("campus_teach1"), ExtResource("campus_teach2"), ExtResource("campus_teach3"), ExtResource("campus_teach4"), ExtResource("campus_teach5"), ExtResource("campus_teach6"), ExtResource("campus_trash1")])
+worlds = Array[ExtResource("6")]([ExtResource("5"), ExtResource("campus_out"), ExtResource("campus_admin1"), ExtResource("campus_admin2"), ExtResource("campus_admin3"), ExtResource("campus_admin4"), ExtResource("campus_admin5"), ExtResource("campus_bell1"), ExtResource("campus_canteen1"), ExtResource("campus_dorm1"), ExtResource("campus_dorm2"), ExtResource("campus_dorm3"), ExtResource("campus_dorm4"), ExtResource("campus_dorm5"), ExtResource("campus_dorm6"), ExtResource("campus_dorm_link1"), ExtResource("campus_dorm_link2"), ExtResource("campus_dorm_link3"), ExtResource("campus_dream_top"), ExtResource("campus_garage1"), ExtResource("campus_gear1"), ExtResource("campus_guard1"), ExtResource("campus_lab1"), ExtResource("campus_lab2"), ExtResource("campus_lab3"), ExtResource("campus_lab4"), ExtResource("campus_lab5"), ExtResource("campus_lift_dream"), ExtResource("campus_lift_lab"), ExtResource("campus_lift_teach"), ExtResource("campus_link1"), ExtResource("campus_link1_1"), ExtResource("campus_link1_3"), ExtResource("campus_link1_4"), ExtResource("campus_link2"), ExtResource("campus_link2_1"), ExtResource("campus_portal_tunnel"), ExtResource("campus_stair_admin"), ExtResource("campus_stair_dormN"), ExtResource("campus_stair_dormS"), ExtResource("campus_stair_garage"), ExtResource("campus_stair_lab"), ExtResource("campus_stair_teach_e"), ExtResource("campus_stair_teach_w"), ExtResource("campus_teach1"), ExtResource("campus_teach2"), ExtResource("campus_teach3"), ExtResource("campus_teach4"), ExtResource("campus_teach5"), ExtResource("campus_teach6"), ExtResource("campus_trash1")])
 
 [node name="PlayerFrame" type="Node3D" parent="World"]
 

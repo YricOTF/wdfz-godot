@@ -160,14 +160,14 @@
     "textures": [
       {
         "file": "assets/ui/menu_panorama_blur.jpg",
-        "bytes": 1669
+        "bytes": 1710
       },
       {
         "file": "assets/ui/menu_key_art_blur.jpg",
         "bytes": 6313
       }
     ],
-    "source_texture_bytes": 7982,
+    "source_texture_bytes": 8023,
     "procedural_materials": [
       "classroom glass",
       "notebook",

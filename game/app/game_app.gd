@@ -2740,7 +2740,7 @@ func _facility_context_base() -> Dictionary:
 				bag.remove(id),
 		"anomaly": weird.pendulum_info() if weird != null else {},
 		"busy": (weird != null and weird.is_active()) or day_rules.inspection_pending() or (patrol() != null and patrol().local_chase()),
-		"gate_n_map": CampusData.campus().get("gates", {}).get("n", {"x": 514, "y": 95}), "bound_x1": float(CampusData.campus().get("bound_map", {}).get("x1", 830)),
+		"gate_n_map": CampusData.campus()["gates"]["n"], "bound_x1": float(CampusData.campus()["bound_map"]["x1"]),
 		"closed": DayModule.CLOSED if days() != null and days().today(day_rules.day, day_rules.tsec) == "occupied" else [], "drain_mul": _drain_mul()}
 
 
@@ -3013,7 +3013,7 @@ func _atmos_blocked() -> bool:
 func _atmos_safe() -> bool:
 	# The starting desk and dormitory are the places to rest and resume an investigation.
 	var room: Variant = campus().room(session.world_id)
-	return (room is Dictionary and room.get("host", "") in ["dormN", "dormS"]) or school().at_my_seat(session.world_id, CampusGeometry.to_world(room, player.position.x, player.position.z))
+	return school().in_dorm(session.world_id) or school().at_my_seat(session.world_id, CampusGeometry.to_world(room, player.position.x, player.position.z))
 
 
 func _atmos_permits(cue: Dictionary) -> bool:

@@ -4,6 +4,7 @@ extends RefCounted
 ## Explicit frames put all ordinary rooms in metres in the same physics world.
 
 const BRIDGES := ["link1_1", "link1", "link1_3", "link1_4", "link2", "link2_1"]
+const DORM_HOSTS := ["dormN", "dormS", "dormSpine"]
 const DORM_PASSAGES := ["dorm_link1", "dorm_link2", "dorm_link3"]
 const SEPARATE := ["dream_top", "lift_dream", "portal_tunnel"]
 var frames: Dictionary = {"out": Transform3D.IDENTITY}
@@ -19,7 +20,7 @@ func _init(room_data: Dictionary = {}, out_data: Dictionary = {}, campus_data: D
 	for id: String in rooms:
 		var r: Dictionary = rooms[id]
 		if id in SEPARATE or r.get("host", "") == "lift" or r.get("flags", {}).get("stairwell", false): continue
-		var rise := 3.0 if r["host"] in ["dormN", "dormS", "dormSpine"] else 3.2
+		var rise := 3.0 if r["host"] in DORM_HOSTS else 3.2
 		var footprint := CampusGeometry.campus_frame(r)
 		footprint.origin.y += maxi(0, int(r.get("floor", 1)) - 1) * rise
 		frames[id] = footprint
@@ -110,7 +111,7 @@ func local_bounds(id: String) -> Rect2:
 
 
 func floor_height(id: String) -> float:
-	return 3.0 if rooms.get(id, {}).get("host", "") in ["dormN", "dormS", "dormSpine"] else 3.2
+	return 3.0 if rooms.get(id, {}).get("host", "") in DORM_HOSTS else 3.2
 
 
 func has_building(host: String) -> bool:

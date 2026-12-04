@@ -44,7 +44,7 @@ func _run() -> void:
 	camera.far = 800.0
 	viewport.add_child(camera)
 	camera.current = true
-	var eye := MenuPreview.EYE
+	var eye := MenuPreview.panorama_eye(CampusData.layout("out"))
 	var shots: Array[Image] = []
 	for k in VIEWS:
 		_aim(eye, _yaw(k))

@@ -1136,7 +1136,7 @@ func left_scene(from: String, to: String) -> void:
 		pat["mazeGateway"]={"host":elevator.ride["host"],"origin":int(elevator.ride["origin"])}
 	if pat["locked"] and not pat["permanent"] and sees() and from != to and pat["room"] == from:
 		var room: Dictionary = _rooms.get(to, {})
-		var dorm: bool = bool(_c.get("night", false)) and room.get("host") in ["dormN", "dormS"]
+		var dorm: bool = bool(_c.get("night", false)) and room.get("host") in CampusSpace.DORM_HOSTS
 		var p := nav.observed_exit(from, to, player_point(), dorm)
 		if not p.is_empty():
 			_remember(p)
@@ -1348,5 +1348,5 @@ func location_label() -> String:
 	var room: Variant = _rooms.get(pat["room"])
 	if room == null:
 		return "信号暂不可用"
-	var names := {"admin": "行政楼", "teach": "教学楼", "lab": "实验楼", "c1": "连廊①", "c2": "连廊②", "dream": "未知区域", "garw": "地下车库", "bell": "钟楼", "dormN": "北宿舍", "dormS": "南宿舍", "tunnel": "隧道"}
+	var names := {"admin": "行政楼", "teach": "教学楼", "lab": "实验楼", "c1": "连廊①", "c2": "连廊②", "dream": "未知区域", "garw": "地下车库", "bell": "钟楼", "dormN": "北宿舍", "dormS": "南宿舍", "dormSpine": "宿舍东廊", "tunnel": "隧道"}
 	return "%s／%dF" % [names.get(room["host"], room["name"]), int(room.get("floor", 1)) if room.get("floor") != null else 1]

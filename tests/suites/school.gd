@@ -211,7 +211,7 @@ func _test_night_dorm_rules() -> void:
 	var school := SchoolModule.new(CampusData.rooms(), CampusData.layout("out"), CampusData.campus())
 	var ctx := {"world_id": "out", "w": Vector2(1000, 1000), "calendar": false}
 	# Both dorm buildings include all floors and their shared stairwells.
-	for world_id: String in ["dorm1", "dorm2", "dorm3", "dorm4", "dorm5", "dorm6", "stair_dormN", "stair_dormS"]:
+	for world_id: String in ["dorm1", "dorm2", "dorm3", "dorm4", "dorm5", "dorm6", "stair_dormN", "stair_dormS"] + CampusSpace.DORM_PASSAGES:
 		for time: float in [1340.0, 1499.9]:
 			for initial: float in [0.0, 20.0]:
 				school.reset()

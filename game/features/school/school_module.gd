@@ -356,7 +356,7 @@ func in_classroom_here(world_id: String, w: Vector2) -> bool:
 
 func in_dorm(world_id: String) -> bool:
 	var r: Variant = _room(world_id)
-	return r != null and r["host"] in ["dormN", "dormS"]
+	return r != null and r["host"] in CampusSpace.DORM_HOSTS
 
 
 func on_field(world_id: String, w: Vector2) -> bool:

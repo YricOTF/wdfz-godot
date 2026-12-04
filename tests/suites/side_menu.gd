@@ -158,7 +158,7 @@ func test_boot_and_preview() -> void:
 	preview.set_orbit(false)
 	check(preview.texture == null and preview.material == null and preview.modulate.a == 0.0, "switching it off releases the picture")
 	check(preview != null and preview.get_parent() == ui.menu, "the preview lives in the menu layer")
-	var eye := MenuPreview.EYE
+	var eye := MenuPreview.panorama_eye(CampusData.layout("out"))
 	var between := {}
 	for box: Dictionary in CampusData.layout("out")["boxes"]:
 		var inside := eye.x > float(box["x0"]) and eye.x < float(box["x1"]) and eye.z > float(box["z0"]) and eye.z < float(box["z1"])
