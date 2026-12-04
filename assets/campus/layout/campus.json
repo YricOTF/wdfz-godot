@@ -913,12 +913,13 @@
     "teach5"
    ],
    "rise": 3.2,
-   "col": 6,
+   "col": 7,
    "row": 21,
    "n": [
     0,
     1
-   ]
+   ],
+   "half_width": 1.7
   },
   {
    "id": "stair_admin",

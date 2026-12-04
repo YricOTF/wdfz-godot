@@ -1,7 +1,7 @@
 {
   "sources": {
-    "assets/campus/scenes/out.glb": "d023f386af497d8a9cbb7374a357edf5fff2191e805204b1315e278d2dac6b10",
-    "assets/campus/architecture/courtyard.glb": "8bf2dd9f6bc2214dcec4f5bb25af996564b4335b1571026cecad180ca6d4e38c"
+    "assets/campus/scenes/out.glb": "ce01c6c61d5a645f5886faf5a2209beb7d61680b8045a709384febfef89be002",
+    "assets/campus/architecture/courtyard.glb": "4b5be92e060a70dd2b9172d32dd767533b9b72a38727c799cf734fbc03c69704"
   },
   "historic_grid_heights": [
     0.007, -0.018, -0.018, -0.018, -0.018,
@@ -22,11 +22,11 @@
   ],
   "terrace_and_street": [
     [49, 280, 1.607],
-    [145, 279, 1.607],
+    [145, 279, 1.582],
     [68, 300, 1.582],
-    [53.5, 255.2, 0.16],
-    [53.5, 256.4, 0.64],
-    [53.5, 258.8, 1.6],
+    [53.5, 257.2, 0.16],
+    [53.5, 258.45, 0.64],
+    [53.5, 260.8, 1.6],
     [120, 253.5, 0.007]
   ]
 }

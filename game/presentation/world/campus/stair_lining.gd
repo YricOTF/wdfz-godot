@@ -8,7 +8,6 @@ const FRONT := CampusPortals.SHAFT_FRONT - 0.14
 const HALF_TILE := CampusGeometry.TTILE * CampusGeometry.U2M * 0.5
 const OUTER_HALF_WIDTH := HALF_TILE * 2.0
 const DOOR_HALF := CampusPortals.DOOR_HALF
-const JAMB := OUTER_HALF_WIDTH - DOOR_HALF
 const WALL_HEIGHT := 3.0
 const CLEAR_HEIGHT := 2.30
 ## The plaster albedo used by the exported staircases.
@@ -20,8 +19,9 @@ static func shaft_panels(stair: Dictionary) -> Array[AABB]:
 	var levels: Array = stair.rooms
 	var height := (levels.size() - 1) * rise + WALL_HEIGHT
 	var panels: Array[AABB] = []
-	for x: float in [-OUTER_HALF_WIDTH, DOOR_HALF]:
-		panels.append(AABB(Vector3(x, 0, THRESHOLD), Vector3(JAMB, height, FRONT - THRESHOLD)))
+	var half_width := minf(OUTER_HALF_WIDTH, CampusPortals.stair_half_width(stair) + .14)
+	for x: float in [-half_width, DOOR_HALF]:
+		panels.append(AABB(Vector3(x, 0, THRESHOLD), Vector3(half_width - DOOR_HALF, height, FRONT - THRESHOLD)))
 	for level in levels.size():
 		if levels[level] == "out": continue
 		var top := WALL_HEIGHT if level == levels.size() - 1 else rise

@@ -119,6 +119,21 @@ func test_handwritten_revision() -> void:
 		and is_equal_approx(guard.lastSeen.x, 1291.5), "the route and last sighting adopt the new campus frames")
 	check(old.player == origin and updated.player.yaw == origin.yaw and is_same(CampusMapMigration.single(updated), updated),
 		"version 2 resumes without modifying the original checkpoint or its view")
+	var rooms := CampusData.rooms()
+	var stair := CampusPortals.stair_config(CampusData.campus().stair_layout, "stair_teach_e").duplicate()
+	stair.col = 6
+	var retired := CampusPortals.stair_port(stair, 0, rooms, outside)
+	var saved_at := CampusGeometry.to_scene(rooms.teach1, retired.p)
+	old.world_id = "teach1"
+	old.player = {"position": [saved_at.x, .045, saved_at.y], "yaw": -.72, "pitch": .12}
+	old.modules["items.bag"].data.ground.append({"id":"battery","world":"stair_teach_e","x":-2.1,"y":.05,"z":.1,"quantity":1})
+	var restored := CampusMapMigration.single(old)
+	var moved: Dictionary = restored.player
+	check(is_equal_approx(moved.position[0], saved_at.x + 1.0) and is_equal_approx(moved.position[2], saved_at.y)
+		and moved.yaw == old.player.yaw and moved.pitch == old.player.pitch, "a save in the retired east stair doorway follows the new opening")
+	var pack: Dictionary = restored.modules["items.bag"].data.ground.back()
+	check(pack.world == "stair_teach_e" and is_equal_approx(pack.x, -1.45) and pack.y == .05 and pack.z == .1,
+		"items against the retired stair wall stay within reach on their original landing")
 	session.stop()
 
 

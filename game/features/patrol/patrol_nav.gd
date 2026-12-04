@@ -243,7 +243,7 @@ func stair_point(id: String, p: Dictionary) -> Dictionary:
 func stair_snap(id: String, p: Dictionary) -> Dictionary:
 	var s: Dictionary = _stair_cfg[id]
 	var q := _stair_local(id, p)
-	var list := CampusPortals.stair_surfaces((s["rooms"] as Array).size(), float(s["rise"]))
+	var list := CampusPortals.stair_surfaces(s.rooms.size(), float(s.rise), CampusPortals.stair_half_width(s))
 	var hit := CampusPortals.surface_at(list, q["x"], q["z"], q["h"], 0.6)
 	return stair_point(id, q) if not hit.is_empty() else {}
 
@@ -252,7 +252,8 @@ func stair_path(a: Dictionary, b: Dictionary) -> Array:
 	var id: String = a["scene"]
 	var s: Dictionary = _stair_cfg[id]
 	var out: Array = []
-	for q: Dictionary in CampusPortals.stair_path(_stair_local(id, a), _stair_local(id, b), (s["rooms"] as Array).size(), float(s["rise"])):
+	var path := CampusPortals.stair_path(_stair_local(id, a), _stair_local(id, b), s.rooms.size(), float(s.rise), CampusPortals.stair_half_width(s))
+	for q: Dictionary in path:
 		out.append(stair_point(id, q))
 	return out
 
@@ -490,8 +491,9 @@ func los(a: Dictionary, b: Dictionary) -> bool:
 	var id: String = a["scene"]
 	if is_stairwell(id):
 		var s: Dictionary = _stair_cfg[id]
-		var list := CampusPortals.stair_surfaces((s["rooms"] as Array).size(), float(s["rise"]))
-		return CampusPortals.stair_los(list, _stair_local(id, a), _stair_local(id, b))
+		var half_width := CampusPortals.stair_half_width(s)
+		var list := CampusPortals.stair_surfaces(s.rooms.size(), float(s.rise), half_width)
+		return CampusPortals.stair_los(list, _stair_local(id, a), _stair_local(id, b), half_width)
 	var steps := int(ceil(Vector2(float(a["x"]) - float(b["x"]), float(a["y"]) - float(b["y"])).length() / 2.0))
 	var room: Variant = _rooms.get(id)
 	for i in range(1, steps):

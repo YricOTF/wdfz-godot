@@ -58,6 +58,14 @@ func test_collision() -> void:
 			for d: float in [-.7,0,.7,1.4]:
 				var point: Vector3=space.frame(stair.id)*Vector3(0,level*float(stair.rise)+.92,-2.8+d)
 				free_at(point,"stair "+id+" "+String(stair.id)+" d="+str(d))
+	# Both corridors pass the east teaching stair at different heights.
+	var east_stair := space.frame("stair_teach_e")
+	for surface: Dictionary in CampusData.rules().stair_surfaces("stair_teach_e"):
+		if is_equal_approx(float(surface.h0), float(surface.h1)) or minf(surface.h0, surface.h1) >= 6.4: continue
+		var x := (float(surface.x0) + float(surface.x1)) * .5
+		for z: float in [1.4, 2.4, 3.4, 4.4, 5.4]:
+			var height := CampusPortals.surface_height(surface, z)
+			free_at(east_stair * Vector3(x, height + .94, z), "east teaching stair flight beside a corridor")
 	for door: Dictionary in space.campus.campus_doors.doors:
 		var port:=CampusGeometry.door_port(space.rooms[door.room],door)
 		var p:=CampusGeometry.to_scene(space.rooms[door.room],port.p)

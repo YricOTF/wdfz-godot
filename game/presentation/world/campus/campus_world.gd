@@ -1680,21 +1680,19 @@ func _build_stairwell(body: StaticBody3D, surfaces: Array[Dictionary]) -> void:
 		_add_slab(body, s)
 	var y0 := -1.0
 	var y1 := top + 3.5
-	var walls: Array[Rect2] = [
-		Rect2(-3.2, -1.2, 1.0, 8.4), Rect2(2.2, -1.2, 1.0, 8.4),          # outer side walls
-		Rect2(-3.2, 7.2, 6.4, 1.0),                                        # back wall
-		Rect2(-3.2, -2.2, 2.35, 1.0), Rect2(0.85, -2.2, 2.35, 1.0),       # front wall beside the corridor
-		Rect2(-1.85, -4.5, 1.0, 1.7), Rect2(0.85, -4.5, 1.0, 1.7),        # legacy annex up to the threshold
-		Rect2(-1.85, -4.5, 3.7, 1.0),                                      # corridor end
-		Rect2(-0.3, 0.8, 0.6, 4.8),                                        # slot between the two flights
-	]
-	if resident:
-		# The old 2D adapter inflated outer walls by a metre. That reaches into
-		# the neighbouring bridge in a shared 3D world; use the visible shell.
-		walls = [Rect2(-2.34,-1.2,.14,8.4),Rect2(2.2,-1.2,.14,8.4),
-			Rect2(-2.34,7.2,4.68,.14),Rect2(-2.34,StairLining.FRONT,1.49,.14),Rect2(.85,StairLining.FRONT,1.49,.14),
-			Rect2(-.3,.8,.6,4.8)]
 	var stair := CampusPortals.stair_config(CampusData.campus().stair_layout, scene_id)
+	var half_width := CampusPortals.stair_half_width(stair)
+	var wall_depth := .14 if resident else 1.0
+	var outer := half_width + wall_depth
+	var walls: Array[Rect2] = [
+		Rect2(-outer, -1.2, wall_depth, 8.4), Rect2(half_width, -1.2, wall_depth, 8.4),
+		Rect2(-outer, 7.2, outer * 2.0, wall_depth),
+		Rect2(-outer, -1.2 - wall_depth, outer - .85, wall_depth),
+		Rect2(.85, -1.2 - wall_depth, outer - .85, wall_depth),
+		Rect2(-.3, .8, .6, 4.8),
+	]
+	if not resident:
+		walls.append_array([Rect2(-1.85, -4.5, 1.0, 1.7), Rect2(.85, -4.5, 1.0, 1.7), Rect2(-1.85, -4.5, 3.7, 1.0)])
 	for level in stair.rooms.size():
 		if stair.rooms[level] == "out": continue
 		var base: float = level * float(stair.rise)
@@ -1704,10 +1702,11 @@ func _build_stairwell(body: StaticBody3D, surfaces: Array[Dictionary]) -> void:
 		_add_box(body, rect, panel.position.y, panel.end.y, "stairwell")
 	for r: Rect2 in walls:
 		_add_box(body, r, y0, y1, "stairwell")
-	# Under the first upper flight (level 0, x 0.3..2.2) there is no surface at ground height.
-	_add_box(body, Rect2(0.3, 0.8, 1.9, 4.8), y0, 1.4, "stairwell")
+	# There is no surface at ground height under the first upper flight.
+	var flight_width := half_width - CampusPortals.FLIGHT_INNER_EDGE
+	_add_box(body, Rect2(CampusPortals.FLIGHT_INNER_EDGE, .8, flight_width, 4.8), y0, 1.4, "stairwell")
 	# Top landing: the down-going flight side has no flight above it.
-	_add_box(body, Rect2(-2.2, 0.8, 1.9, 0.1), top, top + 2.5, "stairwell")
+	_add_box(body, Rect2(-half_width, .8, flight_width, .1), top, top + 2.5, "stairwell")
 
 
 ## Bell tower spiral (spiral.js + content/spiral-data.js). The old game tracks ground/stair/top

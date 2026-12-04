@@ -161,6 +161,13 @@ func garage_resume_pose(id: String, pose: Dictionary) -> Dictionary:
 func resume_pose(id: String, pose: Dictionary) -> Dictionary:
 	var restored := garage_resume_pose(id, pose)
 	if id == "out": return outdoor_resume_pose(restored)
+	var stair := CampusPortals.stair_config(campus.get("stair_layout", []), id)
+	if stair.has("half_width"):
+		var position: Array = restored["position"]
+		var limit := CampusPortals.stair_half_width(stair) - CampusGeometry.PRAD * CampusGeometry.U2M - .02
+		if absf(float(position[0])) > limit:
+			restored = restored.duplicate()
+			restored["position"] = [clampf(float(position[0]), -limit, limit), position[1], position[2]]
 	var room: Dictionary = rooms.get(id, {})
 	var retired: Dictionary = room.get("retired_door", {})
 	# v0.6.3 opened an approach through the back of teaching floors 1 and 2.
@@ -229,7 +236,8 @@ static func subtract_rect(rect: Rect2, hole: Rect2) -> Array[Rect2]:
 
 
 func stair_bounds(id: String) -> Rect2:
-	return _footprint(frame(id), 2.4, -2.3, 7.3)
+	var stair := CampusPortals.stair_config(campus.get("stair_layout", []), id)
+	return _footprint(frame(id), CampusPortals.stair_half_width(stair) + .2, -2.3, 7.3)
 
 
 ## The exporter rounds footprints to four decimals. Cut only the part replaced

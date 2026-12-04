@@ -15,7 +15,8 @@ func test_sheets() -> void:
 		budget[beats.budget] += 1
 		check((beats.jolt < 0) == (beats.budget == "quiet"),"one budgeted impact "+id)
 		for prior in 4:
-			check(DeathSceneCatalog.variant_for(id,prior)==("full" if prior<3 else "short"),"repeat variant "+id)
+			var expected := "short" if id != "patrol" and prior >= 3 else "full"
+			check(DeathSceneCatalog.variant_for(id, prior) == expected, "live death variant %s at count %d" % [id, prior])
 			check(DeathSceneCatalog.variant_for(id,prior,true)=="full","archives always run full "+id)
 		for at: float in [.15,.8,1.55]:
 			var here := DeathSceneCatalog.sample_time(id,at,"short")

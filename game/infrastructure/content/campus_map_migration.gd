@@ -104,6 +104,8 @@ func _session(data: Dictionary) -> void:
 	if outside:
 		var chase: Variant = modules.get("garage.world", {}).get("data", {}).get("chase")
 		_pose(data["player"], chase is Dictionary)
+	elif _revision == 2:
+		_east_stair_threshold(data["world_id"], data["player"])
 	var inventory: Dictionary = modules.get("items.bag", {}).get("data", {})
 	_items(inventory.get("ground", []))
 	_patrol(modules.get("patrol.world", {}).get("data", {}))
@@ -135,6 +137,25 @@ func _session(data: Dictionary) -> void:
 		if anomaly["an"].get("id") == "cup":
 			_rule_pair(event, "lx", "ly")
 	data["map_version"] = SaveSchema.MAP_VERSION
+
+
+func _east_stair_threshold(world: String, pose: Dictionary) -> void:
+	var campus := CampusData.campus()
+	var stair := CampusPortals.stair_config(campus.stair_layout, "stair_teach_e")
+	var level: int = stair.rooms.find(world)
+	if level < 0: return
+	var rooms := CampusData.rooms()
+	var fresh := CampusPortals.stair_port(stair, level, rooms, _out)
+	# Version 2 used column 6. Keep a save already in the aperture on that landing.
+	var old := stair.duplicate()
+	old.col = 6
+	var previous := CampusPortals.stair_port(old, level, rooms, _out)
+	var position: Array = pose["position"]
+	var at := CampusGeometry.to_world(rooms[world], float(position[0]), float(position[2]))
+	var local := CampusPortals.to_shaft(previous, at)
+	if absf(local.x) > CampusPortals.DOOR_HALF or local.y < -3.65 or local.y > -2.3: return
+	var next := CampusGeometry.to_scene(rooms[world], CampusPortals.from_shaft(fresh, local))
+	pose["position"] = [next.x, position[1], next.y]
 
 
 func _actor_runtime(actor: Dictionary) -> void:
@@ -171,6 +192,10 @@ func _items(items: Array) -> void:
 			item["x"] = at.x
 			item["y"] += CampusGeometry.outdoor_height(_out, at) - CampusGeometry.outdoor_height(_old, before)
 			item["z"] = at.y
+		elif item["world"] == "stair_teach_e":
+			var stair := CampusPortals.stair_config(CampusData.campus().stair_layout, "stair_teach_e")
+			var limit := CampusPortals.stair_half_width(stair) - .25
+			item["x"] = clampf(float(item["x"]), -limit, limit)
 
 
 func _patrol(data: Dictionary) -> void:
