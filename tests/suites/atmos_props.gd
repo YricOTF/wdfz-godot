@@ -34,9 +34,17 @@ func test_original_props() -> void:
 	var fx := AtmosFx.new()
 	root.add_child(fx)
 	for sample: Dictionary in original_data()["floors"]:
-		fx.setup(CampusData.layout(sample["room"]))
+		var room := CampusData.layout(sample["room"])
+		fx.setup(room)
 		check(fx.get_child_count()==sample["props"].size(),sample["room"]+" original floor decoration count")
-		for i in mini(fx.get_child_count(),sample["props"].size()): compare(fx.get_child(i),sample["props"][i],sample["room"]+"/"+str(i))
+		for i in mini(fx.get_child_count(), sample["props"].size()):
+			var expected: Dictionary = sample["props"][i]
+			if room.host == "teach" and i < 2:
+				# The east stair opening moved one metre in floor-local X. Its
+				# exit sign and glow follow it; their geometry and materials still match.
+				expected = expected.duplicate(true)
+				expected.p[0] += 1.0
+			compare(fx.get_child(i), expected, sample["room"] + "/" + str(i))
 		for shift: Dictionary in sample["shifts"]:
 			var p: Array = shift["camera"]
 			camera.position = Vector3(p[0],p[1],p[2])
