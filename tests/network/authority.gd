@@ -103,6 +103,9 @@ func starting_gifts() -> void:
 	var guest := sim.actor("b")
 	var other := sim.actor("c")
 	check((host.feature(&"story.wuda_kid") as WudaKidModule).via == "menu" and (guest.feature(&"story.wuda_kid") as WudaKidModule).via == "chance" and not other.bag().has("torch"), "each player's menu unlock or natural roll grants only their own flashlight")
+	var before_cost := guest.school().san
+	sim.gameplay.apply_result(guest, {"san": -5})
+	check(is_equal_approx(guest.school().san, before_cost - 4.25) and is_equal_approx(other.school().san, before_cost), "an easy-mode personal interaction charges only the acting student")
 	for actor: CooperativeActor in [host, guest]:
 		check(actor.bag().hot[0] == "torch" and actor.bag().has("phone") and actor.talent().id == "tech", "the light is equipped alongside the selected talent and its equipment")
 	var guest_uid := String(sim.state_for("b").items.torch)

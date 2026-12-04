@@ -614,7 +614,7 @@ func apply_result(a: CooperativeActor, result: Dictionary) -> void:
 	if result.has("coin"):
 		if (a.feature(&"garage.world") as GarageModule).throw_coin(): a.bag().remove("coin")
 		drain(a, "garage")
-	if result.has("san"): a.school().san = maxf(0.0, a.school().san + float(result["san"]))
+	if result.has("san"): a.school().change_san(float(result["san"]), 0.0)
 	if result.has("maze_enter"): stories.enter_maze(a)
 
 

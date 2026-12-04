@@ -184,6 +184,9 @@ func test_app() -> void:
 	app.start_new_game("hard","night")
 	_quiet(app)
 	check(app.talent().id=="night" and app.wuda_kid().on and app.items().has("torch") and app.items().hot[0]=="torch","starting gift adds a flashlight without replacing the selected talent")
+	var sanity_before := app.school().san
+	app._apply_result({"san": -5})
+	check(is_equal_approx(app.school().san, sanity_before - 4.0), "a hard-mode interaction applies the student's personal SAN cost")
 	check(app.wuda_kid().tick(6)==WudaKidModule.LINE and app.wuda_kid().tick(6)=="","notice belongs to this run and is not repeated")
 	app.save_game()
 	app.settings.wuda_armed=false

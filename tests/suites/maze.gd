@@ -66,6 +66,7 @@ func test_app_flow() -> void:
 	var app: GameApp = APP.instantiate()
 	app.saves = SaveStore.new(_test_path)
 	app.settings = GameSettings.new(_test_path.get_base_dir() + "/maze-settings.json")
+	app.wuda_roll = func() -> float: return 1.0
 	root.add_child(app)
 	await _frames()
 	app.start_new_game("hard")

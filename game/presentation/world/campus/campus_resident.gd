@@ -348,6 +348,11 @@ func _start_model(id: String) -> void:
 	_staging = _make(id)
 	_staging.layout = regions[id].layout
 	_staging_tier = CampusData.tier
+	# Deserializing a cold PackedScene allocates mesh RIDs before instantiate().
+	# The dummy mesh store cannot allocate while another thread edits the exterior.
+	if CampusStream.uses_dummy_renderer():
+		_accept_model(_staging._prepare_visual(_staging_tier))
+		return
 	var task := _staging._prepare_visual.bind(_staging_tier)
 	if id == "out":
 		var path := CampusWorld.BakedExterior.PATH % _staging_tier
@@ -365,9 +370,6 @@ func _start_model(id: String) -> void:
 		# On Android the worker reads imported resources only. Instances, shared
 		# materials and mesh buffers belong to the main rendering thread.
 		task = CampusData.load_scene.bind(id, _staging_tier)
-	elif DisplayServer.get_name() == "headless":
-		_accept_model(_staging._prepare_visual(_staging_tier))
-		return
 	_worker = Thread.new()
 	if _worker.start(task, Thread.PRIORITY_LOW) != OK:
 		_worker = null

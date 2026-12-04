@@ -10,13 +10,19 @@ var cached: Dictionary = {}
 var builds := 0
 var hits := 0
 var allow_headless := false
-var main_thread_geometry := OS.get_name() == "Android" or DisplayServer.get_name() == "headless"
+var main_thread_geometry := OS.get_name() == "Android" or uses_dummy_renderer()
 var _queue: Array[Dictionary] = []
 var _worker: Thread
 var _job: Dictionary = {}
 var _generation := 0
 var _serial := 0
 var _wanted := PackedStringArray()
+
+
+static func uses_dummy_renderer() -> bool:
+	# --headless still reports the configured Vulkan driver. A window can also
+	# explicitly select dummy, while a real OpenGL window has no RenderingDevice.
+	return DisplayServer.get_name() == "headless" or RenderingServer.get_current_rendering_driver_name() == "dummy"
 
 
 func automatic() -> bool:

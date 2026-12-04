@@ -83,6 +83,7 @@ func _run_features() -> void:
 	streaming.test_admin_offices()
 	streaming.test_daylight()
 	await streaming.test_queue_and_late_seeds()
+	await streaming.test_mesh_loading_backend()
 	await streaming.test_residency()
 	var continuous := preload("res://tests/suites/continuous_campus.gd").new(self)
 	print("CASE: continuous_campus.test_collision")

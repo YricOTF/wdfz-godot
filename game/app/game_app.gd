@@ -1640,7 +1640,7 @@ func _apply_result(result: Dictionary) -> void:
 			ui.show_notice(sat["notice"])
 		return
 	if result.has("san") and school() != null:
-		school().san = maxf(0.0, school().san + float(result["san"]))
+		school().change_san(float(result["san"]), 0.0)
 	if result.has("maze_enter"):
 		maze_flow.begin_entry()
 		return
