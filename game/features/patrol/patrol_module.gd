@@ -34,6 +34,8 @@ const LIFT_REACH := 7.0
 const BEHAVIORS := ["patrol", "investigate", "chase", "search", "return", "transit"]
 const U2M := CampusGeometry.U2M
 
+const NIGHTMARE_RULES := preload("res://game/features/patrol/nightmare_rules.tres")
+var nightmare := NIGHTMARE_RULES.duplicate() as NightmarePatrol
 var nav: PatrolNav
 var elevator: ElevatorModule
 var zones: Array = []
@@ -81,7 +83,7 @@ static func fresh_pat() -> Dictionary:
 		"memoryVisit": null, "transition": null, "lock": 0.0, "locked": false, "cited": false, "lost": 0.0, "lastSeen": null,
 		"search": 0.0, "searchPlan": {}, "heading": [0.0, 0.0], "queue": [], "investigation": null, "wirelessSignal": null, "sense": null, "regionSeq": 0, "lastRegion": null,
 		"respawn": 0.0, "safety": 3.6, "warning": 0.0, "near": false, "blinkCD": TRAVEL_CD, "afterBlink": 0.22, "step": 0.0,
-		"stuck": 0, "diagnostic": null, "mazeGateway":null,"doorRush": null, "absence": ""}
+		"stuck": 0, "diagnostic": null, "mazeGateway":null,"doorRush": null, "absence": "", "nightmare": NightmarePatrol.fresh()}
 
 
 func reset() -> void:
@@ -127,6 +129,8 @@ func validate(data: Dictionary) -> String:
 		return "特殊空间入口无效"
 	if not PatrolSearch.valid_heading(p.get("heading", [0.0, 0.0])) or not PatrolSearch.valid_plan(p.get("searchPlan", {})):
 		return "巡察搜查记录无效"
+	if p.has("nightmare") and not NightmarePatrol.valid(p["nightmare"]):
+		return "梦魇巡察记录无效"
 	if p.get("lastSeen") != null and not PatrolSearch.valid_point(p["lastSeen"]):
 		return "巡察目击位置无效"
 	if p.get("sense") != null and (not valid_sense(p["sense"]) or not _navigable(p["sense"]["point"]["scene"])):
@@ -468,6 +472,7 @@ func rescued() -> void:
 	_clear_chase()
 	pat["rejoin"] = true
 	pat["safety"] = 3.6
+	suspend_nightmare()
 	red = 0.0
 
 
@@ -481,6 +486,7 @@ func registered_absence(id: String) -> void:
 
 
 func _banish() -> void:
+	suspend_nightmare()
 	pat["doorRush"] = null
 	pat["state"] = "idle"
 	pat["respawn"] = 30.0
@@ -803,6 +809,30 @@ func _prepare_path(goal: Dictionary) -> bool:
 	return true
 
 
+func nightmare_ability() -> String:
+	return String(pat["nightmare"]["ability"])
+
+
+func _unobserved(point: Dictionary) -> bool:
+	var verify: Callable = _c.get("unobserved", Callable())
+	return verify.is_valid() and bool(verify.call(point))
+
+
+func suspend_nightmare() -> void:
+	if not pat.is_empty(): NightmarePatrol.suspend(pat["nightmare"])
+
+
+func _nightmare_step(dt: float, protected_slice: bool = false) -> void:
+	if _c.get("diff") != "hard":
+		if nightmare_ability() != "": suspend_nightmare()
+		return
+	var scene := _player_scene()
+	var paused := protected_slice or bool(_c.get("nightmare_paused", false)) or exempt() or float(pat["safety"]) > 0.0 or float(pat["warning"]) > 0.0 \
+		or pat["transition"] != null or pat["doorRush"] != null or NightmarePatrol.special(scene) or NightmarePatrol.special(pat["room"]) \
+		or (bool(_c.get("night", false)) and String(_rooms.get(scene, {}).get("host", "")).begins_with("dorm"))
+	nightmare.advance(pat["nightmare"], dt, _c.get("run_seed", 0), not paused and _unobserved(position()), paused)
+
+
 ## Outdoor long jumps on a normal patrol only, never within 260 units of the player's reachable path.
 func _travel_blink() -> bool:
 	if float(pat["blinkCD"]) > 0.0 or pat["room"] != "out" or pat["behavior"] != "patrol" or pat["locked"] or pat["permanent"] \
@@ -1024,6 +1054,7 @@ func _step(dt: float) -> void:
 		pat["lastRegion"] = new_region
 		if new_region != null:
 			_enqueue(String(new_region))
+	var protected_slice := float(pat["safety"]) > 0.0 or float(pat["warning"]) > 0.0
 	pat["safety"] = maxf(0.0, float(pat["safety"]) - dt)
 	pat["afterBlink"] = maxf(0.0, float(pat["afterBlink"]) - dt)
 	if pat["sense"] != null:
@@ -1051,6 +1082,7 @@ func _step(dt: float) -> void:
 	if hide["on"] and pat["near"]:
 		hide["near"] = true
 	pat["warning"] = maxf(0.0, float(pat["warning"]) - dt)
+	_nightmare_step(dt, protected_slice)
 	var tr: Variant = pat["transition"]
 	if tr != null:
 		if pat["locked"]:

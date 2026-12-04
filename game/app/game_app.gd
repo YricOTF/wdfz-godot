@@ -1643,6 +1643,7 @@ func _school_step(delta: float, rules: CampusModule, advance_calendar: bool = tr
 	var kid_line := wuda_kid().tick(delta)
 	if kid_line!="": ui.show_notice(kid_line)
 	if driving():
+		if patrol() != null: patrol().suspend_nightmare()
 		_drive_step(delta)
 		return
 	if day_rules.seated and player.wants_move():
@@ -2386,6 +2387,36 @@ func _patrol_context(room: Variant, pose: Dictionary) -> Dictionary:
 		"has_seal": bag != null and bag.has("seal"), "active_seconds": day_rules.active_seconds if day_rules != null else 0.0, "car_chase": false}
 
 
+## The phone camera photographs the actual viewport, so it shares this camera and its occluders.
+## The separate road and rear-view stage suspend the solo school simulation while driving.
+func _patrol_unobserved(point: Dictionary) -> bool:
+	var cam := get_viewport().get_camera_3d()
+	if cam == null or cam != player.camera: return false
+	var source := String(point["scene"])
+	var frame := Transform3D.IDENTITY
+	if router.same_space(source, session.world_id):
+		frame = router.resident.global_transform * router.resident.space.frame(source)
+	elif source == session.world_id and _campus_world() != null:
+		frame = _campus_world().global_transform
+	else:
+		# Detached regions cannot certify the presence of physical walls in this viewport.
+		return false
+	var feet := PatrolObservation.point_in_space(point, frame)
+	var eye := PatrolObservation.view(cam.global_transform, PatrolObservation.half_angles(cam), patrol().nightmare.horizontal_margin)
+	var blocked := PatrolObservation.blocked_by_structure.bind(cam.get_world_3d())
+	return PatrolObservation.hidden(feet, [eye], blocked)
+
+
+func _nightmare_context(context: Dictionary) -> Dictionary:
+	context["diff"] = story().diff
+	if story().diff != "hard": return context
+	context["run_seed"] = phone().run_seed
+	context["unobserved"] = _patrol_unobserved
+	context["nightmare_paused"] = ui.choice_open() or ui.loading() or opening_busy() or knife_flow.captured() or _paper_owns_input() \
+		or body().fall != null or _death_phase != "" or get_viewport().get_camera_3d() != player.camera
+	return context
+
+
 func _report_sanity() -> void:
 	var watcher := patrol()
 	if watcher == null or story().over(): return
@@ -2407,7 +2438,7 @@ func _patrol_step(delta: float, watcher: PatrolModule, day_rules: SchoolModule, 
 			fact(e)
 		elif e["kind"] == "rollcall_sound":
 			audio.play(e["cue"], {"k": .65})
-	watcher.set_context(_patrol_context(room, pose))
+	watcher.set_context(_nightmare_context(_patrol_context(room, pose)))
 	watcher.use_sense(watcher.sprint_report())
 	watcher.tick(delta)
 	for e: Dictionary in watcher.take_events():
