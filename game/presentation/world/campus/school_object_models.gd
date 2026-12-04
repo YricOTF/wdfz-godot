@@ -6,6 +6,7 @@ const OBJECTS := "res://assets/campus/props/school_objects.glb"
 const FIXTURES := "res://assets/campus/props/school_fixtures.glb"
 const VEHICLE := "res://assets/campus/props/garage_vehicle.glb"
 static var _catalogues := {}
+static var _mesh_variants: Dictionary[String, WeakRef] = {}
 static var _catalogue_lock := Mutex.new()
 static var _material_lock := Mutex.new()
 static var _finishes: Dictionary[String, WeakRef] = {}
@@ -83,17 +84,33 @@ static func raw_mesh(id: String, path: String = OBJECTS) -> Mesh:
 static func make(id: String, path: String = OBJECTS, quality: int = -1) -> MeshInstance3D:
 	var item := MeshInstance3D.new()
 	item.name = id
-	item.mesh = raw_mesh(id, path)
-	if item.mesh == null: return item
 	var tier := CampusData.tier if quality < 0 else quality
-	for surface in item.mesh.get_surface_count():
-		var source := item.mesh.surface_get_material(surface)
+	item.mesh = _finished_mesh(id, path, tier)
+	item.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return item
+
+
+static func _finished_mesh(id: String, path: String, tier: int) -> ArrayMesh:
+	var stock := raw_mesh(id, path) as ArrayMesh
+	if stock == null: return null
+	var key := "%s/%s/%d" % [path, id, ReferenceFinishes.detail_level(tier)]
+	_catalogue_lock.lock()
+	var entry := _mesh_variants.get(key) as WeakRef
+	var cached := entry.get_ref() as ArrayMesh if entry != null else null
+	if cached != null:
+		_catalogue_lock.unlock()
+		return cached
+	# The mesh owns its finishes even when a drop and pickup arrive in the same frame.
+	var mesh := stock.duplicate() as ArrayMesh
+	for surface in mesh.get_surface_count():
+		var source := mesh.surface_get_material(surface)
 		if source and source.resource_name.begins_with("Finish_"):
 			var id_finish := source.resource_name.trim_prefix("Finish_")
 			var machined := id_finish == "K06" and id in ["torch", "sedan", "sedan_low"]
-			RenderMaterials.set_surface_override(item, surface, finish(id_finish, tier, true, machined))
-	item.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	return item
+			mesh.surface_set_material(surface, finish(id_finish, tier, true, machined))
+	_mesh_variants[key] = weakref(mesh)
+	_catalogue_lock.unlock()
+	return mesh
 
 
 ## Legacy garage exports split each sedan into different surface batches per tier.
@@ -127,13 +144,8 @@ static func refit_garage(model: Node3D, room: Dictionary, quality: int) -> void:
 		for xf in batch_frames:
 			frames[xf.origin] = xf
 	if frames.is_empty(): return
-	var vehicle := make("sedan_low" if quality < 2 else "sedan", VEHICLE, quality)
-	if vehicle.mesh == null:
-		vehicle.free()
-		return
-	var mesh := vehicle.mesh.duplicate() as ArrayMesh
-	for i in mesh.get_surface_count(): mesh.surface_set_material(i, vehicle.get_active_material(i))
-	vehicle.free()
+	var mesh := _finished_mesh("sedan_low" if quality < 2 else "sedan", VEHICLE, quality)
+	if mesh == null: return
 	var batch := MultiMeshInstance3D.new()
 	batch.name = "ParkedCars"
 	var mm := MultiMesh.new()
