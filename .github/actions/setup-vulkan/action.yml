@@ -5,10 +5,20 @@ runs:
   steps:
     - shell: bash
       run: |
-        # The regional EC2 archive can consume the job budget on large font and Mesa downloads.
+        # Some hosted runners take longer than the LAN job to fetch the Vulkan dependencies.
+        # Check throughput against the same signed Ubuntu archive before installing 140+ MB.
+        . /etc/os-release
+        ubuntu_archive=https://azure.archive.ubuntu.com/ubuntu
+        for candidate in "$ubuntu_archive" https://archive.ubuntu.com/ubuntu; do
+          if curl -fsSL --range 0-1048575 --max-time 4 -o /dev/null "$candidate/dists/$VERSION_CODENAME/main/binary-amd64/Packages.xz"; then
+            ubuntu_archive=$candidate
+            break
+          fi
+        done
+        echo "Ubuntu package archive: $ubuntu_archive"
         for source in /etc/apt/apt-mirrors.txt /etc/apt/sources.list /etc/apt/sources.list.d/ubuntu.sources; do
           if [[ -f "$source" ]]; then
-            sudo sed -Ei 's#https?://[a-z0-9-]+\.ec2\.archive\.ubuntu\.com/ubuntu([[:space:]]|/|$)#https://azure.archive.ubuntu.com/ubuntu\1#g' "$source"
+            sudo sed -Ei "s#https?://([a-z0-9-]+\\.ec2\\.|azure\\.)?archive\\.ubuntu\\.com/ubuntu([[:space:]]|/|$)#$ubuntu_archive\\2#g" "$source"
           fi
         done
         sudo apt-get update -qq
