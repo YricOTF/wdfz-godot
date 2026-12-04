@@ -11,7 +11,7 @@ extends FeatureModule
 ## The void-maze gateway retains its original elevator and uses height-aware navigation.
 
 const STATE_VERSION := 1
-const ROUTE_VERSION := 3
+const ROUTE_VERSION := 4
 const TRAVEL_CD := 8.0
 const TRAVEL_MIN := 240.0
 const TRAVEL_MAX := 480.0

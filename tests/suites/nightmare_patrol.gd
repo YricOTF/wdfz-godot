@@ -112,6 +112,10 @@ func test_navigation() -> void:
 	check(not rules.valid_chase_destination(nav, origin, target, wrong, d, Vector2.ZERO, [], hidden), "floor height is preserved")
 	wrong = nav.cell_world("out", 70, 40)
 	check(not rules.valid_chase_destination(nav, origin, target, wrong, d, Vector2.ZERO, [], hidden), "solid grid cells never become destinations through snapping")
+	for dest: Dictionary in [origin, offset, near, nav.cell_world("out", 100, 32), nav.cell_world("out", 71, 42)]:
+		var grid_metric := rules._walk_metric(nav, target, dest)
+		var cost := nav.length(nav.path(target, dest))
+		check(is_equal_approx(grid_metric["distance"], cost), "low-allocation navigation metric agrees with the normal route around walls")
 	var moves := 0
 	for i in 30:
 		var rng := RandomNumberGenerator.new()

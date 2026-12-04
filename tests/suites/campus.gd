@@ -3,7 +3,9 @@ extends "res://tests/support/test_suite.gd"
 
 func _test_campus_rules() -> void:
 	var rooms := CampusData.rooms()
-	check(rooms.size() == 42 and not CampusData.layout("out").is_empty(), "all 42 Web interiors and the outside are exported")
+	var passages: Array = CampusSpace.BRIDGES + CampusSpace.DORM_PASSAGES
+	check(rooms.size() == 42 + passages.size() - 2 and passages.all(func(id: String) -> bool: return rooms.has(id))
+		and not CampusData.layout("out").is_empty(), "all original interiors, new connecting floors and the exterior are exported")
 	var campus := CampusData.make_module()
 	campus.reset()
 	check(campus.start_world() == "teach1", "run starts in teach1 like the Web version")
@@ -62,7 +64,9 @@ func _test_campus_rules() -> void:
 	var expect := CampusGeometry.to_scene(t1, port["p"] - outward)
 	check(absf(p_in[0] - expect.x) < 0.001 and absf(p_in[2] - expect.y) < 0.001
 		and is_zero_approx(wrapf(entering.pose.yaw - walking_in.yaw, -PI, PI)), "threshold keeps the local position and facing after the campus rotation")
-	var garage := campus.interact_at("out", _campus_pose(null, Vector2(956, 326), PI * 0.5))
+	var lane := campus._garage_lane
+	var at_ramp := Vector2(lane.get_center().x, lane.position.y - .35) / CampusGeometry.U2M
+	var garage := campus.interact_at("out", _campus_pose(null, at_ramp, PI * .5))
 	check(garage.get("travel", {}).get("world") == "garage1", "E at the garage entrance enters garage1")
 	var entrance: Dictionary = t1["exit_world"]
 	var at_teach := campus.interact_at("out", _campus_pose(null, Vector2(entrance.x, entrance.y), Vector2(-facing.x, -facing.z).angle()))
@@ -99,7 +103,8 @@ func _test_campus_rules() -> void:
 	# The orange bridge meets the teach2 gallery on the same side as the classroom doors.
 	var t2: Dictionary = rooms["teach2"]
 	var link_cfg: Dictionary = CampusData.campus()["campus_link"]
-	var tp := CampusPortals.link_port(rooms, link_cfg["pairs"][3][0], 3)
+	var link := CampusPortals.link_ports(link_cfg, rooms, "teach2").filter(func(v: Dictionary) -> bool: return v.peer.room == "link2")
+	var tp: Dictionary = link[0].self
 	var bridge_out: Vector2 = tp["n"]
 	var bridged := campus.crossing("teach2", _campus_pose(t2, tp["p"] + bridge_out * .5, bridge_out.angle()))
 	check(bridged.get("world") == "link2", "walking out of teach2's north opening enters the bridge")

@@ -4,8 +4,20 @@ extends "res://tests/support/test_suite.gd"
 func _test_patrol_rules() -> void:
 	var nav := CampusData.patrol_nav()
 	var data := CampusData.patrol_data()
-	check(not nav.grid("teach1").is_empty() and nav.nodes.size() == 121 and nav.edges.size() == 128, "patrol grids and the 121-node connection graph are exported")
-	check(data["route"]["nodes"].size() == 128 and data["zones"].size() == 9, "route of 128 nodes and nine report zones")
+	var route: Array = data.route.nodes
+	check(route.front() == route.back() and route.front() == "admin1:stairs" and data.zones.size() == 9, "the new campus route closes at its starting stair and keeps all report zones")
+	var covered := {}
+	for i in range(1, route.size()):
+		covered[[route[i-1], route[i]]] = true
+	for index: int in nav.patrol_edges:
+		var edge: Dictionary = nav.edges[index]
+		check(covered.has([edge.a, edge.b]) or covered.has([edge.b, edge.a]), "the patrol reaches the selected connection " + edge.a + " / " + edge.b)
+	for passage: String in CampusSpace.BRIDGES + CampusSpace.DORM_PASSAGES:
+		check(not nav.grid(passage).is_empty() and nav.nodes.has(passage + ":north") and nav.nodes.has(passage + ":south"), "the connection has a traversable navigation grid: " + passage)
+	var low: Dictionary = nav.nodes["out:terrace_bottom"]
+	var high: Dictionary = nav.nodes["out:terrace_top"]
+	var climb := nav.path(low, high)
+	check(not climb.is_empty() and absf(high.fy - low.fy - 1.6) < .001, "the outdoor route crosses the half-storey at its west stair")
 	var a: Dictionary = nav.nodes["teach1:stairs"]
 	var b: Dictionary = nav.nodes["teach1:east"]
 	var way := nav.path(a, b)

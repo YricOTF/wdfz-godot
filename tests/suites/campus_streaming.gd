@@ -149,6 +149,12 @@ func test_connections() -> void:
 		for level in (stair["rooms"] as Array).size():
 			var ids := CampusConnections.nearby(String(stair["id"]), Vector3(0, level * float(stair["rise"]), 0))
 			check(ids.has(String(stair["rooms"][level])) and ids.size() <= 2, "%s level %d warms its landing without loading the whole building" % [stair["id"], level])
+	var cfg: Dictionary = CampusData.campus().campus_link
+	for passage: String in CampusSpace.BRIDGES + CampusSpace.DORM_PASSAGES:
+		for link: Dictionary in CampusPortals.link_ports(cfg, CampusData.rooms(), passage):
+			var local := CampusGeometry.to_scene(CampusData.layout(passage), link.self.p)
+			var neighbours := CampusConnections.nearby(passage, Vector3(local.x, 0, local.y))
+			check(neighbours.has(link.peer.room), "approaching the passage threshold prepares " + link.peer.room)
 	check(CampusConnections.nearby("missing", Vector3.ZERO).is_empty(), "unregistered space cannot request arbitrary assets")
 
 

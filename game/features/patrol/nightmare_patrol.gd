@@ -126,7 +126,6 @@ static func xy(p: Dictionary) -> Vector2:
 
 
 var _space: CampusSpace
-var _edge_distances: Dictionary = {}
 
 
 func _level(nav: PatrolNav, p: Dictionary) -> float:
@@ -135,9 +134,9 @@ func _level(nav: PatrolNav, p: Dictionary) -> float:
 	return _space.frame(scene).origin.y + float(p["fy"])
 
 
-## Measure the graph on this physical level only. Walk edges use actual grid lengths; crossing
-## costs use the same units as PatrolNav.approach. Cache static edge lengths, never a player's
-## position or heading. A decision computes this table once for all candidate landings.
+## The authored graph bakes each walk edge as its navigable path length / patrol speed.
+## Door and bridge transition costs use these same units in PatrolNav.approach. Only the
+## moving target/landing endpoints need fresh grid queries for each decision.
 func _approaches(nav: PatrolNav, target: Dictionary, scene: String) -> Array:
 	if scene == target["scene"]: return [{"point":target, "cost":0.0, "first":Vector2.ZERO}]
 	if nav._rooms.is_empty(): return []
@@ -150,10 +149,10 @@ func _approaches(nav: PatrolNav, target: Dictionary, scene: String) -> Array:
 	for id: String in nav.nodes:
 		var point: Dictionary = nav.nodes[id]
 		if point["scene"] != target["scene"] or absf(_level(nav, point) - level) > 0.3: continue
-		var path := nav.path(target, point)
-		var cost := nav.length(path)
+		var leg := _walk_metric(nav, target, point)
+		var cost := float(leg["distance"])
 		if not is_finite(cost): continue
-		var first := (xy(path[mini(1, path.size() - 1)]) - xy(target)).normalized()
+		var first: Vector2 = leg["first"]
 		routes[id] = {"point":point, "cost":cost, "first":first}
 		pending[id] = cost
 	var anchors: Array = []
@@ -173,25 +172,44 @@ func _approaches(nav: PatrolNav, target: Dictionary, scene: String) -> Array:
 			var id := String(link["to"])
 			var q: Dictionary = nav.nodes[id]
 			if absf(_level(nav, q) - level) > 0.3: continue
-			var edge := int(link["edge"])
-			if not _edge_distances.has(edge):
-				_edge_distances[edge] = nav.length(nav.path(route["point"], q)) if route["point"]["scene"] == q["scene"] else float(link["weight"]) * nav.speed
-			var cost := cheapest + float(_edge_distances[edge])
+			var cost := cheapest + float(link["weight"]) * nav.speed
 			if not is_finite(cost) or (routes.has(id) and float(routes[id]["cost"]) <= cost): continue
 			routes[id] = {"point":q, "cost":cost, "first":route["first"]}
 			pending[id] = cost
 	return anchors
 
 
+## Identical octile length to PatrolNav.length(nav.path(a,b)) for ordinary uniform grids.
+## Read the native A* cells directly instead of allocating world-point dictionaries for every
+## intermediate step of every candidate. Only the first direction and scalar length are needed.
+func _walk_metric(nav: PatrolNav, a: Dictionary, b: Dictionary) -> Dictionary:
+	var missing := {"distance":INF, "first":Vector2.ZERO}
+	var id := String(a["scene"])
+	if id != b["scene"] or special(id) or id == "bell1" or nav.is_stairwell(id): return missing
+	var grid := nav.grid(id)
+	if grid.is_empty(): return missing
+	var start := nav.snap(id, a)
+	var end := nav.snap(id, b)
+	if start.is_empty() or end.is_empty(): return missing
+	var cells := nav._astar(id).get_id_path(nav.cell(id, start), nav.cell(id, end))
+	if cells.is_empty(): return missing
+	var diagonal := 0
+	for i in range(1, cells.size()):
+		if cells[i].x != cells[i - 1].x and cells[i].y != cells[i - 1].y: diagonal += 1
+	var first := cells[mini(1, cells.size() - 1)]
+	return {"distance":float(grid["step"]) * (cells.size() - 1 + diagonal * (sqrt(2.0) - 1.0)),
+		"first": (xy(nav.cell_world(id, first.x, first.y)) - xy(a)).normalized()}
+
+
 func _metric(nav: PatrolNav, anchors: Array, q: Dictionary) -> Dictionary:
 	var best := {"distance":INF, "first":Vector2.ZERO}
 	for entry: Dictionary in anchors:
 		var p: Dictionary = entry["point"]
-		var path := nav.path(p, q)
-		var distance := float(entry["cost"]) + nav.length(path)
+		var leg := _walk_metric(nav, p, q)
+		var distance := float(entry["cost"]) + float(leg["distance"])
 		if distance < float(best["distance"]):
 			var first: Vector2 = entry["first"]
-			if first.length_squared() < 0.001 and not path.is_empty(): first = (xy(path[mini(1, path.size() - 1)]) - xy(p)).normalized()
+			if first.length_squared() < 0.001: first = leg["first"]
 			best = {"distance":distance, "first":first}
 	return best
 

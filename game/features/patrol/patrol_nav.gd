@@ -115,7 +115,10 @@ func cell(id: String, p: Dictionary) -> Vector2i:
 
 func cell_world(id: String, i: int, j: int) -> Dictionary:
 	var g := grid(id)
-	return point(id, float(g["ox"]) + (i + 0.5) * float(g["step"]), float(g["oy"]) + (j + 0.5) * float(g["step"]))
+	var x := float(g["ox"]) + (i + 0.5) * float(g["step"])
+	var y := float(g["oy"]) + (j + 0.5) * float(g["step"])
+	var level := CampusGeometry.outdoor_height(CampusData.layout("out"), Vector2(x, y) * U2M) if id == "out" else 0.0
+	return point(id, x, y, level)
 
 
 func _astar(id: String) -> AStarGrid2D:
