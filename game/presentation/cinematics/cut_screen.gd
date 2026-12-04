@@ -97,10 +97,24 @@ func _text(font: Font, s: String, x: float, y_top: float, fs: int, color: Color)
 	_canvas.draw_string(font, Vector2(x, y_top + font.get_ascent(fs)), s, HORIZONTAL_ALIGNMENT_LEFT, -1.0, fs, color)
 
 
+var _pass_lines := PackedStringArray()
+
+
+func show_pass(lines: Array) -> void:
+	_pass_lines = PackedStringArray(lines)
+	_canvas.queue_redraw()
+
+
 func _draw_canvas() -> void:
 	var font := _canvas.get_theme_default_font()
 	var w := float(size.x)
 	var h := float(size.y)
+	if mode == "reception":
+		_canvas.draw_rect(Rect2(0,0,w,h),Color("#e9e3d2"))
+		_canvas.draw_rect(Rect2(0,0,w,71),Color("#344a50"))
+		for i in _pass_lines.size():
+			_text(_bold if i == 0 else font,_pass_lines[i],27,16+i*74,33 if i == 0 else 29,Color("#faf3df") if i == 0 else Color("#2b3535"))
+		return
 	if mode == "log":
 		_canvas.draw_rect(Rect2(0, 0, w, h), Color("#07130e"))
 		for i in _n:

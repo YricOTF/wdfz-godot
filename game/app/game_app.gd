@@ -145,6 +145,11 @@ func _ready() -> void:
 	ui.terminal_closed.connect(_terminal_closed)
 	ui.sound_toggled.connect(func(on: bool) -> void: audio.muted = not on)
 	ui.death_menu_requested.connect(return_to_menu)
+	ui.death_restart_requested.connect(func() -> void:
+		if session == null or lan.playing(): return
+		var difficulty := story().diff
+		return_to_menu()
+		_pick_talent(difficulty,false))
 	ui.load_requested.connect(_continue_with_loading)
 	ui.save_requested.connect(save_game)
 	ui.menu_requested.connect(return_to_menu)
@@ -2365,7 +2370,7 @@ func _finish_death() -> void:
 		return
 	_death_phase = "card"
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	ui.show_death_card(fate.death_msg, fate.epitaph(), fate.cause(), StoryModule.hints(_read_death_log()), achievements().run_new_labels() if achievements() != null else PackedStringArray(), _death_score_line(), fate.death_source)
+	ui.show_death_card(fate.death_msg, fate.epitaph(), fate.cause(), StoryModule.hints(_read_death_log()), achievements().run_new_labels() if achievements() != null else PackedStringArray(), _death_score_line(), fate.death_source, int(_read_death_log().get("sources",{}).get(fate.death_source,0)) == 1)
 
 
 ## Player state the patroller reads (old S / HIDE / Inspection state).
@@ -5732,7 +5737,7 @@ func _reach_ending(id: String) -> void:
 		ui.show_ending(String(card["title"]), String(card["tag"]), card["lines"], meta, achievements().run_new_labels() if achievements() != null else PackedStringArray(),
 			"rated" if bool(_last_result.get("rated", false)) else ("debug" if bool(_last_result.get("debug", false)) else ""), memory, card.evidence)
 		ui.set_ending_wake(fake and not terminal_false)
-	if (id == "dismissal" or id == "cyber") and session != null and session.world_id != "out" and DisplayServer.get_name() != "headless":
+	if id in ["dismissal","cyber","international","car"] and session != null and session.world_id != "out" and DisplayServer.get_name() != "headless":
 		# The last stage of the dismissal is the real campus at the north gate: take the player outside first, then play (Engine.beginOutsideStage).
 		var gate := EndingCut.gate_scene(CampusData.campus(), "n")
 		travel("out", {"position": [gate.x, 0.05, gate.z - 4.0], "yaw": 0.0, "pitch": 0.0}, false)
@@ -5740,7 +5745,7 @@ func _reach_ending(id: String) -> void:
 		await get_tree().process_frame
 		if session != ending_session:
 			return
-	var cut := id
+	var cut := "car_tail" if id == "car" else id
 	if not card.evidence.get("sample", "").is_empty() and EndingCut.needs_outdoor(id) and session.world_id != "out":
 		cut = EndingCut.PAPER_REVIEW
 	if _play_ending_cut(cut, card.evidence, show_card): return
@@ -5767,7 +5772,8 @@ func _play_ending_cut(id: String, evidence: Dictionary, show_card: Callable) -> 
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		show_card.call())
 	_ending_cut.audio = audio
-	_ending_cut.begin(id, world, CampusData.campus(), player, ui, func() -> void: audio.play("ui.click"), {
+	_ending_cut.begin(id, world, CampusData.campus(), player, ui, Callable(), {
+		"card_backdrop":true, "reduce_flash":settings.get_int("reduce_flash") == 1,
 		"how": String(exchange().s.get("how", "exam")) if exchange() != null else "exam",
 		"tsec": school().tsec, "character": session.character_id, "evidence": evidence})
 	return true

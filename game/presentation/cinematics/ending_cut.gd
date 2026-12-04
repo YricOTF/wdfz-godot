@@ -1,32 +1,18 @@
 class_name EndingCut
 extends Node
-## The live ending scenes (cutscene.js CUT_DEF, reference wd-fz.github.io@0bf508a): before an ending card the
-## scene is played in the world (camera, a few temporary things, light and colour), then the card shows.
-## The world stands still (the app pauses the tree), click / Space / Enter / Esc skip. Ported so far:
-##   face (《白名单》) — the gate's lamp turns from red to white, a beep, black; outside the gate you turn and look
-##   back: one by one the gate fills with people watching you leave.
-##   dismissal (《放学》) — 18 s on four stages of its own: the broadcast room (the speakers light up one by one),
-##   the classroom (dozens of chairs slide back at once), the stairwell seen from above (a stream of people and one
-##   tall figure that does not move), the north gate and the teaching building behind it whose windows go dark.
-##   car (《闸门》 opening, then the real driving) — 10 s: in the garage the headlights flicker on twice and for a
-##   moment something stands in the light (then it is gone); black; outside the north gate, looking back: a row of
-##   black figures pours out of the gate and chases, the camera backing away.
-##   cyber (《网安仙人》) — 16 s on four stages: the server room (the racks' lights go out one by one, the console
-##   prints the shutdown log, the wall speaker breaks off), the corridor (the tube lights flicker two short one long, then
-##   settle; the tall figure drops its shoulders and stands still), the archive (the company report against the original
-##   record, three contradictions circled, the physical sample confirmed), the campus at dawn (the camera rises, ordinary morning).
-##   portal (《门》) — 10 s in front of the demonstration bench's device (a simplified model of the old one): it
-##   charges, the three rails close one by one, the door opens; the camera steps back half a pace, then pushes in
-##   and through the ring, white at the end.
-##   international (《外国语学生》) — 20 s on four little stages of its own (the world is hidden): the visitors pass
-##   the north gate, the guard checks the reception list while two searchers stop inside, outside the colours are
-##   ordinary and the player's school is printed under a different heading on the returned reception pass.
-## The rest of the endings still go straight to their cards (docs/plan/结局分镜.md).
+## Skippable local cameras for earned endings and the playable driving introduction.
+## The caller owns scoring and progress. Every temporary camera, actor and light is
+## released on completion or cancellation, including when leaving a cooperative room.
 
 signal finished(skipped: bool)
 
-const DEFS := {"false_normal":{"dur":6.0,"outdoor":false},"inception":{"dur":20.0,"outdoor":false},"knife":{"dur":16.0,"outdoor":false},"beast":{"dur":9.0,"outdoor":false}, "face": {"dur": 10.0, "outdoor": true}, "international": {"dur": 20.0, "outdoor": false}, "dismissal": {"dur": 18.0, "outdoor": false}, "portal": {"dur": 10.0, "outdoor": false}, "cyber": {"dur": 16.0, "outdoor": false}, "car": {"dur": 10.0, "outdoor": false}}
-const STAGED := ["false_normal", "inception","knife","international", "dismissal", "portal", "cyber", "car"]
+const ClassroomScene := preload("res://game/presentation/cinematics/ending_classroom.gd")
+const DEFS := {
+	"face": {"dur":14.0,"outdoor":true}, "car": {"dur":10.0,"outdoor":false}, "car_tail": {"dur":9.0,"outdoor":false},
+	"portal": {"dur":14.0,"outdoor":false}, "cyber": {"dur":19.0,"outdoor":false}, "dismissal": {"dur":21.0,"outdoor":false},
+	"international": {"dur":23.0,"outdoor":true}, "false_normal": {"dur":11.0,"outdoor":false}, "beast": {"dur":9.0,"outdoor":false},
+	"knife": {"dur":16.0,"outdoor":false}, "inception": {"dur":20.0,"outdoor":false}}
+const STAGED := ["false_normal", "inception","knife","dismissal","portal","cyber","car","car_tail"]
 const PAPER_REVIEW := "paper_review"
 const PAPER_SECONDS := 6.0
 const SC := 2.0
@@ -80,12 +66,10 @@ var _speakers: Array = []
 var _students: Array = []
 var _line: Array = []
 var _walkers: Array = []
-var _dis_desk: Node3D
 var _dis_model_props: Array[Node3D] = []
 var _windows: Array = []
 var _ledger: Label3D
 var _dis_said := {}
-var _rails: Array = []
 var _leds: Array = []
 var _beam: MeshInstance3D
 var _thing: Node3D
@@ -97,7 +81,6 @@ var _sky: MeshInstance3D
 var _sky_mat: StandardMaterial3D
 var _log_n := -1
 var _arch_n := -1
-var _door: MeshInstance3D
 var _flash: ColorRect
 var _beast: BeastScene
 var _knife: KnifeScene
@@ -110,6 +93,22 @@ var _replacement: StudentAvatar
 var _replacement_arm: Dictionary = {}
 var _paper_room: Node3D
 var _paper_sample := ""
+var _character := StudentCast.DEFAULT
+var _wake: RealityWake
+var _reduced := false
+var _keep_frame := false
+var _saved_frame := false
+var _film_env: Environment
+var _events := {}
+var _wing: Node3D
+var _window_figures: Array[Node3D] = []
+var _portal_borrowed: Node3D
+var _false_room: ClassroomScene
+var _false_teacher: StudentAvatar
+var _tail: CarTailScene
+var _room_models: Dictionary = {}
+var _portal_figures: Node3D
+
 
 
 static func has(id: String) -> bool:
@@ -123,12 +122,12 @@ static func needs_outdoor(id: String) -> bool:
 
 ## The four stages of 《外国语学生》 by time: 0–4, 4–9, 9–15, 15–20 s.
 static func intl_stage(t: float) -> int:
-	return 0 if t < 4.0 else (1 if t < 9.0 else (2 if t < 15.0 else 3))
+	return 0 if t < 5.0 else (1 if t < 10.0 else (2 if t < 15.0 else 3))
 
 
 static func intl_edge(t: float) -> float:
 	var edge := 0.0
-	for x: float in [4.0, 9.0, 15.0]:
+	for x: float in [5.0, 10.0, 15.0]:
 		edge = maxf(edge, maxf(0.0, 1.0 - absf(t - x) / 0.25))
 	return maxf(edge, (t - 19.2) / 0.8 if t > 19.2 else 0.0)
 
@@ -158,9 +157,9 @@ static func gate_scene(campus: Dictionary, key: String) -> Vector3:
 	return Vector3(s.x, 0.0, s.y)
 
 
-## Lamp colour at the progress (face): red until 0.16, then white.
+## Lamp colour at the progress (face): red until 0.16, then green.
 static func face_lamp(kk: float) -> Color:
-	return Color("#e8e4d2") if kk > 0.16 else Color("#d23a2e")
+	return Color("#61d693") if kk > 0.16 else Color("#d23a2e")
 
 
 ## Black fade at the progress (face).
@@ -176,6 +175,9 @@ func begin(id: String, world: Node3D, campus: Dictionary, player: PlayerControll
 	kind = id
 	ui.cut_mode(true)
 	_campus = campus
+	_how = String(opts.get("how", "exam"))
+	_reduced = bool(opts.get("reduce_flash",ui.reduce_motion))
+	_keep_frame = bool(opts.get("card_backdrop",false))
 	_ui = ui
 	_normal_before = ui.scene_post().world_normal
 	_cut_clock = float(opts.get("tsec",700.0))
@@ -234,8 +236,9 @@ func begin(id: String, world: Node3D, campus: Dictionary, player: PlayerControll
 	cam.current = true
 	var evidence: Dictionary = opts.get("evidence", {})
 	var character := StudentCast.resolve(opts.get("character"))
+	_character = character
 	_paper_sample = String(evidence.get("sample", ""))
-	if _paper_sample in ["甲", "乙"]:
+	if id == PAPER_REVIEW or _paper_sample in ["甲", "乙"]:
 		_setup_paper_review()
 	if id == PAPER_REVIEW:
 		_apply_paper_review(0.0)
@@ -262,6 +265,14 @@ func begin(id: String, world: Node3D, campus: Dictionary, player: PlayerControll
 		_root.add_child(_beast)
 		_beast.begin(CampusData.layout("teach1"))
 		_apply(0.0)
+		return
+	if id == "car_tail":
+		_set_world_visible(true)
+		_tail = CarTailScene.new()
+		_root.add_child(_tail)
+		_tail.begin(gate_scene(campus,"n"),world)
+		snd("scene.engine")
+		_apply(0)
 		return
 	if id == "car":
 		snd("scene.engine")
@@ -312,6 +323,44 @@ func begin(id: String, world: Node3D, campus: Dictionary, player: PlayerControll
 	RenderMaterials.set_override(_lamp, m)
 	_lamp.position = _g + Vector3(0.4, 1.15, 0.9)
 	_root.add_child(_lamp)
+	var reader := preload("res://game/presentation/world/campus/west_gate_reader.tscn").instantiate() as Node3D
+	reader.name = "ElectronicGate"
+	reader.position = _g
+	(reader.get_node("Reader/Display") as Label3D).text = "西小门\n电子通行"
+	_root.add_child(reader)
+	_lamp.position = _g+Vector3(.145,1.26,-1.14)
+	_lamp.scale = Vector3(.34,.55,.9)
+	RealityWake.ink_box(_root,Vector3(2.8,.09,32),_g+Vector3(-3.6,-.065,0),Color("#858781"))
+	RealityWake.ink_box(_root,Vector3(6,.06,32),_g+Vector3(-8.0,-.10,0),Color("#535858"))
+	RealityWake.ink_box(_root,Vector3(.12,.14,32),_g+Vector3(-5.05,-.04,0),Color("#858780"))
+	for i in 6:
+		RealityWake.ink_box(_root,Vector3(.10,.006,1.6),_g+Vector3(-8,-.065,i*5-13),Color("#b3ae91"))
+	_wing = Node3D.new()
+	_wing.position = _g + Vector3(.02,.69,-.72)
+	_root.add_child(_wing)
+	RealityWake.ink_box(_wing,Vector3(.07,.55,.72),Vector3(0,0,.36),Color("#536d66"))
+	var facade := DayBanner.facade(CampusData.layout("out"))
+	for floor_index in 5:
+		for window_index in 6:
+			var silhouette := MultiMeshInstance3D.new()
+			var mm := MultiMesh.new()
+			mm.transform_format = MultiMesh.TRANSFORM_3D
+			var body := CapsuleMesh.new()
+			body.radius = .18
+			body.height = 1.22
+			body.radial_segments = 8
+			body.rings = 2
+			mm.mesh = body
+			mm.instance_count = 2
+			for j in 2:
+				mm.set_instance_transform(j,Transform3D(Basis.IDENTITY,Vector3(j*.46,0,0)))
+			silhouette.multimesh = mm
+			var dark := StandardMaterial3D.new()
+			dark.albedo_color = Color("#272c2c")
+			RenderMaterials.set_override(silhouette,dark)
+			silhouette.transform = facade.translated_local(Vector3((window_index-2.5)*3.1,1.9+floor_index*3.2,.06))
+			_root.add_child(silhouette)
+			_window_figures.append(silhouette)
 	for i in 15:
 		var f := OtherworldFigure.make("person", null, i)
 		f.scale = Vector3.ONE * (0.96 + float(i % 4) * 0.03)
@@ -326,7 +375,9 @@ func begin(id: String, world: Node3D, campus: Dictionary, player: PlayerControll
 ## A sound of the scene; silent without audio attached (tests, headless).
 func snd(sound_id: String, opts: Dictionary = {}) -> void:
 	if audio != null and is_instance_valid(audio):
-		audio.play(sound_id, opts)
+		var request := opts.duplicate()
+		request["owner"] = "ending_%s"%get_instance_id()
+		audio.play(sound_id,request)
 
 
 func _look(from: Vector3, to: Vector3) -> void:
@@ -344,7 +395,42 @@ func _set_world_visible(value: bool) -> void:
 	if is_instance_valid(_school): _school.visible = value
 
 
+func _cue(key: String, id: String, gain := .6) -> void:
+	if _events.has(key): return
+	_events[key] = true
+	snd(id,{"k":gain})
+
+
 func _apply(kk: float) -> void:
+	var seconds := kk * _dur
+	if RealityWake.ROUTES.has(kind):
+		var lead := _dur - RealityWake.SECONDS
+		if seconds >= lead:
+			if not is_instance_valid(_wake):
+				_film_env = cam.environment
+				_wake = RealityWake.new()
+				_wake.name = "RealityWake"
+				_root.add_child(_wake)
+				_wake.position = Vector3(0, -240, 0)
+				_wake.begin(kind,_character,snd)
+				if is_instance_valid(audio):
+					audio.stop_owned("ending_%s"%get_instance_id())
+					audio.duck(RealityWake.SECONDS)
+			_wake.show()
+			_wake.apply(seconds-lead,cam,_ui)
+			_capture_card_frame(seconds)
+			return
+		if is_instance_valid(_wake):
+			_wake.hide()
+			cam.environment = _film_env
+		kk = seconds / lead
+	_capture_card_frame(seconds)
+	if kind == "car_tail":
+		_tail.apply(seconds,cam,_ui)
+		if seconds > 2:
+			_cue("wiper","scene.wiper")
+			_cue("bird","campus.bird",.36)
+		return
 	if kind == PAPER_REVIEW:
 		_apply_paper_review(kk)
 		return
@@ -363,13 +449,13 @@ func _apply(kk: float) -> void:
 		return
 	var norm := _normal_before
 	if kind=="beast":
-		norm=phase(kk,.5,.95)
+		norm = phase(kk,.5,.95)
 	elif kind=="portal":
 		norm=phase(kk,.6,.95)
 	elif kind=="cyber":
 		norm=phase(kk*16.0,11.4,13.8)
 	elif kind == "dismissal":
-		norm = 1.0 if dis_stage(kk * _dur) == 3 else 0.0
+		norm = 1.0 if dis_stage(kk * 18.0) == 3 else 0.0
 	_ui.set_normal_world(norm)
 	if kind in ["beast","portal"] and is_instance_valid(_live_lighting):
 		_live_lighting.world_normal=norm
@@ -394,35 +480,48 @@ func _apply(kk: float) -> void:
 	if kind == "car":
 		_apply_car(kk)
 		return
-	_ui.cut_fade(clampf(face_fade(kk), 0.0, 1.0))
-	if kk < 0.3:
-		(_lamp.material_override as StandardMaterial3D).albedo_color = Color("#7ae6ab") if _paper_exit else face_lamp(kk)
-		if kk > 0.16 and not _beeped:
-			_beeped = true
-			if _on_beep.is_valid():
-				_on_beep.call()
-			# The gate answers with two clicks, 120 ms apart (the first is the app's own).
-			get_tree().create_timer(0.12, true).timeout.connect(func() -> void: snd("ui.click"))
-		if _paper_exit:
-			var through := _g + Vector3(lerpf(RollcallCard.EXIT_OFFSET * CampusGeometry.U2M, -2.4, kk / 0.3), 1.6, 0)
-			_look(through, through + Vector3.LEFT * 5.0)
-		else:
-			_look(_g + Vector3(3.4, 1.6, 0.6), _g + Vector3(0.0, 1.3, 0.6))
-		for f: Node3D in _figs:
-			f.visible = false
-		return
-	var turn := phase(kk, 0.36, 0.5)
-	var back := phase(kk, 0.5, 1.0)
-	var cx := lerpf(_g.x - 2.4, _g.x - 6.0, back)
-	var ang := lerpf(PI, 0.0, turn)
-	var from := Vector3(cx, 1.6, _g.z + sin(kk * 3.0) * 0.08)
-	_look(from, Vector3(cx + cos(ang) * 5.0, 1.5, _g.z + sin(ang) * 5.0))
-	var i := 0
-	for f: Node3D in _figs:
-		f.visible = kk > 0.5 + float(i) * 0.028
-		# Facing the camera (the figure's front is -z), the head tilted a little.
-		f.rotation = Vector3(0.0, atan2(f.position.x - from.x, f.position.z - from.z), 0.06 * sin(float(i) * 1.7))
-		i += 1
+	_apply_face(seconds)
+
+
+func _apply_face(t: float) -> void:
+	var green := _paper_exit or t >= 1.26
+	(_lamp.material_override as StandardMaterial3D).albedo_color = face_lamp(.5 if green else 0.0)
+	_wing.rotation.y = -PI/2*smoothstep(1.26,1.92,t)
+	if green and not _beeped:
+		_beeped = true
+		snd("scene.gateBeep")
+		if _on_beep.is_valid(): _on_beep.call()
+	var cross := smoothstep(1.85,4.5,t)
+	var from := _g + Vector3(lerpf(1.35,-2.6,cross)-smoothstep(5.8,9.5,t)*1.3,1.49,lerpf(-.94,.05,cross))
+	var turn := (PI-.35*smoothstep(1.85,3.25,t))*(1.0-smoothstep(4.5,5.7,t))
+	var look := from + Vector3(cos(turn)*5,-.04-.58*smoothstep(2,3.25,t)*(1-smoothstep(4.25,5.45,t)),sin(turn)*5)
+	_look(from,(_lamp.position if t < 1.85 else look).lerp(look,smoothstep(.8,2.4,t)))
+	for i in _figs.size():
+		var f: OtherworldFigure = _figs[i]
+		f.visible = t > 4.65+i*.17 and t < 10.82-i*.046
+		f.rotation.y = atan2(f.position.x-from.x,f.position.z-from.z)
+		f.face.rotation.z = .075*sin(i*1.71+.4)
+	for fig in _window_figures: fig.visible = t >= 5 and t < 10.65
+	if t >= 2: _cue("street","campus.car",.47)
+	if t > 9.5:
+		if cam.environment == null and is_instance_valid(_live_lighting):
+			cam.environment = _live_lighting.env.duplicate()
+		if cam.environment:
+			cam.environment.fog_enabled = true
+			cam.environment.fog_density = lerpf(.012,.18,smoothstep(9.5,11,t))
+	_ui.cut_fade(smoothstep(10.65,11,t))
+
+
+func _capture_card_frame(seconds: float) -> void:
+	if _saved_frame or not _keep_frame or seconds < _dur-.70 or DisplayServer.get_name() == "headless": return
+	_saved_frame = true
+	var texture := get_viewport().get_texture()
+	if texture == null: return
+	var frame := texture.get_image()
+	if frame == null or frame.is_empty(): return
+	if frame.get_width() > 960:
+		frame.resize(960,maxi(1,roundi(960.0*frame.get_height()/frame.get_width())),Image.INTERPOLATE_BILINEAR)
+	_ui.set_card_frame("car" if kind == "car_tail" else kind, ImageTexture.create_from_image(frame))
 
 
 func _process(delta: float) -> void:
@@ -456,7 +555,19 @@ func tick(delta: float) -> void:
 
 
 func end(skipped: bool) -> void:
-	_finish(skipped, true)
+	if not on: return
+	if _keep_frame and not _saved_frame and DisplayServer.get_name() != "headless":
+		# Even a skipped film leaves its own last shot under the card. Render once before
+		# restoring the gameplay camera; no delayed callback may cross a run boundary.
+		_keep_frame = false
+		_apply(1.0-.78/_dur)
+		_ui.cut_fade(0)
+		_ui.cut_flash(0)
+		_ui.cut_caption("")
+		RenderingServer.force_draw(false)
+		_keep_frame = true
+		_capture_card_frame(_dur)
+	_finish(skipped,true)
 
 
 ## Leaving a run is not completing or skipping its ending. Do not call the old continuation.
@@ -478,14 +589,14 @@ func _finish(skipped: bool, notify: bool) -> void:
 		_ui.cut_caption("")
 		_ui.cut_flash(0.0)
 		_ui.cut_fade(0.0)
-	if (kind == "cyber" or not notify) and audio != null and is_instance_valid(audio):
-		audio.stop("scene")
+	if is_instance_valid(audio): audio.stop_owned("ending_%s"%get_instance_id())
 	if (STAGED.has(kind) or _paper_room != null) and is_instance_valid(_world):
 		_world.visible = _world_was_visible
 	for prop in _dis_model_props:
 		if is_instance_valid(prop): prop.show()
 	_dis_model_props.clear()
 	if is_instance_valid(_school): _school.visible = _school_was_visible
+	if is_instance_valid(_portal_borrowed): _portal_borrowed.show()
 	if is_instance_valid(_player) and is_instance_valid(_player.camera):
 		_player.camera.current = true
 	if is_instance_valid(_root):
@@ -532,54 +643,26 @@ func _other(stage: Node3D, role: String, at: Vector3, yaw: float = 0.0, variant:
 ## A small paper card: a coloured head strip with the title and lines under it.
 func _card(lines: Array) -> Node3D:
 	var n := Node3D.new()
-	var back := MeshInstance3D.new()
-	var q := QuadMesh.new()
-	q.size = Vector2(0.34, 0.21)
-	back.mesh = q
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.albedo_color = Color("#f4f1e6")
-	m.cull_mode = BaseMaterial3D.CULL_DISABLED
-	RenderMaterials.set_override(back, m)
-	n.add_child(back)
-	var strip := MeshInstance3D.new()
-	var sq := QuadMesh.new()
-	sq.size = Vector2(0.34, 0.04)
-	strip.mesh = sq
-	var sm := StandardMaterial3D.new()
-	sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	sm.albedo_color = Color("#2a3a52")
-	RenderMaterials.set_override(strip, sm)
-	strip.position = Vector3(0.0, 0.085, 0.001)
-	n.add_child(strip)
-	for i in lines.size():
-		var l := Label3D.new()
-		l.text = String(lines[i])
-		l.font_size = 26 if i == 0 else 22
-		l.pixel_size = 0.0007
-		l.modulate = Color.WHITE if i == 0 else Color("#222222")
-		l.shaded = false
-		l.double_sided = true
-		l.position = Vector3(-0.15 + (0.0), 0.085 - float(i) * 0.042 if i == 0 else 0.04 - float(i - 1) * 0.045, 0.002)
-		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-		n.add_child(l)
+	var canvas := _screen(n,"reception",464,286,Vector2(.34,.21),Vector3.ZERO)
+	canvas.show_pass(lines)
 	return n
 
 
 func _setup_intl(character: String) -> void:
+	var gate := gate_scene(_campus,"n")
+	RealityWake.ink_box(_root,Vector3(31,.09,6),gate+Vector3(0,-.12,-6),Color("#68706f"))
+	RealityWake.ink_box(_root,Vector3(31,.12,2),gate+Vector3(0,-.055,-2.95),Color("#9c988b"))
+	for offset in [-3.8,3.8]:
+		RealityWake.ink_box(_root,Vector3(.47,2.68,.51),gate+Vector3(offset,1.34,0),Color("#9c9c8d"))
+	var gate_sign := _label("北 门",.13,Color("#2e3c39"))
+	gate_sign.position = gate+Vector3(3.8,1.98,.27)
+	_root.add_child(gate_sign)
 	var visitors := StudentCast.IDS.filter(func(id: String) -> bool: return id != character)
 	for i in 4:
 		var g := Node3D.new()
-		g.position.x = float(i) * 60.0
+		g.position = gate_scene(_campus,"n") + Vector3(0,0,[0,0,-4,-4][i])
 		_root.add_child(g)
 		_st.append(g)
-	for k2 in [0, 1]:
-		var g: Node3D = _st[k2]
-		_box(g, 30, 0.05, 30, Color("#3b3e3a"), 0, 0, 0)
-		_box(g, 0.6, 3.2, 0.6, Color("#6d6a62"), -2.4, 1.6, 0)
-		_box(g, 0.6, 3.2, 0.6, Color("#6d6a62"), 2.4, 1.6, 0)
-		_box(g, 5.4, 0.4, 0.6, Color("#6d6a62"), 0, 3.2, 0)
-		_box(g, 30, 0.04, 14, Color("#8a8d7c"), 0, 0.01, -8)
 	var a: Node3D = _st[0]
 	for i in 4:
 		_walk.append(_student(a, visitors[i % visitors.size()], Vector3(0.5 - float(i % 2), 0, 2.0 + float(i) * 1.2)))
@@ -597,8 +680,6 @@ func _setup_intl(character: String) -> void:
 	_list.rotation.y = -0.4
 	b.add_child(_list)
 	var c: Node3D = _st[2]
-	_box(c, 30, 0.05, 30, Color("#7a776c"), 0, 0, 0)
-	_box(c, 30, 6, 0.2, Color("#b8c4c8"), 0, 3, -10)
 	for i in 4:
 		_student(c, visitors[i % visitors.size()], Vector3(-1.6 + float(i), 0.0, -2.0 - float(i % 2) * 0.6),
 			PI * (1.8 if i % 2 == 1 else 2.2))
@@ -606,8 +687,6 @@ func _setup_intl(character: String) -> void:
 	_pass.position = Vector3(0.1, 1.25, -0.9)
 	c.add_child(_pass)
 	var e: Node3D = _st[3]
-	_box(e, 30, 0.05, 30, Color("#7a776c"), 0, 0, 0)
-	_box(e, 30, 6, 0.2, Color("#b8c4c8"), 0, 3, -10)
 	_pass2 = _card(["临时接待证 · 来访", "武汉大学附属中学", "高中 · 高二（二）班"])
 	_pass2.position = Vector3(0.0, 1.3, -0.5)
 	_pass2.scale = Vector3.ONE * 1.6
@@ -619,10 +698,11 @@ func _apply_intl(kk: float) -> void:
 	var s := intl_stage(t)
 	for i in _st.size():
 		(_st[i] as Node3D).visible = i == s
+	var base: Vector3 = _st[s].position
 	var cap := intl_caption(s, _how)
 	_ui.cut_caption(cap)
 	if s == 0:
-		var u := t / 4.0
+		var u := t / 5.0
 		for i in _walk.size():
 			var visitor: StudentAvatar = _walk[i]
 			visitor.position.z = 2.0 + float(i) * 1.2 - u * 6.0
@@ -634,16 +714,20 @@ func _apply_intl(kk: float) -> void:
 			if head >= 0:
 				var pose := tail.skeleton.get_bone_pose_rotation(head)
 				tail.skeleton.set_bone_pose_rotation(head, pose * Quaternion(Vector3.UP, 1.25 * turn))
-		_look(Vector3(0.6, 1.6, 7.5 - u * 3.0), Vector3(0.0, 1.2, -3.0))
+		_look(base+Vector3(.6,1.6,7.5-u*3),base+Vector3(0,1.2,-3))
+		_cue("visitors","dread.whisper",.20)
 	elif s == 1:
-		_look(Vector3(60.0 - 0.8, 1.5, -3.2), Vector3(60.2, 1.3, 3.0))
+		_look(base+Vector3(2.24,1.52,.10),base+_list.position)
+		_cue("list","scene.page")
 		_list.rotation.y = -0.4 + 0.1 * sin(t * 2.0)
 	elif s == 2:
-		var v := (t - 9.0) / 6.0
-		_look(Vector3(120.3, 1.5, 1.4 - v * 0.6), Vector3(120.0, 1.2, -1.5))
+		var v := (t-10.0)/5.0
+		_look(base+Vector3(.17,1.45,.03-v*.16),base+_pass.position)
+		_cue("street","campus.car",.36)
 		_pass.position.z = -0.9 + 0.5 * minf(1.0, v * 1.5)
 	else:
-		_look(Vector3(180.0, 1.45, 0.3), Vector3(180.0, 1.3, -0.5))
+		_look(base+Vector3(0,1.5,.15),base+_pass2.position+Vector3.UP*smoothstep(17.7,19.4,t)*1.2)
+		_cue("shoulder","scene.page",.25)
 	_ui.cut_fade(clampf(intl_edge(t), 0.0, 1.0))
 
 
@@ -651,12 +735,12 @@ func _apply_intl(kk: float) -> void:
 
 ## The four stages by time (seconds): broadcast room, classroom, stairwell, gate.
 static func dis_stage(t: float) -> int:
-	return 0 if t < 3.2 else (1 if t < 7.8 else (2 if t < 12.0 else 3))
+	return 0 if t < 4.0 else (1 if t < 8.0 else (2 if t < 12.0 else 3))
 
 
 static func dis_edge(t: float) -> float:
 	var edge := 0.0
-	for x: float in [3.2, 7.8, 12.0, 13.2, 15.6]:
+	for x: float in [4.0, 8.0, 12.0, 15.6]:
 		edge = maxf(edge, maxf(0.0, 1.0 - absf(t - x) / 0.12))
 	return maxf(edge, (t - 17.4) / 0.6 if t > 17.4 else 0.0)
 
@@ -669,8 +753,6 @@ static func dis_caption(t: float) -> String:
 		return "几十把椅子同时往后挪。没有人说话。"
 	if s == 2:
 		return "走廊尽头的高个子没有动。人流从它身边经过。"
-	if t < 13.2:
-		return "准予全体离校。我在课桌上睁开眼。"
 	if t < 15.6:
 		return "放学后，我站在北门外。学生三三两两地从我身边走过。"
 	return "我回过头。现实中的教学楼一层层熄了灯。"
@@ -683,79 +765,62 @@ func _room(g: Node3D, w: float, d: float) -> void:
 
 
 func _setup_false_normal(character: String) -> void:
-	_stage_env.background_color = Color("#aeb9b9")
-	_stage_env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	_stage_env.ambient_light_color = Color("#e8dfc9")
-	_stage_env.ambient_light_energy = 0.85
-	var room := Node3D.new()
-	room.name = "AssimilationClassroom"
-	_root.add_child(room)
-	_room(room, 6.2, 8.0)
-	_box(room, 6.2, 0.04, 8.0, Color("#b5b4a9"), 0, 0, 0)
-	_box(room, .08, 3.0, 8.0, Color("#7d8984"), 3.1, 1.5, 0)
-	for z: float in [-2.52, -.18, 2.16]:
-		_box(room, .06, 1.35, 1.64, Color("#c8d5cd"), 3.04, 1.98, z)
-		for rail: float in [-.76, .0, .76]:
-			_box(room, .075, 1.35, .035, Color("#526664"), 2.99, 1.98, z + rail)
-		_box(room, .18, .06, 1.72, Color("#767e72"), 2.96, 1.29, z)
-	_box(room, 5.4, 1.12, 0.05, Color("#303b33"), 0, 1.92, -3.92)
-	var board := _label("点　名", 0.18, Color("#f2ebd6"))
-	board.position = Vector3(0, 2.21, -3.87)
-	room.add_child(board)
-	_box(room, 1.28, 0.86, 0.49, Color("#85745d"), 1.04, 0.43, -2.92)
-	var pupil_index := 0
-	for z: float in [-1.45, -.52, .69, 1.74]:
-		for x: float in [-1.66, 0.0, 1.66]:
-			_box(room, 1.12, 0.07, 0.66, Color("#ad8962"), x, 0.75, z)
-			for side: float in [-0.44, 0.44]:
-				_box(room, .045, .72, .50, Color("#777e79"), x + side, .36, z)
-			if x != 0.0 and z != 1.74:
-				var pupil := ClassmatesView.seated_pupil(pupil_index)
-				pupil_index += 1
-				if pupil != null:
-					pupil.position = Vector3(x, 0.0, z + .48)
-					room.add_child(pupil)
-	var teacher := StudentAvatar.new()
-	room.add_child(teacher)
-	teacher.dress_teacher()
-	teacher.position = Vector3(1.04, 0, -3.3)
-	teacher.rotation.y = PI
-	teacher.advance("read", .3)
-	_replacement = StudentAvatar.new()
-	_replacement.name = "Replacement"
-	room.add_child(_replacement)
-	_replacement.dress(character)
-	_replacement.position.z = -.09
-	_replacement.advance("sit", .3)
-	if _replacement.skeleton != null:
-		for bone: String in ["ArmR", "ElbowR"]:
-			var index := _replacement.skeleton.find_bone(bone)
-			if index >= 0: _replacement_arm[index] = _replacement.skeleton.get_bone_pose_rotation(index)
-	var paper := _card(["综合测验", OpeningStory.student_name(character), "已应到"])
-	paper.position = Vector3(0.07, .792, -.53)
-	paper.rotation.x = -PI / 2
-	room.add_child(paper)
+	_false_room = ClassroomScene.new()
+	_false_room.name = "AssimilationClassroom"
+	_root.add_child(_false_room)
+	_false_room.begin("false_normal",character,snd)
+	cam.environment = _false_room.env
+	_replacement = _student(_false_room,character,_false_room.seat,PI/2)
+	_replacement.name = "SeatedReplacement"
+	_replacement.advance("sit",0.0)
+	if _replacement.skeleton:
+		for bone: String in ["ArmR","ElbowR"]:
+			var i := _replacement.skeleton.find_bone(bone)
+			if i >= 0: _replacement_arm[i] = _replacement.skeleton.get_bone_pose_rotation(i)
+	_false_teacher = StudentAvatar.new()
+	_false_room.add_child(_false_teacher)
+	_false_teacher.dress_teacher()
+	_false_teacher.position = _false_room.seat + Vector3(-2.85,0,-.1)
+	_false_teacher.rotation.y = -PI/2
+	_false_teacher.advance("read",0)
+	var exam := RealityWake.ink_box(_false_teacher,Vector3(.21,.004,.29),Vector3(-.14,1.02,-.29),Color("#e8e1ce"))
+	RealityWake.paper_text(exam,"姓 名",Vector3(0,.004,-.065),.023)
+	_cue("class","scene.page",.38)
+	_cue("birds","campus.bird",.42)
 
 
 func _apply_false_normal(kk: float) -> void:
+	var t := kk*11
 	_ui.set_normal_world(1)
-	var lift := phase(kk, .40, .58)
+	var seat := _false_room.seat
+	var door := seat + Vector3(3.42,1.59,2.65)
+	var target := _false_teacher.position+Vector3.UP*1.13
+	FigureGait.sample_clip(_false_teacher.animation,"read",minf(t,2.5))
+	var raise_hand := smoothstep(5.0,6.05,t)
 	var i := 0
 	for bone: int in _replacement_arm:
-		var target := Quaternion(Vector3.RIGHT, 1.23 if i == 0 else 1.56)
-		_replacement.skeleton.set_bone_pose_rotation(bone, (_replacement_arm[bone] as Quaternion).slerp(target, lift))
+		var raised := Quaternion(Vector3.RIGHT,1.31 if i == 0 else 1.56)
+		_replacement.skeleton.set_bone_pose_rotation(bone,(_replacement_arm[bone] as Quaternion).slerp(raised,raise_hand))
 		i += 1
-	if kk < .37:
-		_look(Vector3(.79, 1.5, 1.54), Vector3(.48, 1.26, -2.6))
-		_ui.cut_caption("教室里又响起了点名。老师念到「%s」。" % OpeningStory.student_name(_replacement.character))
-	else:
-		var from := Vector3(-1.01, 1.42, -.92).lerp(Vector3(-.82, 1.46, -1.04), lift)
-		_look(from, Vector3(-.12, 1.16 + lift * .13, -.14))
-		_ui.cut_caption("坐在我座位上的人先举起了手。" if kk < .78 else "轮到我的名字时，名册上已经画好了勾。")
-	_ui.cut_fade(maxf(1.0 - phase(kk, 0, .11), phase(kk, .91, 1.0)))
-	if kk >= .18 and not _beeped:
-		_beeped = true
-		snd("event.bigBell", {"k": 0.36})
+	if _replacement.skeleton:
+		var head := _replacement.skeleton.find_bone("Head")
+		if head >= 0:
+			_replacement.skeleton.set_bone_pose_rotation(head,Quaternion(Vector3.UP,-1.2*smoothstep(8,9.4,t)))
+	_false_room.clock.rotation.z = -.7
+	var dial := _false_room.clock.get_parent_node_3d().position
+	var clue := smoothstep(9.5,10.35,t)
+	_look(door.lerp(dial+Vector3(.86,-.04,.12),clue),target.lerp(seat+Vector3.UP*1.26,smoothstep(3.95,5.65,t)).lerp(dial,clue))
+	var caption := ""
+	if t >= 2.5 and t < 5: caption = "「%s。」" % OpeningStory.student_name(_character)
+	elif t >= 5.4 and t < 7.05: caption = "「到。」"
+	elif t >= 7.05 and t < 9.5: caption = "……"
+	_ui.cut_caption(caption)
+	if t >= 2.55: _cue("roll","dread.call",.36)
+	if t >= 5.5: _cue("reply","distant.aah",.19)
+	if t >= 9.5 and not _events.has("stopped"):
+		_events["stopped"] = true
+		if is_instance_valid(audio): audio.stop("scene")
+	_ui.cut_fade(maxf(1-smoothstep(0,.47,t),smoothstep(10.55,11,t)))
 
 
 func _setup_paper_review() -> void:
@@ -767,6 +832,19 @@ func _setup_paper_review() -> void:
 	_box(_paper_room, 2.56, .13, .91, Color("#ad9479"), 0, .86, -.12)
 	_box(_paper_room, 2.42, .77, .76, Color("#796853"), 0, .42, -.12)
 	_box(_paper_room, .94, .53, .06, Color("#313d42"), 0, 1.235, -.19)
+	if _paper_sample.is_empty():
+		for i in 2:
+			var receipt := MeshInstance3D.new()
+			receipt.mesh = ObservationProps.paper_mesh(true)
+			receipt.position = Vector3(-.19+i*.38,1.255,-.15)
+			RenderMaterials.set_override(receipt,FigureModel.material(Color("#eee0c4"),true))
+			_paper_room.add_child(receipt)
+			var source := _label("底 联" if i == 0 else "上 联",.026,Color("#504638"))
+			source.position = receipt.position+Vector3(0,0,.015)
+			source.outline_size = 0
+			_paper_room.add_child(source)
+		_paper_room.hide()
+		return
 	for i in 2:
 		var x := -.19 if i == 0 else .19
 		var sample := MeshInstance3D.new()
@@ -812,6 +890,11 @@ func _apply_paper_review(progress: float) -> void:
 	if is_instance_valid(_stage_env): cam.environment = _stage_env
 	_ui.set_normal_world(1)
 	var at := _paper_room.position
+	if _paper_sample.is_empty():
+		_look(at+Vector3(.03,1.29,.48),at+Vector3(0,1.26,-.15))
+		_ui.cut_caption("西小门咬过一张底联。" if progress < .52 else "醒来后，现实中的上联也在同一处缺了个半圆。")
+		_ui.cut_fade(maxf(1-phase(progress,0,.09),phase(progress,.92,1)))
+		return
 	var lean := phase(progress, .10, .62)
 	_look(at + Vector3(.75, 1.69, 1.79).lerp(Vector3(.17, 1.44, 1.04), lean), at + Vector3(.13, 1.25, -.12))
 	if progress < .40:
@@ -864,88 +947,37 @@ func _label(text: String, size: float, color: Color) -> Label3D:
 
 
 func _setup_dis(character: String) -> void:
+	_stage_env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	_stage_env.ambient_light_color = Color("#d6dfd8")
+	_stage_env.ambient_light_energy = .64
 	for i in 4:
-		var g := Node3D.new()
-		g.position.x = float(i) * 28.0 if i < 3 else 84.0
-		_root.add_child(g)
-		_st.append(g)
+		var stage := Node3D.new()
+		stage.position = Vector3(0,-110*(i+1),0)
+		_root.add_child(stage)
+		_st.append(stage)
 	var a: Node3D = _st[0]
-	_room(a, 5, 5)
-	_box(a, 2, 0.12, 0.7, Color("#564d3e"), 0, 0.88, 0)
-	_box(a, 0.1, 0.42, 0.1, Color("#202c29"), -0.4, 1.15, 0)
-	var rec := _label("放学通知\n第二天 · 全体离校", 0.2, Color("#e7e2ca"))
-	rec.position = Vector3(0, 1.7, -2.35)
-	a.add_child(rec)
+	var radio := BroadcastProps.new()
+	a.add_child(radio)
+	radio.build(CampusData.layout("admin2"))
+	radio.set_fuse(true)
+	var desk := BeastScene.cell(CampusData.layout("admin2"),BroadcastProps.STATION[0],BroadcastProps.STATION[1])
 	for i in 5:
-		var m := MeshInstance3D.new()
-		var bm := BoxMesh.new()
-		bm.size = Vector3(0.35, 0.22, 0.12)
-		m.mesh = bm
-		var mat := StandardMaterial3D.new()
-		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		mat.albedo_color = Color("#313b34")
-		RenderMaterials.set_override(m, mat)
-		m.position = Vector3(-1.6 + float(i) * 0.8, 2.55, -2.37)
-		a.add_child(m)
-		_speakers.append(m)
+		var lamp := RealityWake.ink_box(a,Vector3(.15,.08,.05),desk+Vector3(-1+i*.44,2.13,-.62),Color("#313b34"))
+		_speakers.append(lamp)
 	var b: Node3D = _st[1]
-	_room(b, 12, 10)
-	var board := _label("放  学", 0.5, Color("#e7e2ca"))
-	board.position = Vector3(0, 1.8, -4.93)
-	b.add_child(board)
-	for i in 24:
-		var x := float(i % 6 - 2) * 1.6 - 0.8
-		var z := float(i / 6) * 1.8 - 2.5
-		_box(b, 0.9, 0.08, 0.55, Color("#655944"), x, 0.76, z - .48)
-		var chair := Node3D.new()
-		chair.position = Vector3(x, 0.0, z)
-		b.add_child(chair)
-		_box(chair, .42, .37, .045, Color("#605541"), 0.0, .64, .18)
-		_box(chair, .42, .045, .39, Color("#605541"), 0.0, .44, 0.0)
-		for dx: float in [-.17, .17]:
-			_box(chair, .03, .43, .33, Color("#4e5857"), dx, .215, 0.0)
-		var at := Vector3(x, 0.0, z)
-		var seated := _other(b, "sit", at, 0.0, i)
-		var standing := _other(b, "person", at, 0.0, i)
-		standing.hide()
-		_students.append({"seated": seated, "standing": standing, "chair": chair, "z": z})
+	var room := CampusData.layout("teach1")
+	for row: int in ClassmatesModule.DESK_ROWS:
+		for column in [47,49,51,53]:
+			var at := BeastScene.cell(room,column,row)+Vector3(.30,0,0)
+			var chair := RealityWake.ink_box(b,Vector3(.065,.32,.37),at+Vector3(.19,.66,0),Color("#806849"))
+			var seated := _other(b,"sit",at,PI/2,_students.size())
+			var standing := _other(b,"person",at,PI/2,_students.size())
+			standing.hide()
+			_students.append({"seated":seated,"standing":standing,"chair":chair,"base":at})
 	var c: Node3D = _st[2]
-	_room(c, 7, 10)
-	for i in 12:
-		_box(c, 1.5, float(i + 1) * 0.17, 0.28, Color("#737c75"), -1, float(i + 1) * 0.17 / 2.0, 2.5 - float(i) * 0.28)
-		_box(c, 1.5, 0.13, 0.28, Color("#626d69"), 1, 2.04 + float(i + 1) * 0.17 - 0.065, -0.58 + float(i) * 0.28)
-	_box(c, 3.6, 0.12, 1.0, Color("#7e8780"), 0, 2.04, -1.1)
 	for i in 10:
-		_line.append(_other(c, "person", Vector3(-1.0, 0.0, 1.5), 0.0, i))
-	_other(c, "patroller", Vector3(2.6, 0.0, 3.7), PI)
-	_dis_desk = Node3D.new()
-	_dis_desk.name = "WakingClassroom"
-	_dis_desk.position = Vector3(130, 0, -60)
-	_root.add_child(_dis_desk)
-	_room(_dis_desk, 6, 5)
-	_box(_dis_desk, 1.26, 0.09, 0.73, Color("#b98e5f"), 0, 0.82, 0)
-	_box(_dis_desk, 0.46, 0.02, 0.31, Color("#667c8e"), 0, 0.879, 0)
-	for side: float in [-1, 1]:
-		_box(_dis_desk, 0.213, 0.014, 0.285, Color("#eee3c7"), side * 0.11, 0.896, 0)
-		for line in 5:
-			_box(_dis_desk, 0.14, 0.002, 0.004, Color("#877d6b"), side * 0.11, 0.905, -0.03 + line * 0.024)
-	var lesson := _label("语文", 0.020, Color("#443d32"))
-	lesson.outline_size = 0
-	lesson.rotation.x = -PI / 2
-	lesson.position = Vector3(-0.11, 0.909, -0.09)
-	_dis_desk.add_child(lesson)
-	var passage := _label(OpeningStory.LESSON, 0.010, Color("#443d32"))
-	passage.outline_size = 0
-	passage.rotation.x = -PI / 2
-	passage.position = Vector3(0.11, 0.909, -0.088)
-	_dis_desk.add_child(passage)
-	var pencil := Node3D.new()
-	pencil.position = Vector3(0.33, 0.883, 0.01)
-	pencil.rotation.y = -0.18
-	_dis_desk.add_child(pencil)
-	_box(pencil, 0.009, 0.009, 0.17, Color("#ae6642"), 0, 0, 0)
-	_box(pencil, 0.009, 0.009, 0.012, Color("#424442"), 0, 0, 0.089)
-	_dis_desk.hide()
+		_line.append(_other(c,"person",Vector3.ZERO,0,i))
+	_other(c,"patroller",Vector3(1.85,2.04,-4.4),PI)
 	# The last stage is the real campus: the north gate and the front of the teaching building (the world comes back for it).
 	var d: Node3D = _st[3]
 	_dis_gate = gate_scene(_campus, "n")
@@ -989,15 +1021,21 @@ func _apply_dis(kk: float) -> void:
 	var s := dis_stage(t)
 	for i in _st.size():
 		(_st[i] as Node3D).visible = i == s
-	var at_gate := t >= 13.2
-	_dis_desk.visible = s == 3 and not at_gate
-	(_st[3] as Node3D).visible = at_gate
+	var at_gate := s == 3
+	var stage: Node3D = _st[s]
+	if s < 3 and not _room_models.has(s):
+		var source: String = ["admin2","teach1","stair_teach_w"][s]
+		var model := CampusData.instantiate_model(source)
+		if model != null: stage.add_child(model)
+		_room_models[s] = model
 	_ui.cut_caption(dis_caption(t))
 	if s == 0:
 		if not _dis_said.has("radio"):
 			_dis_said["radio"] = true
 			snd("dread.radio", {"k": 0.4})
-		_look(Vector3(1.5, 1.55, 2.1), Vector3(0.0, 1.25, -1.4))
+		var desk := BeastScene.cell(CampusData.layout("admin2"),BroadcastProps.STATION[0],BroadcastProps.STATION[1])
+		_look(stage.position+desk+Vector3(1.18,1.47,1.45),stage.position+desk+Vector3(0,1.1,0))
+		if t > 2: _cue("notice","event.dismissal")
 		for i in _speakers.size():
 			var mat := (_speakers[i] as MeshInstance3D).material_override as StandardMaterial3D
 			mat.albedo_color = Color("#8b9d83") if t > 0.25 + float(i) * 0.35 else Color("#313b34")
@@ -1005,23 +1043,25 @@ func _apply_dis(kk: float) -> void:
 		if not _dis_said.has("chairs"):
 			_dis_said["chairs"] = true
 			snd("dread.chair", {"k": 0.6})
-		var p := phase(kk, 3.2 / 18.0, 7.8 / 18.0)
-		_look(Vector3(28.0 + 5.0, 2.1, 3.9), Vector3(28.0 - 0.5, 1.2, -2.0))
+		var p := smoothstep(4,8,t)
+		var seat := BeastScene.cell(CampusData.layout("teach1"),48,11)
+		_look(stage.position+seat+Vector3(5,1.72,3.2),stage.position+seat+Vector3(-1,1.23,0))
 		for i in _students.size():
 			var o: Dictionary = _students[i]
 			var u := maxf(0.0, minf(1.0, (p - float(i) * 0.012) * 3.0))
-			var at := float(o["z"])
-			(o["chair"] as Node3D).position.z = at + u * .3
+			var at: Vector3 = o.base
+			(o.chair as Node3D).position.x = at.x+.19+u*.26
 			var seated: OtherworldFigure = o["seated"]
 			var standing: OtherworldFigure = o["standing"]
 			seated.visible = u <= .45
-			seated.position.z = at + u * .3
+			seated.position.x = at.x+u*.26
 			standing.visible = not seated.visible
-			standing.position.z = at + minf(u, .45) * .3 - maxf(0.0, u - .65) * .8
+			standing.position.x = at.x + minf(u,.45)*.26 - maxf(0,u-.65)*.8
 			if standing.visible: FigureGait.sample_clip(standing.animation, "idle", u)
 	elif s == 2:
-		var u2 := (t - 7.8) / 4.2
-		_look(Vector3(56.0 + 3.6, 6.2, 7.6), Vector3(56.0, 1.4, 0.4))
+		var u2 := (t-8.0)/4.0
+		_look(stage.position+Vector3(2.2,4.1,4.4),stage.position+Vector3(-.8,1.2,-1.1))
+		_cue("stairs","foley.stairs")
 		for i in _line.size():
 			var f2: OtherworldFigure = _line[i]
 			var p2 := fmod(u2 * 0.7 + float(i) * 0.08, 1.0)
@@ -1032,11 +1072,8 @@ func _apply_dis(kk: float) -> void:
 				f2.position = Vector3(1.0, 4.08 - (p2 - 0.5) * 4.08, 2.5 - (p2 - 0.5) * 6.7)
 				f2.rotation.y = 0.0
 			FigureGait.sample_clip(f2.animation, "walk", p2 * 4.2 / .7)
-	elif not at_gate:
-		var lift := phase(t, 12.0, 13.18)
-		var desk := _dis_desk.position
-		_look(desk + Vector3(0.03, 1.01 + lift * 0.41, 0.20 + lift * 0.18), desk + Vector3(0, 0.90, -0.02))
 	else:
+		_cue("bell","event.bigBell",.60)
 		var v := (t - 12.0) / 6.0
 		var g := _dis_gate
 		for i in _walkers.size():
@@ -1097,93 +1134,45 @@ func _setup_live_portal(world: Node3D) -> void:
 	_root.add_child(_device)
 	_root.set_meta("ring_y", _device.ring_y)
 	_device.self_tick = false                  # the cut drives it by progress
+	if world is CampusWorld and is_instance_valid(world._portal_dev) and world._portal_dev.visible:
+		_portal_borrowed = world._portal_dev
 	if world.has_method("hide_portal"):
 		world.call("hide_portal")                # the lab's own rig steps aside for the cut
 
 
 func _setup_portal() -> void:
-	var g := Node3D.new()
-	_root.add_child(g)
-	_st.append(g)
-	_box(g, 30, 0.05, 30, Color("#2b2f31"), 0, 0, 0)
-	_box(g, 30, 4, 0.2, Color("#3a4244"), 0, 2, -8)
-	_box(g, 1.1, 0.05, 0.5, Color("#7d858d"), 0, 0.96, 0)           # the base on the bench top (0.935 m)
-	_box(g, 1.6, 0.935, 0.7, Color("#4a4f52"), 0, 0.4675, 0)         # the bench
-	var ring_y := 0.935 + 0.62 + 0.05
-	var steel := StandardMaterial3D.new()
-	steel.albedo_color = Color("#7d858d")
-	steel.emission_enabled = true
-	steel.emission = Color("#1a1d21")
-	var ring := MeshInstance3D.new()
-	var tm := TorusMesh.new()
-	tm.inner_radius = 0.585
-	tm.outer_radius = 0.655
-	ring.mesh = tm
-	ring.rotation.x = PI / 2.0
-	ring.position = Vector3(0, ring_y, 0)
-	RenderMaterials.set_override(ring, steel)
-	g.add_child(ring)
-	for i in 3:
-		var r := MeshInstance3D.new()
-		var rm := TorusMesh.new()
-		rm.inner_radius = 0.50 + 0.03 * float(i)
-		rm.outer_radius = 0.515 + 0.03 * float(i)
-		r.mesh = rm
-		r.rotation = Vector3(PI / 2.0, 0.0, 0.0)
-		r.position = Vector3(0, ring_y, 0.002 * float(i))
-		var m := StandardMaterial3D.new()
-		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		m.albedo_color = Color("#70d0ff")
-		RenderMaterials.set_override(r, m)
-		r.visible = false
-		g.add_child(r)
-		_rails.append(r)
-	_door = MeshInstance3D.new()
-	var dm := CylinderMesh.new()
-	dm.top_radius = 0.52
-	dm.bottom_radius = 0.52
-	dm.height = 0.01
-	_door.mesh = dm
-	_door.rotation.x = PI / 2.0
-	_door.position = Vector3(0, ring_y, 0)
-	var dmat := StandardMaterial3D.new()
-	dmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	dmat.albedo_color = Color(0.45, 0.78, 1.0, 0.0)
-	dmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	RenderMaterials.set_override(_door, dmat)
-	g.add_child(_door)
-	_root.set_meta("ring_y", ring_y)
+	var model := CampusData.instantiate_model("lab1")
+	if model != null: _root.add_child(model)
+	_setup_live_portal(_root)
+	_stage_env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	_stage_env.ambient_light_color = Color("#becac8")
+	_stage_env.ambient_light_energy = .75
+	cam.environment = _stage_env
 
 
 func _apply_portal(kk: float) -> void:
-	var st := portal_state(kk)
+	var t := kk*11
+	var progress := .45*smoothstep(0,3,t) if t < 3 else (.45+.17*smoothstep(3,5,t) if t < 8.5 else .62+.38*smoothstep(8.5,11,t))
 	var ring_y := float(_root.get_meta("ring_y"))
-	if _device != null:
-		if kk < 0.45:
-			_device.set_state("charge", kk / 0.45)
-		elif kk < 0.62:
-			_device.set_state("open", 1.0)
-		else:
-			_device.set_state("enter", float(st["enter"]))
-		_device.tick(clampf((kk - _last_kk) * _dur, 0.0, 0.1))
-		_last_kk = kk
-		var live := portal_camera(kk, _device_at, ring_y)
-		_look(live["from"], live["to"])
-		_ui.cut_fade(0.0)
-		_ui.cut_flash((kk - 0.88) / 0.12 * 0.9 if kk > 0.88 else 0.0)
-		return
-	for i in _rails.size():
-		(_rails[i] as MeshInstance3D).visible = float(st["charge"]) > float(i) / 3.0
-	var dmat := _door.material_override as StandardMaterial3D
-	var a := 0.0
-	if bool(st["open"]):
-		a = 0.55 + 0.4 * float(st["enter"])
-	dmat.albedo_color = Color(0.45 + 0.4 * float(st["enter"]), 0.78 + 0.1 * float(st["enter"]), 1.0, a)
-	var cam_path := portal_camera(kk, Vector3.ZERO, ring_y)
-	_look(cam_path["from"], cam_path["to"])
-	var flash := (kk - 0.88) / 0.12 * 0.9 if kk > 0.88 else 0.0
-	_ui.cut_fade(0.0)
-	_ui.cut_flash(flash)
+	_device.set_state("charge" if t < 3 else ("open" if t < 8.5 else "enter"),minf(t/3,1.0) if t<8.5 else smoothstep(8.5,11,t))
+	_device.tick(clampf((kk-_last_kk)*11,0,.1))
+	_last_kk = kk
+	var path := portal_camera(progress,_device_at,ring_y)
+	var eye: Vector3 = path["from"]
+	var target: Vector3 = path["to"]
+	var turn := smoothstep(5,5.9,t)*(1-smoothstep(7.8,8.52,t))
+	if turn > 0 and not is_instance_valid(_portal_figures):
+		_portal_figures = Node3D.new()
+		_root.add_child(_portal_figures)
+		for i in 9:
+			var pupil := _other(_portal_figures,"sit",_device_at+Vector3(-4.6+i%3*.95,0,3.4+floori(i/3.)*.84),PI/2,i)
+			pupil.face.rotation.x = -.28
+	var yaw := PI*.83*turn
+	var look := (target-eye).rotated(Vector3.UP,yaw)
+	_look(eye,eye+look)
+	_ui.cut_fade(0)
+	_ui.cut_flash(.76*smoothstep(9.65,11,t))
+	if t > 9.8: _cue("call","dread.call",.25)
 
 
 # ---- 《网安仙人》 ----
@@ -1401,6 +1390,7 @@ func _cy_light(t: float, s: int) -> void:
 		hemi = 0.16 - 0.08 * dim
 	elif s == 1:
 		var lamp := 1.0 if t >= cy_flicker_end() else (0.95 if cy_flicker_on(t) else 0.22)
+		if _reduced and t < cy_flicker_end(): lamp = .70+.18*cos((t-CY_B0)*TAU*3/(cy_flicker_end()-CY_B0))
 		amb = 0.17 * lamp
 		hemi = 0.12 * lamp
 		fog = Color(0.045, 0.05, 0.05)
@@ -1430,7 +1420,8 @@ func _apply_cyber(kk: float) -> void:
 	if s == 0:
 		for r: Dictionary in _leds:
 			var off := float(r["off"])
-			var blink := t > off - 0.09 and t < off - 0.05
+			if t >= off: _cue("rack%d"%int(r.rack),"scene.fanStop",.26)
+			var blink := not _reduced and t > off - 0.09 and t < off - 0.05
 			var on := t < off and not blink
 			for led: MeshInstance3D in r["leds"]:
 				(led.material_override as StandardMaterial3D).albedo_color = Color("#6ff09a") if on else Color("#0e1712")
@@ -1439,7 +1430,7 @@ func _apply_cyber(kk: float) -> void:
 		_look(Vector3(ox + 0.18, 1.5, 1.6 - 1.7 * dolly), Vector3(ox, 1.3, -4.75))
 		_sky_mat.albedo_color = Color(0.02, 0.026, 0.03)
 	elif s == 1:
-		var on2 := cy_flicker_on(t)
+		var on2 := _reduced or cy_flicker_on(t)
 		var settled := t >= cy_flicker_end()
 		_lamps.visible = on2
 		var slump := phase(t, cy_flicker_end() + 0.1, cy_flicker_end() + 1.3)
@@ -1493,7 +1484,7 @@ static func car_lights(kk: float) -> float:
 
 
 static func car_thing_visible(kk: float) -> bool:
-	return kk > 0.08 and kk < 0.16 and car_lights(kk) < 1.0
+	return kk >= .110 and kk < .135
 
 
 static func car_fade(kk: float) -> float:
@@ -1564,7 +1555,7 @@ func _car_go_outside() -> void:
 func _apply_live_car(kk: float) -> void:
 	_ui.cut_fade(clampf(car_fade(kk), 0.0, 1.0))
 	if kk < 0.36:
-		((_beam.material_override) as StandardMaterial3D).albedo_color = Color(1.0, 0.9, 0.69, 0.2 * car_lights(kk))
+		((_beam.material_override) as StandardMaterial3D).albedo_color = Color(1.0, 0.9, 0.69, 0.2 * (smoothstep(.045,.18,kk) if _reduced else car_lights(kk)))
 		_thing.visible = car_thing_visible(kk)
 		var sh := sin(kk * 70.0) * 0.012 if kk > 0.16 else 0.0
 		_look(_car_p + Vector3(0, 1.15 + sh, 0), _car_p + _car_f * 6.0 + Vector3(0, 1.0, 0))
@@ -1644,6 +1635,7 @@ func _setup_car() -> void:
 
 
 func _apply_car(kk: float) -> void:
+	if kk > .43: _cue("pursuit","dread.run",.72)
 	if _car_live:
 		_apply_live_car(kk)
 		return
@@ -1652,7 +1644,7 @@ func _apply_car(kk: float) -> void:
 	(_st[1] as Node3D).visible = out
 	_ui.cut_fade(clampf(car_fade(kk), 0.0, 1.0))
 	if not out:
-		var on := car_lights(kk)
+		var on := smoothstep(.045,.18,kk) if _reduced else car_lights(kk)
 		((_beam.material_override) as StandardMaterial3D).albedo_color = Color(1.0, 0.9, 0.69, 0.2 * on)
 		_thing.visible = car_thing_visible(kk)
 		var sh := sin(kk * 70.0) * 0.012 if kk > 0.16 else 0.0

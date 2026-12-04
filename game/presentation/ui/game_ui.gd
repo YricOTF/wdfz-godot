@@ -23,6 +23,7 @@ signal item_hot_requested(index: int, id: String)
 signal item_drop_requested(id: String)
 signal achievements_requested
 signal archive_requested
+signal death_restart_requested
 signal speedrun_requested
 signal terminal_command(line: String)
 signal opening_finished(skipped: bool)
@@ -250,6 +251,7 @@ var _last_input_ms := 0
 func _input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and _mode=="play": glass.camera_motion(event.relative)
 	if event is InputEventScreenDrag and _mode=="play": glass.camera_motion(event.relative)
+	_handle_ending_input(event)
 	if not event is InputEventJoypadMotion:
 		_last_input_ms = Time.get_ticks_msec()
 	if event is InputEventScreenTouch and event.pressed and not _touch_enabled:
@@ -262,6 +264,7 @@ func _process(delta: float) -> void:
 		if _sound_seconds <= 0.0 or _mode != "play" or opening_on():
 			_sound_caption.hide()
 			_sound_seconds = 0.0
+	if is_instance_valid(ending_panel) and ending_panel.visible: _type_ending(delta)
 	tick_opening(delta)
 	if _mode=="menu" and is_instance_valid(menu_preview) and menu_preview.orbit and menu_preview.texture!=null:
 		var preview:=menu_preview
@@ -1389,6 +1392,17 @@ var _death_mask_style := 0
 var death_panel: PanelContainer
 var _death_text: Label
 var _death_art: TextureRect
+var _death_layout: BoxContainer
+var _death_words: VBoxContainer
+var _death_actions: HFlowContainer
+var _death_badge: Label
+var _death_title: Label
+var _death_epitaph: Label
+var _death_review: Label
+var _death_score: Label
+var _death_restart: Button
+var _death_reveal: Tween
+var _death_slide: Tween
 
 
 func _build_death() -> void:
@@ -1411,25 +1425,54 @@ func _build_death() -> void:
 	_death_scroll = TouchScroll.new()
 	_death_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_death_scroll.follow_focus = true
-	_death_text = Label.new()
-	_death_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_death_text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var death_content := VBoxContainer.new()
-	death_content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_death_art = UIArt.view(null, Vector2(0, 148))
+	_death_layout = BoxContainer.new()
+	_death_layout.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_death_layout.add_theme_constant_override("separation",20)
+	_death_art = UIArt.view(null,Vector2(210,155))
 	_death_art.name = "DeathIllustration"
-	death_content.add_child(_death_art)
-	death_content.add_child(_death_text)
-	_death_scroll.add_child(death_content)
+	_death_art.material = _memory_surface(0,.06,false)
+	_death_art.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_death_layout.add_child(_death_art)
+	_death_words = VBoxContainer.new()
+	_death_words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_death_words.size_flags_stretch_ratio = 1.55
+	_death_words.add_theme_constant_override("separation",11)
+	_death_layout.add_child(_death_words)
+	var heading := HBoxContainer.new()
+	_death_words.add_child(heading)
+	_death_title = _card_label(heading)
+	_death_title.add_theme_font_size_override("font_size",28)
+	_death_badge = _card_label(heading)
+	_death_badge.text = "新档案"
+	_death_badge.add_theme_color_override("font_color",PaperSurface.RED)
+	_death_epitaph = _card_label(_death_words)
+	_death_text = _card_label(_death_words)
+	_death_review = _card_label(_death_words)
+	_death_score = _card_label(_death_words)
+	_death_scroll.add_child(_death_layout)
 	box.add_child(_death_scroll)
+	_death_actions = HFlowContainer.new()
+	_death_actions.add_theme_constant_override("h_separation",10)
+	box.add_child(_death_actions)
+	_death_restart = Button.new()
+	_death_restart.name = "DeathRestart"
+	_death_restart.text = "再睁开眼"
+	_death_restart.custom_minimum_size = Vector2(128,48)
+	_death_restart.pressed.connect(func() -> void: death_restart_requested.emit())
+	_death_actions.add_child(_death_restart)
 	var back := Button.new()
 	back.name = "DeathMenu"
-	back.text = "回到主菜单"
-	back.custom_minimum_size.y = 44
+	back.text = "回到菜单"
+	back.custom_minimum_size = Vector2(128,48)
 	back.pressed.connect(func() -> void: death_menu_requested.emit())
-	box.add_child(back)
+	_death_actions.add_child(back)
 	death_panel.add_child(box)
-	UIArt.decorate(death_panel)
+	GlassSurface.strip_style(death_panel)
+	GlassSurface.attach(_death_actions,GlassSurface.THIN,12)
+	_death_restart.theme_type_variation = &"PrimaryButton"
+	PaperSurface.attach(_death_words,PaperSurface.ARCHIVE)
+	PaperSurface.ink_text(_death_words)
+	_death_badge.add_theme_color_override("font_color",PaperSurface.RED)
 	$Root.add_child(death_panel)
 
 
@@ -1521,24 +1564,67 @@ func death_scene_style() -> int:
 	return _death_mask_style
 
 
+func _memory_surface(darkening: float, grain: float, cold: bool) -> ShaderMaterial:
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://game/presentation/ui/memory_print.gdshader")
+	mat.set_shader_parameter("darkening",darkening)
+	mat.set_shader_parameter("grain",grain)
+	mat.set_shader_parameter("ink",Color("#081820") if cold else Color("#211910"))
+	return mat
+
+
+func _slide_death_sheet() -> void:
+	if not death_panel.visible: return
+	var end := _death_words.position
+	_death_words.position.y += 24
+	if is_instance_valid(_death_slide): _death_slide.kill()
+	_death_slide = create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	_death_slide.tween_property(_death_words,"position",end,.4).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+
+
+func _card_label(parent: Control) -> Label:
+	var line := Label.new()
+	line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	parent.add_child(line)
+	return line
+
+
 func show_death_card(message: String, epitaph: String, cause: String, hints: PackedStringArray, achieved: PackedStringArray = PackedStringArray(), score_line: String = "", source: String = "", first := false, coop := false) -> void:
+	var entry := {}
+	for row: Dictionary in CampusData.archive().deaths:
+		if row.id == source:
+			entry = row
+			break
 	_death_art.texture = UIArt.memory(source)
 	_death_art.visible = _death_art.texture != null
-	var lines := [message]
-	if not epitaph.is_empty():
-		lines.append("「%s」" % epitaph)
-	if not cause.is_empty():
-		lines.append(cause)
-	for h: String in hints:
-		lines.append("· " + h)
-	if not achieved.is_empty():
-		lines.append("本局新达成\n" + "\n".join(achieved))
-	if not score_line.is_empty():
-		lines.append(score_line)
-	_death_text.text = "\n\n".join(lines)
-	death_panel.visible = true
+	_death_title.text = entry.get("n","最后的记忆")
+	_death_badge.visible = first
+	_death_epitaph.text = "「%s」"%epitaph if epitaph != "" else ""
+	_death_epitaph.visible = not epitaph.is_empty()
+	var experience := PackedStringArray(["我的经历"])
+	if not String(entry.get("d","")).is_empty(): experience.append(entry.d)
+	if message != "" and message != entry.get("d",""): experience.append(message)
+	_death_text.text = "\n".join(experience)
+	var review := PackedStringArray(["复盘"])
+	if cause != "": review.append("原因　"+cause)
+	var omen: String = DeathSceneCatalog.PRECUE.get(source,"")
+	if omen != "": review.append("你可能错过的信号　"+omen)
+	for hint: String in hints: review.append("提示　"+hint)
+	_death_review.text = "\n".join(review)
+	_death_score.text = ("本局新达成\n"+"\n".join(achieved)+"\n" if not achieved.is_empty() else "")+score_line
+	_death_score.visible = _death_score.text != ""
+	_death_restart.visible = not coop
+	death_panel.show()
 	_death_scroll.scroll_vertical = 0
 	_fit_documents.call_deferred()
+	if is_instance_valid(_death_reveal): _death_reveal.kill()
+	_death_reveal = create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS).set_parallel()
+	_slide_death_sheet.call_deferred()
+	var sections: Array[Control] = [_death_art,_death_title.get_parent(),_death_epitaph,_death_text,_death_review,_death_score]
+	for i in sections.size():
+		sections[i].modulate.a = 0
+		_death_reveal.tween_property(sections[i],"modulate:a",1.0,.4 if i == 0 else .22).set_delay(0 if i == 0 else .34+.12*i)
 
 
 ## The locker slits (old #hideslits): a dark screen with thin lit lines.
@@ -2508,7 +2594,10 @@ func _fit_documents() -> void:
 	PanelLayout.fit(_import_panel,_import_scroll,620,380)
 	PanelLayout.fit(terminal_panel,_term_out,720,320)
 	if is_instance_valid(_death_text):
-		PanelLayout.fit(death_panel,_death_scroll,520,minf(440,_death_scroll.get_child(0).get_combined_minimum_size().y))
+		var narrow := mini(get_window().size.x,roundi(get_viewport().get_visible_rect().size.x)) < 960
+		_death_layout.vertical = narrow
+		_death_art.custom_minimum_size = Vector2(0,138) if narrow else Vector2(214,196)
+		PanelLayout.fit(death_panel,_death_scroll,580 if narrow else 900,minf(435,_death_layout.get_combined_minimum_size().y))
 
 
 func terminal_open() -> bool:
@@ -2521,6 +2610,15 @@ var _ending_text: Label
 var _ending_papers: EndingPapers
 var _ending_scroll: TouchScroll
 var _ending_art: TextureRect
+var _ending_evidence: Label
+var _ending_title: Label
+var _ending_tag: Label
+var _ending_meta: Label
+var _ending_backdrop: TextureRect
+var _card_texture: Texture2D
+var _card_memory := ""
+var _ending_elapsed := 0.0
+var _ending_tag_text := ""
 
 
 func set_wuda_armed(armed: bool, tell: bool = false) -> void:
@@ -2557,11 +2655,24 @@ func show_ending(title: String, tag: String, lines: Array, meta: String, achieve
 		_ending_art = UIArt.view(null, Vector2(0, 172))
 		_ending_art.name = "EndingIllustration"
 		box.add_child(_ending_art)
+		_ending_tag = _card_label(box)
+		_ending_tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_ending_title = _card_label(box)
+		_ending_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_ending_title.add_theme_font_size_override("font_size",28)
 		_ending_text = Label.new()
 		_ending_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		_ending_text.custom_minimum_size = Vector2.ZERO
 		_ending_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		box.add_child(_ending_text)
+		_ending_evidence = _card_label(box)
+		var pen := SystemFont.new()
+		pen.font_names = PackedStringArray(["KaiTi","STKaiti","Noto Serif CJK SC","serif"])
+		var base := preload("res://content/ui/theme.tres").default_font
+		pen.fallbacks = [base]
+		_ending_evidence.add_theme_font_override("font",pen)
+		_ending_meta = _card_label(box)
+		_ending_meta.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		_ending_papers = EndingPapers.new()
 		_ending_papers.name = "PhysicalPapers"
 		box.add_child(_ending_papers)
@@ -2594,15 +2705,42 @@ func show_ending(title: String, tag: String, lines: Array, meta: String, achieve
 		back.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		back.pressed.connect(func() -> void: death_menu_requested.emit())
 		actions.add_child(back)
+		_ending_backdrop = TextureRect.new()
+		_ending_backdrop.name = "EndingBackdrop"
+		_ending_backdrop.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		_ending_backdrop.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		_ending_backdrop.material = _memory_surface(.45,.024,false)
+		_ending_backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		$Root.add_child(_ending_backdrop)
+		_ending_backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		$Root.add_child(ending_panel)
+		GlassSurface.strip_style(ending_panel)
+		PaperSurface.attach(_ending_evidence,PaperSurface.ARCHIVE)
+		_ending_evidence.add_theme_color_override("font_color",PaperSurface.INK)
+
 		ending_panel.visibility_changed.connect(_refresh_play_controls)
 	_ending_art.texture = UIArt.memory("end:" + ending_id)
 	_ending_art.visible = _ending_art.texture != null
 	_ending_papers.set_evidence(evidence)
-	var head := "%s\n%s" % [tag, title] if not tag.is_empty() else title
-	_ending_text.text = "%s\n\n%s\n\n%s" % [head, "\n".join(PackedStringArray(lines)), meta]
-	if not achieved.is_empty():
-		_ending_text.text += "\n\n本局新达成\n" + "\n".join(achieved)
+	_ending_title.text = title
+	_ending_tag_text = tag
+	_ending_tag.text = tag.trim_prefix("假") if tag.begins_with("假") else tag
+	var count := int(evidence.has("ticket"))+int(evidence.has("sample"))
+	var body_count := maxi(0,lines.size()-count)
+	_ending_text.text = "\n".join(PackedStringArray(lines.slice(0,body_count)))
+	_ending_evidence.text = "\n\n".join(PackedStringArray(lines.slice(body_count)))
+	_ending_evidence.visible = not _ending_evidence.text.is_empty()
+	_ending_meta.text = meta+("\n\n本局新达成\n"+"\n".join(achieved) if not achieved.is_empty() else "")
+	_ending_elapsed = 0
+	_ending_text.visible_characters = 0
+	_ending_evidence.visible_characters = 0
+	_ending_backdrop.texture = _card_texture if _card_memory == ending_id and _card_texture != null else _ending_art.texture
+	_ending_backdrop.show()
+	var matte := _ending_backdrop.material as ShaderMaterial
+	var cold := tag.begins_with("假")
+	matte.set_shader_parameter("grain",.06 if cold else .024)
+	matte.set_shader_parameter("ink",Color("#081820") if cold else Color("#211910"))
+	_ending_art.hide()
 	_ending_results.visible = result_note == "rated"
 	_ending_note.text = "调试局 · 不评级，不进通关记录" if result_note == "debug" else ""
 	_ending_note.visible = result_note == "debug"
@@ -2614,7 +2752,9 @@ func show_ending(title: String, tag: String, lines: Array, meta: String, achieve
 
 
 func _fit_ending() -> void:
-	PanelLayout.fit(ending_panel,_ending_scroll,620,440)
+	if is_instance_valid(ending_panel):
+		var body := _ending_scroll.get_child(0) as Control
+		PanelLayout.fit(ending_panel,_ending_scroll,640,clampf(body.get_combined_minimum_size().y,110,446))
 
 
 var _ending_results: Button
@@ -2650,7 +2790,36 @@ func hide_results() -> void:
 		results_panel.visible = false
 
 
+func set_card_frame(id: String, texture: Texture2D) -> void:
+	_card_memory = id
+	_card_texture = texture
+
+
+func _type_ending(delta: float) -> void:
+	_ending_elapsed += delta
+	var typed := floori(_ending_elapsed/.035)
+	var n := _ending_text.text.length()
+	var extra := _ending_evidence.text.length()
+	_ending_text.visible_characters = mini(typed,n)
+	_ending_evidence.visible_characters = clampi(typed-n,0,extra)
+	if _ending_elapsed >= (n+extra)*.035+.5: _ending_tag.text = _ending_tag_text
+
+
+func _handle_ending_input(event: InputEvent) -> void:
+	if not is_instance_valid(ending_panel) or not ending_panel.visible: return
+	if (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT) or (event is InputEventScreenTouch and event.pressed) or event.is_action_pressed("ui_accept"):
+		var done := (_ending_text.text.length()+_ending_evidence.text.length())*.035
+		if _ending_elapsed < done:
+			_ending_elapsed = done
+			_type_ending(0)
+
+
 func hide_ending() -> void:
+	if is_instance_valid(_ending_backdrop):
+		_ending_backdrop.hide()
+		_ending_backdrop.texture = null
+	_card_memory = ""
+	_card_texture = null
 	if ending_panel != null:
 		ending_panel.visible = false
 

@@ -682,7 +682,8 @@ func _snapshot(data: Dictionary) -> void:
 			_watch.visible = not network.room.alive_ids().is_empty()
 			if _watch.visible: _watch.move_to_front()
 		var evidence: Dictionary = card.get("evidence", {})
-		var cut := ending_id if absorbed else (EndingCut.PAPER_REVIEW if evidence.has("sample") else "")
+		var cut := "car_tail" if ending_id == "car" else ending_id
+		if EndingCut.needs_outdoor(ending_id) and app.session.world_id != "out" and evidence.has("sample"): cut = EndingCut.PAPER_REVIEW
 		if cut.is_empty() or not app._play_ending_cut(cut, evidence, show_card):
 			if absorbed: app._show_false_normal()
 			show_card.call()

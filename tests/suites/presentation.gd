@@ -62,7 +62,7 @@ func _test_fake_people() -> void:
 
 func _test_call_budget() -> void:
 	var rooms := CampusData.rooms()
-	var radio := BroadcastModule.new(rooms, CampusData.patrol_nav())
+	var radio := BroadcastModule.new(rooms, CampusData.patrol_nav(), CampusData.campus())
 	radio.reset()
 	radio.set_seed(42)
 	var spot := _spot("teach1", [12, 18])
@@ -453,12 +453,12 @@ func _test_portal_device() -> void:
 
 func _test_ending_cut() -> void:
 	check(EndingCut.has("face") and EndingCut.has("international") and EndingCut.has("dismissal") and EndingCut.has("portal") and EndingCut.has("cyber") and EndingCut.has("car"), "only the ported endings have a live scene")
-	check(EndingCut.needs_outdoor("face") and not EndingCut.needs_outdoor("international"), "the gate scene needs the outdoors, the stage scene does not")
-	check(EndingCut.intl_stage(3.9) == 0 and EndingCut.intl_stage(4.0) == 1 and EndingCut.intl_stage(9.0) == 2 and EndingCut.intl_stage(15.0) == 3 and EndingCut.intl_edge(4.0) == 1.0 and EndingCut.intl_edge(6.0) == 0.0 and is_equal_approx(EndingCut.intl_edge(19.6), 0.5), "the four stages and the fades between them")
+	check(EndingCut.needs_outdoor("face") and EndingCut.needs_outdoor("international"), "both gate endings use the real outdoor campus")
+	check(EndingCut.intl_stage(4.9) == 0 and EndingCut.intl_stage(5.0) == 1 and EndingCut.intl_stage(10.0) == 2 and EndingCut.intl_stage(15.0) == 3 and EndingCut.intl_edge(5.0) == 1.0 and EndingCut.intl_edge(6.0) == 0.0 and is_equal_approx(EndingCut.intl_edge(19.6), 0.5), "the four stages and the fades between them")
 	check(EndingCut.intl_caption(0, "multilingual").begins_with("「Alle da?」") and EndingCut.intl_caption(0, "exam").begins_with("队尾的人回头") and EndingCut.intl_caption(3, "exam").contains("武汉大学附属中学"), "the qualification branches lead to the same reception pass")
-	check(EndingCut.face_lamp(0.1) == Color("#d23a2e") and EndingCut.face_lamp(0.2) == Color("#e8e4d2"), "the gate's lamp is red, then white")
+	check(EndingCut.face_lamp(0.1) == Color("#d23a2e") and EndingCut.face_lamp(0.2) == Color("#61d693"), "the gate's lamp is red, then green")
 	check(EndingCut.face_fade(0.1) == 0.0 and EndingCut.face_fade(0.3) == 1.0 and is_equal_approx(EndingCut.face_fade(0.33), 0.5) and EndingCut.face_fade(0.6) == 0.0 and is_equal_approx(EndingCut.face_fade(0.95), 0.5), "black after the beep, clear outside, black at the end")
-	check(EndingCut.dis_stage(3.1) == 0 and EndingCut.dis_stage(7.8) == 2 and EndingCut.dis_stage(12.0) == 3 and EndingCut.dis_edge(3.2) == 1.0 and EndingCut.dis_edge(10.0) == 0.0 and EndingCut.dis_caption(12.5).contains("全体离校"), "the four stages of the dismissal, fades and captions")
+	check(EndingCut.dis_stage(3.1) == 0 and EndingCut.dis_stage(8.0) == 2 and EndingCut.dis_stage(12.0) == 3 and EndingCut.dis_edge(4.0) == 1.0 and EndingCut.dis_edge(10.0) == 0.0 and EndingCut.dis_caption(12.5).contains("北门外"), "the four stages of the dismissal, fades and captions")
 	check(EndingCut.dis_caption(14.0).contains("北门外") and EndingCut.dis_caption(17.0).contains("现实中的教学楼"), "dismissal watches the crowd from the real gate before looking up at the school")
 	check(EndingCut.portal_state(0.2)["charge"] < 1.0 and not EndingCut.portal_state(0.2)["open"] and EndingCut.portal_state(0.5)["open"] and EndingCut.portal_state(0.5)["enter"] == 0.0 and EndingCut.portal_state(1.0)["enter"] == 1.0, "the device charges, opens, then is entered")
 	var pc := EndingCut.portal_camera(0.55, Vector3.ZERO, 1.6)
@@ -469,7 +469,7 @@ func _test_ending_cut() -> void:
 	check(EndingCut.cy_archive_steps(7.0) == 0 and EndingCut.cy_archive_steps(7.4) == 1 and EndingCut.cy_archive_steps(10.3) == 9 and EndingCut.cy_fade(3.2) == 1.0 and EndingCut.cy_fade(5.0) == 0.0 and EndingCut.cy_fade(16.0) == 1.0, "the archive fills line by line, fades between stages")
 	check(EndingCut.car_lights(0.03) == 0.0 and EndingCut.car_lights(0.5) == 1.0 and not EndingCut.car_thing_visible(0.03) and not EndingCut.car_thing_visible(0.3) and EndingCut.car_fade(0.1) == 0.0 and EndingCut.car_fade(0.33) > 0.4 and EndingCut.car_fade(0.5) == 0.0 and is_equal_approx(EndingCut.car_fade(0.95), 0.5), "the garage lights flicker, something shows in the flicker only, black between garage and gate")
 	var g := EndingCut.gate_scene(CampusData.campus(), "w")
-	check(is_equal_approx(g.x, 200.0 * 2.0 / 9.0) and is_equal_approx(g.z, 624.0 * 2.0 / 9.0), "the gate is placed from the campus plan")
+	check(Vector2(g.x,g.z).is_equal_approx(CampusGeometry.to_scene(null,CampusGeometry.gate_center(CampusData.campus(),"w"))), "the gate is placed from the campus plan")
 
 
 func test_cinematic_cast() -> void:
@@ -500,7 +500,7 @@ func test_cinematic_cast() -> void:
 				cut.tick(5.0)
 				check(cut._walkers[0] is StudentAvatar and cut._walkers[0].animation.current_animation == "walk", "the ordinary pupils outside the gate use the animated student rig")
 			"false_normal":
-				check(cut._replacement.character == "xu" and cut._replacement.skeleton != null and not ClassmatesView._uniforms.is_empty(), "the assimilation classroom uses the selected player model and current ordinary classmates")
+				check(cut._replacement.character == "xu" and cut._replacement.skeleton != null and cut._replacement_arm.size() == 2 and cut._false_room.students.size() > 0, "the assimilation classroom uses the selected player model and current ordinary classmates")
 			"face":
 				cut.tick(6.0)
 				check(cut._figs[0] is OtherworldFigure and cut._figs[0].visible, "the whitelist gate reveals the current otherworld figures")
