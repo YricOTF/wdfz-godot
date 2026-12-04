@@ -394,8 +394,8 @@ func _test_chalk_notes() -> void:
 func _test_day_banner() -> void:
 	var facade := DayBanner.facade(CampusData.layout("out"))
 	var at := facade * DayBanner.HANG_POSITION
-	check(at.is_equal_approx(Vector3((397.0 + 283.5 / 2.0) * 2.0 / 9.0, 5.55, 875.5 * 2.0 / 9.0 - 0.82)), "the banner hangs on the second floor above the north plaza")
-	check(facade.basis.z.is_equal_approx(Vector3.FORWARD), "the lettering and the dismissal shot face the green plaza")
+	check(at.is_equal_approx(Vector3(115.5, 5.55, 226.0 - .82)), "the second-floor banner hangs outside the teaching building's north wall")
+	check(facade.basis.z.is_equal_approx(Vector3.FORWARD), "the lettering and the dismissal shot face the northern approach")
 	check(DayBanner.facade({}) == Transform3D.IDENTITY, "no building, no facade")
 
 

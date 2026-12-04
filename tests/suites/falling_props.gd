@@ -122,11 +122,21 @@ func test_world() -> void:
 	world.scene_id="out"
 	root.add_child(world)
 	await _frames()
-	for p: Dictionary in _fixture()["ground"]:
-		var actual:=world.visual_ground.height(p["x"],p["z"])
-		# Captured mesh/ray arithmetic differs by up to 0.2 mm on planar surfaces;
-		# the smallest authored overlay offset is 11 mm.
-		check(absf(actual-p["y"])<.0005,"rendered campus surface at %.3f,%.3f: %.5f matches original %.5f" % [p["x"],p["z"],actual,p["y"]])
+	var legacy_grid: Array = _fixture()["ground"]
+	var revised: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://tests/fixtures/campus-v3-ground.json"))
+	# Same 75 original ray locations. The new heights come from independent triangle
+	# interpolation on the exported GLB, including its per-instance transforms.
+	check(legacy_grid.size() == revised.historic_grid_heights.size(), "every historic ground sample has a revised campus reference")
+	for i in legacy_grid.size():
+		var p: Dictionary = legacy_grid[i]
+		var actual := world.visual_ground.height(p.x, p.z)
+		check(absf(actual - float(revised.historic_grid_heights[i])) < .0005, "rendered surface matches source triangles at %.3f,%.3f" % [p.x, p.z])
+	for p: Array in revised.terrace_and_street:
+		var actual := world.visual_ground.height(p[0], p[1])
+		check(absf(actual - float(p[2])) < .0005, "terrace, stair or ground material supports props at %s" % [p])
+	world.ground_items.sync([{"id": "battery", "x": 49.0, "y": 1.6, "z": 280.0}])
+	var dropped := world.ground_items.get_child(0) as Node3D
+	check(absf(dropped.position.y - 1.607) < .0005, "an item dropped on the raised paving rests on its rendered surface")
 	var point:=Vector3(1200/9.0,0,400/9.0)
 	var an: Dictionary={"id":"cola","active":true,"t":0.0,"data":{"phase":0,"scene":"out"}}
 	var fx:=world.anomaly_fx

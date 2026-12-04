@@ -38,15 +38,22 @@ func test_reference() -> void:
 		points.pop_front()
 		check(same_json(warmed.path(spec["a"],spec["b"]),nav.path(spec["a"],spec["b"])),"consuming a movement route leaves its cached path intact")
 	for spec: Dictionary in fixture["flows"]:
-		var pm:=CampusData.make_patrol()
-		pm.reset()
-		pm.elevator=ElevatorModule.new(CampusData.rooms())
-		pm.elevator.ride={"host":spec["host"],"origin":int(spec["origin"]),"phase":"dream"}
 		var p: Dictionary=spec["player"]
-		pm.set_context(_pctx(p["scene"],Vector2(p["x"],p["y"]),{"fy":p["fy"],"active_seconds":100}))
+		var session := SessionFactory.create()
+		session.start(p["scene"])
+		var pm := session.modules.get_module(&"patrol.world") as PatrolModule
+		pm.elevator = session.modules.get_module(&"campus.elevator") as ElevatorModule
+		pm.elevator.ride = {"host":spec["host"], "origin":int(spec["origin"]), "target":int(spec["origin"]),
+			"phase":"dream", "remaining":0.0, "rare":true, "pending":null}
 		pm.left_scene(spec["host"]+str(int(spec["origin"])),"lift_dream")
 		check(same_json(pm.pat["mazeGateway"],spec["before"]["mazeGateway"]),"scene boundary remembers the original elevator: "+spec["id"])
-		pm.restore({"pat":spec["before"],"hide":pm.hide})
+		var snapshot := session.capture(_pose())
+		snapshot["map_version"] = 1
+		snapshot["modules"]["patrol.world"]["data"]["pat"] = spec["before"].duplicate(true)
+		check(session.validate(snapshot, PackedStringArray(CampusData.rooms().keys()+["out"])).is_empty(),
+			"original patrol and elevator are a valid pre-migration snapshot: "+spec["id"])
+		session.restore(CampusMapMigration.single(snapshot))
+		pm.set_context(_pctx(p["scene"],Vector2(p["x"],p["y"]),{"fy":p["fy"],"active_seconds":100}))
 		for step: Dictionary in spec["steps"]:
 			pm.tick(.1)
 			var actual:=pm.pat
@@ -62,12 +69,13 @@ func test_save() -> void:
 		check(result["error"]=="","old maze patrol save converts: %s %s" % [spec["id"],result["error"]])
 		if result["error"]!="": continue
 		check(session.validate(result["snapshot"],PackedStringArray(CampusData.rooms().keys()+["out"])).is_empty(),"imported maze patrol validates before replacing a run")
-		session.restore(result["snapshot"])
+		var migrated := CampusMapMigration.single(result["snapshot"])
+		session.restore(migrated)
 		var pm: PatrolModule=session.modules.get_module(&"patrol.world")
 		var expected: Dictionary=spec["expected"]
 		check(pm.pat["room"]==expected["room"] and absf(pm.pat["x"]-expected["x"])<.001 and absf(pm.pat["y"]-expected["y"])<.001 and absf(pm.pat["fy"]-expected["fy"])<.00001 and same_json(pm.pat["mazeGateway"],expected["mazeGateway"]),"height and origin retained; unsupported placement uses original safe spawn: "+spec["id"])
 		var store:=SaveStore.new(_test_path.get_base_dir()+"/maze-patrol/save.json")
-		check(store.write(session.capture(result["snapshot"]["player"])).is_empty(),"maze patrol persists through the real save boundary")
+		check(store.write(session.capture(migrated["player"])).is_empty(),"maze patrol persists through the real save boundary")
 		var restored:=SessionFactory.create()
 		restored.restore(store.read()["data"])
 		check(same_json(restored.modules.get_module(&"patrol.world").capture(),pm.capture()),"native save retains the same patrol location and gateway")

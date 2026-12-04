@@ -87,6 +87,7 @@ func test_reference() -> void:
 			and same_json(_data(snapshot,"anomaly.world")["an"]["cool"],e["anCool"]),"old clock cooldown conversion matches the Web loader: " + id)
 		var inv := _data(snapshot,"items.bag")
 		check(same_json(inv["bag"],e["bag"]) and same_json(inv["hot"],e["hot"]),"inventory and hot slots match original restore: " + id)
+		snapshot = CampusMapMigration.single(snapshot)
 		session.restore(snapshot)
 		var roundtrip := session.capture(snapshot["player"])
 		var roundtrip_error := session.validate(roundtrip,PackedStringArray(CampusData.rooms().keys()+["out"]))

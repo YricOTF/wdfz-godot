@@ -72,6 +72,7 @@ var _patrol_asset: PackedScene
 func _ready() -> void:
 	set_process(false)
 	layout = CampusData.layout(scene_id)
+	if scene_id == "out": visual_ground.outdoor_layout = layout
 	if archive_view != ArchiveView.NONE:
 		if archive_view == ArchiveView.SITE:
 			prepare_geometry()
