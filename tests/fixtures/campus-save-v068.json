@@ -1,0 +1,657 @@
+{
+	"character": "lin",
+	"clock": {
+		"active_seconds": 0.0,
+		"calendar_seconds": 0.0
+	},
+	"format": "wdfz-godot",
+	"modules": {
+		"anomaly.world": {
+			"data": {
+				"an": {
+					"acc": 0.0,
+					"active": false,
+					"cool": {},
+					"data": {},
+					"id": "",
+					"lastBig": false,
+					"lockWait": false,
+					"locked": false,
+					"next": 60.0,
+					"next0": 0,
+					"pre": "",
+					"preNext": 0.0,
+					"rained": false,
+					"sub": 0,
+					"t": 0.0
+				},
+				"clues": {},
+				"cola_done": 0,
+				"cola_pending": null,
+				"cola_seq": 0,
+				"cola_wait": 0.0,
+				"hist": [],
+				"pre_told": false,
+				"rain_heard": -1,
+				"rng_seed": "-5795950856273046442",
+				"rng_state": "-5228486091232586064",
+				"seen": {},
+				"traces": []
+			},
+			"version": 1
+		},
+		"body.injury": {
+			"data": {
+				"injury": 0.0,
+				"med_day": {},
+				"rest_t": 0.0
+			},
+			"version": 1
+		},
+		"campus.elevator": {
+			"data": {
+				"lifts": {
+					"lab": {
+						"dir": 0,
+						"door": 0.0,
+						"flash": 0.0,
+						"floor": 1,
+						"hold": 0.0,
+						"nudged": false,
+						"phase": "idle",
+						"remaining": 0.0,
+						"target": 1
+					},
+					"teach": {
+						"dir": 0,
+						"door": 0.0,
+						"flash": 0.0,
+						"floor": 1,
+						"hold": 0.0,
+						"nudged": false,
+						"phase": "idle",
+						"remaining": 0.0,
+						"target": 1
+					}
+				},
+				"ride": {},
+				"rng_seed": "7229727466597227818",
+				"rng_state": "-5793722351627218956"
+			},
+			"version": 1
+		},
+		"campus.exploration": {
+			"data": {
+				"seen": {}
+			},
+			"version": 1
+		},
+		"campus.facilities": {
+			"data": {
+				"act_cool": {},
+				"flags": {},
+				"portal": {
+					"blueprints": {},
+					"diary": false,
+					"open": false,
+					"ret": null,
+					"sketch": false,
+					"work": {}
+				},
+				"random": {
+					"seed": "-3225157964479549054",
+					"state": "6521365994208693100"
+				},
+				"spots": {}
+			},
+			"version": 1
+		},
+		"campus.lift_crowd": {
+			"data": {
+				"run": 0.0,
+				"state": {}
+			},
+			"version": 1
+		},
+		"campus.marks": {
+			"data": {
+				"last_life": null,
+				"marks": [],
+				"serial": 0
+			},
+			"version": 1
+		},
+		"campus.maze": {
+			"data": {
+				"active": false,
+				"elapsed": 0.0,
+				"falls": 0,
+				"rng_seed": "-3954921122206955935",
+				"rng_state": "-7018558605752805473",
+				"sound_left": 20.0,
+				"told_long": false
+			},
+			"version": 1
+		},
+		"campus.tales": {
+			"data": {
+				"checkup": {
+					"done": {},
+					"missed": {},
+					"warned": {}
+				},
+				"meal": {},
+				"notes": {},
+				"raise": 0.0,
+				"stare": 0.0
+			},
+			"version": 1
+		},
+		"campus.world": {
+			"data": {
+				"open_doors": []
+			},
+			"version": 1
+		},
+		"demo.notice_board": {
+			"data": {
+				"read_count": 0
+			},
+			"version": 1
+		},
+		"dlc.campus_rules": {
+			"data": {
+				"bundle": "A",
+				"knock": {},
+				"knockT": 0.0,
+				"marks": {},
+				"name": {},
+				"nameAt": null,
+				"nameT": 0.0,
+				"on": 0,
+				"read": {},
+				"run": {},
+				"tainted": 0,
+				"ticket": {},
+				"v": 2
+			},
+			"version": 1
+		},
+		"garage.world": {
+			"data": {
+				"car_right": "",
+				"car_tried": {},
+				"car_used": false,
+				"chase": null,
+				"lure": null,
+				"random": {
+					"seed": "-1570729272353393431",
+					"state": "8521459603068190087"
+				},
+				"roam": {
+					"cd": 0.0,
+					"goneTold": false,
+					"litAcc": 0.0,
+					"lureTold": false,
+					"on": false,
+					"seen": false,
+					"stage": "approach",
+					"toldSpot": false,
+					"waitT": 0.0,
+					"x": 0.0,
+					"y": 0.0
+				}
+			},
+			"version": 1
+		},
+		"items.bag": {
+			"data": {
+				"bag": [
+					"battery"
+				],
+				"brolly": false,
+				"counts": {
+					"battery": 2
+				},
+				"desk_used": {},
+				"ground": [],
+				"hot": [
+					null,
+					null
+				],
+				"hw_taken": false,
+				"key_miss": 0,
+				"pending_loot": {},
+				"pill_t": 0.0,
+				"rng_seed": "-5635777704006138635",
+				"rng_state": "-4227332844747455581",
+				"snack_t": 0.0,
+				"torch": false
+			},
+			"version": 1
+		},
+		"patrol.world": {
+			"data": {
+				"hide": {
+					"c": 0,
+					"near": false,
+					"on": false,
+					"r": 0,
+					"seen": false,
+					"t": 0.0
+				},
+				"pat": {
+					"absence": "",
+					"afterBlink": 0.22,
+					"behavior": "patrol",
+					"blinkCD": 8.0,
+					"cited": false,
+					"cycle": 0,
+					"diagnostic": null,
+					"doorRush": null,
+					"fy": 0.0,
+					"heading": [
+						0.0,
+						0.0
+					],
+					"investigation": null,
+					"lastRegion": null,
+					"lastSeen": null,
+					"lock": 0.0,
+					"locked": false,
+					"lockerMemory": {},
+					"lost": 0.0,
+					"mazeGateway": null,
+					"memoryVisit": null,
+					"near": false,
+					"permanent": false,
+					"queue": [],
+					"regionSeq": 0,
+					"rejoin": false,
+					"respawn": 0.0,
+					"room": "admin1",
+					"routeIndex": 1,
+					"routeVersion": 3,
+					"safety": 3.6,
+					"search": 0.0,
+					"searchPlan": {},
+					"sense": null,
+					"state": "walk",
+					"step": 0.0,
+					"stuck": 0,
+					"transition": null,
+					"version": 1,
+					"warning": 0.0,
+					"wirelessSignal": null,
+					"x": 867.5,
+					"y": 1214.5
+				}
+			},
+			"version": 1
+		},
+		"phone.camera": {
+			"data": {
+				"flash": true,
+				"photos": []
+			},
+			"version": 1
+		},
+		"phone.network": {
+			"data": {
+				"attempt_id": 1,
+				"device": {
+					"battery": 100.0,
+					"download": {
+						"elapsed": 0.0,
+						"status": "idle",
+						"target": 60.0
+					},
+					"initialized": false,
+					"network": false,
+					"powered": true,
+					"warn20": false,
+					"warn5": false,
+					"wireless": {
+						"elapsed": 0.0,
+						"status": "idle",
+						"target": 0.0
+					}
+				},
+				"puzzle": {
+					"acceptedRequestId": null,
+					"attemptId": 1,
+					"buffer": "",
+					"chainId": null,
+					"controllerId": null,
+					"cwd": "/school",
+					"dirs": [
+						"/work"
+					],
+					"evidence": [],
+					"helpRead": false,
+					"hint": 0,
+					"history": [],
+					"runSeed": "1w37or5",
+					"validated": null,
+					"version": 1,
+					"work": {}
+				},
+				"random": {
+					"seed": "3925559931378778974",
+					"state": "4901664661311227351"
+				},
+				"run_seed": "1w37or5",
+				"termination": {
+					"remaining": 0.0,
+					"requestId": null,
+					"status": "idle"
+				}
+			},
+			"version": 1
+		},
+		"profile.achievements": {
+			"data": {
+				"exams": {},
+				"face_wrong": 0,
+				"insp": {},
+				"rooms": [],
+				"run_new": [],
+				"saved": false
+			},
+			"version": 1
+		},
+		"progress.score": {
+			"data": {
+				"clues": {},
+				"ledger": [],
+				"legacy": 0,
+				"locked": 0,
+				"min_san": 100.0,
+				"rooms": {},
+				"run": "",
+				"saved": 0,
+				"trusted": true,
+				"wakes": 0,
+				"zones": {}
+			},
+			"version": 1
+		},
+		"school.classmates": {
+			"data": {
+				"seed": ""
+			},
+			"version": 1
+		},
+		"school.day": {
+			"data": {
+				"active_seconds": 0.0,
+				"danger_seen": {},
+				"day": 1,
+				"duties": {
+					"list": [],
+					"processed": {},
+					"seq": 0
+				},
+				"exam": false,
+				"exam_cur": null,
+				"exam_seat": 0.0,
+				"exam_tot": 0.0,
+				"inspection": {
+					"calm": 0.0,
+					"calm_room": "",
+					"current": {},
+					"queue": [],
+					"seen": {},
+					"settled": {},
+					"warned": {}
+				},
+				"leave_until": 0.0,
+				"outing": {},
+				"pressure_clock": 700.0,
+				"pressure_seen": 0,
+				"san": 73.0,
+				"seat_card": {
+					"answered": "",
+					"armed": "",
+					"checked": false,
+					"clearance": 0,
+					"heard_promise": false,
+					"present_slot": "",
+					"proof": "",
+					"proxy_place": "",
+					"reading_until": 0.0,
+					"stair_promise": false,
+					"trial_punch": ""
+				},
+				"seat_id": "",
+				"seated": false,
+				"stam": 100.0,
+				"tired": false,
+				"tsec": 700.0,
+				"tt": 0.0,
+				"tt_hold_until": 0.0,
+				"tt_tier": 0,
+				"viol": 0.0,
+				"viol_full": false
+			},
+			"version": 1
+		},
+		"school.days": {
+			"data": {
+				"day_events": {},
+				"lessons": {},
+				"said": {},
+				"seed": 0
+			},
+			"version": 1
+		},
+		"school.entrance_exam": {
+			"data": {
+				"phase": "done",
+				"score": -1
+			},
+			"version": 1
+		},
+		"story.atmos": {
+			"data": {
+				"left": {},
+				"random": {
+					"seed": "8915187559856319759",
+					"state": "-8711474849271695819"
+				},
+				"said": {},
+				"seats": {},
+				"shift": {},
+				"shift_pose": {},
+				"stares": {}
+			},
+			"version": 1
+		},
+		"story.broadcast": {
+			"data": {
+				"archiveOpen": false,
+				"attemptDay": 0,
+				"bell": 0.0,
+				"book": false,
+				"boxSnack": false,
+				"callSeq": 0,
+				"calls": [],
+				"clock": 0.0,
+				"completed": 0,
+				"current": null,
+				"fakeSite": null,
+				"fuse": false,
+				"nextCall": 180.0,
+				"phase": "collect",
+				"piano": [],
+				"pianoFails": 0,
+				"pianoUntil": 0.0,
+				"seed": 0,
+				"selected": "notice1",
+				"verified": [],
+				"version": 1
+			},
+			"version": 1
+		},
+		"story.death": {
+			"data": {
+				"diff": "easy",
+				"wakes": 0
+			},
+			"version": 1
+		},
+		"story.dread": {
+			"data": {
+				"random": {
+					"seed": "5554869117946561277",
+					"state": "8202782583636714251"
+				},
+				"visits": {}
+			},
+			"version": 1
+		},
+		"story.exchange": {
+			"data": {
+				"hit": 0,
+				"how": "",
+				"lag": 0.0,
+				"multi": false,
+				"order": {},
+				"passed": {
+					"de": 0,
+					"fr": 0
+				},
+				"phase": "none",
+				"prog": 0.0,
+				"random": {
+					"seed": "-9024894938598600237",
+					"state": "4374074868252027049"
+				},
+				"search": [],
+				"tries": {
+					"de": 0,
+					"fr": 0
+				},
+				"warned": 0
+			},
+			"version": 1
+		},
+		"story.fake_normal": {
+			"data": {},
+			"version": 1
+		},
+		"story.inception": {
+			"data": {
+				"class_day": {},
+				"dream": {},
+				"entered": {},
+				"random": {
+					"seed": "7019397220533808211",
+					"state": "9159151727071875369"
+				},
+				"settled": {},
+				"top": false
+			},
+			"version": 1
+		},
+		"story.investigation": {
+			"data": {
+				"entries": {},
+				"focus": "",
+				"pins": {},
+				"random": {
+					"seed": "-3544970876512917533",
+					"state": "7155232231078459769"
+				},
+				"recent": [],
+				"supply": {}
+			},
+			"version": 1
+		},
+		"story.knife": {
+			"data": {
+				"cap": {},
+				"done": false,
+				"held": false,
+				"took": false
+			},
+			"version": 1
+		},
+		"story.mono": {
+			"data": {
+				"random": {
+					"seed": "7931740466742286867",
+					"state": "1378825478222519273"
+				}
+			},
+			"version": 1
+		},
+		"story.paper_plane": {
+			"data": {
+				"calm_until": 0.0,
+				"random": {
+					"seed": "-5734510657701301996",
+					"state": "-366408977635383786"
+				},
+				"roll": null,
+				"used": false
+			},
+			"version": 1
+		},
+		"story.routes": {
+			"data": {
+				"beast_drop": false,
+				"clues": {},
+				"data": false,
+				"data_source": "",
+				"delayed": [],
+				"ending": "",
+				"face_quiz": {},
+				"hacked": false,
+				"rng_seed": "-634509158020708505",
+				"rng_state": "8580422493840228269"
+			},
+			"version": 1
+		},
+		"story.talent": {
+			"data": {
+				"consumed": {},
+				"id": "none",
+				"rules": 6
+			},
+			"version": 1
+		},
+		"story.window_gaze": {
+			"data": {
+				"escaped": 0,
+				"n": 0,
+				"next": 240.0,
+				"random": {
+					"seed": "-4631558196283864914",
+					"state": "966986761604280872"
+				}
+			},
+			"version": 1
+		},
+		"story.wuda_kid": {
+			"data": {
+				"on": false,
+				"t": 0.0,
+				"told": false,
+				"via": ""
+			},
+			"version": 1
+		}
+	},
+	"player": {
+		"pitch": 0.0,
+		"position": [
+			70.222,
+			0.05,
+			127.1
+		],
+		"yaw": 0.0
+	},
+	"version": 1,
+	"world_id": "out"
+}

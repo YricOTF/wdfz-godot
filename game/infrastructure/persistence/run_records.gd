@@ -209,7 +209,7 @@ func replay(id: String) -> Dictionary:
 	if FileAccess.file_exists(_replay_path(id)):
 		var d: Variant = JSON.parse_string(FileAccess.get_file_as_string(_replay_path(id)))
 		if d is Dictionary and int(d.get("v", 0)) == 1:
-			return d
+			return CampusMapMigration.replay(d)
 	return {}
 
 

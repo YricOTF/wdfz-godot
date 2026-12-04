@@ -17,6 +17,7 @@ func convert(plan: Dictionary, defaults: Dictionary, rooms: Dictionary, campus: 
 	if rules_mode.get("v",false) and rules_mode.get("ver","1.0.0") not in ["1.0.0",RulesDlcModule.VERSION]:
 		return {"error":"这份存档的规则怪谈版本尚不支持；本局没有被替换"}
 	var result := defaults.duplicate(true)
+	result["map_version"] = 1
 	var world: String = plan["world"]
 	result["world_id"] = world
 	var data: Dictionary = result["modules"]

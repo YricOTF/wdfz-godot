@@ -34,6 +34,7 @@ func capture(player_pose: Dictionary) -> Dictionary:
 	return {
 		"format": SaveSchema.FORMAT,
 		"version": SaveSchema.VERSION,
+		"map_version": SaveSchema.MAP_VERSION,
 		"world_id": world_id,
 		"character": character_id,
 		"clock": clock.capture(),
