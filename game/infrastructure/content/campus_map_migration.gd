@@ -108,7 +108,15 @@ func _session(data: Dictionary) -> void:
 		exchange["prog"] = clampf(float(exchange["prog"]) / float(_old["exchange_length"]), 0.0, 1.0) * route.route_length()
 	var anomaly: Dictionary = modules.get("anomaly.world", {}).get("data", {})
 	for trace: Variant in anomaly.get("traces", []):
-		if trace is Dictionary and trace.get("room") in ["", "out"]:
+		if trace is Dictionary and trace.get("room") in ["", "out", null]:
+			if trace.get("k") == "fence" and SaveSchema.number_in(trace.get("y"), -1e7, 1e7):
+				# A mark stays on its stretch of wall even if an old client saved the wrong X units.
+				var along := inverse_lerp(_old.bound.z0, _old.bound.z1, float(trace.y) * CampusGeometry.U2M)
+				trace.x = AnomalyModule.fence_trace_x(CampusData.campus())
+				trace.y = lerpf(_out.bound.z0, _out.bound.z1, clampf(along, 0.0, 1.0)) / CampusGeometry.U2M
+				continue
+			if trace.get("room") == null:
+				trace["room"] = ""
 			_rule_tree(trace, true)
 	var event: Variant = anomaly.get("an", {}).get("data")
 	if event is Dictionary:

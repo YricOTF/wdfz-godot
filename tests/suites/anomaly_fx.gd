@@ -10,7 +10,7 @@ func _v(a: Array) -> Vector3:
 	return Vector3(a[0],a[1],a[2])
 
 
-func _differences(props: AnomalyProps, state: Dictionary) -> Array:
+func _differences(props: AnomalyProps, state: Dictionary, east_shift: float = 0) -> Array:
 	var errors:=[]
 	if props.position.distance_to(_v(state["p"]))>.0001: errors.append("root")
 	var expected: Array=state["children"]
@@ -18,7 +18,8 @@ func _differences(props: AnomalyProps, state: Dictionary) -> Array:
 	for i in expected.size():
 		var spec: Dictionary=expected[i]
 		var n: Node3D=props.get_child(i)
-		if n.position.distance_to(_v(spec["p"]))>.0001: errors.append("position %d %s != %s" % [i,n.position,spec["p"]])
+		var expected_at := _v(spec["p"]) + Vector3.RIGHT * east_shift
+		if n.position.distance_to(expected_at)>.0001: errors.append("position %d %s != %s" % [i,n.position,expected_at])
 		if n.scale.distance_to(_v(spec["s"]))>.0001: errors.append("scale %d" % i)
 		for axis in 3:
 			if absf(wrapf(n.rotation[axis]-spec["r"][axis],-PI,PI))>.0001: errors.append("rotation %d.%d" % [i,axis])
@@ -120,6 +121,14 @@ func test_reference() -> void:
 			room["grid"] = reference["stare_wall_grid"]
 		var world: Dictionary=spec["me"]
 		var p:=CampusGeometry.to_scene(room,Vector2(world["x"],world["y"]))
+		var east_shift := 0.0
+		if spec.kind == "necker":
+			# Move both participants by the surveyed fence translation. The original facing and sway still apply.
+			var plan := CampusData.campus_map()
+			var current_anchor := float(plan.bound.x1) * float(plan.unit_scale) + 16.0 * CampusGeometry.U2M
+			var recorded_anchor := float(spec.source.x) * CampusGeometry.U2M
+			east_shift = current_anchor - recorded_anchor
+			p.x += east_shift
 		var data: Dictionary=spec["data"].duplicate(true)
 		if spec["kind"]=="hand": data["src"]=spec["source"]
 		var props:=AnomalyProps.new()
@@ -147,13 +156,20 @@ func test_reference() -> void:
 			again.free()
 			props.free()
 			continue
-		var wrong:=_differences(props,spec["before"])
+		var wrong:=_differences(props,spec["before"],east_shift)
 		check(wrong.is_empty(),"original model layout %s q%s: %s" % [spec["kind"],spec["tier"],wrong.slice(0,3)])
 		for frame: Dictionary in spec["frames"]:
 			data["hit"]=frame["hit"]
-			props.advance(frame["dt"],data,room,_v(frame["feet"]),frame["acc"])
-			wrong=_differences(props,frame["state"])
+			props.advance(frame["dt"],data,room,_v(frame["feet"])+Vector3.RIGHT*east_shift,frame["acc"])
+			wrong=_differences(props,frame["state"],east_shift)
 			check(wrong.is_empty(),"original animation %s q%s t%.3f: %s" % [spec["kind"],spec["tier"],props.time,wrong.slice(0,3)])
+		if spec.kind == "necker":
+			var outside := CampusData.layout("out")
+			var raised := float(outside.terrace.edge_z) + 10.0
+			props.advance(2.0, data, null, Vector3(p.x, 0, raised))
+			check(is_equal_approx(props.items[0].position.y, outside.terrace.height), "the walker follows the raised east fence when it moves south")
+			props.advance(2.0, data, null, Vector3(p.x, 0, raised-20.0))
+			check(is_zero_approx(props.items[0].position.y), "the walker returns to street level on the north fence")
 		props.free()
 	CampusData.clear_caches()
 

@@ -9,7 +9,16 @@ func test_migration() -> void:
 	var source := SessionFactory.create()
 	var native: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://tests/fixtures/campus-save-v068.json"))
 	check(source.validate(native, known).is_empty(), "a native v0.6.8 save passes legacy validation")
+	var legacy_map: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(CampusMapMigration.V1_LAYOUT))
+	var old_mid := (float(legacy_map.bound.z0) + float(legacy_map.bound.z1)) * .5
+	native.modules["anomaly.world"].data.traces.append({"k":"fence","room":null,"x":float(legacy_map.bound.x1)*2.0-6.0,"y":old_mid/CampusGeometry.U2M})
 	var native_v2 := CampusMapMigration.single(native)
+	var east: Dictionary = native_v2.modules["anomaly.world"].data.traces.back()
+	var current_map := CampusData.campus_map()
+	var walkable: Dictionary = CampusData.layout("out").bound
+	check(absf(float(east.x)*CampusGeometry.U2M - float(current_map.bound.x1)*float(current_map.unit_scale) + 6.0*CampusGeometry.U2M)<.0001
+		and absf(float(east.y)*CampusGeometry.U2M - (float(walkable.z0)+float(walkable.z1))*.5)<.0001,
+		"a v0.6.8 fence trace midway along the wall stays halfway along the relocated east wall")
 	var native_at: Array = native_v2.player.position
 	var old_garage := CampusLandmarks.at_door(CampusData.layout("out"), "garw")
 	check(source.validate(native_v2, known).is_empty() and Vector2(native_at[0], native_at[2]).distance_to(old_garage) < 8.0
@@ -96,5 +105,20 @@ func test_cooperation() -> void:
 	check(restored.actors.b.session.player==interior and restored.actors.b.session.map_version==SaveSchema.MAP_VERSION, "the indoor member keeps their own pose")
 	updated.actors.a.session.map_version=1
 	check(not CooperativeValidation.validate(updated).is_empty(), "mixed actor and room revisions reject before applying state")
+	var plan := CampusData.campus_map()
+	var fence_x := float(plan.bound.x1)*float(plan.unit_scale)/CampusGeometry.U2M-6.0
+	var guest := sim.actor("b")
+	sim.travel(guest, "out", {"position":[fence_x*CampusGeometry.U2M-2.0, .05, 90.0],"yaw":0.0,"pitch":0.0})
+	var effect := guest.feature(&"anomaly.world") as AnomalyModule
+	effect.an.merge({"id":"necker","active":true,"t":20.0},true)
+	sim.gameplay.anomaly_owner = guest.id
+	sim.gameplay._anomaly_tick(1.0/60.0)
+	var trace: Dictionary = effect.traces.back()
+	check(is_equal_approx(trace.x,fence_x) and is_equal_approx(trace.y*CampusGeometry.U2M,90.0)
+		and (sim.actor("a").feature(&"anomaly.world") as AnomalyModule).traces.is_empty(),
+		"finishing a guest's fence encounter through the host leaves the mark on that guest's stretch of the east wall")
+	sim.restore(sim.capture())
+	check(same_json((sim.actor("b").feature(&"anomaly.world") as AnomalyModule).traces,[trace]),
+		"the personal east-wall mark survives the room checkpoint")
 	sim.queue_free()
 	await _frames(2)

@@ -36,7 +36,7 @@ static func base(a: CooperativeActor) -> Dictionary:
 		"closed": [], "drain_mul": 1.0, "has_key": a.bag().has("key"), "torch": a.bag().torch_on, "hotwire": a.talent().has("drive"),
 		"enter_cool": a.enter_cool, "tile": CampusGeometry.tile_at(room, w) if room != null else "",
 		"on_field": s.on_field(a.location(), w), "in_classroom": in_classroom, "in_lift": a.location() in ElevatorModule.RIDE_ROOMS,
-		"fence_x": float(CampusData.layout("out")["bound"]["x1"]) * 2 - 6, "bag": a.bag().bag, "item_names": {},
+		"bag": a.bag().bag, "item_names": {},
 		"available": s.seated and s.at_my_seat(a.location(), w) and not inspection_pending and not inspection_upcoming and not anomaly_active,
 		"quiet": inspection_pending or inspection_upcoming, "room": a.location(), "stam": s.stam, "space": bool(a.input.get("vault", false)),
 		"locked": bool(a.watcher().pat["locked"])}

@@ -77,7 +77,7 @@ static func dynamic_for(list: Array, scene_id: String) -> Array:
 
 
 static func _room_id(trace: Dictionary) -> String:
-	return "" if trace.get("room")==null else String(trace["room"])
+	return "" if trace.get("room") in [null, "out"] else String(trace["room"])
 
 
 func _hash2(a: int, b: int) -> float:
@@ -239,4 +239,11 @@ func build(scene_id: String, room: Variant, dynamic: Array = []) -> void:
 	for idx in dynamic.size():
 		var t: Dictionary=dynamic[idx]
 		if _room_id(t) == ("" if scene_id=="out" else scene_id):
+			var first := get_child_count()
 			_leftover(t,STATIC.size()+idx,room,dark,wet,chalk)
+			if scene_id == "out" and t.k != "cup":
+				# Cup parts already sample the visible ground. Other leftovers are authored relative to the floor.
+				var outside := CampusData.layout("out")
+				for i in range(first, get_child_count()):
+					var part := get_child(i) as Node3D
+					part.position.y += CampusGeometry.outdoor_height(outside, Vector2(part.position.x, part.position.z))
