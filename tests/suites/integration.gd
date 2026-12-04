@@ -1034,6 +1034,7 @@ func _test_settings_app(app: GameApp) -> void:
 
 func _test_score_app(app: GameApp) -> void:
 	app.saves.clear()
+	app.wuda_roll = func() -> float: return 1.0
 	app.start_new_game()
 	await _frames(4)
 	app.patrol().pat["safety"] = 999.0

@@ -181,6 +181,7 @@ func test_app() -> void:
 	var old_scale := root.content_scale_size
 	var app := _app()
 	await _frames(2)
+	app.wuda_roll = func() -> float: return 1.0
 	app.start_new_game("easy", "none")
 	await _frames(2)
 	app._stand_up()
