@@ -114,6 +114,11 @@ static func validate(data: Dictionary) -> String:
 	if not data["patrol"].get("reports") is Array or data["patrol"]["reports"].size() > 16 or not data["patrol"].get("permanent") is Dictionary: return "合作目击证据无效。"
 	for key: String in ["regions", "lockers"]:
 		if not data["patrol"].get(key) is Dictionary: return "合作巡察个人状态无效。"
+	var warnings: Variant = data["patrol"].get("nightmare_warnings", {})
+	if not warnings is Dictionary: return "合作巡察预警无效。"
+	for id: Variant in warnings:
+		var w: Variant = warnings[id]
+		if not actors.has(id) or not w is Dictionary or not w.get("near") is bool or not SaveSchema.number_in(w.get("remaining"), 0.0, 3.6): return "合作巡察预警无效。"
 	for report: Variant in data["patrol"]["reports"]:
 		if not report is Dictionary or not actors.has(report.get("member")) or not report.get("signal") is Dictionary or not report["signal"].get("point") is Dictionary: return "合作报点目标无效。"
 		if report["signal"].has("kind"):

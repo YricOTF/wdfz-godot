@@ -7,13 +7,13 @@ const LIMIT := 4
 const DEADLINE := 45.0
 
 
-static func make(nav: PatrolNav, origin: Dictionary, heading: Array, memory: Dictionary, tier: int, seconds: float) -> Dictionary:
+static func make(nav: PatrolNav, origin: Dictionary, heading: Array, memory: Dictionary, tier: int, seconds: float, extra_point: bool = false) -> Dictionary:
 	var first := origin.duplicate()
 	first["kind"] = "last_seen"
 	var plan := {"points": [first], "index": 0, "arrived": false, "wait": 0.0, "ttl": DEADLINE, "tier": tier}
 	var scene := String(origin["scene"])
 	# These spaces have height-aware paths, but no planar search samples.
-	if tier == 0 or scene in ["bell1", "lift_dream"] or nav.is_stairwell(scene):
+	if (tier == 0 and not extra_point) or scene in ["bell1", "lift_dream"] or nav.is_stairwell(scene):
 		return plan
 	var forward := Vector2(float(heading[0]), float(heading[1])).normalized()
 	var radius := (3.0 + tier) / CampusGeometry.U2M
@@ -50,7 +50,7 @@ static func make(nav: PatrolNav, origin: Dictionary, heading: Array, memory: Dic
 		visited.append(ray)
 		travel_budget -= cost
 		current = point
-		if plan["points"].size() >= mini(LIMIT, tier + 1):
+		if plan["points"].size() >= mini(LIMIT, tier + 1) + int(extra_point):
 			break
 	return plan
 
@@ -96,11 +96,15 @@ static func valid_plan(value: Variant) -> bool:
 	if value.is_empty():
 		return true
 	var points: Variant = value.get("points")
-	if not points is Array or points.is_empty() or points.size() > LIMIT:
+	if not points is Array or points.is_empty() or points.size() > LIMIT + int(value.has("memory_bonus")):
 		return false
 	if not SaveSchema.is_integer(value.get("index"), 0, points.size() - 1) or not SaveSchema.is_integer(value.get("tier"), 0, 3) \
 			or not value.get("arrived") is bool or not SaveSchema.number_in(value.get("wait"), 0.0, 15.0) or not SaveSchema.number_in(value.get("ttl"), 0.0, DEADLINE):
 		return false
+	if value.has("memory_bonus") != value.has("ordinary_count"): return false
+	if value.has("memory_bonus") and not SaveSchema.number_in(value["memory_bonus"], 0.0, DEADLINE): return false
+	if value.has("ordinary_count") and (not SaveSchema.is_integer(value["ordinary_count"], 1, mini(LIMIT, points.size())) or points.size() > int(value["ordinary_count"]) + 1): return false
+	if value.has("intercept") and (not valid_point(points[0]) or not valid_point(value["intercept"]) or value["intercept"]["scene"] != points[0]["scene"] or absf(float(value["intercept"].get("fy", 0.0)) - float(points[0].get("fy", 0.0))) > 1.3): return false
 	for point: Variant in points:
 		if not valid_point(point) or not point.get("kind") in ["last_seen", "corridor", "exit", "locker"]:
 			return false

@@ -298,7 +298,7 @@ func play(id: String, opts: Dictionary = {}) -> bool:
 			p3.global_position = pos
 			p3.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
 			p3.unit_size = float(opts.get("unit", 5.0))
-			p3.max_distance = 80.0
+			p3.max_distance = float(opts.get("max_distance", 80.0))
 			p3.volume_db = db
 		else:
 			var az := clampf(pan, -1.0, 1.0) * PI * 0.5
@@ -421,12 +421,14 @@ func playing_ids() -> Array:
 func step_on(surface: String, k: float = 1.0, opts: Dictionary = {}) -> void:
 	_foot = 1 - _foot
 	var o := {"k": k, "pitch": 0.97 if _foot == 1 else 1.0, "pan": clampf(float(opts.get("pan", 0.0)) + (0.05 if _foot == 1 else -0.05), -1.0, 1.0)}
-	for key: String in ["lp", "pos", "at"]:
+	for key: String in ["lp", "pos", "at", "max_distance"]:
 		if opts.has(key):
 			o[key] = opts[key]
 	play("step." + surface if has("step." + surface) else "step.tile", o)
 	if surface == "court" and _rng.randf() < 0.12:
-		play("step.squeak", {"k": k, "pan": o["pan"], "at": float(opts.get("at", 0.0)) + 0.02})
+		var squeak := o.duplicate()
+		squeak["at"] = float(opts.get("at", 0.0)) + 0.02
+		play("step.squeak", squeak)
 	if bool(opts.get("wet", false)):
 		play("step.wet", o)
 
@@ -665,8 +667,13 @@ func _patrol(delta: float, ctx: Dictionary) -> void:
 		_patrol_t -= delta
 		if _patrol_t <= 0.0:
 			var locked := bool(ctx.get("chase", false))
-			_patrol_t = 0.4 if locked else 0.62
-			step_on(String(ctx.get("surface", "tile")), 1.5 if locked else 1.1, {"pos": pp, "lp": 0.55 if bool(ctx.get("patrol_behind", false)) else 1.0})
+			var ability := String(ctx.get("patrol_ability", ""))
+			_patrol_t = (0.4 if locked else 0.62) / (1.25 if ability == "haste" else 1.0)
+			var opts := {"pos": pp, "lp": 0.55 if bool(ctx.get("patrol_behind", false)) else 1.0,
+				"max_distance": 40.0 if ability == "quiet" else 80.0}
+			step_on(String(ctx.get("surface", "tile")), 1.5 if locked else 1.1, opts)
+			if ability == "haste":
+				play("dread.chair", {"pos": pp, "k": 0.17, "lp": 0.5, "at": 0.12})
 	else:
 		_patrol_t = 0.0
 

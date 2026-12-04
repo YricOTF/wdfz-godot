@@ -598,6 +598,7 @@ func _begin_search() -> void:
 		memory = PatrolNav.point(origin["scene"], front.x, front.y, float(origin.get("fy", 0.0)))
 		memory.merge({"kind": "locker", "c": known["c"], "r": known["r"]})
 	pat["searchPlan"] = PatrolSearch.make(nav, origin, pat["heading"], memory, tier, float(pat["search"]))
+	_enhance_search(memory)
 	pat["behavior"] = "search"
 	pat["stuck"] = 0
 	pat["diagnostic"] = null
@@ -620,6 +621,7 @@ func _search_goal() -> Dictionary:
 		_begin_search()
 		pat["search"] = minf(remaining, float(pat["search"]))
 	var plan: Dictionary = pat["searchPlan"]
+	if int(plan.get("index", 0)) == 0 and plan.has("intercept"): return plan["intercept"]
 	return plan["points"][int(plan["index"])] if not plan.is_empty() else {}
 
 
@@ -813,28 +815,122 @@ func nightmare_ability() -> String:
 	return String(pat["nightmare"]["ability"])
 
 
+func movement_speed(chasing: bool) -> float:
+	var speed := chase_speed() if chasing else nav.speed
+	return minf(speed * 1.25, chase_speed() * 1.1) if nightmare_ability() == "haste" else speed
+
+
 func _unobserved(point: Dictionary) -> bool:
 	var verify: Callable = _c.get("unobserved", Callable())
 	return verify.is_valid() and bool(verify.call(point))
 
 
+func _safe_landing(point: Dictionary) -> bool:
+	var verify: Callable = _c.get("safe_landing", Callable())
+	return verify.is_valid() and bool(verify.call(point))
+
+
+func _all_clear(p: Dictionary, destination: bool = false) -> bool:
+	var living: Array = _c.get("living_points", [player_point()])
+	if living.is_empty(): return false
+	for other: Dictionary in living:
+		var metric := nav.approach(other, p, TRAVEL_CLEAR)
+		if not metric.is_empty() and float(metric["distance"]) <= TRAVEL_CLEAR: return false
+		if other["scene"] == p["scene"]:
+			var a := NightmarePatrol.xy(other)
+			var b := NightmarePatrol.xy(p)
+			if a.distance_to(b) <= TRAVEL_CLEAR: return false
+			# Outdoors uses the existing coarse campus sectors used by SAN reports.
+			if destination and (a / SAN_SECTOR).floor() == (b / SAN_SECTOR).floor(): return false
+	return true
+
+
 func suspend_nightmare() -> void:
-	if not pat.is_empty(): NightmarePatrol.suspend(pat["nightmare"])
+	if pat.is_empty(): return
+	var previous := nightmare_ability()
+	NightmarePatrol.suspend(pat["nightmare"])
+	if previous != "": _end_search_ability(previous)
 
 
-func _nightmare_step(dt: float, protected_slice: bool = false) -> void:
+func _nightmare_step(dt: float, protected_slice: bool = false) -> bool:
 	if _c.get("diff") != "hard":
 		if nightmare_ability() != "": suspend_nightmare()
-		return
+		return false
 	var scene := _player_scene()
 	var paused := protected_slice or bool(_c.get("nightmare_paused", false)) or exempt() or float(pat["safety"]) > 0.0 or float(pat["warning"]) > 0.0 \
 		or pat["transition"] != null or pat["doorRush"] != null or NightmarePatrol.special(scene) or NightmarePatrol.special(pat["room"]) \
 		or (bool(_c.get("night", false)) and String(_rooms.get(scene, {}).get("host", "")).begins_with("dorm"))
-	nightmare.advance(pat["nightmare"], dt, _c.get("run_seed", 0), not paused and _unobserved(position()), paused)
+	var previous := nightmare_ability()
+	var s: Dictionary = pat["nightmare"]
+	var outcome := nightmare.advance(s, dt, _c.get("run_seed", 0), not paused and _unobserved(position()), paused)
+	if previous != nightmare_ability(): _end_search_ability(previous)
+	if outcome in NightmarePatrol.ABILITIES:
+		_enhance_search()
+	if outcome in ["haste", "memory", "intercept", "breath"]:
+		var from := position()
+		if outcome == "intercept" and pat["searchPlan"].has("intercept"): from = pat["searchPlan"]["intercept"]
+		_emit("patrol_cue", {"cue": outcome, "point": from})
+	return outcome == "teleport"
 
 
-## Outdoor long jumps on a normal patrol only, never within 260 units of the player's reachable path.
-func _travel_blink() -> bool:
+func _enhance_search(memory: Dictionary = {}) -> void:
+	var plan: Dictionary = pat["searchPlan"]
+	if plan.is_empty() or pat["lastSeen"] == null: return
+	if nightmare_ability() == "memory" and not plan.has("memory_bonus"):
+		var tier := int(plan["tier"])
+		var bonus := float(ALERT[tier]["search"]) * 0.5
+		pat["search"] = float(pat["search"]) + bonus
+		plan["memory_bonus"] = bonus
+		plan["ordinary_count"] = plan["points"].size()
+		var longer := PatrolSearch.make(nav, pat["lastSeen"], pat["heading"], memory, tier, float(pat["search"]), true)
+		for candidate: Dictionary in longer["points"]:
+			if candidate not in plan["points"]:
+				plan["points"].append(candidate)
+				break
+	elif nightmare_ability() == "intercept" and int(plan["index"]) == 0 and not plan["arrived"] and not plan.has("intercept"):
+		var next := nightmare.intercept(nav, pat["lastSeen"], pat["heading"])
+		if not next.is_empty():
+			plan["intercept"] = next
+			_frame_path = {}
+
+
+func _end_search_ability(previous: String) -> void:
+	var plan: Dictionary = pat["searchPlan"]
+	if previous == "intercept" and plan.erase("intercept"):
+		_frame_path = {}
+	if previous != "memory" or not plan.has("memory_bonus"): return
+	pat["search"] = maxf(0.0, float(pat["search"]) - float(plan["memory_bonus"]))
+	plan["points"].resize(int(plan["ordinary_count"]))
+	plan.erase("memory_bonus")
+	plan.erase("ordinary_count")
+	if int(plan["index"]) >= plan["points"].size() or float(pat["search"]) <= 0.0:
+		_clear_chase()
+
+
+func _nightmare_blink(goal: Dictionary, chasing: bool) -> bool:
+	if float(pat["blinkCD"]) > 0.0 or float(pat["nightmare"]["cooldown"]) > 0.0 or goal.is_empty(): return false
+	var origin := position()
+	if chasing:
+		var target := player_point()
+		var move: Vector2 = _c.get("move_heading", Vector2.ZERO)
+		var forbidden: Array = nightmare.places(nav, String(origin["scene"]))["forbidden"]
+		var q := nightmare.chase_destination(nav, origin, target, move, forbidden, _safe_landing, int(pat["nightmare"]["rng"]))
+		if q.is_empty(): return false
+		_put(q)
+		_frame_path = {}
+		pat["afterBlink"] = 0.22
+		pat["blinkCD"] = nightmare.teleport_cooldown
+	else:
+		if origin["scene"] != "out" or pat["behavior"] != "patrol": return false
+		if not _prepare_path(goal) or not _travel_blink(true): return false
+	pat["nightmare"]["cooldown"] = nightmare.teleport_cooldown
+	pat["nightmare"]["blinks"] = int(pat["nightmare"]["blinks"]) + 1
+	_emit("patrol_cue", {"cue": "teleport", "point": origin})
+	return true
+
+
+## Outdoor long jumps on a normal patrol only, never within 260 units of a reachable player.
+func _travel_blink(enhanced: bool = false) -> bool:
 	if float(pat["blinkCD"]) > 0.0 or pat["room"] != "out" or pat["behavior"] != "patrol" or pat["locked"] or pat["permanent"] \
 			or float(pat["search"]) > 0.0 or pat["wirelessSignal"] != null or pat["investigation"] != null or pat["memoryVisit"] != null or _frame_path.is_empty():
 		return false
@@ -842,7 +938,7 @@ func _travel_blink() -> bool:
 	var clear := func(p: Dictionary) -> bool:
 		return not (player["scene"] == p["scene"] and Vector2(float(player["x"]) - float(p["x"]), float(player["y"]) - float(p["y"])).length() <= TRAVEL_CLEAR) \
 			and nav.approach(player, p, TRAVEL_CLEAR).is_empty()
-	if not clear.call(position()):
+	if not clear.call(position()) or (enhanced and not _all_clear(position())):
 		return false
 	var points: Array = _frame_path["points"]
 	var p := position()
@@ -857,7 +953,7 @@ func _travel_blink() -> bool:
 		if cost > TRAVEL_MAX:
 			break
 		p = q
-		if cost >= TRAVEL_MIN and clear.call(q):
+		if cost >= TRAVEL_MIN and clear.call(q) and (not enhanced or (_all_clear(q, true) and _safe_landing(q))):
 			count = i + 1
 			destination = q
 	if destination.is_empty():
@@ -865,7 +961,8 @@ func _travel_blink() -> bool:
 	_put(destination)
 	for _i in count:
 		points.pop_front()
-	pat["blinkCD"] = TRAVEL_CD
+	pat["blinkCD"] = nightmare.teleport_cooldown if enhanced else TRAVEL_CD
+	if _c.get("diff") == "hard": pat["nightmare"]["cooldown"] = nightmare.teleport_cooldown
 	pat["afterBlink"] = 0.22
 	return true
 
@@ -1082,7 +1179,7 @@ func _step(dt: float) -> void:
 	if hide["on"] and pat["near"]:
 		hide["near"] = true
 	pat["warning"] = maxf(0.0, float(pat["warning"]) - dt)
-	_nightmare_step(dt, protected_slice)
+	var blink_request := _nightmare_step(dt, protected_slice)
 	var tr: Variant = pat["transition"]
 	if tr != null:
 		if pat["locked"]:
@@ -1137,7 +1234,8 @@ func _step(dt: float) -> void:
 	pat["blinkCD"] = maxf(0.0, float(pat["blinkCD"]) - dt)
 	if float(pat["safety"]) <= 0.0:
 		var chasing: bool = hunting() and (pat["permanent"] or pat["locked"])
-		var arrived := _navigate(goal, (chase_speed() if chasing else nav.speed) * dt)
+		var teleported := blink_request and _nightmare_blink(goal, chasing)
+		var arrived := not teleported and _navigate(goal, movement_speed(chasing) * dt)
 		if arrived and (pat["behavior"] == "patrol" or pat["behavior"] == "return"):
 			pat["behavior"] = "patrol"
 			pat["routeIndex"] = int(pat["routeIndex"]) + 1

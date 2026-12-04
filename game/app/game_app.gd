@@ -2389,7 +2389,7 @@ func _patrol_context(room: Variant, pose: Dictionary) -> Dictionary:
 
 ## The phone camera photographs the actual viewport, so it shares this camera and its occluders.
 ## The separate road and rear-view stage suspend the solo school simulation while driving.
-func _patrol_unobserved(point: Dictionary) -> bool:
+func _patrol_unobserved(point: Dictionary, landing: bool = false, listening: bool = false) -> bool:
 	var cam := get_viewport().get_camera_3d()
 	if cam == null or cam != player.camera: return false
 	var source := String(point["scene"])
@@ -2402,9 +2402,10 @@ func _patrol_unobserved(point: Dictionary) -> bool:
 		# Detached regions cannot certify the presence of physical walls in this viewport.
 		return false
 	var feet := PatrolObservation.point_in_space(point, frame)
+	if landing and not PatrolObservation.can_stand(feet, cam.get_world_3d()): return false
 	var eye := PatrolObservation.view(cam.global_transform, PatrolObservation.half_angles(cam), patrol().nightmare.horizontal_margin)
 	var blocked := PatrolObservation.blocked_by_structure.bind(cam.get_world_3d())
-	return PatrolObservation.hidden(feet, [eye], blocked)
+	return PatrolObservation.visually_hidden(feet, eye, blocked) if listening else PatrolObservation.hidden(feet, [eye], blocked)
 
 
 func _nightmare_context(context: Dictionary) -> Dictionary:
@@ -2412,9 +2413,44 @@ func _nightmare_context(context: Dictionary) -> Dictionary:
 	if story().diff != "hard": return context
 	context["run_seed"] = phone().run_seed
 	context["unobserved"] = _patrol_unobserved
+	context["safe_landing"] = _patrol_unobserved.bind(true)
 	context["nightmare_paused"] = ui.choice_open() or ui.loading() or opening_busy() or knife_flow.captured() or _paper_owns_input() \
 		or body().fall != null or _death_phase != "" or get_viewport().get_camera_3d() != player.camera
+	var local_velocity: Vector3 = player.get_parent_node_3d().global_transform.basis.inverse() * player.velocity
+	context["move_heading"] = Vector2(local_velocity.x, local_velocity.z)
 	return context
+
+
+func _play_patrol_cue(e: Dictionary) -> void:
+	var p: Dictionary = e["point"]
+	var source := String(p["scene"])
+	if source != session.world_id and not router.same_space(source, session.world_id): return
+	var frame := Transform3D.IDENTITY
+	if source != session.world_id:
+		var space := router.resident.space
+		frame = space.frame(session.world_id).affine_inverse() * space.frame(source)
+	var pos := PatrolObservation.point_in_space(p, frame) + Vector3.UP
+	var cue := String(e["cue"])
+	var reaching := player.scene_camera_transform().origin.distance_to(pos) <= (80.0 if cue == "teleport" else 30.0)
+	if reaching: _patrol_cue_sound(cue, {"pos": pos})
+
+
+func _patrol_cue_sound(cue: String, options: Dictionary, gain: float = 1.0) -> void:
+	var ids := {"haste": "dread.chair", "memory": "foley.door", "intercept": "dread.door", "breath": "threat.breath", "teleport": "foley.door"}
+	if not ids.has(cue): return
+	options["k"] = gain * (0.28 if cue == "breath" else 0.48)
+	options["lp"] = 0.6
+	audio.play(String(ids[cue]), options)
+	if cue == "memory":
+		var drawer := options.duplicate()
+		drawer["k"] = gain * 0.27
+		drawer["at"] = 0.25
+		audio.play("dread.desk", drawer)
+	if cue == "teleport" and settings.get_int("sub") > 0:
+		if ui.has_method("show_sound_caption"):
+			ui.call("show_sound_caption", "［远处的门关上了］")
+		else:
+			ui.show_notice("［远处的门关上了］")
 
 
 func _report_sanity() -> void:
@@ -2443,6 +2479,8 @@ func _patrol_step(delta: float, watcher: PatrolModule, day_rules: SchoolModule, 
 	watcher.tick(delta)
 	for e: Dictionary in watcher.take_events():
 		match e["kind"]:
+			"patrol_cue":
+				_play_patrol_cue(e)
 			"violation":
 				day_rules.add_violation(float(e["amount"]))
 			"remove_item":
@@ -2490,6 +2528,8 @@ func _progress_step(watcher: PatrolModule, day_rules: SchoolModule, weird: Anoma
 
 ## The patroller heard before it is seen, in three tiers (patrol_precursor.gd, 2026-11-14 horror plan item 2).
 var patrol_precursor := PatrolPrecursor.new()
+var _precursor_blinks := 0
+var _await_blink_sound := false
 
 
 func _patrol_precursor_step(delta: float, watcher: PatrolModule) -> void:
@@ -2497,12 +2537,21 @@ func _patrol_precursor_step(delta: float, watcher: PatrolModule) -> void:
 	if watcher == null or d == null or story().dead or get_tree().paused:
 		patrol_precursor.step(delta, INF, false)
 		return
+	var blinks := int(watcher.pat["nightmare"]["blinks"])
+	if blinks != _precursor_blinks:
+		patrol_precursor.step(0.0, INF, false)
+		_await_blink_sound = blinks > _precursor_blinks
+		_precursor_blinks = blinks
 	var metric := watcher.approach()
 	var heard: bool = not metric.is_empty() and watcher.pat["state"] == "walk" and not watcher.figure_visible()
+	if _await_blink_sound and not metric.is_empty() and not heard and watcher.pat["state"] == "walk":
+		heard = _patrol_unobserved(watcher.position(), false, true)
+		if not heard: _await_blink_sound = false
 	var metres := float(metric["distance"]) * CampusGeometry.U2M if not metric.is_empty() else INF
 	var cue := patrol_precursor.step(delta, metres, heard)
-	if cue.is_empty():
+	if cue.is_empty() or (cue["id"] == "dread.steps" and watcher.nightmare_ability() == "quiet" and metres > PatrolPrecursor.FAR_M * 0.5):
 		return
+	_await_blink_sound = false
 	d.set_context(_dread_context())
 	var dir: Variant = metric.get("direction")
 	var w := Vector2(float(dir["x"]), float(dir["y"])) if dir is Dictionary else Vector2(float(d._c.get("x", 0.0)), float(d._c.get("y", 0.0)))
@@ -2545,7 +2594,7 @@ func _audio_step(delta: float, watcher: PatrolModule, day_rules: SchoolModule, r
 		"san": day_rules.san, "viol": day_rules.viol, "anomaly": an_id, "shelter": weird != null and weird.under_roof(), "brolly": items() != null and items().brolly_up, "moving": player.moving, "running": player.sprinting,
 		"hiding": player.hiding, "body": maxf(0.0, _sense_body), "bpm": float(_sense_view.get("bpm", 0.0)),
 		"chase": watcher != null and bool(watcher.pat["locked"]), "threat": watcher != null and watcher.local_threat(),
-		"patrol_pos": patrol_pos, "patrol_behind": behind, "big": big, "blackout": weird != null and weird.blackout_now(),
+		"patrol_pos": patrol_pos, "patrol_behind": behind, "patrol_ability": watcher.nightmare_ability() if watcher != null else "", "big": big, "blackout": weird != null and weird.blackout_now(),
 		"moth_near": cw.anomaly_fx.moth_nearness() if cw != null and cw.anomaly_fx != null and an_id == "moth" else 0.0,
 		"echo": dread() != null and dread().echo})
 	_patrol_precursor_step(delta, watcher)
@@ -5492,7 +5541,7 @@ func _show_drive(driver: bool) -> void:
 	_clear_talent_view()
 	_drive_view = CarChaseView.new()
 	_drive_view.name = "CarChaseView"
-	_drive_view.position = Vector3(0, 400.0, 0)
+	_drive_view.position = CarChaseView.STAGE_ORIGIN
 	add_child(_drive_view)
 	var world := _campus_world()
 	if world != null:

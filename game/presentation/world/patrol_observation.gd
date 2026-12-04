@@ -37,6 +37,13 @@ static func hidden(feet: Vector3, observers: Array, blocked: Callable) -> bool:
 	return true
 
 
+static func visually_hidden(feet: Vector3, eye: Dictionary, blocked: Callable) -> bool:
+	for height: float in SAMPLES:
+		var target := feet + Vector3.UP * height
+		if in_frame(target, eye) and not bool(blocked.call(eye["pose"].origin, target)): return false
+	return true
+
+
 static func blocked_by_structure(from: Vector3, to: Vector3, world: World3D) -> bool:
 	if world == null or world.direct_space_state == null: return false
 	var direction := (to - from).normalized()
@@ -59,3 +66,24 @@ static func blocked_by_structure(from: Vector3, to: Vector3, world: World3D) -> 
 static func point_in_space(point: Dictionary, frame: Transform3D) -> Vector3:
 	var p := CampusGeometry.to_scene(CampusData.rooms().get(point["scene"]), Vector2(point["x"], point["y"]))
 	return frame * Vector3(p.x, point.get("fy", 0.0), p.y)
+
+
+static var _body_shape: CapsuleShape3D
+
+
+## The navigation export deliberately treats doors as walkable. A blink must also fit in the
+## current physical world, including a newly closed door, and land on a supported surface.
+static func can_stand(feet: Vector3, world: World3D) -> bool:
+	if world == null or world.direct_space_state == null: return false
+	var physics := world.direct_space_state
+	var floor_hit := physics.intersect_ray(PhysicsRayQueryParameters3D.create(feet + Vector3.UP * 0.24, feet - Vector3.UP * 0.24, 3))
+	if floor_hit.is_empty() or Vector3(floor_hit["normal"]).y < 0.65: return false
+	if _body_shape == null:
+		_body_shape = CapsuleShape3D.new()
+		_body_shape.radius = 0.32
+		_body_shape.height = 2.04
+	var body := PhysicsShapeQueryParameters3D.new()
+	body.shape = _body_shape
+	body.collision_mask = 3
+	body.transform.origin = Vector3(floor_hit["position"]) + Vector3.UP * 1.045
+	return physics.intersect_shape(body, 1).is_empty()

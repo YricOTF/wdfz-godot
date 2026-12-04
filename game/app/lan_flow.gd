@@ -774,6 +774,8 @@ func _event(e: Dictionary) -> void:
 			if panel.visible: panel.feedback(String(e.get("text", "")))
 		"sound": app.audio.play(String(e.get("cue", "dread.steps")), e.get("options", {}))
 		"steps": app.audio.play("dread.steps", {"k": 1.0})
+		"patrol_cue":
+			app._patrol_cue_sound(String(e["cue"]), {"pan": float(e["pan"])}, float(e["gain"]))
 		"garage_step":
 			if app.session.world_id == GarageModule.ROOM:
 				var p := CampusGeometry.to_scene(CampusData.rooms()[GarageModule.ROOM], Vector2(e["x"], e["y"]))
@@ -964,6 +966,8 @@ func _refresh_diagnostics() -> void:
 
 func _step_input(dt: float) -> void:
 	var player := app.player
+	var cam := app.get_viewport().get_camera_3d()
+	var edges := PatrolObservation.half_angles(cam) if cam != null else Vector2(PI * 0.4999, deg_to_rad(42.0))
 	var vehicle := bool(current.get("vehicle", false))
 	var active := player.enabled and not _paused and not player.debug_frozen and not vehicle
 	var axis := player.movement_axis() if active else Vector2.ZERO
@@ -974,7 +978,7 @@ func _step_input(dt: float) -> void:
 	# Capping prediction also bounds the amount of stale movement on release.
 	if not network.transport.serving and _input_seq - _host_ack >= CooperativeActor.MAX_INPUT_LEAD and not _input_window.is_empty():
 		if Engine.get_physics_frames() % 2 == 0:
-			network.input({"seq": _input_seq, "scene": _scene, "frames": _input_window, "phone": app.phone_open(), "surface": app._atmos_surface()})
+			network.input({"seq": _input_seq, "scene": _scene, "frames": _input_window, "view": [snappedf(edges.x, 0.001), snappedf(edges.y, 0.001)], "phone": app.phone_open(), "surface": app._atmos_surface()})
 		player.moving = false
 		player.sprinting = false
 		if not vehicle and not player.debug_frozen and not app.story().over() and app.body().fall == null:
@@ -995,7 +999,7 @@ func _step_input(dt: float) -> void:
 	# Two physics ticks per datagram, including enough prior ticks to repair loss.
 	if _input_seq % 2 == 0 or network.transport.serving:
 		var frames := [_input_window.back()] if network.transport.serving else _input_window
-		network.input({"seq": _input_seq, "scene": _scene, "frames": frames, "phone": app.phone_open(), "surface": app._atmos_surface()})
+		network.input({"seq": _input_seq, "scene": _scene, "frames": frames, "view": [snappedf(edges.x, 0.001), snappedf(edges.y, 0.001)], "phone": app.phone_open(), "surface": app._atmos_surface()})
 
 
 func _physics_process(dt: float) -> void:

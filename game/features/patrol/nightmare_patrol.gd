@@ -119,3 +119,195 @@ func advance(s: Dictionary, dt: float, run_seed: Variant, hidden: bool, paused: 
 
 static func special(scene: String) -> bool:
 	return scene in CampusSpace.SEPARATE or scene.begins_with("lift_")
+
+
+static func xy(p: Dictionary) -> Vector2:
+	return Vector2(float(p["x"]), float(p["y"]))
+
+
+var _space: CampusSpace
+var _edge_distances: Dictionary = {}
+
+
+func _level(nav: PatrolNav, p: Dictionary) -> float:
+	var scene := String(p["scene"])
+	if special(scene) or scene == "bell1" or not _space.contains(scene): return INF
+	return _space.frame(scene).origin.y + float(p["fy"])
+
+
+## Measure the graph on this physical level only. Walk edges use actual grid lengths; crossing
+## costs use the same units as PatrolNav.approach. Cache static edge lengths, never a player's
+## position or heading. A decision computes this table once for all candidate landings.
+func _approaches(nav: PatrolNav, target: Dictionary, scene: String) -> Array:
+	if scene == target["scene"]: return [{"point":target, "cost":0.0, "first":Vector2.ZERO}]
+	if nav._rooms.is_empty(): return []
+	if _space == null: _space = CampusSpace.new(nav._rooms, CampusData.layout("out"), nav._campus)
+	if not _space.contains(scene) or not _space.contains(target["scene"]): return []
+	var level := _level(nav, target)
+	if not is_finite(level): return []
+	var pending: Dictionary = {}
+	var routes: Dictionary = {}
+	for id: String in nav.nodes:
+		var point: Dictionary = nav.nodes[id]
+		if point["scene"] != target["scene"] or absf(_level(nav, point) - level) > 0.3: continue
+		var path := nav.path(target, point)
+		var cost := nav.length(path)
+		if not is_finite(cost): continue
+		var first := (xy(path[mini(1, path.size() - 1)]) - xy(target)).normalized()
+		routes[id] = {"point":point, "cost":cost, "first":first}
+		pending[id] = cost
+	var anchors: Array = []
+	while not pending.is_empty():
+		var start := ""
+		var cheapest := INF
+		for key: String in pending:
+			if float(pending[key]) < cheapest:
+				cheapest = float(pending[key])
+				start = key
+		pending.erase(start)
+		var route: Dictionary = routes[start]
+		if route["point"]["scene"] == scene:
+			anchors.append(route)
+			continue
+		for link: Dictionary in nav._adj.get(start, []):
+			var id := String(link["to"])
+			var q: Dictionary = nav.nodes[id]
+			if absf(_level(nav, q) - level) > 0.3: continue
+			var edge := int(link["edge"])
+			if not _edge_distances.has(edge):
+				_edge_distances[edge] = nav.length(nav.path(route["point"], q)) if route["point"]["scene"] == q["scene"] else float(link["weight"]) * nav.speed
+			var cost := cheapest + float(_edge_distances[edge])
+			if not is_finite(cost) or (routes.has(id) and float(routes[id]["cost"]) <= cost): continue
+			routes[id] = {"point":q, "cost":cost, "first":route["first"]}
+			pending[id] = cost
+	return anchors
+
+
+func _metric(nav: PatrolNav, anchors: Array, q: Dictionary) -> Dictionary:
+	var best := {"distance":INF, "first":Vector2.ZERO}
+	for entry: Dictionary in anchors:
+		var p: Dictionary = entry["point"]
+		var path := nav.path(p, q)
+		var distance := float(entry["cost"]) + nav.length(path)
+		if distance < float(best["distance"]):
+			var first: Vector2 = entry["first"]
+			if first.length_squared() < 0.001 and not path.is_empty(): first = (xy(path[mini(1, path.size() - 1)]) - xy(p)).normalized()
+			best = {"distance":distance, "first":first}
+	return best
+
+
+func _in_scene(nav: PatrolNav, p: Dictionary, scene: String) -> Vector2:
+	if scene == p["scene"]: return xy(p)
+	var sample := CampusGeometry.to_scene(nav._rooms.get(p["scene"]), xy(p))
+	var world := _space.frame(p["scene"]) * Vector3(sample.x, float(p["fy"]), sample.y)
+	var local := _space.frame(scene).affine_inverse() * world
+	return CampusGeometry.to_world(nav._rooms.get(scene), local.x, local.z)
+
+
+## Candidate and current route lengths are measured on the same walkable surface. Never guess a
+## straight-line distance through a wall, an unconnected floor or a private instance.
+func valid_chase_destination(nav: PatrolNav, origin: Dictionary, goal: Dictionary, q: Dictionary, old_length: float,
+		move: Vector2, exclusions: Array, hidden: Callable, anchors: Array = []) -> bool:
+	var scene := String(origin["scene"])
+	if special(scene) or nav.is_stairwell(scene) or scene == "bell1" or nav.grid(scene).is_empty(): return false
+	if scene != q["scene"] or absf(float(q["fy"]) - float(origin["fy"])) > 0.1: return false
+	if scene == goal["scene"] and absf(float(goal["fy"]) - float(q["fy"])) > 0.1: return false
+	if not is_finite(old_length) or old_length * CampusGeometry.U2M < chase_min_metres: return false
+	var cell := nav.cell(scene, q)
+	if not nav.is_free(scene, cell.x, cell.y) or xy(q).distance_to(xy(origin)) < 3.0 / CampusGeometry.U2M: return false
+	for forbidden: Vector2 in exclusions:
+		if forbidden.distance_to(xy(q)) < 10.0 / CampusGeometry.U2M: return false
+	# Keep the approaches to all doors clear, including the sole door of an interior room.
+	for exit_point: Vector2 in places(nav, scene)["exits"]:
+		if exit_point.distance_to(xy(q)) < 2.0 / CampusGeometry.U2M: return false
+	if anchors.is_empty(): anchors = _approaches(nav, goal, scene)
+	var metric := _metric(nav, anchors, q)
+	var distance := float(metric["distance"])
+	if not is_finite(distance) or distance < old_length or (distance - old_length) * CampusGeometry.U2M > chase_tolerance_metres: return false
+	if distance * CampusGeometry.U2M <= 60.0 and move.length_squared() > 0.001:
+		var heading := (_in_scene(nav, q, goal["scene"]) - xy(goal)).normalized()
+		var first: Vector2 = metric["first"]
+		if maxf(heading.dot(move.normalized()), first.dot(move.normalized())) >= cos(deg_to_rad(30.0)): return false
+	return hidden.is_valid() and bool(hidden.call(q))
+
+
+func chase_destination(nav: PatrolNav, origin: Dictionary, goal: Dictionary, move: Vector2, exclusions: Array, hidden: Callable, rng_state: int) -> Dictionary:
+	var scene := String(origin["scene"])
+	if special(scene) or special(goal["scene"]) or nav.is_stairwell(scene) or scene == "bell1" or nav.grid(scene).is_empty(): return {}
+	var anchors := _approaches(nav, goal, scene)
+	if anchors.is_empty(): return {}
+	var old_length := float(_metric(nav, anchors, origin)["distance"])
+	if not is_finite(old_length) or old_length * CampusGeometry.U2M < chase_min_metres: return {}
+	var rng := RandomNumberGenerator.new()
+	rng.state = rng_state
+	var center := _in_scene(nav, goal, scene)
+	var radius := xy(origin).distance_to(center)
+	var angle := rng.randf_range(0.0, TAU)
+	# Constant work per decision, independent of map size. Most candidates fail the cheap guards.
+	for i in 24:
+		var offset := Vector2.from_angle(angle + i * TAU / 24.0) * (radius + rng.randf_range(0.0, chase_tolerance_metres / CampusGeometry.U2M))
+		var at := center + offset
+		var q := PatrolNav.point(scene, at.x, at.y, float(origin["fy"]))
+		var cell := nav.cell(scene, q)
+		if not nav.is_free(scene, cell.x, cell.y): continue
+		q = nav.cell_world(scene, cell.x, cell.y)
+		q["fy"] = origin["fy"]
+		if valid_chase_destination(nav, origin, goal, q, old_length, move, exclusions, hidden, anchors): return q
+	return {}
+
+
+var _places: Dictionary = {}
+
+
+## Only genuine doorways, stairs and cross-region links count as exits. The navigation graph
+## also contains internal route stops which must never become interception targets.
+func places(nav: PatrolNav, scene: String) -> Dictionary:
+	if _places.has(scene): return _places[scene]
+	var forbidden: Array = []
+	var exits: Array = []
+	var room: Dictionary = nav._rooms.get(scene, {})
+	for row in room.get("grid", []).size():
+		var tiles := String(room["grid"][row])
+		var col := tiles.find("H")
+		while col >= 0:
+			forbidden.append(_tile(room, col, row))
+			col = tiles.find("H", col + 1)
+	for door: Dictionary in room.get("doors", []):
+		var at := _tile(room, int(door["c"]), int(door["r"]))
+		exits.append(at)
+		if String(room.get("host", "")).begins_with("dorm"): forbidden.append(at)
+	for edge: Dictionary in nav.edges:
+		var a: Dictionary = nav.nodes[edge["a"]]
+		var b: Dictionary = nav.nodes[edge["b"]]
+		if a["scene"] == b["scene"]: continue
+		for key: String in [edge["a"], edge["b"]]:
+			var p: Dictionary = nav.nodes[key]
+			if p["scene"] != scene: continue
+			var at := xy(p)
+			if not exits.has(at): exits.append(at)
+			if "lift" in key or "dorm" in key and ("entry" in key or scene == "out"):
+				if not forbidden.has(at): forbidden.append(at)
+	_places[scene] = {"forbidden": forbidden, "exits": exits}
+	return _places[scene]
+
+
+static func _tile(room: Dictionary, col: int, row: int) -> Vector2:
+	return Vector2(float(room["ox"]) + (col + 0.5) * float(room["tw"]), float(room["oy"]) + (row + 0.5) * float(room["th"]))
+
+
+func intercept(nav: PatrolNav, seen: Dictionary, heading: Array) -> Dictionary:
+	var move := Vector2(float(heading[0]), float(heading[1])).normalized()
+	var scene := String(seen["scene"])
+	if move.length_squared() < 0.01 or special(scene) or nav.grid(scene).is_empty(): return {}
+	var best := {}
+	var length := INF
+	for at: Vector2 in places(nav, scene)["exits"]:
+		var delta := at - xy(seen)
+		if move.dot(delta.normalized()) < 0.5 or delta.length() < 6.0 or delta.length() >= length: continue
+		var q := nav.snap(scene, PatrolNav.point(scene, at.x, at.y, float(seen["fy"])))
+		if q.is_empty(): continue
+		var cost := nav.length(nav.path(seen, q))
+		if cost < length:
+			best = q
+			length = cost
+	return best

@@ -9,6 +9,8 @@ var shared: Dictionary = {}
 var calendar := SchoolCalendar.new()
 var inventory := CooperativeItems.new()
 var patrol := CooperativePatrol.new()
+# Frustum-edge directions only; clients cannot supply eyes, LOS results or visibility flags.
+var _patrol_angles: Dictionary = {}
 var physics := CooperativePhysics.new()
 var gameplay: CooperativeGameplay
 var leases: Dictionary = {}
@@ -256,8 +258,12 @@ func _step(dt: float) -> void:
 		gameplay.personal(a, dt)
 		if not a.vehicle and not CooperativePhysics.private_world(a.location()): contexts[id] = CooperativeContext.patrol(a)
 	var personal_end := Time.get_ticks_usec()
-	for e: Dictionary in patrol.step(dt, actors, contexts, room.members):
-		if actors.has(e["member"]): gameplay.apply_event(actors[e["member"]], "patrol", e)
+	var nightmare := _patrol_observers(contexts, dt) if room.difficulty == "hard" else {}
+	for e: Dictionary in patrol.step(dt, actors, contexts, room.members, nightmare):
+		if e["kind"] == "patrol_cue":
+			_relay_patrol_cue(e)
+		elif actors.has(e["member"]):
+			gameplay.apply_event(actors[e["member"]], "patrol", e)
 	var patrol_end := Time.get_ticks_usec()
 	gameplay.shared_tick(dt)
 	var shared_end := Time.get_ticks_usec()
@@ -279,6 +285,51 @@ func _step(dt: float) -> void:
 	if _seconds - _last_save >= 30.0:
 		_last_save = _seconds
 		checkpoint_requested.emit()
+
+
+func _patrol_observers(contexts: Dictionary, dt: float = 0.0) -> Dictionary:
+	var eyes: Array = []
+	var living: Array = []
+	var paused := false
+	var drive: Variant = null
+	if actors.has(gameplay.driver): drive = (actor(gameplay.driver).feature(&"garage.world") as GarageModule).chase
+	for id: String in actors:
+		var a := actor(id)
+		if not room.members[id]["connected"] or room.members[id]["state"] != "alive" or a.fate().over(): continue
+		if NightmarePatrol.special(a.location()) or a.input_age > 0.25: paused = true
+		var c: Dictionary = contexts.get(id, {})
+		if not c.is_empty():
+			var body := physics.bodies[id] as CharacterBody3D
+			var v := body.get_parent_node_3d().global_transform.basis.inverse() * body.velocity
+			c["move_heading"] = Vector2(v.x, v.z)
+			if patrol.protecting_approach(a, c, dt): paused = true
+			living.append(PatrolNav.point(a.location(), c["x"], c["y"], c["fy"]))
+			paused = paused or (c["seated"] and c["at_seat"]) or c["on_leave"] or (c["night"] and String(CampusData.rooms().get(a.location(), {}).get("host", "")).begins_with("dorm"))
+		paused = paused or not a.choice.is_empty() or (a.feature(&"story.knife") as KnifeModule).captured() \
+			or (a.feature(&"story.paper_plane") as PaperPlaneModule).phase() in ["read", "flight"] or (a.feature(&"body.injury") as BodyModule).fall != null
+		var angles: Vector2 = _patrol_angles.get(id, Vector2(PI * 0.4999, deg_to_rad(42.0)))
+		var sources := physics.patrol_eyes(a, angles, patrol.main.nightmare.horizontal_margin, drive)
+		if sources.is_empty(): paused = true
+		eyes.append_array(sources)
+	return {"diff": "hard", "unobserved": physics.patrol_hidden.bind(eyes), "safe_landing": physics.patrol_hidden.bind(eyes, true), "nightmare_paused": paused or living.is_empty(),
+		"living_points": living, "run_seed": int(inventory.containers.get("rng_seed", "0"))}
+
+
+func _relay_patrol_cue(e: Dictionary) -> void:
+	var p: Dictionary = e["point"]
+	if not physics.space.contains(p["scene"]): return
+	var source := PatrolObservation.point_in_space(p, physics.space.frame(p["scene"])) + Vector3.UP
+	var cue := String(e["cue"])
+	for id: String in actors:
+		var a := actor(id)
+		if not room.members[id]["connected"] or room.members[id]["state"] != "alive" or not physics.space.contains(a.location()) or a.vehicle: continue
+		var body := physics.bodies[id] as CharacterBody3D
+		var delta := source - (body.global_position + Vector3.UP * CampusGeometry.STANDING_EYE)
+		var radius := 80.0 if cue == "teleport" else 30.0
+		if delta.length() > radius: continue
+		var right := body.global_basis * Basis(Vector3.UP, float(a.pose["yaw"])).x
+		a.event("patrol_cue", {"cue": cue, "pan": snappedf(right.dot(delta.normalized()), 0.1),
+			"gain": maxf(0.15, 1.0 - delta.length() / radius)})
 
 
 func spawn(world: String) -> Dictionary:
@@ -334,6 +385,9 @@ func command(id: String, data: Dictionary) -> Dictionary:
 func input(id: String, data: Dictionary) -> void:
 	if not is_participating(id) or actor(id).fate().over() or room.phase != "playing" or room.paused_left > 0 or data.get("epoch") != room.epoch or not room.members[id]["connected"]: return
 	if exam_pending(): return
+	var view: Variant = data.get("view")
+	if view is Array and view.size() == 2 and SaveSchema.number_in(view[0], 0.005, PI * 0.5) and SaveSchema.number_in(view[1], 0.005, PI * 0.5):
+		_patrol_angles[id] = Vector2(view[0], view[1])
 	if data.has("frames"):
 		var surface: Variant = data.get("surface", AtmosDirector.WORLD)
 		if not SaveSchema.is_integer(surface, AtmosDirector.WORLD, AtmosDirector.BLOCKED): surface = AtmosDirector.BLOCKED

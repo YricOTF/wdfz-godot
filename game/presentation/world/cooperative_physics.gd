@@ -113,6 +113,30 @@ func advance(a: CooperativeActor, dt: float) -> void:
 	a.pose["position"] = [body.position.x, body.position.y, body.position.z]
 
 
+## Build the eye strictly from the authoritative body and the client's look angles. The phone's
+## camera sees this same viewport. The separate driving stage has a forward view and rear mirror.
+func patrol_eyes(a: CooperativeActor, angles: Vector2, margin: float, drive: Variant = null) -> Array:
+	if a.vehicle:
+		if not drive is Dictionary: return []
+		var driver_eye := Transform3D(Basis(Vector3.RIGHT, -0.04), CarChaseView.STAGE_ORIGIN + CarChaseView.eye(drive))
+		return [PatrolObservation.view(driver_eye, angles, margin),
+			PatrolObservation.view(Transform3D(driver_eye.basis.rotated(Vector3.UP, PI), driver_eye.origin), angles, margin)]
+	var body := bodies.get(a.id) as CharacterBody3D
+	if body == null or not body.is_inside_tree() or not space.contains(a.location()): return []
+	var height := CampusGeometry.SEATED_EYE if a.school().seated else CampusGeometry.STANDING_EYE
+	var basis := Basis(Vector3.UP, float(a.pose["yaw"])) * Basis(Vector3.RIGHT, float(a.pose["pitch"]) - (0.06 if a.school().seated else 0.0))
+	var eye := body.global_transform * Transform3D(basis, Vector3.UP * height)
+	return [PatrolObservation.view(eye, angles, margin)]
+
+
+func patrol_hidden(point: Dictionary, eyes: Array, landing: bool = false) -> bool:
+	if school_view == null or space == null or not space.contains(String(point["scene"])): return false
+	var feet := PatrolObservation.point_in_space(point, space.frame(String(point["scene"])))
+	var world := school_view.find_world_3d()
+	if landing and not PatrolObservation.can_stand(feet, world): return false
+	return PatrolObservation.hidden(feet, eyes, PatrolObservation.blocked_by_structure.bind(world))
+
+
 func sync_doors(rules: CampusModule, lifts: ElevatorModule, engines: Dictionary = {}) -> void:
 	if space != null:
 		for host: String in ElevatorModule.HOSTS:

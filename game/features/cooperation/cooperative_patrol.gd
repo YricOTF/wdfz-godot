@@ -7,11 +7,18 @@ var permanent: Dictionary = {}
 var regions: Dictionary = {}
 var reports: Array = []
 var lockers: Dictionary = {}
+var nightmare_warnings: Dictionary = {}
 
 
 func synchronize(actors: Dictionary) -> void:
+	# Replicate only what a listener renders. The saved host patrol retains the exact RNG
+	# and sub-second timers without turning them into reliable network updates for every peer.
+	var presentation := NightmarePatrol.fresh()
+	for key: String in ["ability", "blinks"]: presentation[key] = main.pat["nightmare"][key]
+	var shared_pose := main.pat.duplicate()
+	shared_pose["nightmare"] = presentation
 	for a: CooperativeActor in actors.values():
-		a.watcher().pat = main.pat.duplicate(true)
+		a.watcher().pat = shared_pose.duplicate(true)
 		a.watcher().pat["permanent"] = permanent.has(a.id)
 		a.watcher().pat["lockerMemory"] = lockers.get(a.id, {}).duplicate(true)
 		if a.id != target:
@@ -68,7 +75,25 @@ func _priority_group(actors: Dictionary, members: Dictionary) -> Array[String]:
 	return holders if ordinary.is_empty() else ordinary
 
 
-func step(dt: float, actors: Dictionary, contexts: Dictionary, members: Dictionary) -> Array:
+## Warning is personal even while the shared NPC has no designated chase target.
+func protecting_approach(a: CooperativeActor, context: Dictionary, dt: float) -> bool:
+	var watcher := a.watcher()
+	watcher.set_context(context)
+	var approach := watcher.approach()
+	var distance := float(approach.get("distance", INF))
+	var w: Dictionary = nightmare_warnings.get(a.id, {"near":false, "remaining":0.0})
+	if distance < 190.0 and not w["near"]:
+		w["near"] = true
+		w["remaining"] = 3.6
+	elif distance > 220.0:
+		w["near"] = false
+	var active := float(w["remaining"]) > 0.0
+	w["remaining"] = maxf(0.0, float(w["remaining"]) - dt)
+	nightmare_warnings[a.id] = w
+	return active
+
+
+func step(dt: float, actors: Dictionary, contexts: Dictionary, members: Dictionary, nightmare_context: Dictionary = {}) -> Array:
 	# Being beyond the patrol's reach (e.g. in a car) does not remove a living teammate.
 	var group := _priority_group(actors, members)
 	var candidates: Array[String] = []
@@ -140,6 +165,9 @@ func step(dt: float, actors: Dictionary, contexts: Dictionary, members: Dictiona
 		main.camouflage = Callable()
 	main.pat["permanent"] = permanent.has(target)
 	main.pat["lockerMemory"] = lockers.get(target, {}).duplicate(true)
+	# Only the authoritative shared patrol consumes the decision stream; replicas never roll.
+	context = context.duplicate()
+	context.merge(nightmare_context, true)
 	main.set_context(context)
 	main.tick(dt)
 	if target != "": lockers[target] = main.pat["lockerMemory"].duplicate(true)
@@ -161,7 +189,7 @@ func release_target() -> void:
 
 
 func capture() -> Dictionary:
-	return {"patrol": main.capture(), "target": target, "permanent": permanent.duplicate(true), "regions": regions.duplicate(true), "reports": reports.duplicate(true), "lockers": lockers.duplicate(true)}
+	return {"patrol": main.capture(), "target": target, "permanent": permanent.duplicate(true), "regions": regions.duplicate(true), "reports": reports.duplicate(true), "lockers": lockers.duplicate(true), "nightmare_warnings":nightmare_warnings.duplicate(true)}
 
 
 func restore(data: Dictionary) -> void:
@@ -171,3 +199,4 @@ func restore(data: Dictionary) -> void:
 	regions = data["regions"].duplicate(true)
 	reports = data["reports"].duplicate(true)
 	lockers = data["lockers"].duplicate(true)
+	nightmare_warnings = data.get("nightmare_warnings", {}).duplicate(true)
