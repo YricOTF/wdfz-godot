@@ -14,7 +14,7 @@ static func partition(model: Node3D, space: CampusSpace) -> Dictionary:
 		# the same doorway and flights as the paving, up to the doorway header.
 		carve_box(model, AABB(Vector3(opening.position.x, -0.6, opening.position.y),
 			Vector3(opening.size.x, 0.6 + StairLining.CLEAR_HEIGHT, opening.size.y)))
-	for opening: AABB in space.bridge_volumes() + space.bridge_openings(): carve_box(model, opening)
+	for opening: AABB in space.bridge_volumes(true) + space.bridge_openings(): carve_box(model, opening)
 	var groups := {}
 	var footprints: Array[Dictionary] = []
 	var bands_by_floor := {}
@@ -335,28 +335,26 @@ static func carve_box(model: Node3D, hole: AABB) -> void:
 
 static func _subtract(mesh: Mesh, xf: Transform3D, box: AABB) -> ArrayMesh:
 	var result := ArrayMesh.new()
-	var surfaces: Array[Array] = []
-	var remaining: Array[PackedInt32Array] = []
-	for s in mesh.get_surface_count():
-		var arrays := mesh.surface_get_arrays(s)
-		surfaces.append(arrays)
-		var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX] if arrays[Mesh.ARRAY_INDEX] != null else PackedInt32Array()
-		if indices.is_empty(): indices = PackedInt32Array(range(arrays[Mesh.ARRAY_VERTEX].size()))
-		remaining.append(indices)
 	var inverse := xf.affine_inverse()
+	var planes: Array[Plane] = []
 	for plane: Plane in [Plane(Vector3.LEFT,-box.position.x), Plane(Vector3.RIGHT,box.end.x),
 		Plane(Vector3.DOWN,-box.position.y), Plane(Vector3.UP,box.end.y),
 		Plane(Vector3.FORWARD,-box.position.z), Plane(Vector3.BACK,box.end.z)]:
-		var local := inverse * plane
-		for s in surfaces.size():
-			var indices := remaining[s]
-			if indices.is_empty(): continue
-			var arrays := surfaces[s]
-			var outside := CampusPreview.clip_triangles(arrays, indices, local)
-			if not outside.is_empty():
-				result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, _compact(arrays, outside))
-				result.surface_set_material(result.get_surface_count() - 1, mesh.surface_get_material(s))
-			remaining[s] = CampusPreview.clip_triangles(arrays, indices, Plane(-local.normal,-local.d))
+		planes.append(inverse * plane)
+	# Every outside polygon keeps its source material. Repeated portal cuts may add
+	# vertices but must never multiply draw surfaces by the six box faces.
+	for surface in mesh.get_surface_count():
+		var arrays := mesh.surface_get_arrays(surface)
+		var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX] if arrays[Mesh.ARRAY_INDEX] != null else PackedInt32Array()
+		if indices.is_empty(): indices = PackedInt32Array(range(arrays[Mesh.ARRAY_VERTEX].size()))
+		var outside := PackedInt32Array()
+		for plane: Plane in planes:
+			if indices.is_empty(): break
+			outside.append_array(CampusPreview.clip_triangles(arrays, indices, plane))
+			indices = CampusPreview.clip_triangles(arrays, indices, Plane(-plane.normal,-plane.d))
+		if outside.is_empty(): continue
+		result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, _compact(arrays, outside))
+		result.surface_set_material(result.get_surface_count() - 1, mesh.surface_get_material(surface))
 	return result
 
 
@@ -396,7 +394,7 @@ static func _bands(floors: Array, space: CampusSpace) -> Array[Dictionary]:
 		var low:=base if i>0 else -INF
 		var high:=space.frame(floors[i+1]).origin.y if i+1<floors.size() else INF
 		var ceiling:=high
-		if floor_id not in ["garage1","teach6","link1","link2"]:
+		if floor_id not in ["garage1","teach6"] and floor_id not in CampusSpace.BRIDGES:
 			ceiling=minf(high,base+(9.8 if floor_id=="bell1" else 3.0))
 		result.append({"id":floor_id,"low":low,"high":ceiling})
 		if ceiling < high: result.append({"id":ROOFLINE,"low":ceiling,"high":high})

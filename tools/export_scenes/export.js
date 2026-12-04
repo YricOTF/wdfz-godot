@@ -205,6 +205,9 @@
       if (id === 'out') grid.occluders = rects;
     }
     var outside = window.__wdfzLayout('out');
+    var bb=outside.bound, step=9, scale=window.U2M;
+    Object.assign(window.PATROL_GEOMETRY.out,{ox:bb.x0/scale,oy:bb.z0/scale,
+      W:Math.floor((bb.x1-bb.x0)/(step*scale)),H:Math.floor((bb.z1-bb.z0)/(step*scale)),step});
     var shafts = window.STAIR_LAYOUT.filter(s => !s.rooms.includes('out')).map(s => {
       var room = window.INTERIORS[s.rooms[0]];
       var port = window.NativeCampus.outsidePort(room, window.StairWorld.port(s, 0), window.TeachGallery.shift(room));
@@ -215,10 +218,13 @@
       return {x0:Math.min(a[0], b[0]), x1:Math.max(a[0], b[0]), z0:Math.min(a[1], b[1]), z1:Math.max(a[1], b[1])};
     });
     bake('out', outside.boxes.concat(shafts), {x:0, y:0});
-    for (const id of ['admin1','admin2','admin3','admin4','admin5','lab2','teach2']) {
+    const updated=new Set(['admin5',...window.NativeCampus.decks().flatMap(([id,north,south])=>[id,north,south])]);
+    for (const id of updated) {
       var room = window.__wdfzLayout('room', id);
+      window.PATROL_GEOMETRY[id] = {W:room.cols*4,H:room.rows*4,step:room.tw/4,ox:room.ox,oy:room.oy};
       bake(id, room.walls.concat(room.boxes), {x:room.cx, y:room.cy});
     }
+    window.PatrolNav.resetExport();
     var graph = window.PatrolNav.graph(), edges = graph.edges.map(function(e){ return {a:e.a, b:e.b, kind:e.kind, weight:e.weight}; });
     var nodes = {}; Object.keys(graph.nodes).forEach(function(k){ var n = graph.nodes[k]; nodes[k] = {scene:n.scene, x:Math.round(n.x * 10000) / 10000, y:Math.round(n.y * 10000) / 10000, fy:Math.round((n.fy || 0) * 10000) / 10000}; });
     return {geometry:window.PATROL_GEOMETRY, route:window.PATROL_ROUTE, zones:window.PATROL_ZONES,
@@ -380,7 +386,7 @@
     return {
       id:id, name:R.name, host:R.host || null, floor:R.floor === undefined ? null : R.floor,
       cols:R.cols, rows:R.rows, tw:R.tw, th:R.th, ox:R.ox, oy:R.oy, cx:R.cx, cy:R.cy,
-      shift:shift, ...(host && host.turn ? {campus_turn:host.turn} : {}), exit_world:exit,
+      shift:shift, ...(host && window.CampusGrounds.height((R.cx + shift.x)*U,(R.cy + shift.y)*U) ? {outside_ground_y:window.CampusGrounds.height((R.cx + shift.x)*U,(R.cy + shift.y)*U)} : {}), ...(host && host.turn ? {campus_turn:host.turn} : {}), exit_world:exit,
       ...(window.NativeCampus.retiredDoors[id] ? {retired_door:window.NativeCampus.retiredDoors[id]} : {}),
       grid:grid, spawn:spawn, start:start, seats:seatList(R),
       flags:{principal:!!R.principal, stairwell:!!R.stairwell, spiral:!!R.spiral, custom:!!R.build, collide:!!R.collide, noClock:!!R.noClock, gallery:!!R.gallery, noMap:!!R.noMap,noAnomaly:!!R.noAnomaly},
@@ -393,12 +399,17 @@
     var SC = window.SC, B = window.BOUND, boxes = [];
     function toM(x0, y0, x1, y1, kind, extra){ return box(x0 * U, y0 * U, x1 * U, y1 * U, kind, extra); }
     window.OBJ.forEach(function(o){
+      if (o.id === 'dormSpine' || window.NATIVE_CAMPUS_LAYOUT.bridges.some(b => b.id === o.id && b.decks.some(d => d[3] === 1)))
+        boxes.push(toM(o.x * SC, o.y * SC, (o.x + o.w) * SC, (o.y + o.h) * SC, 'building', {id:o.id}));
       if(o.k === 'roof' && !o.open) window.roofSolids(o).forEach(function(q){ boxes.push(toM(q.x0, q.y0, q.x1, q.y1, 'building', {id:o.id})); });
     });
+    boxes.push(...window.CampusGrounds.fixtures(null).solids);
     window.OUT_SOLID.forEach(function(q){ boxes.push(toM(q.x0 * SC, q.y0 * SC, q.x1 * SC, q.y1 * SC, 'solid')); });
     var objs = window.OBJ.map(function(o){ return {id:o.id, k:o.k, x:o.x, y:o.y, w:o.w, h:o.h, door:o.door || null, name:o.n || null, ...(o.s ? {short:o.s} : {}), open:!!o.open, open1f:!!o.open1f, door_world:o.k === 'roof' ? window.doorWorld(o) : null}; });
     return {id:'out', SC:SC, U2M:U, TTILE:window.TTILE,
       bound:{x0:(B.x0 + 4) * SC * U, z0:(B.y0 + 4) * SC * U, x1:(B.x1 - 4) * SC * U, z1:(B.y1 - 4) * SC * U},
+      version:window.NATIVE_CAMPUS_LAYOUT.version, gates:window.NATIVE_CAMPUS_LAYOUT.gates,
+      terrace:window.NATIVE_CAMPUS_LAYOUT.terrace, landmarks:window.NATIVE_CAMPUS_LAYOUT.landmarks,
       boxes:boxes, objects:objs, roads:window.ROADS,
       lamps:(window.OUT_LAMPS || []).map(function(l){ return {x:round(l.x), y:round(l.y), z:round(l.z)}; })};
   }

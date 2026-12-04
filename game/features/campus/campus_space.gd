@@ -3,7 +3,8 @@ extends RefCounted
 ## One physical campus; region-local coordinates remain the save/rules contract.
 ## Explicit frames put all ordinary rooms in metres in the same physics world.
 
-const BRIDGES := ["link1", "link2"]
+const BRIDGES := ["link1_1", "link1", "link1_3", "link1_4", "link2", "link2_1"]
+const DORM_PASSAGES := ["dorm_link1", "dorm_link2", "dorm_link3"]
 const SEPARATE := ["dream_top", "lift_dream", "portal_tunnel"]
 var frames: Dictionary = {"out": Transform3D.IDENTITY}
 var rooms: Dictionary
@@ -18,9 +19,9 @@ func _init(room_data: Dictionary = {}, out_data: Dictionary = {}, campus_data: D
 	for id: String in rooms:
 		var r: Dictionary = rooms[id]
 		if id in SEPARATE or r.get("host", "") == "lift" or r.get("flags", {}).get("stairwell", false): continue
-		var rise := 3.0 if r["host"] in ["dormN", "dormS"] else 3.2
+		var rise := 3.0 if r["host"] in ["dormN", "dormS", "dormSpine"] else 3.2
 		var footprint := CampusGeometry.campus_frame(r)
-		footprint.origin.y = maxi(0, int(r.get("floor", 1)) - 1) * rise
+		footprint.origin.y += maxi(0, int(r.get("floor", 1)) - 1) * rise
 		frames[id] = footprint
 	for stair: Dictionary in campus.get("stair_layout", []):
 		var levels: Array = stair["rooms"]
@@ -109,7 +110,7 @@ func local_bounds(id: String) -> Rect2:
 
 
 func floor_height(id: String) -> float:
-	return 3.0 if rooms.get(id, {}).get("host", "") in ["dormN", "dormS"] else 3.2
+	return 3.0 if rooms.get(id, {}).get("host", "") in ["dormN", "dormS", "dormSpine"] else 3.2
 
 
 func has_building(host: String) -> bool:
@@ -200,7 +201,8 @@ func outdoor_resume_pose(pose: Dictionary) -> Dictionary:
 		if not plot.grow(-.05).has_point(at) and not (building.id == "teach" and inside_teaching_shaft): continue
 		var entrance: Dictionary = building.door_world
 		var safe := pose.duplicate(true)
-		safe["position"] = [entrance.x * CampusGeometry.U2M, .05, entrance.y * CampusGeometry.U2M]
+		var point := Vector2(entrance.x, entrance.y) * CampusGeometry.U2M
+		safe["position"] = [point.x, CampusGeometry.outdoor_height(outside, point) + .05, point.y]
 		return safe
 	return pose
 
@@ -258,9 +260,11 @@ func cabin_cut(id: String) -> Rect2:
 	return Rect2(a.min(b),(b-a).abs())
 
 
-func bridge_volumes() -> Array[AABB]:
+func bridge_volumes(permanent_only: bool = false) -> Array[AABB]:
 	var result: Array[AABB] = []
 	for id: String in BRIDGES:
+		if permanent_only and id not in ["link1", "link2"]: continue
+		if not rooms.has(id): continue
 		var rect := local_bounds(id)
 		result.append(frame(id) * AABB(Vector3(rect.position.x,-.15,rect.position.y),Vector3(rect.size.x,floor_height(id)+.15,rect.size.y)))
 	return result
@@ -271,7 +275,8 @@ func bridge_volumes() -> Array[AABB]:
 func bridge_openings() -> Array[AABB]:
 	var openings: Array[AABB] = []
 	var config: Dictionary = campus.get("campus_link", {})
-	for id: String in BRIDGES:
+	for id: String in BRIDGES + DORM_PASSAGES:
+		if not rooms.has(id): continue
 		for connection: Dictionary in CampusPortals.link_ports(config, rooms, id):
 			var portal: Dictionary = connection.self
 			var center := CampusGeometry.to_scene(rooms[id], portal.p)

@@ -24,7 +24,7 @@ static func resident_portals(space: CampusSpace) -> Array[Dictionary]:
 			var at := space.frame(id) * Vector3(0, level * float(stair["rise"]), CampusPortals.THRESHOLD_Z)
 			portals.append({"a": id, "b": String(levels[level]), "at": at, "toward_b": space.frame(id).basis * Vector3.FORWARD})
 	var links: Dictionary = space.campus.get("campus_link", {})
-	for bridge: String in CampusSpace.BRIDGES:
+	for bridge: String in CampusSpace.BRIDGES + CampusSpace.DORM_PASSAGES:
 		for link: Dictionary in CampusPortals.link_ports(links, space.rooms, bridge):
 			var normal: Vector2 = link["self"]["n"]
 			portals.append({"a": bridge, "b": String(link["peer"]["room"]), "at": _school_point(space, bridge, link["self"]["p"]), "toward_b": Vector3(normal.x, 0, normal.y)})

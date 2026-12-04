@@ -109,11 +109,36 @@ def externalize_images(glb, tex_dir, rel, keep_art=False):
             + struct.pack('<II', len(out), 0x004E4942) + bytes(out))
 
 
+def patrol_route(graph):
+    """Cover the selected game graph with a closed, weighted Chinese-postman circuit."""
+    import networkx as nx
+
+    base = nx.Graph()
+    for index in graph['patrolEdges']:
+        edge = graph['edges'][index]
+        base.add_edge(edge['a'], edge['b'], weight=edge['weight'])
+    if not nx.is_connected(base):
+        raise ValueError(f'Disconnected campus route: {[sorted(c)[:2] for c in nx.connected_components(base)]}')
+    odd = sorted(node for node, degree in base.degree if degree % 2)
+    closure = nx.Graph()
+    for i, a in enumerate(odd):
+        distances = nx.single_source_dijkstra_path_length(base, a)
+        for b in odd[i + 1:]:
+            closure.add_edge(a, b, weight=distances[b])
+    circuit = nx.MultiGraph(base)
+    for a, b in sorted(tuple(sorted(pair)) for pair in nx.min_weight_matching(closure, weight='weight')):
+        path = nx.shortest_path(base, a, b, weight='weight')
+        circuit.add_edges_from(zip(path, path[1:]))
+    start = 'admin1:stairs'
+    return {'routeVersion': 4, 'nodes': [start] + [b for _, b in nx.eulerian_circuit(circuit, source=start)]}
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--old', required=True, help='旧仓库 wd-fz.github.io 的检出目录')
     ap.add_argument('--quality', type=int, default=2)
     ap.add_argument('--only', default='')
+    ap.add_argument('--models-only', action='store_true', help='只导出该档模型，共用主资源包的布局')
     ap.add_argument('--layout-only', action='store_true', help='只导出布局与碰撞 JSON')
     ap.add_argument('--keep-scene-art', action='store_true', help='更新场景几何时复用目标 GLB 的贴图和标牌')
     ap.add_argument('--out', default=str(REPO / 'assets' / 'campus'))
@@ -121,7 +146,7 @@ def main():
     a.old = str(Path(a.old).resolve())
     with tempfile.TemporaryDirectory() as temp:
         overlay = Path(temp)
-        for name in ('content/room-recipe.js', 'content/outdoor-recipe.js', 'content/sports-recipe.js',
+        for name in ('app/space-layout.js','content/room-recipe.js', 'content/outdoor-recipe.js', 'content/sports-recipe.js',
                      'content/stairwell-layout.js', 'content/structure-recipe.js', 'map.js', 'world.js',
                      'model/room.js', 'model/building.js', 'modules/campus-link/doors.js',
                      'modules/campus-link/link.js', 'modules/patrol-world/navigation.js'):
@@ -147,6 +172,7 @@ def export(a, overlay):
         placement = (HERE / 'campus_placement.json').read_text()
         ctx.add_init_script('\n'.join([f'window.NATIVE_CAMPUS_LAYOUT = {placement};',
                                       (HERE / 'architecture.js').read_text(),
+                                      (HERE / 'campus_grounds.js').read_text(),
                                       (HERE / 'admin_offices.js').read_text()]))
         ctx.add_init_script("localStorage.setItem('wdfz_pro','1');localStorage.setItem('zw3d_set',JSON.stringify({q:%d,amb:0,vol:0,renderer:'webgl',rv:1}));" % a.quality)
         pg = ctx.new_page()
@@ -165,9 +191,10 @@ def export(a, overlay):
             if a.only in ('patrol', 'figures', 'hands', 'fx', 'props'):
                 todo = []
         patrol_dir = Path(a.out) / 'patrol'
-        patrol_dir.mkdir(parents=True, exist_ok=True)
-        if not a.only or 'patrol' in a.only.split(','):
+        if (not a.only or 'patrol' in a.only.split(',')) and not a.models_only:
+            patrol_dir.mkdir(parents=True, exist_ok=True)
             data = pg.evaluate('window.__wdfzPatrolData()')
+            data['route'] = patrol_route(data['graph'])
             (patrol_dir / 'patrol_data.json').write_text(json.dumps(data, ensure_ascii=False, separators=(',', ':')))
             if not a.layout_only:
                 fig = pg.evaluate("window.__wdfzExport('patrol', 'patrol_figure')")
@@ -220,7 +247,7 @@ def export(a, overlay):
         index_path = out / 'index.json'
         index = json.loads(index_path.read_text()) if index_path.exists() else {}
         layout_dir = Path(a.out) / 'layout'
-        layout_dir.mkdir(parents=True, exist_ok=True)
+        if not a.models_only: layout_dir.mkdir(parents=True, exist_ok=True)
         if not a.only or 'campus' in a.only.split(','):
             common = pg.evaluate("window.__wdfzLayout('campus')")
             (layout_dir / 'campus.json').write_text(json.dumps(common, ensure_ascii=False, indent=1))
@@ -231,8 +258,9 @@ def export(a, overlay):
             (maze_dir / 'maze.json').write_text(json.dumps(maze, ensure_ascii=False, indent=2) + '\n')
         for sid in todo:
             kind = 'out' if sid == 'out' else 'room'
-            lay = pg.evaluate('([k,i])=>window.__wdfzLayout(k,i)', [kind, sid])
-            (layout_dir / f'{sid}.json').write_text(json.dumps(lay, ensure_ascii=False, separators=(',', ':')))
+            if not a.models_only:
+                lay = pg.evaluate('([k,i])=>window.__wdfzLayout(k,i)', [kind, sid])
+                (layout_dir / f'{sid}.json').write_text(json.dumps(lay, ensure_ascii=False, separators=(',', ':')))
             if a.layout_only:
                 continue
             r = pg.evaluate('([k,i])=>window.__wdfzExport(k,i)', [kind, sid])

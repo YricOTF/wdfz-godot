@@ -19,7 +19,7 @@ static func bridge_scene(id: String) -> PackedScene:
 
 
 static func refit(model: Node3D, id: String) -> Node3D:
-	if id in CampusSpace.BRIDGES:
+	if id in CampusSpace.BRIDGES and id != "link2_1":
 		var bridge := bridge_scene(id).instantiate() as Node3D
 		# Keep the game's two ceiling-mounted emergency signs and their live faces.
 		for old: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
@@ -225,7 +225,8 @@ static func add_courtyard(model: Node3D, resident: bool) -> void:
 		for volume in space.bridge_volumes():
 			CampusShell.carve_box(model, volume)
 		for id: String in CampusSpace.BRIDGES:
-			var bridge := bridge_scene(id).instantiate() as Node3D
+			var bridge := CampusData.instantiate_model(id) if id == "link2_1" else bridge_scene(id).instantiate() as Node3D
+			if bridge == null: continue
 			SceneMaterials.apply(bridge, 0)
 			bridge.transform = space.frame(id)
 			model.add_child(bridge)

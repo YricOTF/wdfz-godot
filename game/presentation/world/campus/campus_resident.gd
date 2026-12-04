@@ -60,7 +60,7 @@ func _make(id: String) -> CampusWorld:
 
 
 static func permanent_model(id: String) -> bool:
-	return id == "out" or id in CampusSpace.BRIDGES
+	return id in ["out", "link1", "link2"]
 
 
 func prepare(id: String, with_model: bool = true) -> CampusWorld:
