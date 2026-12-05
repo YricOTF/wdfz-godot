@@ -26,11 +26,13 @@ godot --headless --path . --import
 将审阅通过的原图档案和三张多视角透明底图交给贴图生成器。`reference_image_regions.json` 记录 A01–Q09 的源图裁切坐标与 SHA-256 校验值。生成器需要 NumPy 和 Pillow。
 
 ```bash
-python3 tools/remodel/reference_finishes.py --references /path/to/approved-references --approved-views /path/to/approved-views
+python3 tools/remodel/reference_finishes.py --references /path/to/approved-references --approved-views /path/to/approved-views --variation-sheets /path/to/variation-sheets
 godot --headless --path . --import
 ```
 
 可用 `--only A01 N02` 重做指定材质。多视角图从表面内部取样，避开门锁、仪表刻度和透明边缘。连续铺设的墙面、地板和家具材质从照片取色和表面细纹，砖缝和板缝在相同尺度上生成颜色与法线，光影由游戏灯光渲染。完整参考图留在原图档案，游戏使用 `assets/campus/finishes/maps/` 下的贴图。
+
+`--variation-sheets` 指向原图档案的「材质变体」文件夹，包含 `grass.png`、`paving.png`、`brick-and-wood.png`、`asphalt-and-soil.png` 和 `plaster.png`。铺装的每块砖独立取样，连续表面使用带有随机取样位置的渐变混合。烘焙使用固定种子，便于按同一批原图复现。
 
 平面窗户剪影单独保留 `assets/campus/figures/window_shadow.glb`：它是 `59ea7bb` 的原 `person.glb`，用于保持投影轮廓与原参考样本一致。重建脚本不会覆盖该文件；普通与怪异立体人物仍使用六种新网格。四名主角的左右手由 `first_person_hands.py` 和 `blender_hand_surface.py` 生成，带有腕骨和分节的手指骨骼。
 

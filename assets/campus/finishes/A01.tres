@@ -12,5 +12,5 @@ metadata/reference_orm = true
 metadata/reference_near_color = true
 metadata/reference_id = "A01"
 metadata/reference_name = "红砖外墙"
-metadata/reference_span_m = 0.96
-metadata/reference_relief_mm = 9.0
+metadata/reference_span_m = 7.68
+metadata/reference_relief_mm = 6.0

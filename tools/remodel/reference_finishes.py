@@ -6,11 +6,13 @@ from hashlib import sha256
 from io import BytesIO
 import json
 from pathlib import Path
+import re
 
 import numpy as np
 from PIL import Image, ImageFilter
 
-from reference_surface_patterns import Field, PATTERNS
+from campus_variation import STOCK, bake_variation, read_sheets
+from reference_surface_patterns import Field, PATTERNS, blend_texture_edges
 
 TOOLS = Path(__file__).resolve().parent
 OUTPUT = TOOLS.parents[1] / 'assets/campus/finishes'
@@ -57,7 +59,7 @@ def write_changed(path, contents):
         path.write_bytes(contents)
 
 
-def save_map(path, values, reduce_to=None):
+def save_map(path, values, reduce_to=None, gpu_compressed=False):
     if not np.isfinite(values).all():
         raise ValueError(f'Non-finite sample in {path.name}')
     output = BytesIO()
@@ -69,11 +71,20 @@ def save_map(path, values, reduce_to=None):
     # Godot assigns the texture UID on first import. Keep that identity when
     # rebaking, including for finish IDs already used by streamed scenes.
     settings = path.with_suffix(path.suffix + '.import')
-    if settings.exists():
-        content = settings.read_text().replace('mipmaps/generate=false', 'mipmaps/generate=true')
-        if path.stem.endswith('_normal'):
-            content = content.replace('compress/normal_map=0', 'compress/normal_map=1')
-        write_changed(settings, content.encode('utf-8'))
+    if not settings.exists() and not gpu_compressed:
+        return
+    normal_map = int(path.stem.endswith('_normal'))
+    defaults = ('[remap]\nimporter="texture"\ntype="CompressedTexture2D"\n\n[params]\n'
+                f'compress/mode=2\ncompress/normal_map={normal_map}\nmipmaps/generate=true\n'
+                'detect_3d/compress_to=0\n')
+    content = settings.read_text() if settings.exists() else defaults
+    content = content.replace('mipmaps/generate=false', 'mipmaps/generate=true')
+    if normal_map:
+        content = content.replace('compress/normal_map=0', 'compress/normal_map=1')
+    if gpu_compressed:
+        content = re.sub(r'^compress/mode=\d+', 'compress/mode=2', content, flags=re.MULTILINE)
+        content = re.sub(r'^detect_3d/compress_to=\d+', 'detect_3d/compress_to=0', content, flags=re.MULTILINE)
+    write_changed(settings, content.encode('utf-8'))
 
 
 def material_file(finish, cutout, has_orm, near):
@@ -163,16 +174,6 @@ def source_regions(directory, approved_views, expected, selected):
     return regions
 
 
-def blend_texture_edges(rgb):
-    width = rgb.shape[0] // 12
-    weight = (.25 * (1 + np.cos(np.linspace(0, np.pi, width))))[:, None, None]
-    for rows in (rgb, rgb.transpose(1, 0, 2)):
-        start, end = rows[:width], rows[-1:-width-1:-1]
-        shift = (end - start) * weight
-        start += shift
-        end -= shift
-
-
 def tiled_color(finish, photo, surface):
     pigment = np.array(tuple(bytes.fromhex(finish.pigment)), dtype=np.float32)
     secondary = np.array(tuple(bytes.fromhex(finish.secondary)), dtype=np.float32)
@@ -206,16 +207,12 @@ def albedo(finish, region, size, surface):
     return rgb
 
 
-def bake(finish, region, size, output):
-    near=finish.id in NEAR_SURFACES
-    if near: size *= 2
-    pattern = PATTERNS[finish.pattern]
-    field = Field(size, (ord(finish.id[0])-65)*100+int(finish.id[1:]))
-    surface = pattern(field, finish.pattern)
-    rgb = albedo(finish, region, size, surface)
+def bake_maps(finish, field, surface, rgb, base_size, output, pbr_size=None, gpu_compressed=False):
+    size = rgb.shape[0]
+    near = size > base_size
     maps = output / 'maps'
-    if near: save_map(maps / (finish.id+'_detail.png'), rgb)
-    save_map(maps / (finish.id+'.png'), rgb, 256 if near else None)
+    if near: save_map(maps / (finish.id+'_detail.png'), rgb, gpu_compressed=gpu_compressed)
+    save_map(maps / (finish.id+'.png'), rgb, base_size if near else None, gpu_compressed)
     if finish.relief_mm > 0:
         # Differentiation is in metres. At a fixed physical repeat the apparent
         # slope remains the same at another bake resolution. PNGs use OpenGL +Y.
@@ -224,12 +221,21 @@ def bake(finish, region, size, output):
         dy = (np.roll(surface.height, -1, axis=0) - np.roll(surface.height, 1, axis=0))*scale
         normal = np.dstack((dx, dy, np.ones_like(dx)))
         normal /= np.linalg.norm(normal, axis=2, keepdims=True)
-        save_map(maps / (finish.id+'_normal.png'), (normal*.5+.5)*255)
+        save_map(maps / (finish.id+'_normal.png'), (normal*.5+.5)*255, pbr_size, gpu_compressed)
     has_orm=(finish.opacity>=.99 and finish.relief_mm>=.15 and finish.pattern not in CUTOUT
              and not finish.emission)
     if has_orm:
-        save_map(maps / (finish.id+'_orm.png'), orm_map(finish,surface,field))
+        save_map(maps / (finish.id+'_orm.png'), orm_map(finish,surface,field), pbr_size, gpu_compressed)
     write_changed(output / (finish.id+'.tres'), material_file(finish,finish.pattern in CUTOUT,has_orm,near))
+
+
+def bake(finish, region, base_size, output):
+    size = base_size * 2 if finish.id in NEAR_SURFACES else base_size
+    pattern = PATTERNS[finish.pattern]
+    field = Field(size, (ord(finish.id[0])-65)*100+int(finish.id[1:]))
+    surface = pattern(field, finish.pattern)
+    rgb = albedo(finish, region, size, surface)
+    bake_maps(finish, field, surface, rgb, base_size, output)
 
 
 def main():
@@ -238,6 +244,8 @@ def main():
                         help='Root of the approved originals archive, containing materials/')
     parser.add_argument('--approved-views', type=Path,
                         help='Directory containing the three approved transparent PNG sheets')
+    parser.add_argument('--variation-sheets', type=Path,
+                        help='Directory containing the archived campus material swatches')
     parser.add_argument('--only', nargs='+', help='Limit the bake to these finish IDs')
     args = parser.parse_args()
     with (TOOLS / 'reference_surfaces.csv').open(encoding='utf-8') as stream:
@@ -249,14 +257,23 @@ def main():
     if args.only and not set(args.only).issubset(ids):
         parser.error('Unrecognized finish ID')
     selected = set(args.only or ids)
+    varied = selected & STOCK.keys()
+    if varied and args.variation_sheets is None:
+        parser.error(f'Pass --variation-sheets to bake {", ".join(sorted(varied))}')
     try:
-        sources = source_regions(args.references, args.approved_views, expected, selected)
+        sources = source_regions(args.references, args.approved_views, expected, selected - varied)
+        sheets = read_sheets(args.variation_sheets, varied) if varied else {}
     except (OSError, ValueError) as error:
         parser.error(str(error))
     (OUTPUT / 'maps').mkdir(parents=True, exist_ok=True)
     built = [f for f in finishes if f.id in selected]
     for finish in built:
-        bake(finish, sources[finish.id], 256, OUTPUT)
+        if finish.id in varied:
+            material, field, surface, rgb = bake_variation(finish, sheets)
+            bake_maps(material, field, surface, rgb, 256 if finish.id == "F01" else 768,
+                      OUTPUT, pbr_size=512, gpu_compressed=True)
+        else:
+            bake(finish, sources[finish.id], 256, OUTPUT)
     print(f'{len(built)} finishes written to {OUTPUT}')
 
 

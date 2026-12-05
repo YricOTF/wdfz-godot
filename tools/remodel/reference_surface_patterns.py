@@ -11,6 +11,16 @@ def fade(low, high, x):
     return t * t * (3 - 2 * t)
 
 
+def blend_texture_edges(rgb):
+    width = rgb.shape[0] // 12
+    weight = (.25 * (1 + np.cos(np.linspace(0, np.pi, width))))[:, None, None]
+    for rows in (rgb, rgb.transpose(1, 0, 2)):
+        start, end = rows[:width], rows[-1:-width-1:-1]
+        shift = (end - start) * weight
+        start += shift
+        end -= shift
+
+
 @dataclass
 class Surface:
     height: np.ndarray
