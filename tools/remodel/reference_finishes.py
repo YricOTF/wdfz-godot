@@ -1,8 +1,10 @@
-"""Build the 153 approved campus surfaces. No reference-image pixels are read."""
+"""Build the campus finishes with color sampled from the approved reference sheets."""
 import argparse
 import csv
 from dataclasses import dataclass
+from hashlib import sha256
 from io import BytesIO
+import json
 from pathlib import Path
 
 import numpy as np
@@ -14,6 +16,10 @@ TOOLS = Path(__file__).resolve().parent
 OUTPUT = TOOLS.parents[1] / 'assets/campus/finishes'
 CUTOUT = {'leaf', 'hedge', 'needles', 'petals'}
 NEAR_SURFACES = {'A01','A02','A04','B01','C06','E02','F01','F06','G01','I01','K01','N04','Q01'}
+SINGLE_FACE = {
+    'E03', 'E04', 'E05', 'E09', 'H06', 'L09', 'M01', 'M02', 'M03', 'M06',
+    'M07', 'M09', 'O03', 'O05', 'P05', 'P06', 'P08',
+}
 
 
 @dataclass(frozen=True)
@@ -107,18 +113,70 @@ def orm_map(finish, surface, field):
     return np.dstack((ambient,rough,metal))*255
 
 
-def bake(finish, size, output):
+def sample_region(image, coordinates, id):
+    if len(coordinates) == 4:
+        x0, y0, x1, y1 = coordinates
+        if 0 <= x0 < x1 <= image.width and 0 <= y0 < y1 <= image.height:
+            return image.crop(coordinates)
+    elif len(coordinates) == 8:
+        points = zip(coordinates[::2], coordinates[1::2])
+        if all(0 <= x < image.width and 0 <= y < image.height for x, y in points):
+            # A long, angled surface can be flattened without sampling its surroundings.
+            return image.transform((512, 512), Image.Transform.QUAD, coordinates, Image.Resampling.BICUBIC)
+    raise ValueError(f'{id} has invalid source coordinates')
+
+
+def source_regions(directory, approved_views, expected, selected):
+    catalog = json.loads((TOOLS / 'reference_image_regions.json').read_text(encoding='utf-8'))
+    if sorted(id for sheet in catalog.values() for id in sheet['regions']) != expected:
+        raise ValueError('Source regions must cover A01 through Q09 exactly once')
+    regions = {}
+    for sheet in catalog.values():
+        boxes = {id: box for id, box in sheet['regions'].items() if id in selected}
+        if not boxes:
+            continue
+        uses_views = sheet.get('approved_views', False)
+        source = approved_views if uses_views else directory
+        if source is None:
+            raise ValueError(f'Pass --approved-views to build {", ".join(boxes)}')
+        path = source / sheet['file']
+        contents = path.read_bytes()
+        if sha256(contents).hexdigest() != sheet['sha256']:
+            raise ValueError(f'{path.name} does not match the approved original')
+        with Image.open(BytesIO(contents)) as original:
+            image = original.convert('RGBA' if uses_views else 'RGB')
+            for id, box in boxes.items():
+                region = sample_region(image, box, id)
+                if uses_views and region.getchannel('A').getextrema()[0] < 248:
+                    raise ValueError(f'{id} intersects the transparent margin in {path.name}')
+                regions[id] = region.convert('RGB')
+    return regions
+
+
+def albedo(finish, region, size, coverage):
+    rgb = np.array(region.resize((size, size), Image.Resampling.LANCZOS), dtype=np.float32)
+    if finish.id not in SINGLE_FACE:
+        # Crossfade only the outer strip so repeats join without a hard edge.
+        width = size // 12
+        weight = (.25 * (1 + np.cos(np.linspace(0, np.pi, width))))[:, None, None]
+        for rows in (rgb, rgb.transpose(1, 0, 2)):
+            start, end = rows[:width], rows[-1:-width-1:-1]
+            shift = (end - start) * weight
+            start += shift
+            end -= shift
+    if coverage is not None:
+        # The existing opacity/aperture mask still defines the visible shape.
+        return np.dstack((rgb, np.clip(coverage, 0, 1) * 255))
+    return rgb
+
+
+def bake(finish, region, size, output):
     near=finish.id in NEAR_SURFACES
     if near: size *= 2
     pattern = PATTERNS[finish.pattern]
     field = Field(size, (ord(finish.id[0])-65)*100+int(finish.id[1:]))
     surface = pattern(field, finish.pattern)
-    base = np.array(tuple(bytes.fromhex(finish.pigment)))
-    second = np.array(tuple(bytes.fromhex(finish.secondary)))
-    amount = np.clip(surface.accent, 0, 1)[:, :, None]
-    rgb = (base + (second-base)*amount)*(1 + surface.lightness[:, :, None])
-    if surface.coverage is not None:
-        rgb = np.dstack((rgb, np.clip(surface.coverage, 0, 1)*255))
+    rgb = albedo(finish, region, size, surface.coverage)
     maps = output / 'maps'
     if near: save_map(maps / (finish.id+'_detail.png'), rgb)
     save_map(maps / (finish.id+'.png'), rgb, 256 if near else None)
@@ -140,6 +198,10 @@ def bake(finish, size, output):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--references', type=Path, required=True,
+                        help='Root of the approved originals archive, containing materials/')
+    parser.add_argument('--approved-views', type=Path,
+                        help='Directory containing the three approved transparent PNG sheets')
     parser.add_argument('--only', nargs='+', help='Limit the bake to these finish IDs')
     args = parser.parse_args()
     with (TOOLS / 'reference_surfaces.csv').open(encoding='utf-8') as stream:
@@ -150,10 +212,15 @@ def main():
         raise ValueError('The review catalog must cover A01 through Q09 in sheet order')
     if args.only and not set(args.only).issubset(ids):
         parser.error('Unrecognized finish ID')
+    selected = set(args.only or ids)
+    try:
+        sources = source_regions(args.references, args.approved_views, expected, selected)
+    except (OSError, ValueError) as error:
+        parser.error(str(error))
     (OUTPUT / 'maps').mkdir(parents=True, exist_ok=True)
-    built = [f for f in finishes if not args.only or f.id in args.only]
+    built = [f for f in finishes if f.id in selected]
     for finish in built:
-        bake(finish, 256, OUTPUT)
+        bake(finish, sources[finish.id], 256, OUTPUT)
     print(f'{len(built)} finishes written to {OUTPUT}')
 
 
