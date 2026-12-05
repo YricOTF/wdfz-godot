@@ -391,6 +391,7 @@ func _loading_cover(stage: String) -> LoadingScreen:
 func _enter_ready_room() -> void:
 	if not network.is_ready(): return
 	if app.ui.loading():
+		if DisplayServer.get_name() != "headless": network.begin_play_presentation()
 		app.ui.set_loading(1.0, "队伍就绪")
 		app.ui.hide_loading()
 		resume()
@@ -759,10 +760,12 @@ func _cancel_preparation() -> void:
 
 func loaded() -> void:
 	var epoch := _epoch
-	# The first Vulkan frame can compile pipelines. Keep the shared loading
-	# barrier until that local work has completed instead of starting the game.
+	# Pipeline work submitted by the first campus frame can block the next draw.
+	# Keep the shared loading barrier over both frames before exposing gameplay.
 	app.ui.set_loading(0.98, "绘制校园的第一帧")
-	if DisplayServer.get_name() != "headless": await RenderingServer.frame_post_draw
+	if DisplayServer.get_name() != "headless":
+		await RenderingServer.frame_post_draw
+		await RenderingServer.frame_post_draw
 	if not _installed or network.room == null or network.room.epoch != epoch: return
 	_measure_render_time = OS.is_debug_build() and DisplayServer.get_name() != "headless"
 	if _measure_render_time:

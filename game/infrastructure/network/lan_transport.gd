@@ -42,9 +42,9 @@ func _ready() -> void:
 	api.peer_disconnected.connect(func(id: int) -> void: peer_left.emit(id))
 	api.peer_connected.connect(func(id: int) -> void:
 		var remote := peer.get_peer(id) if peer != null and (serving or id == 1) else null
-		# Scene generation can block polling during the loading barrier. ENet must
-		# allow that 60-second budget; application heartbeats detect gameplay loss.
-		if remote != null: remote.set_timeout(32, 60000, 60000))
+		# Scene generation and cold Vulkan pipelines can block polling. Match the
+		# loading barrier's budget so ENet cannot expire a healthy loading peer.
+		if remote != null: remote.set_timeout(32, LanProtocol.CAMPUS_LOAD_TIMEOUT_MS, LanProtocol.CAMPUS_LOAD_TIMEOUT_MS))
 
 
 func host(port: int) -> String:

@@ -105,8 +105,17 @@ func reconnect_during_loading() -> void:
 	check(original.room != null, "original guest owns a room seat")
 	if original.room != null:
 		host.room.phase = "loading"
+		host._publish_room()
 		var member := original.local_id
 		var old_peer := original.transport.api.get_unique_id()
+		deadline = Time.get_ticks_msec() + 5000
+		while original.room.phase != "loading" and Time.get_ticks_msec() < deadline: await process_frame
+		var stalled_at := Time.get_ticks_msec() / 1000.0 - 65.0
+		host._peer_heard[old_peer] = stalled_at
+		original._last_heard = stalled_at
+		host._process(0.0)
+		original._process(0.0)
+		check(host.connections.has(old_peer) and original.transport.peer != null, "loading survives the measured 65-second Vulkan stall on both sides")
 		check(replacement.join(target, "guest", original.reconnect_token).is_empty(), "start restoring the same seat")
 		deadline = Time.get_ticks_msec() + 5000
 		while replacement.connection_stage != "reconnect_wait" and Time.get_ticks_msec() < deadline: await process_frame
@@ -157,8 +166,16 @@ func reload_in_playing_room() -> void:
 			if original.room.phase == "loading": original.loaded())
 		check(host.start().is_empty(), "start the room before reconnecting")
 		deadline = Time.get_ticks_msec() + 9000
-		while host.room.phase != "playing" and Time.get_ticks_msec() < deadline: await process_frame
-		check(host.room.phase == "playing", "two initial players finish the loading barrier")
+		while (host.room.phase != "playing" or original.room.phase != "playing") and Time.get_ticks_msec() < deadline: await process_frame
+		check(host.room.phase == "playing" and original.room.phase == "playing", "two initial players finish the loading barrier")
+		host.begin_play_presentation()
+		original.begin_play_presentation()
+		check(host._heartbeat_timeout(old_peer) == LanSession.LOADING_HEARTBEAT_TIMEOUT and original._heartbeat_timeout() == LanSession.LOADING_HEARTBEAT_TIMEOUT,
+			"the opening presentation still tolerates cold Vulkan pipelines after loading completes")
+		host._play_render_warmup_tick = host.room.tick
+		original._play_render_warmup_tick = original.room.tick
+		check(host._heartbeat_timeout(old_peer) == LanSession.PLAYING_HEARTBEAT_TIMEOUT and original._heartbeat_timeout() == LanSession.PLAYING_HEARTBEAT_TIMEOUT,
+			"both peers return to gameplay heartbeats after the presentation warms up")
 		original.stop()
 		deadline = Time.get_ticks_msec() + 5000
 		while host.connections.has(old_peer) and Time.get_ticks_msec() < deadline: await process_frame

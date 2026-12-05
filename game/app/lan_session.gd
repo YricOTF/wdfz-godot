@@ -10,7 +10,8 @@ signal connection_changed(text: String)
 
 const JOIN_TIMEOUT := 20.0
 const PLAYING_HEARTBEAT_TIMEOUT := 12.0
-const LOADING_HEARTBEAT_TIMEOUT := 60.0
+const LOADING_HEARTBEAT_TIMEOUT := LanProtocol.CAMPUS_LOAD_TIMEOUT_MS / 1000.0
+const PLAY_RENDER_WARMUP_SECONDS := 5
 
 var transport := LanTransport.new()
 var discovery := LanDiscovery.new()
@@ -41,6 +42,7 @@ var _loading_peers: Dictionary = {}
 var _join_started := 0.0
 var _hello_deadline := 0.0
 var _loading_deadline := 0.0
+var _play_render_warmup_tick := -1
 var _last_heard := 0.0
 var _heartbeat := 0.0
 var _queued_save := false
@@ -269,6 +271,11 @@ func loaded() -> void:
 
 func is_ready() -> bool:
 	return room != null and not room.epoch.is_empty() and _loaded_epoch == room.epoch
+
+
+func begin_play_presentation() -> void:
+	if room != null and _play_render_warmup_tick < 0:
+		_play_render_warmup_tick = room.tick + PLAY_RENDER_WARMUP_SECONDS * Engine.physics_ticks_per_second
 
 
 func command(action: String, fields: Dictionary = {}) -> void:
@@ -594,6 +601,10 @@ func _heartbeat_timeout(peer_id: int = 0) -> float:
 		var local_loading := not transport.serving and not room.epoch.is_empty() and _loaded_epoch != room.epoch
 		if room.phase == "loading" or local_loading or _loading_peers.has(peer_id):
 			return LOADING_HEARTBEAT_TIMEOUT
+		# The entrance exam and opening transition can compile more pipelines
+		# while the simulation is still waiting. Use gameplay ticks to end warmup.
+		if room.phase == "playing" and room.tick < _play_render_warmup_tick:
+			return LOADING_HEARTBEAT_TIMEOUT
 	return PLAYING_HEARTBEAT_TIMEOUT
 
 
@@ -747,6 +758,7 @@ func stop() -> String:
 	_awaiting.clear()
 	_loaded_epoch = ""
 	_loading_peers.clear()
+	_play_render_warmup_tick = -1
 	_chunks.clear()
 	_resume.clear()
 	local_id = ""
