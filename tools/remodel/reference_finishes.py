@@ -8,7 +8,7 @@ import json
 from pathlib import Path
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageFilter
 
 from reference_surface_patterns import Field, PATTERNS
 
@@ -20,6 +20,16 @@ SINGLE_FACE = {
     'E03', 'E04', 'E05', 'E09', 'H06', 'L09', 'M01', 'M02', 'M03', 'M06',
     'M07', 'M09', 'O03', 'O05', 'P05', 'P06', 'P08',
 }
+# Broad surfaces repeat across rooms and outdoor tiles. Keep the photographed
+# grain but rebuild mortar, boards and other large patterns in material space.
+TILED_STOCK = set("""
+    A01 A02 A03 A04 A05 A06 A07 A08 A09 B01 B02 B03 B04 B05 B06 B07 B08 B09
+    C05 C06 C07 C08 C09 D01 D02 D03 D04 D05 D06 D07 D08 D09 E01 E02 E06 E07 E08
+    F01 F02 F03 F04 F05 F06 F07 F08 G01 G02 G03 G04 G05 G06 G07 G08 G09
+    I01 I02 I03 I04 I05 I06 I07 I08 I09 J04 J05 J06 J07 J09
+    K01 K03 K04 K05 K06 K07 K09 N01 N02 N03 N04 N05 N06 N07 N08
+    O01 O02 O04 O07 O09 Q01 Q02 Q03 Q04 Q06 Q07 Q08 Q09
+""".split())
 
 
 @dataclass(frozen=True)
@@ -153,20 +163,46 @@ def source_regions(directory, approved_views, expected, selected):
     return regions
 
 
-def albedo(finish, region, size, coverage):
+def blend_texture_edges(rgb):
+    width = rgb.shape[0] // 12
+    weight = (.25 * (1 + np.cos(np.linspace(0, np.pi, width))))[:, None, None]
+    for rows in (rgb, rgb.transpose(1, 0, 2)):
+        start, end = rows[:width], rows[-1:-width-1:-1]
+        shift = (end - start) * weight
+        start += shift
+        end -= shift
+
+
+def tiled_color(finish, photo, surface):
+    pigment = np.array(tuple(bytes.fromhex(finish.pigment)), dtype=np.float32)
+    secondary = np.array(tuple(bytes.fromhex(finish.secondary)), dtype=np.float32)
+    hue = np.median(photo, axis=(0, 1))
+    hue *= pigment.sum() / max(hue.sum(), 1.)
+    pigment = .80 * pigment + .20 * hue
+    mix = np.clip(surface.accent, 0, 1)[:, :, None]
+    paint = pigment + (secondary - pigment) * mix
+
+    # A local luminance ratio keeps pores and scratches from the approved crop.
+    # Its low frequencies contain the reference's lamps, cast shadows and glare.
+    size = photo.shape[0]
+    radius = size / 86.
+    border = int(np.ceil(3 * radius))
+    luma = photo @ np.array([.2126, .7152, .0722], dtype=np.float32)
+    wrapped = np.pad(luma, border, mode='wrap')
+    low = Image.fromarray(np.rint(wrapped).astype(np.uint8)).filter(ImageFilter.GaussianBlur(radius))
+    local = np.asarray(low, dtype=np.float32)[border:-border, border:-border]
+    grain = np.clip((luma - local) / np.maximum(local, 28.), -.18, .18)
+    return paint * (1 + surface.lightness[:, :, None] + .34 * grain[:, :, None])
+
+
+def albedo(finish, region, size, surface):
     rgb = np.array(region.resize((size, size), Image.Resampling.LANCZOS), dtype=np.float32)
     if finish.id not in SINGLE_FACE:
-        # Crossfade only the outer strip so repeats join without a hard edge.
-        width = size // 12
-        weight = (.25 * (1 + np.cos(np.linspace(0, np.pi, width))))[:, None, None]
-        for rows in (rgb, rgb.transpose(1, 0, 2)):
-            start, end = rows[:width], rows[-1:-width-1:-1]
-            shift = (end - start) * weight
-            start += shift
-            end -= shift
-    if coverage is not None:
-        # The existing opacity/aperture mask still defines the visible shape.
-        return np.dstack((rgb, np.clip(coverage, 0, 1) * 255))
+        blend_texture_edges(rgb)
+    if finish.id in TILED_STOCK:
+        rgb = tiled_color(finish, rgb, surface)
+    if surface.coverage is not None:
+        return np.dstack((rgb, np.clip(surface.coverage, 0, 1) * 255))
     return rgb
 
 
@@ -176,7 +212,7 @@ def bake(finish, region, size, output):
     pattern = PATTERNS[finish.pattern]
     field = Field(size, (ord(finish.id[0])-65)*100+int(finish.id[1:]))
     surface = pattern(field, finish.pattern)
-    rgb = albedo(finish, region, size, surface.coverage)
+    rgb = albedo(finish, region, size, surface)
     maps = output / 'maps'
     if near: save_map(maps / (finish.id+'_detail.png'), rgb)
     save_map(maps / (finish.id+'.png'), rgb, 256 if near else None)

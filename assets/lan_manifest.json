@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "digest": "e7b742067d2f9fc6677a6a4767fbe0f1a72ef9c6d37a53a18482892583f20603",
+  "digest": "134fce9c69405860293dc9c02f26ad85b7862f0a786a8dda7ad7bedb97b0a42c",
   "files": {
     "assets/campus/architecture/courtyard_collision.tscn": "1bd06375b4157430215bc1826bb5c3f6572d5ee9b58aa00e30343c13687034a7",
     "assets/campus/archive.json": "e257d185891fe6fae010accea08aa24d298fc351291a4bb48cccc9640c2b7119",
@@ -207,7 +207,7 @@
     "game/presentation/world/campus/campus_resident.gd": "fb44e3f103f02bf688242b72c28140957f7e7dcda6e6dc32c37e73371c8a21d1",
     "game/presentation/world/campus/campus_shell.gd": "508e7af40b194484f6d1da2b40e08252eff732c93c9c6a2a26037097f1f240f5",
     "game/presentation/world/campus/campus_stream.gd": "df1fd5174bb865527be0811e4608aeb210d92b25a4ea575ba8845a04c41b75a0",
-    "game/presentation/world/campus/campus_surface_slots.gd": "dcf7e777378f1c288108c24f0e548458e578364081454a6837035e50cb2c7e61",
+    "game/presentation/world/campus/campus_surface_slots.gd": "323a01a771ae424b7c087ad79eedcb4d4783274af47ac9fbe781d6e315ca7fc2",
     "game/presentation/world/campus/campus_world.gd": "98fc299dd7d4e9918b79d3edff77e4c91ea86903c3a2456731de076b106cccd2",
     "game/presentation/world/campus/canteen_view.gd": "8eb40820120122584f9b080e05554bc1ef4c08ebc1bdde6abed38da61fb60e14",
     "game/presentation/world/campus/car_chase_view.gd": "3f2475798fc0269deabff77f555c3630b655d01cdda2a7b95b825210fdd2b559",

@@ -28,6 +28,8 @@ const LIVE := {"wdfz_live:emit":"L01","wdfz_live:emitDying":"L02",
 	"wdfz_live:lampHead":"L03","wdfz_live:winLit":"L05"}
 const SLOT := &"campus_reference"
 const PERIOD := &"campus_uv_metres"
+const PREPARED := &"campus_reference_slots"
+const SLOT_VERSION := 2
 static var _faces: Dictionary = {}
 static var _faces_lock := Mutex.new()
 
@@ -55,7 +57,12 @@ static func family(material: BaseMaterial3D) -> String:
 
 
 static func prepare(scene: Node3D, source_path: String) -> void:
-	if scene.has_meta(&"campus_reference_slots"): return
+	var previous := int(scene.get_meta(PREPARED, 0))
+	if previous == SLOT_VERSION: return
+	if previous == 1:
+		_remove_cached_floor_shadows(scene)
+		scene.set_meta(PREPARED, SLOT_VERSION)
+		return
 	var id := source_path.get_file().get_basename()
 	if source_path.ends_with(".source"): id = id.get_basename()
 	if id == "": return
@@ -101,7 +108,21 @@ static func prepare(scene: Node3D, source_path: String) -> void:
 			if code != "": mesh.surface_set_material(0, _mark(old, code, kind))
 			continue
 		_assign_static(node, old, kind, id, room, washroom)
-	scene.set_meta(&"campus_reference_slots", true)
+	scene.set_meta(PREPARED, SLOT_VERSION)
+
+
+## Some shipped scenes already contain the finish assignments from the editor.
+## Run the same geometry cleanup on their remaining untextured floor batches.
+static func _remove_cached_floor_shadows(scene: Node3D) -> void:
+	for node: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
+		var mesh := node.mesh as ArrayMesh
+		if mesh == null or mesh.get_surface_count() != 1: continue
+		var bounds := mesh.get_aabb()
+		if bounds.position.y > .00455 or bounds.end.y < .00345: continue
+		var mat := mesh.surface_get_material(0) as BaseMaterial3D
+		if mat == null or mat.albedo_texture != null or mat.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED: continue
+		if node.get_meta("extras", {}).has("wdfz_instances"): continue
+		_assign_static(node, mat, "bare", "", {}, {})
 
 
 static func _mark(raw: BaseMaterial3D, code: String, kind: String) -> BaseMaterial3D:
@@ -145,6 +166,7 @@ static func _assign_static(node: MeshInstance3D, old: BaseMaterial3D, kind: Stri
 	var count := indices.size() if not indices.is_empty() else points.size()
 	var source_label := String(node.name)
 	var colored: bool = arrays[Mesh.ARRAY_COLOR] != null
+	var has_legacy_shadows := kind == "bare" and colored
 	for t in range(0, count, 3):
 		var a := indices[t] if not indices.is_empty() else t
 		var b := indices[t+1] if not indices.is_empty() else t+1
@@ -152,6 +174,7 @@ static func _assign_static(node: MeshInstance3D, old: BaseMaterial3D, kind: Stri
 		var lo := points[a].min(points[b]).min(points[c])
 		var hi := points[a].max(points[b]).max(points[c])
 		var color: Color = arrays[Mesh.ARRAY_COLOR][a] if colored else old.albedo_color
+		if has_legacy_shadows and _legacy_floor_shadow(lo.y, hi.y, color): continue
 		var slot := ""
 		if not profiles.is_empty():
 			var ab := roundi(points[a].distance_to(points[b])*250)
@@ -167,7 +190,10 @@ static func _assign_static(node: MeshInstance3D, old: BaseMaterial3D, kind: Stri
 		by_finish[slot].append(a)
 		by_finish[slot].append(b)
 		by_finish[slot].append(c)
-	if by_finish.size() == 1:
+	if by_finish.is_empty():
+		node.free()
+		return
+	if by_finish.size() == 1 and by_finish.values()[0].size() == count:
 		var only: String = by_finish.keys()[0]
 		if only != "": mesh.surface_set_material(0, _mark(old, only, kind))
 		return
@@ -179,6 +205,17 @@ static func _assign_static(node: MeshInstance3D, old: BaseMaterial3D, kind: Stri
 			[],{},old if code == "" else _mark(old,code,kind))
 	if Engine.is_editor_hint() and count >= 768: split.generate_lods(60,25,[])
 	node.mesh = split.get_mesh()
+
+
+## GeoBuilder.aoPatch exported two opaque rectangles over the real floor.
+## Match its two heights and four vertex colours to leave other floor art intact.
+static func _legacy_floor_shadow(bottom: float, top: float, color: Color) -> bool:
+	if absf(top - bottom) > .00005: return false
+	if absf(bottom - .0035) < .00005:
+		return color.is_equal_approx(Color("#55524c")) or color.is_equal_approx(Color("#5c5952"))
+	if absf(bottom - .0045) < .00005:
+		return color.is_equal_approx(Color("#403e3a")) or color.is_equal_approx(Color("#4a4844"))
+	return false
 
 
 ## Repeated right triangles (such as the side of a procedural metal box) can
@@ -224,7 +261,8 @@ static func _face(kind: String, id: String, label: String, lo: Vector3, hi: Vect
 			if id == "garage1": return "D04" if at_floor else "A08"
 			if id == "teach6" and at_floor: return "C09"
 			if outdoors:
-				if mid.y>.001 and mid.y<.016 and flat:
+				var ground_y := mid.y - CampusGeometry.outdoor_height(room, Vector2(mid.x, mid.z))
+				if ground_y > .001 and ground_y < .016 and flat:
 					if mid.x>=118.0 and mid.x<=126.0 and mid.z>9.9 and mid.z<136.1: return "D03"
 					return "D01"
 				return "A08"
