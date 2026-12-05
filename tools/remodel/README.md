@@ -21,6 +21,17 @@ godot --headless --path . --import
 
 运行时不依赖这些 Python 包；只有重新生成模型的人需要。
 
+## 校园材质贴图
+
+将审阅通过的原图档案和三张多视角透明底图交给贴图生成器。`reference_image_regions.json` 记录 A01–Q09 的源图裁切坐标与 SHA-256 校验值。生成器需要 NumPy 和 Pillow。
+
+```bash
+python3 tools/remodel/reference_finishes.py --references /path/to/approved-references --approved-views /path/to/approved-views
+godot --headless --path . --import
+```
+
+可用 `--only A01 N02` 重做指定材质。多视角图从表面内部取样，避开门锁、仪表刻度和透明边缘。贴图沿用模型 UV、透明度蒙版和 PBR 通道。完整参考图留在原图档案，游戏使用 `assets/campus/finishes/maps/` 下的裁切贴图。
+
 平面窗户剪影单独保留 `assets/campus/figures/window_shadow.glb`：它是 `59ea7bb` 的原 `person.glb`，用于保持投影轮廓与原参考样本一致。重建脚本不会覆盖该文件；普通与怪异立体人物仍使用六种新网格。四名主角的左右手由 `first_person_hands.py` 和 `blender_hand_surface.py` 生成，带有腕骨和分节的手指骨骼。
 
 ## 穿衣人形（`dress.py`）
