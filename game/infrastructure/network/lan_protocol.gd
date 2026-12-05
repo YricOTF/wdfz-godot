@@ -12,6 +12,7 @@ const CHUNK := 16 * 1024
 const CHANNELS := 4
 const MAX_DEPTH := 24
 const INPUT_WINDOW := 12
+const CAMPUS_LOAD_TIMEOUT_MS := 120_000
 
 
 static func encode(value: Dictionary) -> PackedByteArray:

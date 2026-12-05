@@ -1,5 +1,5 @@
 """Furniture in the existing game's seat, tabletop and bunk coordinate frames."""
-from math import cos, pi, sin
+from math import cos, hypot, pi, sin
 
 from campus_mesh import Part
 from campus_reference_details import custodial, kitchen_curtain, shutters
@@ -8,13 +8,18 @@ STEEL, CHROME, FOOT, WOOD = '839094', 'b5bec0', '454d4c', 'c9aa7e'
 BLUE, YELLOW = '56829c', 'd7af48'
 
 
-def plate(p, x,y,z, w,h,d, radius, top, edge):
-    outline=[]
+def rounded_outline(x, z, w, d, radius):
+    outline = []
     for cx,cz,start in [(w/2-radius,d/2-radius,0),(-w/2+radius,d/2-radius,90),
                         (-w/2+radius,-d/2+radius,180),(w/2-radius,-d/2+radius,270)]:
         for k in range(4):
             a=(start+30*k)*pi/180
             outline.append((x+cx+radius*cos(a),z+cz+radius*sin(a)))
+    return outline
+
+
+def plate(p, x,y,z, w,h,d, radius, top, edge):
+    outline = rounded_outline(x, z, w, d, radius)
     lower=[(xx,y-h,zz) for xx,zz in outline]
     upper=[(xx,y,zz) for xx,zz in outline]
     p.face(upper[::-1],top)
@@ -111,19 +116,28 @@ def chair(tint):
 
 
 def desk():
-    p=Part(finishes={STEEL:'F04', CHROME:'F04', 'bbc3bc':'F04', 'b1b9b4':'F04'})
-    # The veneer chips back at one corner, exposing the staggered end-grain plies.
-    p.finish='F01'
-    plate(p,0,.761,0,.774,.005,.434,.032,'dfcda5','aa8c65')
-    plate(p,0,.756,0,.780,.027,.440,.032,'c19e73','a98a67')
-    plate(p,0,.729,0,.771,.005,.431,.030,'c9aa7e','b5a080')
-    p.finish=None
-    for y,width in ((.752,.706),(.745,.70),(.738,.694)):
-        p.beam((-.352,y,.2202),(-.352+width,y,.2202),.0014,.0015,'785a42')
-    for offset in range(4):
-        x=.377-offset*.004
-        p.face([(x,.757,.184+offset*.004),(x-.046,.744+offset*.003,.2209),
-                (x+.009,.742+offset*.003,.212)],'c8aa81')
+    p=Part(finish='F01', finishes={STEEL:'F04', CHROME:'F04', FOOT:'Q07',
+                                 'bbc3bc':'F04', 'b1b9b4':'F04'})
+    # One closed laminate panel. The top and underside have outward faces,
+    # and the edge's UV follows the actual perimeter around the rounded corners.
+    profile = ((.724,.771,.431,.030),(.729,.780,.440,.032),
+               (.756,.780,.440,.032),(.761,.774,.434,.032))
+    rings = [[(x,y,z) for x,z in rounded_outline(0,0,w,d,r)] for y,w,d,r in profile]
+    p.face(rings[-1][::-1], 'dfcda5')
+    p.face(rings[0], 'c9aa7e')
+    edge = rings[1]
+    distance = [0.]
+    for i, (x,_,z) in enumerate(edge):
+        xx, _, zz = edge[(i+1) % len(edge)]
+        distance.append(distance[-1] + hypot(xx-x, zz-z))
+    for low, high in zip(rings, rings[1:]):
+        for i in range(len(edge)):
+            j = (i+1) % len(edge)
+            a, b = distance[i:i+2]
+            y0, y1 = low[i][1], high[i][1]
+            p.face([low[i],high[i],high[j],low[j]], 'aa8c65',
+                   uv=[(a,-y0),(a,-y1),(b,-y1),(b,-y0)])
+    p.finish = None
     for x in (-.31,.31):
         p.block((x,.58,0),(.032,.28,.38),STEEL)
         for z in (-.18,.18):

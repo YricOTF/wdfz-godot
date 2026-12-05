@@ -116,6 +116,20 @@ func test_campus_fittings() -> void:
 	check(desk_faces.intersect_segment(sleeve, sleeve - Vector3.UP * .075).is_empty(), "a seated sleeve clears the near edge of the actual desktop")
 	check(desk_faces.intersect_segment(knee, knee - Vector3.UP * .20).is_empty(), "the fitted book shelf leaves space for the knees")
 	check(not desk_faces.intersect_segment(book, book - Vector3.UP * .09).is_empty(), "the writing surface remains under the desk card")
+	var under := Vector3(0, .69, .12)
+	check(not desk_faces.intersect_segment(under, under + Vector3.UP * .055).is_empty(), "the tabletop has a closed underside on the seated side")
+	SceneMaterials.apply(classroom, 0)
+	var desk_mesh := desks.multimesh.mesh
+	for surface in desk_mesh.get_surface_count():
+		var finish := desk_mesh.surface_get_material(surface) as StandardMaterial3D
+		check(finish != null and finish.albedo_texture != null, "the classroom desk underside, edging and supports use textured finishes")
+	root.add_child(classroom)
+	var floor_point := nearest.origin + Vector3(.14, 0, 0)
+	var geometry := preload("res://tests/suites/geometry.gd").new(_runner)
+	check(not geometry._mesh_hit(classroom, floor_point + Vector3.UP * .012, floor_point + Vector3.UP * .001),
+		"no obsolete rectangles cover the floor texture below the fitted desk")
+	check(geometry._mesh_hit(classroom, floor_point + Vector3.UP * .012, floor_point - Vector3.UP * .012),
+		"the tiled floor remains under the desk")
 	classroom.free()
 	var bridge := CampusWorld.build_visual("link2", 0)
 	var frames := bridge.find_children("Cell_Frame_*", "MeshInstance3D", true, false)
