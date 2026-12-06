@@ -8,7 +8,7 @@ extends FeatureModule
 ## Item uses that need unported systems (phone, leave slip, compass, coin, atlas, map, memo,
 ## umbrella shield, portal materials) answer honestly that they are not ported yet.
 
-signal item_depleted(id: String)
+signal item_removed(id: String, unit: int)
 
 const STATE_VERSION := 1
 const REPEATABLE := ["pill", "snack", "coin", "leave", "medkit", "elixir", "seal", "battery"]
@@ -397,8 +397,10 @@ func remove(id: String, unit: int = 0) -> bool:
 	if quantity > 1 and counts.has(id):
 		if quantity == 2: counts.erase(id)
 		else: counts[id] = quantity - 1
+		item_removed.emit(id, unit)
 		return true
 	bag.remove_at(i)
+	item_removed.emit(id, unit)
 	if has(id): return true
 	for k in 2:
 		if hot[k] == id:
@@ -407,7 +409,6 @@ func remove(id: String, unit: int = 0) -> bool:
 		torch_on = false
 	if id == "brolly":
 		brolly_up = false
-	if not has(id): item_depleted.emit(id)
 	return true
 
 

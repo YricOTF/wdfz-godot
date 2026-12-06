@@ -13,9 +13,10 @@ var revision := 0
 var phones_by_uid: Dictionary = {}
 
 
-func current_uid(actor_id: String, item: String) -> String:
+func current_uid(actor_id: String, item: String, unit: int = 0) -> String:
 	var stored: Variant = owners.get(actor_id, {}).get(item, "")
-	return String(stored[0]) if stored is Array else String(stored)
+	if stored is Array: return String(stored[unit]) if unit >= 0 and unit < stored.size() else ""
+	return String(stored) if unit == 0 else ""
 
 
 func _append_uid(own: Dictionary, item: String, uid: String) -> void:
@@ -130,7 +131,6 @@ func drop(a: CooperativeActor, item: String, site: Dictionary = {}, offering: bo
 		var p: Array = site.get("pose", a.pose)["position"]
 		ground.append({"uid": uid, "id": item, "world": site.get("world", a.location()), "x": float(p[0]), "y": float(p[1]), "z": float(p[2])})
 		contact = {"world": site.get("world", a.location()), "position": p, "uid": uid}
-	if item == "medkit": (a.feature(&"body.injury") as BodyModule).treat = null
 	if item == "phone": _sync_phone(a, "")
 	a.hand_action("drop", item, contact)
 	revision += 1
@@ -164,7 +164,6 @@ func recover(a: CooperativeActor) -> void:
 			if ground.size() < InventoryModule.GROUND_MAX: ground.append(entry)
 			else: stash.append(entry)
 			revision += 1
-		if item == "medkit": (a.feature(&"body.injury") as BodyModule).treat = null
 		if item == "phone": _sync_phone(a, "")
 
 
@@ -199,7 +198,6 @@ func transfer(a: CooperativeActor, b: CooperativeActor, item: String, reachable:
 	if item == "phone":
 		_sync_phone(a, "")
 		_sync_phone(b, String(owners[b.id][item]))
-	if item == "medkit": (a.feature(&"body.injury") as BodyModule).treat = null
 	a.bag().remove(item)
 	revision += 1
 	return true

@@ -1628,7 +1628,7 @@ func _apply_result(result: Dictionary, unit: int = 0) -> void:
 		return
 	if result.has("medkit") and body() != null:
 		body().set_context(_body_context())
-		body().use_medkit()
+		body().use_medkit(unit)
 		_apply_body_events()
 		return
 	if result.has("leave") and school() != null:

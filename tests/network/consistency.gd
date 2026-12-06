@@ -112,16 +112,16 @@ func run() -> void:
 	a.bag().add("medkit")
 	sim.inventory.reconcile(a)
 	var units: Array = sim.inventory.owners[a.id]["medkit"].duplicate()
-	var start := {"epoch": sim.room.epoch, "scene": a.scene_version, "seq": a.command_sequence + 1, "action": "item", "item": "medkit", "uid": units[0]}
-	check(sim.command(a.id, start).get("ok", false) and body.treat != null and body.treat["uid"] == units[0], "C07 treatment starts against the first medkit UID of the stack")
+	var start := {"epoch": sim.room.epoch, "scene": a.scene_version, "seq": a.command_sequence + 1, "action": "item", "item": "medkit", "uid": units[1]}
+	check(sim.command(a.id, start).get("ok", false) and body.treat != null and body.treat["uid"] == units[1], "C07 treatment starts against the selected second medkit UID")
 	for i in 230: sim.tick(1.0 / 60.0)
 	check(a.bag().count("medkit") == 2 and sim.inventory.current_uid(a.id, "medkit") == units[0] and body.injury == 85, "C07 unfinished treatment leaves both medkits and injury intact")
 	for i in 20: sim.tick(1.0 / 60.0)
-	check(body.treat == null and body.injury == 85 - BodyModule.MEDKIT and a.bag().count("medkit") == 1 and sim.state_for(a.id)["items"]["medkit"] == units[1],
-		"C07 one completed treatment consumes the bound UID and exposes the untouched second medkit")
-	check(sim.command(a.id, start).get("ok", false) and not command(a, "item", {"item": "medkit", "uid": units[0]}).get("ok", false), "C07 replaying the acknowledgement or requesting the spent UID cannot start treatment with the second medkit")
+	check(body.treat == null and body.injury == 85 - BodyModule.MEDKIT and a.bag().count("medkit") == 1 and sim.state_for(a.id)["items"]["medkit"] == units[0],
+		"C07 one completed treatment consumes the selected kit and keeps the first medkit")
+	check(sim.command(a.id, start).get("ok", false) and not command(a, "item", {"item": "medkit", "uid": units[1]}).get("ok", false), "C07 replaying the acknowledgement or requesting the spent UID cannot start treatment with the remaining medkit")
 	for i in 250: sim.tick(1.0 / 60.0)
-	check(body.treat == null and body.injury == 85 - BodyModule.MEDKIT and a.bag().count("medkit") == 1 and sim.inventory.current_uid(a.id, "medkit") == units[1],
+	check(body.treat == null and body.injury == 85 - BodyModule.MEDKIT and a.bag().count("medkit") == 1 and sim.inventory.current_uid(a.id, "medkit") == units[0],
 		"C07 subsequent simulation ticks cannot settle the completed treatment a second time")
 	await fresh()
 	a = sim.actor("a")

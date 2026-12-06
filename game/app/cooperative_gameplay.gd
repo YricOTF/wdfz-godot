@@ -231,10 +231,19 @@ func personal(a: CooperativeActor, dt: float) -> void:
 	day.tick_day(a.school().day, a.school().tsec)
 	drain(a, "day")
 	var body := a.feature(&"body.injury") as BodyModule
-	if body.treat != null and (not a.bag().has("medkit") or body.treat.get("uid", "") != sim.inventory.current_uid(a.id, "medkit")):
-		body.treat = null
-		a.event("notice", {"text": "急救包已经不在身边，包扎已取消。"})
+	var medkits := a.bag().count("medkit")
+	var treating_unit := -1
+	if body.treat != null:
+		var uid: Variant = body.treat.get("uid")
+		treating_unit = sim.inventory.unit_index(a.id, "medkit", uid) if uid is String else -1
+		if treating_unit < 0 or treating_unit >= medkits:
+			body.treat = null
+			a.event("notice", {"text": "急救包已经不在身边，包扎已取消。"})
+		else:
+			body.treat["unit"] = treating_unit
 	body.tick(dt)
+	if a.bag().count("medkit") < medkits:
+		sim.inventory.take_uid(sim.inventory.owners[a.id], "medkit", treating_unit)
 	a.school().stam = clampf(a.school().stam, 0, maxf(0, a.school().stamina_max() - body.stamina_cap_drop()))
 	drain(a, "body")
 	var mates := a.feature(&"school.classmates") as ClassmatesModule
@@ -627,7 +636,9 @@ func apply_result(a: CooperativeActor, result: Dictionary, unit: int = 0) -> voi
 	if result.has("medkit"):
 		sim.inventory.reconcile(a)
 		var body := a.feature(&"body.injury") as BodyModule
-		if a.bag().has("medkit") and body.use_medkit() and body.treat != null: body.treat["uid"] = sim.inventory.current_uid(a.id, "medkit")
+		var uid := sim.inventory.current_uid(a.id, "medkit", unit)
+		if body.treat == null and not uid.is_empty() and body.use_medkit(unit):
+			body.treat["uid"] = uid
 		drain(a, "body")
 	if result.has("car"):
 		var garage := a.feature(&"garage.world") as GarageModule

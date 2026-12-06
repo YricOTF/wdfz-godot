@@ -357,10 +357,13 @@ func _test_treatment_ownership(app: GameApp) -> void:
 	app.items().add("medkit")
 	app.items().add("medkit")
 	app._open_bag()
+	app.ui.select_bag_item("medkit", 1)
 	app._use_item("medkit")
 	app._open_bag()
+	app.ui.select_bag_item("medkit", 0)
 	app._drop_item("medkit")
-	check(app.body().treat != null and app.items().count("medkit") == 1, "single-player treatment can continue with one kit left")
+	check(app.body().treat != null and app.body().treat["unit"] == 0 and app.items().count("medkit") == 1,
+		"removing an earlier kit preserves the selected treatment kit and updates its index")
 	app._drop_item("medkit")
 	check(app.body().treat == null and app.items().ground.size() == 2, "dropping the final kit cancels treatment before the bag closes")
 	app._close_bag()
@@ -378,9 +381,12 @@ func _test_treatment_ownership(app: GameApp) -> void:
 	app._body_step(BodyModule.MEDKIT_TIME)
 	check(app.body().treat == null and app.body().injury == 60 and app.items().count("medkit") == 2, "loading an unfinished treatment neither completes it nor consumes its supplies")
 	app._open_bag()
+	var first_position: Array = app.items().placements()["medkit:0"].duplicate()
+	app.ui.select_bag_item("medkit", 1)
 	app._use_item("medkit")
 	app._body_step(BodyModule.MEDKIT_TIME)
-	check(app.body().injury == 20 and app.items().count("medkit") == 1 and app.body().treat == null, "a completed treatment spends exactly one kit and heals once")
+	check(app.body().injury == 20 and app.items().count("medkit") == 1 and app.body().treat == null
+		and app.items().placements()["medkit:0"] == first_position, "a completed treatment spends the selected kit and heals once")
 
 
 func _drag_bag(from: Vector2, to: Vector2, touch: bool) -> void:
