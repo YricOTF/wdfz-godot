@@ -187,7 +187,9 @@ func test_live() -> void:
 		fx.show_event(app, cue)
 		check(fx.event.get("id") == "F2" and app.audio.played.has("distant.giggle"), "app plays spatial laugh")
 		check((not is_instance_valid(app.ui._sound_caption) or not app.ui._sound_caption.visible) if level == 0 else
-			(app.ui._sound_caption.visible and app.ui._sound_caption.text.begins_with("［笑声，") and app.ui._sound_glass.visible == (level == 2)), "caption size and glass %d" % level)
+			(app.ui._sound_caption.visible and app.ui._sound_caption.text.begins_with("（笑声，")
+			and app.ui._sound_caption.get_theme_font_size("font_size") == (25 if level == 2 else 21)
+			and app.ui._sound_caption.get_theme_stylebox("normal") is StyleBoxEmpty), "outlined caption at size %d" % level)
 		fx.clear(app)
 	check(app.investigation().list("听到笑声不一定有危险").found == 1, "directional laugh enters searchable notebook")
 	for reduced in 2:
@@ -197,7 +199,7 @@ func test_live() -> void:
 		fx.step(app, .06)
 		var gain := float(app.ui.scene_post()._parameters.get("atmos_light",0.0))
 		check(gain < 0.0 if reduced else is_equal_approx(gain, 1.0), "reduced flash dims / normal flash peaks")
-		check(app.ui._sound_caption.text == "［炸响］", "readable impact caption")
+		check(app.ui._sound_caption.text == "（炸响）", "readable impact caption")
 		fx.step(app, 1.0)
 	for shake in 2:
 		app.settings.set_value("shake", shake)
@@ -226,7 +228,7 @@ func test_live() -> void:
 	fx.show_event(app, d.director.offer("F6", d, c))
 	fx.step(app,.3)
 	var ear := AudioServer.get_bus_index("AtmosWorld")
-	check(AudioServer.get_bus_volume_db(ear) < -8.0 and AudioServer.is_bus_effect_enabled(ear, 0) and app.ui._sound_caption.text == "［耳鸣］", "ring ducks and filters world audio")
+	check(AudioServer.get_bus_volume_db(ear) < -8.0 and AudioServer.is_bus_effect_enabled(ear, 0) and app.ui._sound_caption.text == "（耳鸣）", "ring ducks and filters world audio")
 	fx.step(app, 4.)
 	check(is_zero_approx(AudioServer.get_bus_volume_db(ear)) and not AudioServer.is_bus_effect_enabled(ear,0), "all audio restored after ear pressure")
 	app._open_phone()
@@ -298,7 +300,11 @@ func test_live() -> void:
 	fx.show_event(app, signal_event)
 	fx.step(app, .16)
 	check(fx.event.get("id") == "F9" and app.audio.played.has("world.crackle") and app.playtest.horror.atmosphere.back().kind == "F9", "real scene presents one local sound and records the signal event")
-	check(is_instance_valid(app.ui._sound_caption) and app.ui._sound_caption.text == "［电流声］", "the sound subtitle uses its own UI layer")
+	check(is_instance_valid(app.ui._sound_caption) and app.ui._sound_caption.text == "（电流声）", "the sound subtitle uses its own UI layer")
+	app.audio._next_drip = 0.0
+	app.audio._ambient(0.01, {}, false, 0.0, false, "leak", 0.0, false, false)
+	check(app.audio.played.has("world.drip") and app.ui._sound_caption.text == "（天花板滴水）",
+		"the ceiling subtitle follows the actual drip sound")
 	check(is_instance_valid(app.ui.scene_post()._signal_overlay) and app.ui.scene_post()._signal_overlay.visible, "no-distortion setting routes signal breakup to narrow edge noise")
 	fx.step(app, 1.3)
 	check(fx.event.is_empty() and not app.ui.scene_post()._signal_overlay.visible, "all overlay state is cleared when the event ends")

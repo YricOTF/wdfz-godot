@@ -8,7 +8,7 @@ extends Control
 
 signal sound(band: String)
 
-const RED := PaperSurface.RED
+const STAMP := Color("383838")
 const DURATION := 1.1
 
 var grade := "C"
@@ -23,6 +23,7 @@ var reduced := false
 func _init() -> void:
 	custom_minimum_size = Vector2(560, 150)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	material = UISkin.monochrome()
 
 
 func show_grade(letter: String, play_reveal: bool = true, mute: bool = false, reduce: bool = false) -> void:
@@ -73,7 +74,7 @@ func _grain(col: Color, n: int, seed: int) -> void:
 		draw_rect(Rect2(float(r.call()) * size.x, float(r.call()) * size.y, 1.0 + float(r.call()) * 1.5, 1.0 + float(r.call()) * 1.5), col)
 
 
-func _paper(tint: Color = PaperSurface.PAPER) -> void:
+func _paper(tint: Color = Color("d4d4d4")) -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), tint)
 	_grain(Color(0.35, 0.27, 0.16, 0.06), int(size.x * size.y / 900.0), 11)
 	var c := size / 2.0
@@ -155,33 +156,33 @@ func _draw() -> void:
 			var y2 := H * 0.5
 			var a := minf(1.0, k * 1.5)
 			draw_rect(Rect2(x, y2 - 22.0 * u, 170.0 * u, 44.0 * u), Color(0.91, 0.89, 0.82, a))
-			draw_rect(Rect2(x + 4.0 * u, y2 - 18.0 * u, 162.0 * u, 36.0 * u), Color(RED, a), false, 2.0 * u)
+			draw_rect(Rect2(x + 4.0 * u, y2 - 18.0 * u, 162.0 * u, 36.0 * u), Color(STAMP, a), false, 2.0 * u)
 			var font := get_theme_default_font()
-			draw_string(font, Vector2(x + 28.0 * u, y2 + 9.0 * u), "察 看", HORIZONTAL_ALIGNMENT_LEFT, -1, roundi(24.0 * u), Color(RED, a))
+			draw_string(font, Vector2(x + 28.0 * u, y2 + 9.0 * u), "察 看", HORIZONTAL_ALIGNMENT_LEFT, -1, roundi(24.0 * u), Color(STAMP, a))
 		"C":
 			_paper()
 			_lines(u)
-			_letter("C", W / 2.0, H / 2.0, 130, RED, u, clampf(k * 1.3, 0.0, 1.0))
+			_letter("C", W / 2.0, H / 2.0, 130, STAMP, u, clampf(k * 1.3, 0.0, 1.0))
 			if k > 0.7:
 				var e2 := clampf((k - 0.7) / 0.3, 0.0, 1.0)
 				var p0 := Vector2(W / 2.0 + 78.0 * u, H / 2.0 + 10.0 * u)
 				var p1 := Vector2(W / 2.0 + 92.0 * u, H / 2.0 + 26.0 * u)
 				var p2 := Vector2(W / 2.0 + 118.0 * u, H / 2.0 - 14.0 * u)
-				draw_polyline(PackedVector2Array([p0, p0.lerp(p1, minf(1.0, e2 * 2.0)), p1.lerp(p2, clampf(e2 * 2.0 - 1.0, 0.0, 1.0)) if e2 > 0.5 else p0.lerp(p1, minf(1.0, e2 * 2.0))]), RED, 4.0 * u)
+				draw_polyline(PackedVector2Array([p0, p0.lerp(p1, minf(1.0, e2 * 2.0)), p1.lerp(p2, clampf(e2 * 2.0 - 1.0, 0.0, 1.0)) if e2 > 0.5 else p0.lerp(p1, minf(1.0, e2 * 2.0))]), STAMP, 4.0 * u)
 		"B":
 			_paper()
 			_lines(u)
-			_letter("B", W / 2.0, H / 2.0 - 6.0 * u, 130, RED, u, clampf(k * 1.4, 0.0, 1.0))
+			_letter("B", W / 2.0, H / 2.0 - 6.0 * u, 130, STAMP, u, clampf(k * 1.4, 0.0, 1.0))
 			if k > 0.6:
 				var e3 := clampf((k - 0.6) / 0.4, 0.0, 1.0)
 				for o in [0.0, 10.0]:
-					draw_line(Vector2(W / 2.0 - 62.0 * u, H / 2.0 + 58.0 * u + o * u), Vector2(W / 2.0 - 62.0 * u + 124.0 * u * e3, H / 2.0 + 56.0 * u + o * u), RED, 3.0 * u)
+					draw_line(Vector2(W / 2.0 - 62.0 * u, H / 2.0 + 58.0 * u + o * u), Vector2(W / 2.0 - 62.0 * u + 124.0 * u * e3, H / 2.0 + 56.0 * u + o * u), STAMP, 3.0 * u)
 		"A":
 			_paper()
 			_lines(u)
-			_letter("A", W / 2.0, H / 2.0, 120, RED, u, minf(1.0, k * 2.0))
+			_letter("A", W / 2.0, H / 2.0, 120, STAMP, u, minf(1.0, k * 2.0))
 			draw_set_transform(Vector2(W / 2.0, H / 2.0), -0.2, Vector2(92.0 * u, 80.0 * u))
-			draw_arc(Vector2.ZERO, 1.0, -1.2, -1.2 + TAU * _ease(k), 48, RED, 3.5 * u / (86.0 * u), true)
+			draw_arc(Vector2.ZERO, 1.0, -1.2, -1.2 + TAU * _ease(k), 48, STAMP, 3.5 * u / (86.0 * u), true)
 			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 			if k > 0.75:
 				var a2 := (k - 0.75) / 0.25
@@ -191,14 +192,14 @@ func _draw() -> void:
 		"S":
 			_paper(Color("#e2d8c0"))
 			_letter("S", W * 0.4, H / 2.0, 130, Color(0.43, 0.12, 0.1, 0.85), u)
-			_stamp(W * 0.62, H * 0.52, 64.0 * u, k, RED, "表 彰", u, -0.18)
+			_stamp(W * 0.62, H * 0.52, 64.0 * u, k, STAMP, "表 彰", u, -0.18)
 		"SS":
 			_paper(Color("#e8dcbc"))
 			for i in 8:
 				draw_circle(Vector2(W / 2.0, H / 2.0), W * 0.5 * (1.0 - i / 8.0), Color(1.0, 0.86, 0.59, 0.28 / 8.0))
 			_letter("SS", W * 0.36, H / 2.0, 120, Color(0.43, 0.12, 0.1, 0.88), u)
-			_stamp(W * 0.6, H * 0.55, 58.0 * u, minf(1.0, k * 1.5), RED, "保 送", u, -0.2)
-			_stamp(W * 0.74, H * 0.45, 52.0 * u, maxf(0.0, (k - 0.35) / 0.65), RED, "保 送", u, 0.12)
+			_stamp(W * 0.6, H * 0.55, 58.0 * u, minf(1.0, k * 1.5), STAMP, "保 送", u, -0.2)
+			_stamp(W * 0.74, H * 0.45, 52.0 * u, maxf(0.0, (k - 0.35) / 0.65), STAMP, "保 送", u, 0.12)
 		"SSS":
 			var top := Color("#2b3550")
 			var mid := Color("#c98a5a")
@@ -223,4 +224,4 @@ func _draw() -> void:
 			_stamp(W * 0.82, H * 0.6, 50.0 * u, maxf(0.0, (k - 0.3) / 0.7), Color("#c0392b"), "准予离校", u, -0.16)
 		_:
 			_paper()
-			_letter(grade, W / 2.0, H / 2.0, 130, RED, u)
+			_letter(grade, W / 2.0, H / 2.0, 130, STAMP, u)

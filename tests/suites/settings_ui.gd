@@ -20,11 +20,21 @@ func test_editor() -> void:
 	check(root.get_visible_rect().encloses(panel.shell.get_global_rect()), "settings fit the viewport on their very first opening")
 	var events: Array[String] = []
 	app.ui.setting_changed.connect(func(key: String, _value: int) -> void: events.append(key))
+	var switch := panel._device_slider.get_global_rect()
+	var desktop_end := Vector2(switch.position.x + 5.0, switch.get_center().y)
+	var phone_end := Vector2(switch.end.x - 5.0, switch.get_center().y)
+	await _finger(0, desktop_end, true)
+	await _drag(0, phone_end, phone_end - desktop_end)
+	await _finger(0, phone_end, false)
+	check(panel._phone_settings and not panel._nav_buttons["键位"].visible, "a real touch drags the settings slider from desktop to phone")
 	await _tap(panel._nav_buttons["操作"])
 	check(panel.selected == "操作" and panel.scroll.scroll_vertical == 0, "touch navigation selects a page at its beginning")
 	var slider := panel.controls["touch"] as HSlider
 	var original_id := slider.get_instance_id()
-	await _tap(panel.find_child("More_touch",true,false))
+	var more := panel.find_child("More_touch", true, false) as Button
+	panel.scroll.ensure_control_visible(more)
+	await _frames(3)
+	await _tap(more)
 	check(app.settings.get_int("touch") == 105 and absf(app.player.touch_sensitivity-0.0042)<0.00001,
 		"large plus button changes the setting and applies touch sensitivity")
 	check(slider.get_instance_id() == original_id and events == ["touch"], "editing preserves widgets and emits exactly one change")
@@ -37,6 +47,8 @@ func test_editor() -> void:
 	var stored := GameSettings.new(app.settings.path)
 	stored.load_file()
 	check(stored.get_int("touch") == app.settings.get_int("touch"), "the actual UI persists its value to settings.json")
+	app._setting_changed("ui_size", 100)
+	root.size = Vector2i(960, 450)
 	panel.scroll.scroll_vertical = 0
 	await _frames(3)
 	# The shared scroller consumes real fingers even without a touchscreen hint.
@@ -49,6 +61,8 @@ func test_editor() -> void:
 	check(panel.scroll.scroll_vertical > 0, "a finger swipe scrolls settings content without mouse emulation")
 	check(panel._close.get_global_rect().position.y < panel.scroll.get_global_rect().position.y,
 		"the close button remains outside the scrolling body")
+	root.size = Vector2i(1280, 720)
+	await _frames(3)
 	await _tap(panel._nav_buttons["声音"])
 	check(panel.scroll.scroll_vertical == 0, "changing category resets scroll instead of opening halfway down")
 	panel.scroll.ensure_control_visible(panel.controls["amb"])

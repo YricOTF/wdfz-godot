@@ -37,6 +37,8 @@ var gravity_override := 0.0
 var max_fall_speed := INF
 var _touch_move := Vector2.ZERO
 var _touch_sprint := false
+var _keyboard_sprint_mode := GameSettings.SprintMode.HOLD
+var _keyboard_sprint := false
 var _focus: WorldInteractable
 var _prompt := ""
 var view_motion := CameraMotion.new()
@@ -55,6 +57,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 	elif event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		apply_look(event.screen_relative * mouse_sensitivity)
+	elif _keyboard_sprint_mode == GameSettings.SprintMode.TOGGLE and event.is_action_pressed("sprint") and not event.is_echo() and not editing_text():
+		_keyboard_sprint = not _keyboard_sprint
+		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("interact") and not event.is_echo():
 		request_interaction()
 		get_viewport().set_input_as_handled()
@@ -68,13 +73,21 @@ func _physics_process(delta: float) -> void:
 func movement_axis() -> Vector2:
 	if editing_text():
 		_touch_move = Vector2.ZERO
+		_keyboard_sprint = false
 		if _touch_sprint: set_touch_sprint(false)
 		return Vector2.ZERO
 	return (Input.get_vector("move_left", "move_right", "move_forward", "move_back") + _touch_move).limit_length()
 
 
 func run_requested() -> bool:
-	return Input.is_action_pressed("sprint") or _touch_sprint
+	var keyboard := _keyboard_sprint if _keyboard_sprint_mode == GameSettings.SprintMode.TOGGLE else Input.is_action_pressed("sprint")
+	return keyboard or _touch_sprint
+
+
+func set_keyboard_sprint_mode(mode: int) -> void:
+	if mode == _keyboard_sprint_mode: return
+	_keyboard_sprint_mode = mode
+	_keyboard_sprint = false
 
 
 func step_movement(direction: Vector2, run: bool, delta: float) -> void:
@@ -177,6 +190,7 @@ func reset_view(drop: float = 0.0) -> void:
 
 func clear_input() -> void:
 	_touch_move = Vector2.ZERO
+	_keyboard_sprint = false
 	set_touch_sprint(false)
 	velocity = Vector3.ZERO
 	moving = false

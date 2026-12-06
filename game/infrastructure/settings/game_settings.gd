@@ -15,8 +15,13 @@ extends RefCounted
 ## stored separately from numeric settings and from gameplay saves.
 
 const VERSION := 7
-const DEFAULTS := {"glass": 0, "vol": 70, "amb": 1, "sub": 1, "distortion": 2, "reduce_flash": 0, "bright": 100, "grain": 1,
+enum SprintMode { HOLD, TOGGLE, MIXED }
+
+const UI_SIZES := [60, 70, 85, 100, 125]
+
+const DEFAULTS := {"ui_size": 70, "glass": 0, "vol": 70, "amb": 1, "sub": 1, "distortion": 2, "reduce_flash": 0, "bright": 100, "grain": 1,
 	"mouse": 100, "touch": 100, "text": 100, "touch_size": 100, "quality": 2, "auto_land": 1, "full_screen": 0, "shake": 1,
+	"touch_sprint_mode": SprintMode.TOGGLE, "keyboard_sprint_mode": SprintMode.HOLD,
 	"fps_limit":60, "vsync":1, "render_scale":100, "render_budget":2, "model_detail":2, "lighting_detail":2,
 	"particle_detail":2, "upscaler":1, "msaa":0, "fxaa":1, "lod_detail":1,
 	"sun_shadows":1, "sun_shadow_detail":0, "shadow_resolution":1, "shadow_filter":1,
@@ -24,6 +29,7 @@ const DEFAULTS := {"glass": 0, "vol": 70, "amb": 1, "sub": 1, "distortion": 2, "
 const LIMITS := {"vol": [0,100], "bright": [50,150], "mouse": [25,250], "touch": [25,250], "text": [85,150], "touch_size": [85,125],
 	"fps_limit":[0,360], "render_scale":[50,100], "grain_strength":[0,100]}
 const CHOICES := {"glass":3, "amb":2, "sub":3, "distortion":3, "reduce_flash":2, "grain":2, "quality":6, "auto_land":2, "full_screen":2, "shake":2,
+	"touch_sprint_mode":3, "keyboard_sprint_mode":2,
 	"vsync":2, "render_budget":7, "model_detail":4, "lighting_detail":5, "particle_detail":5, "upscaler":2,
 	"msaa":3, "fxaa":2, "lod_detail":3, "sun_shadows":2, "sun_shadow_detail":2,
 	"shadow_resolution":3, "shadow_filter":2, "torch_shadows":2, "post_detail":2, "menu_orbit":2}
@@ -75,7 +81,9 @@ static func normalize(raw: Dictionary, platform_name: String = OS.get_name()) ->
 			continue
 		if not is_finite(float(raw[k])): continue
 		var v := int(round(float(raw[k])))
-		if LIMITS.has(k):
+		if k == "ui_size":
+			if v in UI_SIZES: out[k] = v
+		elif LIMITS.has(k):
 			out[k] = clampi(v, int(LIMITS[k][0]), int(LIMITS[k][1]))
 		elif CHOICES.has(k):
 			out[k] = v if v >= 0 and v < int(CHOICES[k]) else out[k]
@@ -167,7 +175,7 @@ func graphics() -> Dictionary:
 
 func reset_comfort() -> void:
 	touch_layout = {}
-	for k: String in ["mouse", "touch", "text", "touch_size", "sub"]:
+	for k: String in ["mouse", "touch", "text", "touch_size", "ui_size", "sub", "touch_sprint_mode", "keyboard_sprint_mode"]:
 		values[k] = DEFAULTS[k]
 
 

@@ -22,10 +22,9 @@ var _scene_box: MarginContainer
 
 func _ready() -> void:
 	name = "CharacterPicker"
-	theme = NightMenuTheme.shared()
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = MOUSE_FILTER_STOP
-	UISkin.shade(self, .97, NightMenuTheme.SHADE)
+	UISkin.shade(self, .97, UISkin.SHADE)
 	_scene_box = MarginContainer.new()
 	_scene_box.mouse_filter = MOUSE_FILTER_IGNORE
 	add_child(_scene_box)
@@ -36,9 +35,8 @@ func _ready() -> void:
 	var stage := PanelContainer.new()
 	stage.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	stage.size_flags_stretch_ratio = .64
-	stage.add_theme_stylebox_override("panel", NightMenuTheme.board(2))
+	stage.add_theme_stylebox_override("panel", UISkin.panel(2))
 	row.add_child(stage)
-	UIArt.decorate(stage)
 	var photograph := VBoxContainer.new()
 	photograph.add_theme_constant_override("separation", 2)
 	stage.add_child(photograph)
@@ -48,9 +46,9 @@ func _ready() -> void:
 	var rotate_hint := _label(photograph, 13)
 	rotate_hint.text = "拖动旋转"
 	rotate_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	rotate_hint.add_theme_color_override("font_color", NightMenuTheme.MUTED)
+	rotate_hint.add_theme_color_override("font_color", UISkin.MUTED)
 	var dossier := PanelContainer.new()
-	dossier.add_theme_stylebox_override("panel", NightMenuTheme.board(16))
+	dossier.add_theme_stylebox_override("panel", UISkin.frameless(16))
 	dossier.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(dossier)
 	var column := VBoxContainer.new()
@@ -69,7 +67,7 @@ func _ready() -> void:
 	_name_label = _label(column, 32)
 	_name_label.theme_type_variation = "HeadingLabel"
 	_line = _label(column, 16)
-	_line.add_theme_color_override("font_color", NightMenuTheme.MUTED)
+	_line.add_theme_color_override("font_color", UISkin.MUTED)
 	_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var grid := GridContainer.new()
 	grid.name = "Cast"
@@ -78,7 +76,6 @@ func _ready() -> void:
 	column.add_child(grid)
 	for id: String in StudentCast.IDS:
 		var card := Button.new()
-		PaperSurface.paper_button(card)
 		card.name = "Cast_" + id
 		card.custom_minimum_size = Vector2(78,47)
 		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -108,7 +105,6 @@ func _ready() -> void:
 		card.pressed.connect(_select.bind(id))
 		cards[id] = card
 	var footer := HBoxContainer.new()
-	GlassSurface.attach(footer)
 	column.add_child(footer)
 	_back = _button(footer, "返回", close)
 	_pose = _button(footer, "试走", _cycle)
@@ -158,9 +154,9 @@ func _paint() -> void:
 		label.text = String(StudentCast.PEOPLE[id]["name"]) + ("\n" + status if status != "" else "")
 		var card: Button = cards[id]
 		card.accessibility_name = "%s · %s" % [StudentCast.PEOPLE[id]["name"], label.text.get_slice("\n", 1)]
-		card.modulate = Color("c6c6ba") if taken else Color.WHITE
+		card.modulate.a = 0.64 if taken else 1.0
 		card.theme_type_variation = "PrimaryButton" if id == selected else "CommandButton"
-		label.add_theme_color_override("font_color", NightMenuTheme.INK if id == selected else NightMenuTheme.CHALK)
+		label.add_theme_color_override("font_color", UISkin.INK if id == selected else UISkin.MUTED)
 	confirm.disabled = _taken(selected)
 	confirm.text = "已被队友选用" if confirm.disabled else "选用角色"
 

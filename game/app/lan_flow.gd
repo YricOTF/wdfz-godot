@@ -148,9 +148,10 @@ func _ready() -> void:
 		else:
 			panel.show_room({}, "", "")
 			panel.show_connection_error(reason))
-	_team = Button.new()
+	_team = TouchActionButton.new()
 	_team.text = "队伍"
-	_team.custom_minimum_size = Vector2(90, 48)
+	(_team as TouchActionButton).style_symbol("team")
+	_team.custom_minimum_size = Vector2(48, 48)
 	_team.visible = false
 	_team.pressed.connect(open)
 	app.ui.add_hud_action(_team)

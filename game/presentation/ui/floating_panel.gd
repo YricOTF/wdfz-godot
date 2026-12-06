@@ -67,7 +67,7 @@ func _init() -> void:
 	_dot.tooltip_text = "开发工具 · 轻点展开，拖动移动"
 	_dot.draw.connect(func() -> void:
 		_dot.draw_circle(_dot.size*.5,7.0,UISkin.ACCENT)
-		_dot.draw_circle(_dot.size*.5,8.5,Color(.05,.06,.08,.9),false,2))
+		_dot.draw_circle(_dot.size*.5,8.5,Color(0,0,0,.9),false,2))
 	_dot.gui_input.connect(_drag_input.bind(true))
 	add_child(_dot)
 	_dot.hide()

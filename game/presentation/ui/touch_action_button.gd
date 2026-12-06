@@ -41,52 +41,134 @@ func cancel_touch() -> void:
 
 
 var exhausted := false
-var art: Texture2D
-var _first_touch := true
-var _glass: GlassSurface
+var _symbol := ""
+var slot_item: Texture2D
+var slot_name := ""
+var slot_selected := false
 
-func style_glass() -> void:
-	clip_text=true
-	tooltip_text=text
-	accessibility_name=text
-	expand_icon=true
-	add_theme_constant_override("icon_max_width",1)
-	for key: String in ["icon_normal_color","icon_hover_color","icon_pressed_color","icon_hover_pressed_color","icon_focus_color","icon_disabled_color"]:
-		add_theme_color_override(key,Color.TRANSPARENT)
-	custom_minimum_size=Vector2(44,44)
-	for key: String in ["normal","hover","pressed","hover_pressed","disabled"]:
-		add_theme_stylebox_override(key,StyleBoxEmpty.new())
-	for key: String in ["font_color","font_hover_color","font_pressed_color","font_hover_pressed_color","font_disabled_color","font_focus_color"]:
-		add_theme_color_override(key,Color.TRANSPARENT)
-	_glass=GlassSurface.attach(self,GlassSurface.CLEAR,999.0)
+
+func set_symbol(symbol: String) -> void:
+	if _symbol == symbol: return
+	_symbol = symbol
+	material = UISkin.monochrome() if symbol in ["hot1", "hot2"] else null
+	queue_redraw()
+
+
+func style_symbol(symbol: String) -> void:
+	set_symbol(symbol)
+	clip_text = true
+	tooltip_text = text
+	accessibility_name = text
+	custom_minimum_size = Vector2(44, 44)
+	for state: StringName in [&"normal", &"hover", &"pressed", &"hover_pressed", &"disabled", &"focus"]:
+		add_theme_stylebox_override(state, StyleBoxEmpty.new())
+	for state: StringName in [&"font_color", &"font_hover_color", &"font_pressed_color", &"font_hover_pressed_color", &"font_disabled_color", &"font_focus_color"]:
+		add_theme_color_override(state, Color.TRANSPARENT)
 	button_down.connect(func() -> void:
-		_first_touch=false
 		queue_redraw()
-		if OS.has_feature("mobile"): Input.vibrate_handheld(18,0.35))
+		if OS.has_feature("mobile"): Input.vibrate_handheld(18, 0.35))
 	button_up.connect(queue_redraw)
 	toggled.connect(func(_active: bool) -> void: queue_redraw())
 
-func set_art(texture: Texture2D) -> void:
-	if texture==art: return
-	art=texture
-	icon=texture
+
+func show_slot_item(texture: Texture2D, item_name: String) -> void:
+	tooltip_text = "%s · %s" % [text, item_name if not item_name.is_empty() else "空"]
+	accessibility_name = tooltip_text
+	if slot_item == texture and slot_name == item_name: return
+	slot_item = texture
+	slot_name = item_name
 	queue_redraw()
 
+
 func _draw() -> void:
-	if _glass==null: return
-	var r:=minf(size.x,size.y)*0.5
-	var center:=size*0.5
-	var active:=_finger>=0 or button_pressed
-	if active: draw_arc(center,r-2.5,0,TAU,48,Color(UISkin.ACCENT,0.82),5,true)
-	if exhausted:
-		for i in 12: draw_arc(center,r-2.0,i*TAU/12.0,(i+0.55)*TAU/12.0,4,UISkin.WARM,2.0,true)
-	var label:=text.get_slice("：",0)
-	var has_label:=art==null or (_first_touch and r>=24.0)
-	var icon_size:=Vector2.ONE*minf(r*0.95,32.0)
-	if art!=null:
-		var c:=center-Vector2(0.0,4 if has_label else 0)
-		draw_texture_rect(art,Rect2(c-icon_size*0.5,icon_size),false)
-	if has_label:
-		var font:=get_theme_font("font")
-		var fs:=12 if art!=null else 17
-		draw_string(font,Vector2(0,center.y+(r*0.57 if art!=null else fs*0.35)),label,HORIZONTAL_ALIGNMENT_CENTER,size.x,fs,UISkin.INK)
+	if _symbol.is_empty(): return
+	var highlighted := _finger >= 0 or button_pressed or has_focus()
+	var ink := Color(1, 1, 1, 0.43 if exhausted else (1.0 if highlighted else 0.86))
+	var extent := minf(size.x, size.y)
+	if _symbol in ["hot1", "hot2"]:
+		draw_slot(self, _symbol, size * 0.5, extent * 0.72, ink, slot_item, slot_name, highlighted or slot_selected)
+		return
+	var scale := 0.54
+	if _symbol == "tasks": scale *= 0.8
+	draw_symbol(self, _symbol, size * 0.5, extent * scale, ink)
+	if highlighted:
+		var edge := minf(size.x, size.y) * 0.35
+		draw_line(size * 0.5 + Vector2(-4, edge), size * 0.5 + Vector2(4, edge), ink, 1.5, true)
+
+
+static func draw_slot(canvas: Control, id: String, centre: Vector2, span: float, ink: Color,
+		item: Texture2D = null, item_name: String = "", selected: bool = false) -> void:
+	var rect := Rect2(centre - Vector2.ONE * span * 0.5, Vector2.ONE * span)
+	canvas.draw_rect(rect.grow(1), Color(0, 0, 0, 0.78), false, 1.5)
+	canvas.draw_rect(rect, Color(ink, 0.88 if selected else 0.42), false, 1.5 if selected else 1.0)
+	if not item_name.is_empty():
+		if item != null:
+			var art_size := item.get_size()
+			art_size *= span * 0.78 / maxf(art_size.x, art_size.y)
+			canvas.draw_texture_rect(item, Rect2(centre - art_size * 0.5, art_size), false)
+		else:
+			var font := canvas.get_theme_default_font()
+			var pixels := maxi(10, roundi(span * 0.28))
+			canvas.draw_string(font, Vector2(rect.position.x, centre.y + pixels * 0.35), item_name.left(2),
+				HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, pixels, ink)
+		centre = rect.end - Vector2(6, 7)
+		span *= 0.29
+	else:
+		span *= 0.65
+	draw_symbol(canvas, id, centre, span, ink)
+
+
+## The same line glyphs are used during play and in the layout preview. Coordinates are in a 24-unit square.
+static func draw_symbol(canvas: Control, id: String, centre: Vector2, span: float, ink: Color) -> void:
+	var paths: Array[PackedVector2Array] = []
+	var dots: Array[Vector2] = []
+	match id:
+		"tasks":
+			paths = [_path([12, 1, 23, 12, 12, 23, 1, 12, 12, 1]), _path([12, 7, 12, 12])]
+			dots = [Vector2(12, 16)]
+		"pause":
+			paths = [_path([8, 4, 8, 20]), _path([16, 4, 16, 20])]
+		"map":
+			paths = [_path([2, 6, 8, 3, 16, 6, 22, 3, 22, 18, 16, 21, 8, 18, 2, 21, 2, 6]),
+				_path([8, 3, 8, 18]), _path([16, 6, 16, 21])]
+		"manual":
+			paths = [_path([12, 6, 3, 4, 3, 19, 12, 21, 21, 19, 21, 4, 12, 6, 12, 21])]
+		"torch":
+			paths = [_path([2, 9, 11, 9, 15, 6, 17, 6, 17, 18, 15, 18, 11, 15, 2, 15, 2, 9]),
+				_path([5, 9, 5, 15]), _path([7, 12, 9, 12]), _path([15, 6, 15, 18]),
+				_path([20, 7, 23, 5]), _path([20, 12, 24, 12]), _path([20, 17, 23, 19])]
+		"hot1", "hot2":
+			paths = [_path([9, 9, 12, 6, 12, 18]) if id == "hot1" else _path([8, 8, 10, 6, 15, 6, 17, 8, 17, 11, 8, 18, 17, 18])]
+		"sprint":
+			paths = [_path([4, 4, 11, 12, 4, 20]), _path([13, 4, 20, 12, 13, 20])]
+		"interact":
+			paths = [_path([9, 22, 5, 17, 4, 14, 5, 13, 7, 13, 9, 15, 9, 6, 10, 5, 12, 5,
+				13, 6, 13, 12, 15, 11, 17, 12, 19, 12, 21, 14, 21, 17, 19, 22, 9, 22]),
+				_path([6, 7, 4, 5]), _path([11, 2, 11, 0]), _path([16, 7, 18, 5])]
+		"team":
+			paths = [_path([3, 20, 5, 15, 9, 13, 13, 15, 15, 20]), _path([15, 13, 19, 15, 21, 20])]
+			dots = [Vector2(9, 8), Vector2(17, 8)]
+		"accelerate":
+			paths = [_path([4, 15, 12, 7, 20, 15])]
+		"brake":
+			paths = [_path([6, 6, 18, 6, 18, 18, 6, 18, 6, 6])]
+		"lift_close":
+			paths = [_path([3, 6, 9, 12, 3, 18]), _path([21, 6, 15, 12, 21, 18]), _path([12, 4, 12, 20])]
+	var origin := centre - Vector2.ONE * span * 0.5
+	var scale := span / 24.0
+	var stroke := clampf(span * 0.073, 1.65, 3.2)
+	var shade := Color(0, 0, 0, ink.a * 0.72)
+	for path: PackedVector2Array in paths:
+		for i in path.size(): path[i] = origin + path[i] * scale
+		canvas.draw_polyline(path, shade, stroke + 2, true)
+		canvas.draw_polyline(path, ink, stroke, true)
+	for dot: Vector2 in dots:
+		var at := origin + dot * scale
+		canvas.draw_circle(at, stroke + 1.0, shade, true, -1, true)
+		canvas.draw_circle(at, stroke, ink, true, -1, true)
+
+
+static func _path(values: Array) -> PackedVector2Array:
+	var path := PackedVector2Array()
+	for i in range(0, values.size(), 2): path.append(Vector2(values[i], values[i + 1]))
+	return path

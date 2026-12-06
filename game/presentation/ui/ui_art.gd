@@ -85,6 +85,7 @@ static func route_hint(id: String) -> Texture2D:
 
 static func button(button: Button, texture: Texture2D, width: int = 24) -> void:
 	button.icon = texture
+	if texture != null: button.material = UISkin.monochrome()
 	button.expand_icon = true
 	button.add_theme_constant_override("icon_max_width", width)
 	button.add_theme_constant_override("h_separation", 8)
@@ -111,20 +112,10 @@ static func heading(parent: Control, text: String, texture: Texture2D, color: Co
 	return row
 
 
-## Container-managed backdrop has no minimum size and never receives input.
-static func decorate(panel: PanelContainer) -> void:
-	if panel.has_node("StationeryBackdrop"): return
-	var background := view(_texture("atlases/stationery.png"), Vector2.ZERO)
-	background.name = "StationeryBackdrop"
-	background.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	background.modulate.a = 0.14
-	panel.add_child(background)
-	panel.move_child(background, 0)
-
-
 static func view(texture: Texture2D, size: Vector2) -> TextureRect:
 	var image := TextureRect.new()
 	image.texture = texture
+	image.material = UISkin.monochrome()
 	image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	image.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR

@@ -5,8 +5,7 @@ extends Control
 
 signal saved(layout: Dictionary)
 signal cancelled
-const ACCENT := Color("8fd6c0")
-const INK := Color("ece6da")
+const INK := Color("efefef")
 var layout: Dictionary = {}
 var percent := 100
 var selected := "stick"
@@ -23,6 +22,8 @@ var _size_label: Label
 var _alpha_slider: HSlider
 var _snap: Button
 var _grid: Control
+var _preview := Rect2()
+var _preview_scale := 1.0
 
 
 func _ready() -> void:
@@ -32,7 +33,7 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	layout = TouchLayout.normalize(layout)
 	var back := ColorRect.new()
-	back.color = Color(.03, .04, .06, .9)
+	back.color = Color(.035, .035, .035, .96)
 	back.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	back.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(back)
@@ -43,16 +44,10 @@ func _ready() -> void:
 	add_child(_grid)
 	for id: String in TouchLayout.IDS:
 		var h := Panel.new()
-		GlassSurface.attach(h,GlassSurface.THIN,999.0)
 		h.name = id.capitalize() + "Handle"
-		var label := Label.new()
-		label.text = TouchLayout.LABELS[id]
-		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		label.add_theme_color_override("font_color", INK)
-		h.add_child(label)
+		h.tooltip_text = TouchLayout.LABELS[id]
+		h.accessibility_name = h.tooltip_text
+		h.draw.connect(_draw_handle.bind(id, h))
 		add_child(h)
 		h.gui_input.connect(_drag.bind(id))
 		_handles[id] = h
@@ -110,6 +105,7 @@ func _ready() -> void:
 			)
 		_buttons.add_child(b)
 	_bar.add_child(_buttons)
+	_bar.resized.connect(_refit.call_deferred)
 	_snap.button_pressed = snap_on
 	_snap.text = "网格吸附：开"
 	get_viewport().size_changed.connect(_resized)
@@ -121,6 +117,7 @@ func _slider(lo: int, hi: int, step: int) -> HSlider:
 	s.min_value = lo
 	s.max_value = hi
 	s.step = step
+	s.scrollable = false
 	s.custom_minimum_size = Vector2(130, 44)
 	return s
 
@@ -131,13 +128,22 @@ func _resized() -> void:
 	_refit()
 
 
-func _style(id: String, on: bool) -> StyleBoxFlat:
+func _draw_handle(id: String, h: Panel) -> void:
+	if id == "stick":
+		h.draw_arc(h.size * 0.5, minf(h.size.x, h.size.y) * 0.36, 0.0, TAU, 40, INK, 1.5, true)
+	elif id in ["hot1", "hot2"]:
+		TouchActionButton.draw_slot(h, id, h.size * 0.5, minf(h.size.x, h.size.y) * 0.72, INK)
+	else:
+		var scale := 0.62 * (0.8 if id == "tasks" else 1.0)
+		TouchActionButton.draw_symbol(h, id, h.size * 0.5, minf(h.size.x, h.size.y) * scale, INK)
+
+
+func _style(on: bool) -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color.TRANSPARENT
-	style.border_color = ACCENT if on else Color(.6, .74, .82, .8)
-	style.set_border_width_all(3 if on else 2)
-	var rect: Rect2 = _rects.get(id, Rect2(0, 0, 60, 60))
-	style.set_corner_radius_all(100)
+	style.border_color = INK if on else Color(1, 1, 1, 0.25)
+	style.set_border_width_all(2 if on else 1)
+	style.set_corner_radius_all(6)
 	return style
 
 
@@ -145,18 +151,22 @@ func _refit() -> void:
 	if not is_node_ready():
 		return
 	var view := get_viewport_rect().size
-	# The bar sits in the band reserved for the status line, where no control may go.
 	_bar.position = Vector2(8, 10)
 	_bar.size = Vector2(view.x - 16, 0)
-	_rects = TouchLayout.resolve(view, layout, percent, [Rect2(0, 0, view.x, 68)])
+	var available := Vector2(view.x - 24, maxf(48.0, view.y - _bar.size.y - 32))
+	_preview_scale = minf(available.x / view.x, available.y / view.y)
+	var preview_size := view * _preview_scale
+	_preview = Rect2(Vector2((view.x - preview_size.x) * 0.5, _bar.size.y + 22), preview_size)
+	_rects = TouchLayout.resolve(view, layout, percent, [TouchLayout.status_reserve(view)])
 	var alpha := TouchLayout.opacity(layout)
 	for id: String in TouchLayout.IDS:
 		var rect: Rect2 = _rects[id]
 		var h: Panel = _handles[id]
-		h.position = rect.position
-		h.size = rect.size
-		h.add_theme_stylebox_override("panel", _style(id, id == selected))
-		h.modulate.a = maxf(alpha, .5) if id != selected else 1.0
+		h.position = _preview.position + rect.position * _preview_scale
+		h.size = rect.size * _preview_scale
+		h.add_theme_stylebox_override("panel", _style(id == selected))
+		h.modulate.a = maxf(alpha, 0.48) if id != selected else 1.0
+		h.queue_redraw()
 	_size_label.text = "%s 大小 %d%%" % [TouchLayout.LABELS[selected], TouchLayout.size_of(layout, selected)]
 	_size_slider.set_value_no_signal(TouchLayout.size_of(layout, selected))
 	_alpha_slider.set_value_no_signal(int(alpha * 100.0))
@@ -164,16 +174,20 @@ func _refit() -> void:
 
 
 func _draw_grid() -> void:
-	if not snap_on:
-		return
-	var view := get_viewport_rect().size
-	var c := Color(1,1,1,0.1)
-	for i in range(0, 41):
-		var x := view.x * i / 40.0
-		var y := view.y * i / 40.0
-		_grid.draw_line(Vector2(x, 68), Vector2(x, view.y), c)
-		if y >= 68:
-			_grid.draw_line(Vector2(0, y), Vector2(view.x, y), c)
+	if not _preview.has_area(): return
+	_grid.draw_rect(_preview, Color(0.075, 0.075, 0.075), true)
+	if snap_on:
+		for i in range(1, 40):
+			var x := _preview.position.x + _preview.size.x * i / 40.0
+			var y := _preview.position.y + _preview.size.y * i / 40.0
+			_grid.draw_line(Vector2(x, _preview.position.y), Vector2(x, _preview.end.y), Color(1, 1, 1, 0.07))
+			_grid.draw_line(Vector2(_preview.position.x, y), Vector2(_preview.end.x, y), Color(1, 1, 1, 0.07))
+	var zone := TouchLayout.stick_area(get_viewport_rect().size, _rects["stick"])
+	zone = Rect2(_preview.position + zone.position * _preview_scale, zone.size * _preview_scale)
+	_grid.draw_rect(zone, Color(1, 1, 1, 0.055), true)
+	_grid.draw_rect(zone, Color(1, 1, 1, 0.25), false, 1)
+	_grid.draw_string(get_theme_default_font(), zone.position + Vector2(6, 18), "移动起手区",
+		HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(1, 1, 1, 0.65))
 
 
 func select(id: String) -> void:
@@ -207,10 +221,10 @@ func _drag(event: InputEvent, id: String) -> void:
 		_pointer = index
 		_active = id
 		selected = id
-		_offset = point - (_rects[id] as Rect2).get_center()
+		_offset = point - (_preview.position + (_rects[id] as Rect2).get_center() * _preview_scale)
 	if _pointer != index or _active != id:
 		return
-	var centre := (point - _offset) / get_viewport_rect().size * 100
+	var centre := (point - _offset - _preview.position) / _preview.size * 100
 	if snap_on:
 		centre = TouchLayout.snap(centre)
 	var e: Dictionary = layout.get(id, {})
@@ -219,7 +233,9 @@ func _drag(event: InputEvent, id: String) -> void:
 	layout[id] = e
 	_refit()
 	if end:
-		layout = TouchLayout.centres(_rects, get_viewport_rect().size, layout)
+		var actual: Vector2 = (_rects[id] as Rect2).get_center() / get_viewport_rect().size * 100.0
+		layout[id]["x"] = actual.x
+		layout[id]["y"] = actual.y
 		_pointer = -2
 		_active = ""
 	accept_event()

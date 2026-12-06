@@ -66,7 +66,7 @@ func _init() -> void:
 func _ready() -> void:
 	var back := ColorRect.new()
 	back.name = "LoadingBack"
-	back.color = Color(0.008, 0.006, 0.008)
+	back.color = Color(0.008, 0.008, 0.008)
 	back.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	back.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(back)
@@ -93,12 +93,12 @@ void fragment() {
 	vec2 q = UV * vec2(aspect, 1.0);
 	float fog = texture(u_noise, q * 0.35 + vec2(t * 0.012, t * 0.004)).r * 0.6
 		+ texture(u_noise, q * 0.8 - vec2(t * 0.02, -t * 0.006)).r * 0.4;
-	vec3 col = vec3(0.012, 0.011, 0.012) + vec3(0.07, 0.068, 0.066) * smoothstep(0.42, 0.85, fog);
+	vec3 col = vec3(0.012) + vec3(0.067) * smoothstep(0.42, 0.85, fog);
 	vec2 p = (UV - centre) * vec2(aspect, 1.0);
 	float g = exp(-dot(p, p) * 4.0);
-	col += vec3(0.42, 0.03, 0.03) * g * (0.12 + 0.26 * beat);
-	col += vec3(0.05, 0.055, 0.05) * exp(-dot(p, p) * 9.0);
-	col += vec3(0.018, 0.012, 0.012) * hash(floor(FRAGCOORD.xy / 2.0) + floor(t * 18.0) * motion);
+	col += vec3(0.17) * g * (0.12 + 0.26 * beat);
+	col += vec3(0.05) * exp(-dot(p, p) * 9.0);
+	col += vec3(0.013) * hash(floor(FRAGCOORD.xy / 2.0) + floor(t * 18.0) * motion);
 	vec2 v = (UV - 0.5) * vec2(aspect, 1.0);
 	col *= 1.0 - smoothstep(0.3, 1.0, length(v)) * 0.8;
 	COLOR = vec4(col, 1.0);
@@ -136,7 +136,7 @@ void fragment() {
 	_title.theme_type_variation = "HeadingLabel"
 	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_title.add_theme_color_override("font_color", UISkin.INK)
-	_title.add_theme_color_override("font_shadow_color", Color(0.45, 0.02, 0.02, 0.55))
+	_title.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.55))
 	_title.add_theme_constant_override("shadow_offset_x", 0)
 	_title.add_theme_constant_override("shadow_offset_y", 0)
 	_title.add_theme_constant_override("shadow_outline_size", 5)
@@ -148,7 +148,6 @@ void fragment() {
 	_line_index = randi() % LINES.size()
 	_line.text = LINES[_line_index]
 	column.add_child(_line)
-	GlassSurface.attach(_line).menu_surface=false
 	var gap := Control.new()
 	gap.name = "LoadingGap"
 	gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -169,7 +168,7 @@ void fragment() {
 	var bar_shader := Shader.new()
 	bar_shader.code = """
 shader_type canvas_item;
-// A thin blood line on a faint track; its head is a glowing ember that wavers.
+// A white progress line on a faint dotted track.
 uniform float amount = 0.0;
 uniform float t = 0.0;
 uniform float motion = 1.0;
@@ -185,17 +184,17 @@ void fragment() {
 	// Track: a faint dotted chalk line.
 	float dots = step(0.45, fract(px / 6.0));
 	a = max(a, core * 0.22 * dots * step(head, px));
-	col = mix(col, vec3(0.32, 0.27, 0.26), core * step(head, px));
-	// Filled: dark to brighter red towards the head.
+	col = mix(col, vec3(0.29), core * step(head, px));
+	// Increase contrast towards the leading edge.
 	float filled = step(px, head);
-	vec3 fill = mix(vec3(0.32, 0.03, 0.03), vec3(0.78, 0.09, 0.07), smoothstep(head - size.x * 0.35, head, px));
+	vec3 fill = mix(vec3(0.56), vec3(0.98), smoothstep(head - size.x * 0.35, head, px));
 	col = mix(col, fill, core * filled);
 	a = max(a, core * filled);
 	// Ember: a hot point with a glow that spills above and below the line.
 	float flick = 1.0 + motion * 0.18 * sin(t * 23.0) * sin(t * 7.3);
 	float d = length(vec2((px - head) / size.y, (UV.y - 0.5) * 1.0));
 	float ember = exp(-d * d * 18.0) * flick * step(0.001, amount);
-	col += vec3(1.0, 0.45, 0.25) * ember;
+	col += vec3(1.0) * ember;
 	a = max(a, clamp(ember, 0.0, 1.0));
 	COLOR = vec4(col, a);
 }
@@ -228,7 +227,7 @@ void fragment() {
 	_team.add_theme_constant_override("separation", 12)
 	_team_status = Label.new()
 	_team_status.name = "LoadingTeamStatus"
-	_team_status.add_theme_color_override("font_color", Color("c6bbba"))
+	_team_status.add_theme_color_override("font_color", UISkin.MUTED)
 	_team_status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_team.add_child(_team_status)
 	var leave := Button.new()

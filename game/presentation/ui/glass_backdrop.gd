@@ -2,7 +2,6 @@ class_name GlassBackdrop
 extends Node2D
 ## Owns the single shared screen copy. Menus switch to a small immutable image on entry.
 signal quality_changed
-signal frozen_changed(texture: Texture2D)
 const COVER := preload("res://assets/ui/menu_key_art_blur.jpg")
 const PANORAMA := preload("res://assets/ui/menu_panorama_blur.jpg")
 var state := HorrorGlassState.new()
@@ -94,9 +93,9 @@ func _tier() -> void:
 	if previous!=effective: quality_changed.emit()
 
 func actual_label() -> String:
-	if effective==2: return "不透明"
-	if effective==1: return "简化（静态磨砂）"
-	return "完整（共享模糊）"
+	if effective==2: return "不透明（纯黑）"
+	if effective==1: return "简化（仅压暗）"
+	return "完整（环境痕迹）"
 
 func set_mode(next: String) -> void:
 	var changed := mode!=next
@@ -108,7 +107,6 @@ func set_mode(next: String) -> void:
 	if next=="menu": still = PANORAMA if orbit else COVER
 	elif next=="play" and changed:
 		still=null
-		frozen_changed.emit(null)
 	mode = next
 	overlay = false
 	queue_layout()
@@ -126,6 +124,7 @@ func set_overlay(open: bool) -> void:
 func freeze() -> void:
 	_freeze_id+=1
 	if preference==2 or DisplayServer.get_name()=="headless" or not is_inside_tree(): return
+	if not _surfaces.any(func(s: GlassSurface) -> bool: return is_instance_valid(s) and s.menu_surface and not s.is_pause_veil): return
 	var generation:=_freeze_id
 	var viewport:=get_viewport()
 	var target:=SubViewport.new()
@@ -151,7 +150,6 @@ func freeze() -> void:
 	capture.resize(maxi(1,capture.get_width()/2),maxi(1,capture.get_height()/2),Image.INTERPOLATE_BILINEAR)
 	still=ImageTexture.create_from_image(capture)
 	_target_brightness=float(_sample_light(capture)>0.6)
-	frozen_changed.emit(still)
 	queue_layout()
 
 
@@ -171,7 +169,7 @@ func _refresh() -> void:
 			if capable and not _calibrating and effective==0 and s.live_priority>0 and s.variant!=GlassSurface.CLEAR and live_count<3:
 				pipe = GlassSurface.LIVE
 				live_count += 1
-		elif still!=null and s.menu_surface and frozen_count<4 and s.variant!=GlassSurface.CLEAR:
+		elif still!=null and s.menu_surface and not s.is_pause_veil and frozen_count<4 and s.variant!=GlassSurface.CLEAR:
 			pipe = GlassSurface.FROZEN
 			frozen_count += 1
 		s.set_pipeline(pipe)
@@ -209,7 +207,7 @@ func _apply(s: GlassSurface) -> void:
 	s.parameter(&"breath",state.breath if effects else 0.0)
 	s.parameter(&"refraction",state.refraction())
 	s.parameter(&"danger",float(state.locked))
-	s.parameter(&"hand",float(effects and s.is_pause_rail and state.handprint))
+	s.parameter(&"hand",float(effects and s.is_pause_veil and state.handprint))
 	s.parameter(&"crack",state.crack_left/0.15 if not state.reduced else 0.0)
 	s.parameter(&"brightness",brightness if s.pipeline in [GlassSurface.LIVE, GlassSurface.FROZEN] or s.variant==GlassSurface.CLEAR else 1.0)
 	if s.live_priority>0: s.parameter(&"lag_pixels",_velocity*state.lag_seconds())

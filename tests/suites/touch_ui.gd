@@ -50,6 +50,15 @@ func _drag(index: int, point: Vector2, relative: Vector2) -> void:
 	await _frames(1)
 
 
+func _press_hud_key() -> void:
+	for down: bool in [true, false]:
+		var key := InputEventKey.new()
+		key.physical_keycode = KEY_F8
+		key.pressed = down
+		Input.parse_input_event(key)
+		await _frames(1)
+
+
 func test_controls() -> void:
 	var old_size := root.size
 	var old_scale := root.content_scale_size
@@ -58,7 +67,33 @@ func test_controls() -> void:
 	root.add_child(ui)
 	await _frames(3)
 	ui.set_mode("play")
+	ui.set_touch_enabled(false)
+	check(ui.get_node("%PauseButton").visible and ui.find_child("HUDVisibility", true, false) == null,
+		"keyboard play shows pause without a visibility button")
+	GameSettings.new().apply_bindings()
+	await _press_hud_key()
+	check(ui._hud_hidden, "the default keyboard shortcut hides the HUD")
+	await _press_hud_key()
+	check(not ui._hud_hidden, "the keyboard shortcut also restores the HUD")
 	ui.set_touch_enabled(true)
+	check(ui.get_node("%PauseButton").visible, "touch mode displays a pause symbol")
+	ui.show_guidance("去北门核对底联。")
+	await _frames(2)
+	var task_button := ui.touch_control("tasks")
+	check(ui._guidance.visible and ui._guidance.text == "追踪 · 去北门核对底联。"
+		and task_button.get_parent() == ui._guidance.get_parent()
+		and task_button.get_global_rect().end.x <= ui._guidance.get_global_rect().position.x,
+		"the diamond and summary sit together, with the diamond before the text")
+	await _tap(task_button)
+	check(ui._guidance.visible and ui._guidance.text == "下一步 · 去北门核对底联。" and ui._guidance.get_visible_line_count() > 0,
+		"the task button expands the hint into visible text")
+	await _tap(task_button)
+	check(ui._guidance.visible and ui._guidance.text.begins_with("追踪"), "the same button returns to a visible summary")
+	ui.show_hot("", ["key", "phone"], ["车钥匙", "手机"])
+	check(ui._touch_buttons.hot1.slot_item == UIArt.item("key") and ui._touch_buttons.hot2.slot_item == UIArt.item("phone"),
+		"assigned shortcuts display their item portraits")
+	ui.show_hot("", ["key", ""], ["车钥匙", ""])
+	check(ui._touch_buttons.hot2.slot_item == null and ui._touch_buttons.hot2.slot_name.is_empty(), "clearing a shortcut also clears its item portrait")
 	ui.cut_mode(true)
 	check(not ui.touch_controls.visible and not ui.hud.visible, "cinematic captions have the screen without the touch controls")
 	ui.cut_mode(false)
@@ -77,12 +112,35 @@ func test_controls() -> void:
 	await _frames(2)
 	await _tap(ui.get_node("%TouchInteract"))
 	check(signals.interact == 1 and signals.look == Vector2.ZERO,"a button moved into the look area consumes its touch without rotating the camera")
-	var point := Vector2(930,350)
+	var look := ui.look_pad.get_global_rect()
+	var point := look.position + Vector2(look.size.x * 0.25, look.size.y * 0.20)
 	await _finger(4,point,true)
 	await _drag(4,point+Vector2(-30,20),Vector2(-30,20))
 	check(signals.look.length() > 0,"a fresh finger on free space still rotates the view")
 	await _finger(4,point,false)
 	check(ui.look_pad._finger == -1,"look finger releases after crossing controls")
+	var origin := ui.stick.activation_area.position + Vector2(24, 37)
+	await _finger(7, origin, true)
+	check(not ui.stick._dragging and ui.movement_touch() == Vector2.ZERO, "a touch in the left zone alone leaves the floating stick hidden and neutral")
+	await _drag(7, origin + Vector2(49, 0), Vector2(49, 0))
+	check(ui.stick._dragging and ui.movement_touch().x > 0.55 and is_zero_approx(ui.movement_touch().y), "dragging from the initial touch places and steers the floating stick")
+	var torch_rect := ui.touch_control("torch").get_global_rect()
+	ui.show_sound_caption("［天花板滴水］")
+	ui.show_notice("我：又听见滴水了……")
+	await _press_hud_key()
+	check(ui.hud.modulate.a == 0 and ui.touch_controls.modulate.a == 0 and not ui._screen_stains.is_visible_in_tree(),
+		"the shortcut hides the touch overlay without showing a screen button or stains")
+	check(ui.stick._dragging and ui.movement_touch().x > 0.55 and ui.touch_control("torch").get_global_rect() == torch_rect,
+		"hiding the HUD preserves a different finger steering the stick and the other touch targets")
+	check(ui._sound_caption.is_visible_in_tree() and ui._sound_caption.text == "（天花板滴水）"
+		and ui._sound_caption.get_global_rect().end.y <= ui._player_caption.get_global_rect().position.y
+		and ui._player_caption.is_visible_in_tree(), "gameplay sound and monologue stay visible and ordered with the HUD hidden")
+	await _tap(ui._touch_buttons["torch"])
+	check(signals.torch == 2, "an invisible touch control can still be used")
+	await _press_hud_key()
+	check(ui.hud.modulate.a == 1, "the shortcut restores the HUD")
+	await _finger(7, origin + Vector2(49, 0), false)
+	check(not ui.stick._dragging and ui.movement_touch() == Vector2.ZERO, "releasing the movement finger clears the stick")
 	ui.show_bag([{"id":"torch","name":"手电筒","text":"测试描述".repeat(100)}])
 	await _frames(3)
 	var close := ui.bag_panel.find_child("BagClose",true,false) as Button
@@ -105,7 +163,7 @@ func test_controls() -> void:
 	await _finger(3,from,true)
 	await _drag(3,from+Vector2(35,-50),Vector2(35,-50))
 	await _finger(3,from+Vector2(35,-50),false)
-	check(edit.layout.has("stick") and float(edit.layout.stick.y) < 82,"layout preview responds to an actual finger drag")
+	check(edit.layout.has("stick") and float(edit.layout.stick.y) < 78 and not edit.layout.has("pause"),"dragging the stick saves its own position and leaves pause at the default")
 	await _tap(edit._buttons.get_node("cancel"))
 	await _frames(2)
 	check(not is_instance_valid(ui._layout_editor),"cancel releases the layout overlay")
@@ -215,18 +273,20 @@ func test_app_actions() -> void:
 	app.ui.set_drive_controls("driver")
 	await _frames(2)
 	var stick := app.ui.stick
-	var at := stick.get_global_rect().get_center()
-	await _finger(6,at+Vector2(30,-50),true)
+	var at := stick.activation_area.get_center()
+	await _finger(6, at, true)
+	await _drag(6, at + Vector2(44, -63), Vector2(44, -63))
 	var drive := app._drive_input()
 	check(drive.throttle and not drive.braking and float(drive.steering) > 0,"touch joystick accelerates and steers even when the walking controller is disabled")
-	await _drag(6,at+Vector2(-25,45),Vector2(-55,95))
+	await _drag(6, at + Vector2(-44, 63), Vector2(-88, 126))
 	drive = app._drive_input()
 	check(not drive.throttle and drive.braking and float(drive.steering) < 0,"pulling the joystick back brakes, matching the reference car controls")
 	await _finger(6,at,false)
 	check(app._drive_input() == {"throttle":false,"braking":false,"steering":0.0},"release clears every touch driving input")
 	var gas := app.ui._drive_pedals.get_node("Accelerate") as Control
 	var brake := app.ui._drive_pedals.get_node("Brake") as Control
-	await _finger(6, at + Vector2(26, 0), true)
+	await _finger(6, at, true)
+	await _drag(6, at + Vector2(52, 0), Vector2(52, 0))
 	await _finger(7, gas.get_global_rect().get_center(), true)
 	check(app._drive_input().throttle and app._drive_input().steering > .2, "a second finger can hold the accelerator while steering")
 	await _finger(7, brake.get_global_rect().get_center(), false)
@@ -258,8 +318,9 @@ func test_app_actions() -> void:
 	var driving_pad := stick.get_global_rect()
 	check(not driving_pad.intersects(gas.get_global_rect()) and not driving_pad.intersects(brake.get_global_rect()),
 		"even a custom bottom-right steering stick leaves both landscape pedals accessible")
-	at = driving_pad.get_center()
-	await _finger(6, at + Vector2(36, 0), true)
+	at = stick.activation_area.get_center()
+	await _finger(6, at, true)
+	await _drag(6, at + Vector2(57, 0), Vector2(57, 0))
 	await _finger(7, gas.get_global_rect().get_center(), true)
 	for tick in 30: app._drive_step(1.0 / 60.0)
 	var speed := float(app.garage().chase.speed)
@@ -273,8 +334,7 @@ func test_app_actions() -> void:
 	app.resume_game()
 	check(not app.player.enabled and app._drive_input() == {"throttle":false,"braking":false,"steering":0.0},
 		"resuming a touch drive keeps walking off and releases inputs held before the pause")
-	app._update_minimap()
-	check(app._drive_view.camera.is_current() and app.player.global_position.y < 5 and not app.ui.minimap.visible, "only the driving camera follows the road and the campus map is hidden")
+	check(app._drive_view.camera.is_current() and app.player.global_position.y < 5 and not app.ui.touch_control("map").visible, "only the driving camera follows the road and the campus map is hidden")
 	await _finger(8, at, false)
 	await _finger(6, at, false)
 	app.save_game(true)

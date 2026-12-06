@@ -119,6 +119,7 @@ func _test_app() -> void:
 	check(app.ui.menu_screen.state in ["opening", "open"] and app.ui.menu_screen.find_child("MenuTag", true, false) == null, "the side menu opens by itself, without a tag to click")
 	app.ui.menu_screen.reveal(app.ui.get_node("%NewGame"))
 	await _frames(3)
+	await _tap(app.ui.menu_screen.find_child("StartMenu", true, false))
 	await _tap(app.ui.get_node("%NewGame"))
 	var selection := app.ui.selection_panel
 	check(selection.visible and app.session == null and not app.starting(), "New Game opens setup instead of starting a default run")
@@ -147,6 +148,7 @@ func _test_app() -> void:
 		app.queue_free()
 		return
 	check(app.router.current.world_id == &"migration_lab", "registered room loaded")
+	app.ui.set_touch_enabled(true)
 	await _tap(app.ui.get_node("%PauseButton"))
 	check(paused and app.ui.pause_panel.visible, "real touch tap opens pause")
 	await _tap(app.ui.get_node("%Resume"))
@@ -247,8 +249,12 @@ func _test_touch(app: GameApp) -> void:
 	var press := InputEventScreenTouch.new()
 	press.index = 2
 	press.pressed = true
-	press.position = app.ui.stick.size * 0.5 + Vector2(50, 0)
-	app.ui.stick._gui_input(press)
+	press.position = app.ui.stick.activation_area.get_center()
+	app.ui.stick._unhandled_input(press)
+	var move := InputEventScreenDrag.new()
+	move.index = press.index
+	move.position = press.position + Vector2(maxf(50.0, app.ui.stick.size.x * 0.45), 0)
+	app.ui.stick._input(move)
 	check(app.player.get("_touch_move").x > 0.5, "touch stick drives movement")
 	var look_press := InputEventScreenTouch.new()
 	look_press.index = 3
