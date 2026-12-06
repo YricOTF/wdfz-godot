@@ -294,8 +294,12 @@ func test_app_boot() -> void:
 	late_button.queue_free()
 	var cancelled := shown.ui.show_loading()
 	cancelled.set_process(false)
+	_step(cancelled, 0.05)
+	var alpha_on_cancel := cancelled.modulate.a
 	shown.ui.hide_loading()
 	check(not shown.ui.loading() and cancelled.closing() and cancelled.mouse_filter == Control.MOUSE_FILTER_IGNORE, "cancelling releases input without filling the screen")
+	_step(cancelled, 0.05)
+	check(cancelled.modulate.a < alpha_on_cancel, "cancelling during fade-in fades from the current opacity without a flash")
 	_step(cancelled, 0.5)
 	await _frames(1)
 	var paths := CampusWorld.asset_paths("teach1")

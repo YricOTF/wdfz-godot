@@ -32,6 +32,7 @@ var stage := ""
 var oil_level := -0.15
 var _t := 0.0
 var _out_t := -1.0
+var _fade_from := 0.0
 var _finish_requested := false
 var _step_index := 0
 var _slide_start := oil_level
@@ -135,12 +136,17 @@ func finishing() -> bool:
 
 ## Cancellation fades the current frame and gives the menu back its input immediately.
 func close() -> void:
-	if not closing():
-		_out_t = 0.0
+	_start_fade()
 	_finish_requested = false
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_team.hide()
 	release_focus()
+
+
+func _start_fade() -> void:
+	if closing(): return
+	_fade_from = modulate.a
+	_out_t = 0.0
 
 
 func closing() -> bool:
@@ -168,7 +174,7 @@ func _process(delta: float) -> void:
 		if _out_t >= fade_out:
 			queue_free()
 			return
-		modulate.a = 1.0 - _out_t / fade_out
+		modulate.a = _fade_from * (1.0 - _out_t / fade_out)
 	else:
 		modulate.a = minf(1.0, _t / fade_in) if fade_in > 0.0 else 1.0
 		_advance_oil(step)
@@ -201,7 +207,7 @@ func _advance_oil(step: float) -> void:
 	_slide_time = 0.0
 	_settle_left = SETTLE_SECONDS
 	if _step_index == LEVELS.size():
-		_out_t = 0.0
+		_start_fade()
 
 
 func _apply() -> void:
