@@ -178,7 +178,10 @@ func test_touch_sprint() -> void:
 	check(not player._touch_sprint, "hold releases without locking sprint on")
 	ui.set_touch_sprint_mode(GameSettings.SprintMode.MIXED)
 	await _finger(1, button_point, true)
-	await create_timer(0.30).timeout
+	# Mixed sprint measures real press duration, including in fixed-FPS runs.
+	var release_at := Time.get_ticks_msec() + GameUI.MIXED_SPRINT_TAP_MS
+	while Time.get_ticks_msec() < release_at:
+		await process_frame
 	check(player._touch_sprint, "long mixed press stays active while held")
 	await _finger(1, button_point, false)
 	check(not player._touch_sprint, "long mixed press stops on release")
