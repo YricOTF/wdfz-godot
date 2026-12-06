@@ -11,6 +11,7 @@ from ci.common import ENGINE, ROOT, run
 
 BUNDLE_ID = "org.wdfz.godot"
 MINIMUM_OS = "14.0"
+MODELED_FINISH_REVISION = "1bf6a9db977b223f665a1ef7bbe43773f9816c66"
 APP = "Payload/wdfz.app/"
 LANDSCAPE = {"UIInterfaceOrientationLandscapeLeft", "UIInterfaceOrientationLandscapeRight"}
 MACH64 = b"\xcf\xfa\xed\xfe"
@@ -109,21 +110,22 @@ def verify_packed_renderer(ipa, reports, probe_mac=False):
             shutil.copyfileobj(src, out, length=1024 * 1024)
         args = ["--main-pack", str(pack), "--script", str(ROOT / "tools/ci/ios_renderer.gd")]
         output = run("packed-renderer", [ENGINE, "--headless", *args], reports, cwd=directory, timeout=60)
-        if "IPA RENDERER SETTINGS: metal / mobile" not in output:
-            raise ValueError("Could not confirm native Metal in the archived game pack")
+        if ("IPA RENDERER SETTINGS: metal / mobile" not in output
+                or "IPA PACKED PRESENTATION: bundled Chinese face and modeled finishes" not in output):
+            raise ValueError("Could not confirm the iOS renderer, fonts and modeled finishes in the IPA")
         if not probe_mac:
             return False
         probe = run("metal-device", ["xcrun", "swift", "-e",
                     'import Metal; print(MTLCreateSystemDefaultDevice() == nil ? "absent" : "available")'],
                     reports, cwd=directory, timeout=120).strip().splitlines()
         if probe and probe[-1] == "absent":
-            print("No Metal device on the macOS build host; verified archived renderer settings.", flush=True)
+            print("No Metal device on the macOS build host. Verified the packaged settings, text and finishes.", flush=True)
             return False
         if not probe or probe[-1] != "available":
             raise ValueError("Could not determine availability of a Metal device")
         output = run("metal-frame", [ENGINE, "--rendering-driver", "metal", "--rendering-method", "mobile",
-                     "--windowed", "--resolution", "256x144", "--audio-driver", "Dummy", "--text-driver", "Dummy",
+                     "--windowed", "--resolution", "780x360", "--audio-driver", "Dummy",
                      *args, "--", "--verify-metal-frame"], reports, cwd=directory, timeout=120)
-        if "IPA METAL FRAME: passed" not in output:
-            raise ValueError("The macOS host did not verify a native Metal frame")
+        if "IPA METAL FRAME: passed" not in output or output.count("IPA METAL UI:") != 2:
+            raise ValueError("The macOS host did not verify the iPhone and iPad Metal viewports")
         return True

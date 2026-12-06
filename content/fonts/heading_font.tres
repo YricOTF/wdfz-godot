@@ -1,0 +1,8 @@
+[gd_resource type="SystemFont" load_steps=2 format=3]
+
+[ext_resource type="FontFile" path="res://content/fonts/campus-sc.res" id="sc"]
+
+[resource]
+font_names = PackedStringArray("Noto Serif CJK SC", "Source Han Serif SC", "Songti SC", "SimSun", "serif")
+fallbacks = Array[Font]([ExtResource("sc")])
+font_weight = 600
