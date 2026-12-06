@@ -24,6 +24,11 @@ func _initialize() -> void:
 		printerr("The packaged OpenType Chinese face could not shape the sample")
 		quit(1)
 		return
+	for font in [GameUI.BASE_THEME.default_font, GameUI.BASE_THEME.get_font("font", "HeadingLabel")]:
+		if not font is FontVariation or font.base_font != face or not _shapes_chinese(font):
+			printerr("The packed iOS theme must use the bundled face for both font roles")
+			quit(1)
+			return
 	# These spans are the authored v0.7.2 stock. Also check that the later
 	# D01 colour atlas did not survive the export overlay.
 	var model_spans := {"A01": .96, "D01": 1.2, "E01": .54}

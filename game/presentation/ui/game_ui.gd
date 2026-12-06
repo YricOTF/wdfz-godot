@@ -2,7 +2,6 @@ class_name GameUI
 extends CanvasLayer
 
 const BASE_THEME: Theme = preload("res://content/ui/theme.tres")
-const CAMPUS_FONT: FontFile = preload("res://content/fonts/campus-sc.res")
 const LANDSCAPE_CANVAS := Vector2i(960, 540)
 
 signal new_requested
@@ -98,13 +97,6 @@ func _enter_tree() -> void:
 static func configure_apple_canvas(window: Window) -> void:
 	window.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_KEEP
 	window.content_scale_size = LANDSCAPE_CANVAS
-	var theme := BASE_THEME
-	if theme.default_font == CAMPUS_FONT: return
-	theme.default_font = CAMPUS_FONT
-	var heading := FontVariation.new()
-	heading.base_font = CAMPUS_FONT
-	heading.variation_embolden = .35
-	theme.set_font(&"font", &"HeadingLabel", heading)
 
 
 func _ready() -> void:

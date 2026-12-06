@@ -33,6 +33,17 @@ def stage_project(destination, revision):
     # so the newer near-colour maps cannot survive under the same filenames.
     shutil.rmtree(destination / finishes)
     extract_revision(modeled, destination, finishes)
+    # SystemFont resolves the OS collection while the theme resource is being
+    # loaded. Make both roles self-contained before import serializes the theme.
+    fonts = destination / "content/fonts"
+    for role, weight in (("interface", 0.0), ("heading", .35)):
+        (fonts / f"{role}_font.tres").write_text(
+            '[gd_resource type="FontVariation" load_steps=2 format=3]\n\n'
+            '[ext_resource type="FontFile" path="res://content/fonts/campus-sc.res" id="sc"]\n\n'
+            '[resource]\nbase_font = ExtResource("sc")\n'
+            f'variation_embolden = {weight}\n',
+            encoding="utf-8",
+        )
 
 
 def main():
