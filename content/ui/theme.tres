@@ -1,4 +1,4 @@
-[gd_resource type="Theme" load_steps=26 format=3]
+[gd_resource type="Theme" load_steps=25 format=3]
 
 [ext_resource type="Texture2D" path="res://content/ui/icons/checked.svg" id="checked"]
 
@@ -10,14 +10,8 @@
 
 [ext_resource type="Texture2D" path="res://content/ui/icons/thumb.svg" id="thumb"]
 
-[ext_resource type="SystemFont" path="res://content/fonts/interface_font.tres" id="Font"]
-
-[ext_resource type="FontFile" path="res://content/fonts/campus-sc.res" id="sc"]
-
-[sub_resource type="SystemFont" id="Heading"]
-font_names = PackedStringArray("Noto Serif CJK SC", "Source Han Serif SC", "Songti SC", "SimSun", "serif")
-fallbacks = Array[Font]([ExtResource("sc")])
-font_weight = 600
+[ext_resource type="Font" path="res://content/fonts/interface_font.tres" id="Font"]
+[ext_resource type="Font" path="res://content/fonts/heading_font.tres" id="Heading"]
 
 [sub_resource type="StyleBoxFlat" id="Normal"]
 bg_color = Color(0, 0, 0, 0)
@@ -223,7 +217,7 @@ TabContainer/styles/panel = SubResource("Panel")
 CardPanel/base_type = &"PanelContainer"
 CardPanel/styles/panel = SubResource("Card")
 HeadingLabel/base_type = &"Label"
-HeadingLabel/fonts/font = SubResource("Heading")
+HeadingLabel/fonts/font = ExtResource("Heading")
 Label/colors/font_color = Color(0.96, 0.96, 0.96, 1)
 RichTextLabel/colors/default_color = Color(0.96, 0.96, 0.96, 1)
 HeadingLabel/colors/font_color = Color(0.96, 0.96, 0.96, 1)

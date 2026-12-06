@@ -70,6 +70,13 @@ static func status_reserve(view: Vector2) -> Rect2:
 	return Rect2(0, 0, minf(320, view.x * 0.50), 53)
 
 
+## Map the OS safe rectangle into the canvas, including any letterbox offset.
+static func safe_area(view: Vector2, display_safe: Rect2, canvas_to_screen: Transform2D) -> Rect2:
+	var visible := Rect2(Vector2.ZERO, view)
+	var safe := (canvas_to_screen.affine_inverse() * display_safe).intersection(visible)
+	return safe if safe.has_area() else visible
+
+
 static func resolve(view: Vector2, raw: Dictionary, percent: int, reserved: Array[Rect2] = [], safe: Rect2 = Rect2()) -> Dictionary:
 	var layout := normalize(raw)
 	var area := safe if safe.has_area() else Rect2(Vector2.ZERO, view)
@@ -127,8 +134,8 @@ static func _nearest_clear(want: Rect2, bounds: Rect2, used: Array[Rect2]) -> Re
 		return want
 	var best := want
 	var distance := INF
-	for y in range(int(bounds.position.y), int(bounds.end.y - want.size.y) + 1, 8):
-		for x in range(int(bounds.position.x), int(bounds.end.x - want.size.x) + 1, 8):
+	for y in range(ceili(bounds.position.y), floori(bounds.end.y - want.size.y) + 1, 8):
+		for x in range(ceili(bounds.position.x), floori(bounds.end.x - want.size.x) + 1, 8):
 			var candidate := Rect2(Vector2(x, y), want.size)
 			var d := candidate.position.distance_squared_to(want.position)
 			if d < distance and _clear(candidate, used):

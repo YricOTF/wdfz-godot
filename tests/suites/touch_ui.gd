@@ -17,6 +17,16 @@ func test_layout() -> void:
 					for j in i:
 						valid = valid and not r.intersects(rects[TouchLayout.IDS[j]])
 	check(valid,"touch layout stays in bounds and separates controls at portrait/landscape sizes and extreme saved centres")
+	var canvas := Vector2(960, 540)
+	var phone_transform := Transform2D(0.0, Vector2.ONE * 2.0, 0.0, Vector2(240, 0))
+	var safe := TouchLayout.safe_area(canvas, Rect2(285, 0, 1875, 1015), phone_transform)
+	check(safe == Rect2(22.5, 0, 937.5, 507.5), "landscape safe bounds account for zoom and the letterbox offset")
+	var controls := TouchLayout.resolve(canvas, {"sprint": {"x": 99, "y": 99}}, 125, [], safe)
+	check(controls.values().all(func(rect: Rect2) -> bool: return safe.grow(-8.0).encloses(rect)),
+		"the layout respects fractional safe-area bounds at maximum control scale")
+	check(TouchLayout.safe_area(canvas, Rect2(0, 0, 640, 480),
+		Transform2D(0.0, Vector2.ONE * (2.0 / 3.0), 0.0, Vector2(0, 60))).size.is_equal_approx(canvas),
+		"the 4:3 window's safe area clips to its full 16:9 canvas")
 	check(TouchLayout.normalize({"stick":{"x":NAN,"y":20},"actions":{"x":50,"y":"bad"},"alien":{"x":0,"y":0}}).is_empty(),
 		"malformed or nonfinite layouts cannot enter settings")
 	var settings := GameSettings.new(_test_path.get_base_dir()+"/touch-layout.json")

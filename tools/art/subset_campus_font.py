@@ -1,4 +1,4 @@
-"""Build the in-game Chinese font from Noto Sans CJK SC 2.004 (fontTools + Brotli).
+"""Build the in-game Chinese font from Noto Sans CJK SC 2.004 (fontTools).
 
 Usage: python tools/art/subset_campus_font.py NotoSansCJKsc-Regular.otf
 The upstream .ttc is also supported. The subset retains the upstream license
@@ -50,15 +50,16 @@ def main():
     builder = subset.Subsetter(options=options)
     builder.populate(unicodes=wanted)
     builder.subset(font)
-    font.flavor = "woff2"
     output = ROOT / "content/fonts/campus-sc.res"
     # The project font is loaded before the editor imports anything on a fresh clone.
-    # Package the compressed WOFF2 as a native FontFile with no importer dependency.
-    with tempfile.TemporaryDirectory() as temp:
-        woff = Path(temp) / "subset.woff2"
-        font.save(woff)
+    # Compress the native FontFile instead of requiring a WOFF2 decoder on the device.
+    with tempfile.TemporaryDirectory(dir=output.parent, prefix=".campus-font-") as temp:
+        otf = Path(temp) / "subset.otf"
+        native = Path(temp) / output.name
+        font.save(otf)
         subprocess.run(["godot", "--headless", "--path", temp, "--script",
-                        str(ROOT / "tools/art/package_font.gd"), "--", str(woff), str(output)], check=True)
+                        str(ROOT / "tools/art/package_font.gd"), "--", str(otf), str(native)], check=True)
+        native.replace(output)
     print(f"{len(font.getBestCmap())} code points, {output.stat().st_size:,} bytes")
 
 
