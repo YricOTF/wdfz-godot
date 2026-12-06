@@ -266,11 +266,13 @@ func _test_guidance_app(app: GameApp) -> void:
 	await _until_started(app)
 	await _frames(16)
 	var guide := app.ui._guidance
-	var status := app.ui._status_card
-	check(guide.is_visible_in_tree() and guide.text.begins_with("下一步") and guide.text.contains("保安岗"),
+	var status := app.ui._status_line
+	check(guide.is_visible_in_tree() and guide.text.begins_with("追踪") and guide.text.contains("保安岗"),
 		"the opening HUD names a concrete place to investigate")
-	check(guide.get_global_rect().position.y >= status.get_global_rect().end.y + 7.0 and guide.mouse_filter == Control.MOUSE_FILTER_IGNORE,
-		"guidance stays under the status card without taking input")
+	check(guide.get_global_rect().position.y >= status.get_global_rect().end.y and guide.mouse_filter == Control.MOUSE_FILTER_IGNORE,
+		"guidance stays below location and period without taking input")
+	app.ui._toggle_tasks()
+	check(guide.is_visible_in_tree() and guide.text.begins_with("下一步"), "the task button expands the opening hint")
 	var opening := guide.text
 	app.audio.play("event.bellEnd")
 	app.audio.play("dread.knock", {"pan": -0.8})
@@ -278,7 +280,7 @@ func _test_guidance_app(app: GameApp) -> void:
 	check(guide.text == opening, "sounds play without replacing the guidance")
 	app.ui.apply_hint_scale(1.6)
 	await _frames()
-	check(guide.get_theme_font_size("font_size") == 24 and guide.get_line_count() > 1 and guide.size.x <= 360.0,
+	check(guide.get_theme_font_size("font_size") == 21 and guide.get_line_count() > 1 and guide.size.x <= 390.0,
 		"large hint text wraps inside the left HUD")
 	app.ui.show_notice("组队探索 · 先调查教学楼外的保安岗。可以打开手册查看当前线索和校园位置。")
 	await _frames()
@@ -998,7 +1000,7 @@ func _test_settings_app(app: GameApp) -> void:
 	check(same_json(app.session.capture(app.player.capture_pose()), before_quality), "changing quality does not modify the run or player pose")
 	await _frames(3)
 	check(absf(app.audio.volume - 0.4) < 0.0001 and not app.audio.ambience, "volume and ambience take effect")
-	check(app.ui._guidance.get_theme_font_size("font_size") == 24, "the hint size setting reaches the guidance HUD")
+	check(app.ui._guidance.get_theme_font_size("font_size") == 21, "the hint size setting reaches the guidance HUD")
 	check(absf(app.player.mouse_sensitivity - 0.005) < 0.000001, "look sensitivity follows the setting")
 	var cw := app._campus_world()
 	check(cw.visual_tier == 0 and cw.get_node("Collision").get_instance_id() == collision_before and cw.lighting.live_count() > 0, "quality replaces the current visual models and rebinds lamps without replacing physics")

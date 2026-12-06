@@ -8,6 +8,8 @@ extends Node
 ## variation. The rule layer never touches this node: the app feeds it a context each frame and
 ## calls play() for events. Sound never changes a rule.
 
+signal ambient_caption(text: String)
+
 const INDEX := "res://assets/audio/index.json"
 const POOL := 14
 const POOL_3D := 10
@@ -696,7 +698,8 @@ func _ambient(delta: float, ctx: Dictionary, out: bool, night: float, garage: bo
 		_next_drip -= delta
 		if _next_drip <= 0.0:
 			_next_drip = _rng.randf_range(0.8, 3.0) if garage else _rng.randf_range(0.3, 0.8)
-			play("world.drip", {"pan": _rng.randf_range(-0.7, 0.7)} if garage else {"k": 1.3, "pan": _rng.randf_range(-0.4, 0.4)})
+			if play("world.drip", {"pan": _rng.randf_range(-0.7, 0.7)} if garage else {"k": 1.3, "pan": _rng.randf_range(-0.4, 0.4)}):
+				ambient_caption.emit("滴水声" if garage else "天花板滴水")
 	elif rain_on and not cover and bool(ctx.get("brolly", false)):
 		# audio.js: under the open umbrella the rain patters on the canopy (about 28 a second).
 		var n := floori(delta * 28.0 + _rng.randf())

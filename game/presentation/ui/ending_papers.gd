@@ -3,10 +3,10 @@ extends Control
 ## The physical objects seen after waking. Only confirmed evidence is passed to this view.
 var _samples := ""
 var _ticket := ""
-const INK := Color("#323c37")
-const BOARD := Color("#3d4947")
-const PAPER := Color("#e5d9ba")
-const PALE := Color("#e3ddce")
+const INK := Color("#222222")
+const BOARD := Color("#090909")
+const PAPER := Color("#dedede")
+const PALE := UISkin.INK
 
 
 func set_evidence(evidence: Dictionary) -> void:

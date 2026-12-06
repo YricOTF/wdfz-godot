@@ -33,8 +33,7 @@ func _init() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	grow_horizontal = Control.GROW_DIRECTION_BOTH
 	grow_vertical = Control.GROW_DIRECTION_BOTH
-	theme = NightMenuTheme.shared()
-	add_theme_stylebox_override("panel", NightMenuTheme.board(12))
+	add_theme_stylebox_override("panel", UISkin.panel(12))
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 6)
 	_scroll = TouchScroll.new()
@@ -43,7 +42,6 @@ func _init() -> void:
 	var content := VBoxContainer.new()
 	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_scroll.add_child(content)
-	PaperSurface.attach(_scroll,PaperSurface.REPORT)
 	box.add_child(_scroll)
 	hero = GradeScreen.new()
 	hero.custom_minimum_size.x = 0
@@ -84,9 +82,7 @@ func _init() -> void:
 	back_button.pressed.connect(func() -> void: back_pressed.emit())
 	_feet.add_child(back_button)
 	box.add_child(_feet)
-	GlassSurface.attach(_feet)
 	add_child(box)
-	UIArt.decorate(self)
 	UIArt.button(foot_button, UIArt.nav("footprint"))
 	UIArt.button(replay_button, UIArt.nav("replay"))
 	visibility_changed.connect(func() -> void:
@@ -193,12 +189,11 @@ func _label(text: String, color: Color = Color.WHITE, size: int = 14) -> Label:
 
 
 func _section(title: String) -> void:
-	body.add_child(_label(title, Color(1.0, 0.9, 0.55), 15))
+	body.add_child(_label(title, UISkin.INK, 15))
 
 
 ## Open for a record (or a result). opts: replay (the replay pack, for the report card), back_label, silent, reduce.
 func open(m: Dictionary, opts: Dictionary = {}) -> void:
-	PaperSurface.ink_text.call_deferred(_scroll)
 	_scroll.stop_motion()
 	current = m
 	_grade_art.texture = UIArt.grade(String(m["grade"]))
@@ -254,7 +249,7 @@ func open(m: Dictionary, opts: Dictionary = {}) -> void:
 		body.add_child(_label("梦魇难度：合计 %d × %s = %d" % [int(m["score"]["sum"]), str(m["score"]["mult"]), int(m["score"]["total"])], Color(1, 1, 1, 0.65), 13))
 	_section("成绩单")
 	for r: String in report_card(m, opts.get("replay", {})):
-		body.add_child(_label(r, Color(0.85, 0.9, 0.85)))
+		body.add_child(_label(r, UISkin.WARM))
 	body.add_child(_label("—— 班主任", Color(1, 1, 1, 0.55), 12))
 	var ex: Dictionary = m["explore"]
 	_section("探索度 %d%%" % int(ex["pct"]))
@@ -266,7 +261,7 @@ func open(m: Dictionary, opts: Dictionary = {}) -> void:
 	for id: Variant in run_ach:
 		if AchievementsModule.LIST.has(id):
 			var fresh := (m.get("ach", {}).get("newly", []) as Array).has(id)
-			UIArt.heading(body, "%s · %s%s" % [AchievementsModule.TIERS[AchievementsModule.LIST[id][0]]["name"], AchievementsModule.LIST[id][1], " · 新" if fresh else ""], UIArt.achievement(String(id)), Color(0.65, 0.9, 0.7) if fresh else Color.WHITE)
+			UIArt.heading(body, "%s · %s%s" % [AchievementsModule.TIERS[AchievementsModule.LIST[id][0]]["name"], AchievementsModule.LIST[id][1], " · 新" if fresh else ""], UIArt.achievement(String(id)), UISkin.INK if fresh else UISkin.MUTED)
 	var notes: Array = []
 	if bool(m.get("capped", false)):
 		notes.append("评级分够 SSS，但 SSS 需要梦魇难度、没被救过、没惊醒过，这一局给 SS。")

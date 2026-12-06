@@ -56,7 +56,7 @@ func test_menus() -> void:
 					check(not pause_screen.scroll.is_ancestor_of(sticky), "primary action stays outside menu scroll")
 	ui.set_mode("menu")
 	ui.set_save_available(false)
-	check(ui.get_node("%LoadGame").disabled and ui.get_node("%NewGame").theme_type_variation == "PrimaryButton", "empty profile highlights New Game and disables Continue")
+	check(ui.get_node("%LoadGame").disabled and side_start_visible(ui), "empty profile shows the Start submenu entry and disables Continue")
 	ui.set_fullscreen(true)
 	check(ui.menu_screen.find_child("FullscreenMenu",true,false).text == "退出全屏", "menu describes the available fullscreen action")
 	ui.apply_text_scale(100)
@@ -223,3 +223,7 @@ func test_devices() -> void:
 	await _frames(3)
 	root.size = original_size
 	root.content_scale_size = original_scale
+
+
+func side_start_visible(ui: GameUI) -> bool:
+	return ui.menu_screen.find_child("StartMenu", true, false).is_visible_in_tree()

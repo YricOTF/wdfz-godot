@@ -8,8 +8,8 @@ signal detail_requested(id: String)
 signal closed
 signal sample_requested(grade: String)
 
-const KIND_COL := {"anomaly": Color("#e0675c"), "patrol": Color("#d9473e"), "inspect": Color("#e2bd6a"), "choice": Color("#8fa28a"), "achieve": Color("#79c8a4"),
-	"ending": Color("#e6dcc4"), "death": Color("#e0675c"), "room": Color("#9c9384")}
+const KIND_COL := {"anomaly": UISkin.INK, "patrol": UISkin.ACCENT, "inspect": UISkin.WARM, "choice": UISkin.MUTED, "achieve": UISkin.WARM,
+	"ending": UISkin.INK, "death": UISkin.INK, "room": UISkin.MUTED}
 const SORTS := {"time": "时间", "grade": "评级", "score": "积分", "used": "用时"}
 
 var records: RunRecords
@@ -50,13 +50,11 @@ func _init(store: RunRecords = null, rooms: Dictionary = {}) -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	grow_horizontal = Control.GROW_DIRECTION_BOTH
 	grow_vertical = Control.GROW_DIRECTION_BOTH
-	theme = NightMenuTheme.shared()
-	add_theme_stylebox_override("panel", NightMenuTheme.board(12))
+	add_theme_stylebox_override("panel", UISkin.panel(12))
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 8)
 	var header := HBoxContainer.new()
 	box.add_child(header)
-	GlassSurface.attach(header)
 	_head = Label.new()
 	_head.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_head.theme_type_variation = "HeadingLabel"
@@ -66,7 +64,6 @@ func _init(store: RunRecords = null, rooms: Dictionary = {}) -> void:
 	box.add_child(HSeparator.new())
 	_tabs = HFlowContainer.new()
 	box.add_child(_tabs)
-	GlassSurface.attach(_tabs)
 	_scroll = TouchScroll.new()
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_scroll.follow_focus = true
@@ -83,7 +80,6 @@ func _init(store: RunRecords = null, rooms: Dictionary = {}) -> void:
 	_close_button.pressed.connect(_close)
 	header.add_child(_close_button)
 	add_child(box)
-	UIArt.decorate(self)
 	minimum_size_changed.connect(func() -> void: _fit.call_deferred())
 	visibility_changed.connect(func() -> void: _fit.call_deferred())
 
@@ -125,7 +121,6 @@ func reopen() -> void:
 
 func _btn(text: String, on: bool, call: Callable) -> Button:
 	var b := Button.new()
-	PaperSurface.paper_button(b)
 	b.custom_minimum_size.y = 44
 	b.text = text
 	b.toggle_mode = true
@@ -255,7 +250,7 @@ func _build_grades() -> void:
 			n += 1
 	var h := Label.new()
 	h.text = "已得到 %d / %d 档" % [n, ScoreRules.GRADES.size()]
-	h.modulate = Color(1.0, 0.9, 0.55)
+	h.modulate = UISkin.INK
 	_body.add_child(h)
 	for g: Dictionary in ScoreRules.GRADES:
 		var b := Button.new()
@@ -292,7 +287,7 @@ func _build_rank() -> void:
 			any = true
 			var h := Label.new()
 			h.text = "%s · %s（按用时）" % ["梦魇" if diff == "hard" else "预知梦", routes[rk]]
-			h.modulate = Color(1.0, 0.9, 0.55)
+			h.modulate = UISkin.INK
 			_body.add_child(h)
 			var n := 0
 			for x: Dictionary in rows:
@@ -437,12 +432,12 @@ func _redraw() -> void:
 		pts.append(Vector2(float(s[2]), float(s[3])) * 2.0)
 		var key := Vector2i(roundi(float(s[2]) / 2.0), roundi(float(s[3]) / 2.0))
 		dwell[key] = int(dwell.get(key, 0)) + 1
-	var trails: Array = [{"pts": pts, "col": Color(0.9, 0.86, 0.77, 0.55)}]
+	var trails: Array = [{"pts": pts, "col": Color(UISkin.INK, 0.8)}]
 	var pat := PackedVector2Array()
 	for p: Array in _pack.get("pat", []):
 		if int(p[1]) == si and (_foot or float(p[0]) <= _t):
 			pat.append(Vector2(float(p[2]), float(p[3])) * 2.0)
-	trails.append({"pts": pat, "col": Color(0.85, 0.28, 0.24, 0.5)})
+	trails.append({"pts": pat, "col": Color(UISkin.MUTED, 0.46)})
 	var cur: Array = RunTrack.at(samples, _t)
 	var here := not _foot and not cur.is_empty() and int(cur[1]) == si
 	_map.show_floor(room, bits, Callable(), Vector2(float(cur[2]), float(cur[3])) * 2.0 if here else Vector2.ZERO, float(cur[4]) / 64.0 * TAU if here else 0.0, here, minf(440, get_viewport_rect().size.x - 76))

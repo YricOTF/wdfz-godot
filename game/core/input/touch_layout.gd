@@ -5,19 +5,21 @@ extends RefCounted
 ## clearance (8 px edges, nearest free position). Version 1 stored three groups (stick, actions, tools); they are
 ## migrated to the single controls they held.
 
-const IDS := ["stick", "sprint", "interact", "manual", "torch", "hot1", "hot2"]
-const LABELS := {"stick": "移动摇杆", "sprint": "奔跑", "interact": "交互", "manual": "手册", "torch": "手电", "hot1": "1", "hot2": "2"}
-const BASE := {"stick": Vector2(168,168), "sprint": Vector2(64,64), "interact": Vector2(72,72),
-	"manual": Vector2(56,56), "torch": Vector2(56,56), "hot1": Vector2(56,56), "hot2": Vector2(56,56)}
+const IDS := ["stick", "pause", "map", "manual", "hot1", "hot2", "torch", "interact", "sprint"]
+const PLACEMENT_ORDER := ["stick", "interact", "sprint", "hot1", "hot2", "torch", "pause", "map", "manual"]
+const LABELS := {"stick": "移动摇杆", "sprint": "疾跑", "interact": "交互", "manual": "手册", "torch": "手电",
+	"hot1": "快捷栏 1", "hot2": "快捷栏 2", "tasks": "任务与计划", "map": "地图", "pause": "暂停"}
+const BASE := {"stick": Vector2(168,168), "sprint": Vector2(64,64), "interact": Vector2(88,88),
+	"manual": Vector2(52,52), "torch": Vector2(62,62), "hot1": Vector2(64,64), "hot2": Vector2(64,64),
+	"map": Vector2(52,52), "pause": Vector2(52,52)}
 ## Smallest size on any screen: 44 px touch targets, a stick that can still be steered.
-const MIN := {"stick": Vector2(100, 100), "sprint": Vector2(48,48), "interact": Vector2(48,48),
-	"manual": Vector2(44,44), "torch": Vector2(44,44), "hot1": Vector2(44,44), "hot2": Vector2(44,44)}
-## Default places: the version-1 group centres (percent) plus a pixel offset per control, scaled with the controls,
-## so the tool row and the two action buttons stay evenly spaced on every screen width.
-const DEFAULTS := {"stick": Vector2(20, 82), "sprint": Vector2(85, 82), "interact": Vector2(85, 82),
-	"manual": Vector2(69, 20), "torch": Vector2(69, 20), "hot1": Vector2(69, 20), "hot2": Vector2(69, 20)}
-const DEFAULT_OFFSET := {"stick": Vector2.ZERO, "sprint": Vector2(0, -35), "interact": Vector2(0, 35),
-	"manual": Vector2(-105, 0), "torch": Vector2(-35, 0), "hot1": Vector2(35, 0), "hot2": Vector2(105, 0)}
+const MIN := {"stick": Vector2(100, 100), "sprint": Vector2(48,48), "interact": Vector2(56,56),
+	"manual": Vector2(44,44), "torch": Vector2(44,44), "hot1": Vector2(44,44), "hot2": Vector2(44,44),
+	"map": Vector2(44,44), "pause": Vector2(44,44)}
+const DEFAULTS := {"stick": Vector2(19, 78),
+	"pause": Vector2(95, 7), "map": Vector2(87, 7), "manual": Vector2(79, 7),
+	"hot1": Vector2(89, 43), "hot2": Vector2(89, 43), "torch": Vector2(94, 59),
+	"interact": Vector2(87, 76), "sprint": Vector2(94, 90)}
 const SIZE_LIMITS := [70, 150]
 const OPACITY_LIMITS := [35, 100]
 ## Version-1 group members: offsets of each control's centre from the group centre, in percent of 1280 × 720.
@@ -64,32 +66,56 @@ static func opacity(raw: Dictionary) -> float:
 	return float(raw.get("opacity", 100)) / 100.0
 
 
-static func resolve(view: Vector2, raw: Dictionary, percent: int, reserved: Array[Rect2] = []) -> Dictionary:
+static func status_reserve(view: Vector2, origin: Vector2 = Vector2.ZERO) -> Rect2:
+	return Rect2(origin, Vector2(minf(320, view.x * 0.50), 53))
+
+
+## Map the OS safe rectangle into the canvas, including any letterbox offset.
+static func safe_area(view: Vector2, display_safe: Rect2, canvas_to_screen: Transform2D) -> Rect2:
+	var visible := Rect2(Vector2.ZERO, view)
+	var safe := (canvas_to_screen.affine_inverse() * display_safe).intersection(visible)
+	return safe if safe.has_area() else visible
+
+
+static func resolve(view: Vector2, raw: Dictionary, percent: int, reserved: Array[Rect2] = [], safe: Rect2 = Rect2()) -> Dictionary:
 	var layout := normalize(raw)
-	var bounds := Rect2(Vector2(8, 8), (view - Vector2(16, 16)).max(Vector2(44, 44)))
+	var area := safe if safe.has_area() else Rect2(Vector2.ZERO, view)
+	var bounds := Rect2(area.position + Vector2(8, 8), (area.size - Vector2(16, 16)).max(Vector2(44, 44)))
 	var used: Array[Rect2] = reserved.duplicate()
 	var out := {}
-	for id: String in IDS:
+	# Keep default rows together. Custom positions can bunch up, so place larger targets first there.
+	var customized := IDS.any(func(id: String) -> bool: return layout.has(id))
+	for id: String in PLACEMENT_ORDER if customized else IDS:
 		var extent: Vector2 = BASE[id] * clampf(percent / 100.0, .85, 1.25) * (float(size_of(layout, id)) / 100.0)
 		# Very short viewports still reserve a useful view area. Buttons keep 44 px targets.
 		extent *= minf(1.0, maxf(.5, (view.y - 92) / 300.0))
 		extent = extent.max(MIN[id]).min(bounds.size)
-		var at: Vector2 = DEFAULTS[id] * view / 100 + DEFAULT_OFFSET[id] * (extent.y / BASE[id].y)
-		if id in ["sprint","interact"] and not layout.has("sprint") and not layout.has("interact"):
-			# The two different circles share a centreline; move the pair up together near a safe edge.
-			var ratio := extent.y / float(BASE[id].y)
-			var top_height := maxf(MIN.sprint.y,BASE.sprint.y*ratio)
-			var bottom_height := maxf(MIN.interact.y,BASE.interact.y*ratio)
-			var spacing := maxf(70.0*ratio,(top_height+bottom_height)*0.5+8.0)
-			var midpoint := clampf(DEFAULTS[id].y*view.y/100.0,bounds.position.y+spacing*0.5+top_height*0.5,bounds.end.y-spacing*0.5-bottom_height*0.5)
-			at.y = midpoint+spacing*(0.5 if id=="interact" else -0.5)
+		var at: Vector2 = DEFAULTS[id] * view / 100
+		if id in ["hot1", "hot2"]:
+			var half_gap := (extent.x + 10.0) * 0.5
+			var midpoint := minf(at.x, bounds.end.x - extent.x * 0.5 - half_gap)
+			at.x = midpoint + (half_gap if id == "hot2" else -half_gap)
+		if id == "interact" and view.y < 440.0 and not layout.has("sprint"):
+			# Short landscapes use more horizontal separation between the two lower actions.
+			at.x = minf(at.x, view.x * 0.94 - extent.x)
 		if layout.has(id):
 			at = Vector2(float(layout[id].x), float(layout[id].y)) * view / 100
-		var desired := _clamp(Rect2(at - extent * .5, extent), bounds)
-		var rect := _nearest_clear(desired, bounds, used)
+		var allowed := bounds
+		if id == "stick":
+			allowed.size.x = maxf(extent.x, bounds.size.x * 0.36)
+		var desired := _clamp(Rect2(at - extent * .5, extent), allowed)
+		var rect := _nearest_clear(desired, allowed, used)
 		out[id] = rect
 		used.append(rect)
 	return out
+
+
+## Draw from the point where each finger lands. A saved stick position shifts the left start area.
+static func stick_area(view: Vector2, anchor: Rect2) -> Rect2:
+	var anchor_center := anchor.get_center()
+	var right := clampf(anchor_center.x + anchor.size.x * 0.72, view.x * 0.24, view.x * 0.36)
+	var top := clampf(anchor_center.y - view.y * 0.60, minf(72.0, view.y * 0.25), view.y * 0.55)
+	return Rect2(Vector2(8, top), Vector2(right - 8, maxf(0.0, view.y - top - 8)))
 
 
 static func _clamp(rect: Rect2, bounds: Rect2) -> Rect2:
@@ -108,8 +134,8 @@ static func _nearest_clear(want: Rect2, bounds: Rect2, used: Array[Rect2]) -> Re
 		return want
 	var best := want
 	var distance := INF
-	for y in range(int(bounds.position.y), int(bounds.end.y - want.size.y) + 1, 8):
-		for x in range(int(bounds.position.x), int(bounds.end.x - want.size.x) + 1, 8):
+	for y in range(ceili(bounds.position.y), floori(bounds.end.y - want.size.y) + 1, 8):
+		for x in range(ceili(bounds.position.x), floori(bounds.end.x - want.size.x) + 1, 8):
 			var candidate := Rect2(Vector2(x, y), want.size)
 			var d := candidate.position.distance_squared_to(want.position)
 			if d < distance and _clear(candidate, used):

@@ -13,6 +13,6 @@ void fragment() {
 	float head = mix(-0.25, 1.23, progress);
 	float reveal = 1.0 - smoothstep(head - 0.12, head + 0.18, text_x);
 	float light = 1.0 - smoothstep(0.0, 0.13, abs(text_x - head));
-	COLOR.rgb = mix(COLOR.rgb, vec3(1.0, 0.72, 0.48), light * 0.75);
+	COLOR.rgb = mix(COLOR.rgb, vec3(1.0), light * 0.75);
 	COLOR.a *= mix(0.46, 1.0, reveal);
 }

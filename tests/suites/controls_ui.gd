@@ -49,6 +49,24 @@ func test_bindings_page() -> void:
 	app.ui.settings_requested.emit()
 	await _frames(4)
 	var panel := app.ui.settings_panel
+	panel.select_page("操作")
+	var desktop := panel.find_child("Setting_keyboard_sprint_mode", true, false) as Control
+	var phone := panel.find_child("Setting_touch_sprint_mode", true, false) as Control
+	check(desktop.is_visible_in_tree() and not phone.is_visible_in_tree() and not panel.controls.keyboard_sprint_mode.has(GameSettings.SprintMode.MIXED),
+		"desktop defaults to keyboard options with only hold and toggle sprint")
+	panel._device_slider.value = 1
+	check(phone.is_visible_in_tree() and not (desktop.get_parent() as Control).is_visible_in_tree() and not panel._nav_buttons["键位"].visible,
+		"switching the device view exposes mobile options and hides keyboard-only settings")
+	(panel.controls.touch_sprint_mode[GameSettings.SprintMode.MIXED] as Button).pressed.emit()
+	(panel.controls.touch_sprint_mode[GameSettings.SprintMode.HOLD] as Button).pressed.emit()
+	check(app.ui._touch_sprint_mode == GameSettings.SprintMode.HOLD, "changing the phone sprint setting applies it immediately")
+	var stored_controls := GameSettings.new(app.settings.path)
+	stored_controls.load_file()
+	check(stored_controls.get_int("touch_sprint_mode") == GameSettings.SprintMode.HOLD
+		and stored_controls.get_int("keyboard_sprint_mode") == GameSettings.SprintMode.HOLD,
+		"mobile sprint persists independently from desktop sprint")
+	panel._device_slider.value = 0
+	check(desktop.is_visible_in_tree() and not (panel.controls.mouse as HSlider).scrollable, "desktop settings wheel scrolling leaves sensitivity values alone")
 	panel.select_page("键位")
 	await _frames(2)
 	check(panel._key_buttons.size() == KeyBindings.ACTIONS.size() and (panel._key_buttons["interact"][0] as Button).text == "E", "the 键位 page lists every action with its keys")
@@ -108,9 +126,13 @@ func test_touch_layout_v2() -> void:
 	ui.show_touch_layout_editor()
 	await _frames(3)
 	var edit := ui._layout_editor
+	check(TouchLayout.IDS.all(func(id: String) -> bool:
+		return (edit._rects[id] as Rect2).is_equal_approx(ui.touch_control(id).get_global_rect())),
+		"the touch editor previews the same safe positions as the live HUD")
 	edit.select("torch")
+	var torch_width := (edit._rects.torch as Rect2).size.x
 	edit._size_slider.value = 140
-	check(int(edit.layout.torch.s) == 140 and (edit._rects.torch as Rect2).size.x > 60 * 1.3, "the editor sizes the selected control")
+	check(int(edit.layout.torch.s) == 140 and (edit._rects.torch as Rect2).size.x > torch_width * 1.3, "the editor sizes the selected control")
 	edit._alpha_slider.value = 70
 	var saved := [{}]
 	edit.saved.connect(func(l: Dictionary) -> void: saved[0] = l)
@@ -123,11 +145,13 @@ func test_touch_layout_v2() -> void:
 
 func test_touch_defaults_spaced() -> void:
 	var ok := true
-	for view: Vector2 in [Vector2(960, 540), Vector2(1280, 720), Vector2(1920, 1080), Vector2(2340, 1080)]:
+	for view: Vector2 in [Vector2(844, 390), Vector2(960, 540), Vector2(1280, 720), Vector2(1920, 1080), Vector2(2340, 1080)]:
 		for pct in [85, 100, 125]:
-			var r := TouchLayout.resolve(view, {}, pct, [Rect2(0, 0, view.x, 68)])
-			var row := [r.manual, r.torch, r.hot1, r.hot2]
-			for i in range(1, 4):
-				ok = ok and is_equal_approx((row[i] as Rect2).position.y, (row[0] as Rect2).position.y) and (row[i] as Rect2).position.x > (row[i - 1] as Rect2).position.x
-			ok = ok and is_equal_approx((r.sprint as Rect2).get_center().x, (r.interact as Rect2).get_center().x) and (r.sprint as Rect2).position.y < (r.interact as Rect2).position.y
-	check(ok, "default tool buttons form one evenly ordered row and the action buttons one column on landscape screens")
+			var r := TouchLayout.resolve(view, {}, pct, [TouchLayout.status_reserve(view)])
+			var centers := {}
+			for id in TouchLayout.IDS: centers[id] = (r[id] as Rect2).get_center()
+			ok = ok and centers.manual.x < centers.map.x and centers.map.x < centers.pause.x
+			ok = ok and is_equal_approx(centers.hot1.y, centers.hot2.y) and centers.hot1.x < centers.hot2.x
+			ok = ok and centers.hot2.y < centers.torch.y and centers.torch.y < centers.interact.y and centers.interact.y < centers.sprint.y
+			ok = ok and (r.interact as Rect2).size.x > (r.sprint as Rect2).size.x
+	check(ok, "top tools and paired shortcuts remain ordered on compact and wide landscapes")

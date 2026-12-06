@@ -2,10 +2,10 @@ class_name CampusMinimap
 extends Button
 ## A clipped campus photo outdoors and a local window onto the explored floor indoors.
 
-const FLOOR_BG := Color("111d26")
-const FLOOR_OPEN := Color("435864")
-const FLOOR_WALL := Color("71848c")
-const FLOOR_DOOR := Color("a2b6bb")
+const FLOOR_BG := Color("101010")
+const FLOOR_OPEN := Color("414141")
+const FLOOR_WALL := Color("858585")
+const FLOOR_DOOR := Color("c1c1c1")
 const PHOTO_SPAN := 190.0
 
 var _room: Dictionary = {}
@@ -25,12 +25,10 @@ func _ready() -> void:
 	accessibility_name = "打开地图"
 	tooltip_text = "打开地图"
 	mouse_default_cursor_shape = CURSOR_POINTING_HAND
+	material = UISkin.monochrome()
 	for state in ["normal", "hover", "pressed", "focus", "disabled"]:
 		add_theme_stylebox_override(state, StyleBoxEmpty.new())
 	_frame = UISkin.panel(5)
-	_frame.set_corner_radius_all(10)
-	_frame.bg_color = Color(0.055, 0.09, 0.12, .93)
-	_frame.border_color = Color("496474")
 	resized.connect(queue_redraw)
 	hide()
 
@@ -65,12 +63,12 @@ func _draw() -> void:
 	draw_rect(plot, FLOOR_BG)
 	if _room.is_empty(): _draw_aerial(plot)
 	else: _draw_floor(plot)
-	draw_rect(plot, Color("425960"), false, 1.0)
+	draw_rect(plot, UISkin.CARD_EDGE, false, 1.0)
 	var centre := plot.get_center()
-	draw_circle(centre, 9.0, Color(0.035, 0.065, 0.08, .93))
+	draw_circle(centre, 9.0, Color(0, 0, 0, 0.9))
 	draw_colored_polygon(MapView.pointer(centre, _angle, 8.0), MapView.PLAYER_PIN)
 	var compass := plot.position + Vector2(12, 12)
-	draw_circle(compass, 8.0, Color(0.035, 0.065, 0.08, .93))
+	draw_circle(compass, 8.0, Color(0, 0, 0, 0.9))
 	var north := -PI * .5 + _floor_turn * PI * .5
 	draw_colored_polygon(MapView.pointer(compass, north, 6.0), UISkin.INK)
 	draw_string(get_theme_default_font(), Vector2(8, size.y - 6), _caption, HORIZONTAL_ALIGNMENT_LEFT, size.x - 16, 12, UISkin.INK)
@@ -86,7 +84,7 @@ func _draw_aerial(plot: Rect2) -> void:
 		visible_part.size / _bounds.size * image_size)
 	var screen := Rect2(plot.position + (visible_part.position - area.position) / span * plot.size,
 		visible_part.size / span * plot.size)
-	draw_texture_rect_region(MapView.AERIAL, screen, texture_region, Color("a9c3be"))
+	draw_texture_rect_region(MapView.AERIAL, screen, texture_region, UISkin.MUTED)
 	var pin := plot.position + (_target - area.position) / span * plot.size
 	if _target.is_finite() and plot.grow(-5.0).has_point(pin):
 		draw_circle(pin, 6.0, FLOOR_BG)

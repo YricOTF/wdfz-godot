@@ -27,10 +27,10 @@ var _last_second := -1
 func _ready() -> void:
 	name = "EntranceExam"
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	color = Color(0.035, 0.055, 0.075, 0.38)
+	color = Color(0, 0, 0, 0.73)
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var panel := _sheet
-	panel.add_theme_stylebox_override("panel", UISkin.panel(12))
+	panel.add_theme_stylebox_override("panel", UISkin.frameless(12))
 	add_child(panel)
 	panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	resized.connect(_fit)
@@ -39,8 +39,6 @@ func _ready() -> void:
 	panel.add_child(layout)
 	var header := HBoxContainer.new()
 	layout.add_child(header)
-	PaperSurface.attach(_sheet,PaperSurface.REPORT)
-	PaperSurface.ink_text.call_deferred(_sheet)
 	_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_title.add_theme_color_override("font_color", UISkin.ACCENT)
 	header.add_child(_title)

@@ -41,7 +41,7 @@ const DEFS := {
 	"chalk": {"w": 0.42, "small": true, "exam": true, "dfx": "chalk", "cn": "黑板上的「下一次」", "msg": "我：黑板上，有人在写字。粉笔自己在动。"},
 	"loop": {"w": 1.0, "small": true, "dfx": "loop", "cn": "无尽的走廊", "msg": "我：走廊尽头那扇门……我已经第三次走到它面前了。"},
 	"roster": {"w": 0.42, "small": true, "exam": true, "dfx": "names", "cn": "被划掉的名字", "msg": "我：墙上多了一张名单。纸是新的。上面有我的名字——被一道红线划掉了。"},
-	"leak": {"w": 0.55, "small": true, "dfx": "water", "cn": "天花板渗水", "msg": "我：天花板在往下滴水。今天没有下雨。水是温的。"},
+	"leak": {"w": 0.55, "small": true, "dfx": "water", "cn": "天花板渗水", "msg": "我：天花板在滴水。"},
 	"rite": {"w": 0.85, "lethal": true, "late": true, "dfx": "ring", "cn": "实验楼仪式现场",
 		"msg": "我：地上有一个粉笔画的圈，线还很新。圈里摆着四根白蜡烛。圈的正中，空着一个人的位置。"},
 	"cold": {"w": 0.9, "small": true, "dfx": "freeze", "cn": "冷库", "msg": "我：食堂最东边那扇门后面冷得像冰柜。门缝里，有什么东西在轻轻地敲。"},
@@ -551,13 +551,14 @@ func _start() -> void:
 		_cola_owe()
 	hist.append(id)
 	hist = hist.slice(maxi(0, hist.size() - 6))
+	var returning_leak := id == "leak" and seen.has(id)
 	seen[id] = true
 	an["lastBig"] = not DEFS[id].get("small", false)
 	if DEFS[id].has("cool") or DEFS[id].get("rained", false):
 		an["cool"][id] = float(_c.get("game_clock", 0.0))
 	if DEFS[id].get("rained", false):
 		an["rained"] = true
-	_say(String(DEFS[id]["msg"]))
+	_say("我：又听见滴水了……" if returning_leak else String(DEFS[id]["msg"]))
 	_on(id)
 	if onsite_warning:
 		# A narrow window-side trigger cannot require staying there for another

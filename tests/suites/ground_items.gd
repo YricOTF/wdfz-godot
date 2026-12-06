@@ -525,11 +525,14 @@ func test_bag_ui() -> void:
 	ui.apply_text_scale(100)
 	root.size = Vector2i(960, 540)
 	ui.hide_bag()
+	ui.set_mode("play")
 	ui.show_hot("1 · 手电筒    2 · 空", ["torch", null], ["手电筒", "空"])
-	check((ui.hud.find_child("HotName1", true, false) as Label).text == "手电筒" and (ui.hud.find_child("HotName2", true, false) as Label).text == "空", "the hot bar cards carry the item names")
+	check(ui._hot_art[0].visible and ui._hot_art[0].texture == UIArt.item("torch") and not ui._hot_art[1].visible,
+		"the held shortcut shows its portrait, while the empty one shows only its number")
 	ui.show_notice("我：拿到了「手电筒」。")
 	await _frames(2)
 	var toast := ui.get_node("%Toast") as Label
-	check(toast.visible and toast.size.x < root.get_visible_rect().size.x * 0.63 and toast.theme_type_variation == "HudPill", "notices sit on a pill sized to their text")
+	check(not toast.visible and ui._player_caption.is_visible_in_tree() and ui._player_caption.text == "我：拿到了「手电筒」。",
+		"first-person notices use the dedicated frameless caption")
 	app.queue_free()
 	await _frames(1)

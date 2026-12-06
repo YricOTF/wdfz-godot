@@ -63,6 +63,7 @@ func _ready() -> void:
 	audio.name = "AudioFx"
 	audio.coordinate_frame = router.coordinate_frame
 	add_child(audio)
+	audio.ambient_caption.connect(ui.show_sound_caption)
 	maze_flow = MazeFlow.new()
 	add_child(maze_flow)
 	maze_flow.setup(self)
@@ -3292,7 +3293,9 @@ func _apply_settings() -> void:
 	ui.apply_glass_settings(settings.values)
 	ui.apply_hint_scale(float(GameSettings.SUB_MULT[settings.get_int("sub")]))
 	ui.apply_text_scale(settings.get_int("text"))
+	ui.apply_menu_scale(settings.get_int("ui_size"))
 	ui.apply_touch_scale(settings.get_int("touch_size"), settings.touch_layout)
+	ui.set_touch_sprint_mode(settings.get_int("touch_sprint_mode"))
 	ui.set_grain(settings.get_int("grain") == 1)
 	ui.set_menu_presentation(settings.get_int("reduce_flash") == 1, settings.get_int("menu_orbit") == 1)
 	ui.menu_preview.render_options = settings.graphics()
@@ -3303,6 +3306,7 @@ func _apply_settings() -> void:
 	ui.scene_post().parameter("brightness",float(settings.get_int("bright"))/100.0)
 	player.mouse_sensitivity = 0.0025 * float(settings.get_int("mouse")) / 100.0
 	player.touch_sensitivity = 0.004 * float(settings.get_int("touch")) / 100.0
+	player.set_keyboard_sprint_mode(settings.get_int("keyboard_sprint_mode"))
 	player.view_motion.shake_enabled = settings.get_int("shake") == 1
 	_apply_graphics()
 	RenderQuality.apply_frame_limit(settings.get_int("fps_limit"),settings.get_int("vsync")==1)
@@ -3635,25 +3639,6 @@ func _map_landmark(destination: String) -> Dictionary:
 	return {}
 
 
-func _update_minimap() -> void:
-	var ex := exploration()
-	if session == null or ex == null or ui._mode != "play" or ui.loading() or opening_busy() or _drive_view != null or story().over():
-		ui.minimap.hide()
-		return
-	var id := session.world_id
-	var facing := CampusGeometry.ang_from_yaw(player.rotation.y)
-	if id == "out":
-		var target := investigation()
-		var marker := _map_landmark(target.map_destination(target.map_focus(_map_route))) if target != null else {}
-		ui.minimap.show_air(Vector2(player.position.x, player.position.z) / _map_scale(), facing, marker.get("point", Vector2.INF))
-		return
-	var room: Variant = campus().room(id)
-	if room == null or room.get("flags", {}).get("noMap", false) or id in CampusSpace.SEPARATE:
-		ui.minimap.hide()
-		return
-	ui.minimap.show_floor(room, ex.seen(id), CampusGeometry.to_world(room, player.position.x, player.position.z), facing, _floor_map_turn(room))
-
-
 func _lock_document() -> void:
 	player.enabled = false
 	player.clear_input()
@@ -3814,7 +3799,7 @@ func _ensure_phone_panel() -> void:
 		if camera() != null:
 			camera().toggle_flash()
 			_phone_paint())
-	ui.get_node("Root").add_child(_phone_panel)
+	ui.add_world_sheet(_phone_panel)
 
 
 func _open_phone() -> void:
@@ -5761,7 +5746,6 @@ func _show_drive(driver: bool) -> void:
 	night.fog_density = 0.02
 	_drive_view.camera.environment = night
 	_drive_view.camera.make_current()
-	ui.minimap.hide()
 	audio.play("scene.engine")
 
 
@@ -6371,7 +6355,6 @@ func _menu_frame_cap() -> void:
 
 
 var _stream_tick := 0.0
-var _minimap_tick := 0.0
 
 
 func _process(delta: float) -> void:
@@ -6380,10 +6363,6 @@ func _process(delta: float) -> void:
 		_atmos_join_grace = maxf(0.0, _atmos_join_grace - delta)
 		playtest.horror.observe_atmos(delta, player.rotation.y, player.moving, player.hiding)
 	_stream_tick -= delta
-	_minimap_tick -= delta
-	if _minimap_tick <= 0.0:
-		_minimap_tick = .10
-		_update_minimap()
 	if session != null and not get_tree().paused and _stream_tick <= 0.0:
 		_stream_tick = 0.2
 		router.prefetch(player.position)

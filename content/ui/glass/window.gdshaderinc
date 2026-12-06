@@ -16,6 +16,7 @@ uniform float dark_battery = 0.0;
 uniform float hand = 0.0;
 uniform float crack = 0.0;
 uniform float inscription = 0.0;
+uniform bool scene_veil = false;
 uniform vec4 tint : source_color = vec4(0.0);
 uniform bool grouped = false;
 uniform sampler2D ground_glass : source_color, repeat_enable, filter_linear;
@@ -58,7 +59,7 @@ vec4 window_color(vec2 uv, vec3 back, float bright, bool sampled, bool opaque, f
 	float fill=glass_variant==2 ? 0.30+0.35*bright :
 		(glass_variant==1 ? mix(0.82,0.88,bright) : mix(0.78,0.85,bright));
 	fill=mix(fill,0.95,dark_battery*0.35);
-	vec3 ink=vec3(0.06275,0.08627,0.10980);
+	vec3 ink=scene_veil ? vec3(0.0) : vec3(0.06275,0.08627,0.10980);
 	float lum=dot(back,vec3(0.2126,0.7152,0.0722));
 	vec3 background=mix(vec3(lum),back,mix(glass_variant==2 ? 0.9:0.8,1.1,clean));
 	vec3 body=sampled ? mix(background,ink,fill) : ink;
@@ -100,6 +101,10 @@ vec4 window_color(vec2 uv, vec3 back, float bright, bool sampled, bool opaque, f
 	}
 	body+=vec3(wipe)*fog*permitted;
 	body+=vec3((paper_hash(floor(p))-0.5)*grain*(1.0-clean))*permitted;
+	if (scene_veil) {
+		float level=dot(body,vec3(0.2126,0.7152,0.0722));
+		return opaque ? vec4(0.0,0.0,0.0,1.0) : vec4(vec3(level),0.74);
+	}
 	body=mix(body,tint.rgb,tint.a);
 	vec3 rim=mix(vec3(0.80,0.87,0.87),vec3(1.0,0.90,0.72),clean);
 	if (glass_variant==1) { rim=mix(rim,vec3(0.47,0.15,0.14),danger); }

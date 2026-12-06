@@ -15,7 +15,7 @@ var menu_surface := true:
 		menu_surface = value
 		if is_node_ready(): _glass_stock()
 var phone_system := false
-var is_pause_rail := false
+var is_pause_veil := false
 var wiped_rects: Array[Rect2] = []
 var pipeline := -1
 var mask_source: Control
@@ -62,6 +62,7 @@ func _ready() -> void:
 	_glass_stock()
 	parameter(&"glass_variant", variant)
 	parameter(&"corner_radius", corner_radius)
+	parameter(&"scene_veil", is_pause_veil)
 	if host != null:
 		host.resized.connect(_fit)
 		host.item_rect_changed.connect(_queue_mask)

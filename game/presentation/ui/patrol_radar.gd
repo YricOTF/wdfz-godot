@@ -3,8 +3,8 @@ extends Control
 ## The top of the radar is the direction the player faces.
 
 const RADIUS := 44.0
-const GRID := Color(0.78, 0.85, 0.85, 0.43)
-const CONTACT := Color("#ff7966")
+const GRID := Color(1, 1, 1, 0.36)
+const CONTACT := Color.WHITE
 var _offset := Vector3.ZERO
 
 
@@ -17,7 +17,7 @@ func track(offset: Vector3) -> void:
 func _draw() -> void:
 	var centre := Vector2(size.x * 0.5, RADIUS + 4.0)
 	var contact := centre + Vector2(_offset.x, _offset.z) * ((RADIUS - 5.0) / TalentModule.PATROL_SENSE_METRES)
-	draw_circle(centre, RADIUS, Color(0.035, 0.055, 0.06, 0.82), true, -1.0, true)
+	draw_circle(centre, RADIUS, Color(0, 0, 0, 0.76), true, -1.0, true)
 	draw_circle(centre, RADIUS, GRID, false, 1.5, true)
 	draw_circle(centre, RADIUS * 0.5, GRID, false, 1.0, true)
 	draw_line(centre - Vector2(RADIUS, 0), centre + Vector2(RADIUS, 0), GRID, 1.0, true)
