@@ -207,6 +207,7 @@ func personal(a: CooperativeActor, dt: float) -> void:
 			apply_result(a, a.watcher().hide_out())
 	ctx["calendar"] = false
 	ctx["snack"] = a.bag().snack_active()
+	ctx["weight_recovery"] = a.bag().weight_recovery()
 	ctx["pill_san"] = a.bag().step(dt)
 	ctx["patrol_threat"] = a.watcher().local_threat() and sim.patrol.target == a.id
 	a.school().step(dt, ctx)
@@ -230,10 +231,19 @@ func personal(a: CooperativeActor, dt: float) -> void:
 	day.tick_day(a.school().day, a.school().tsec)
 	drain(a, "day")
 	var body := a.feature(&"body.injury") as BodyModule
-	if body.treat != null and (not a.bag().has("medkit") or body.treat.get("uid", "") != sim.inventory.current_uid(a.id, "medkit")):
-		body.treat = null
-		a.event("notice", {"text": "急救包已经不在身边，包扎已取消。"})
+	var medkits := a.bag().count("medkit")
+	var treating_unit := -1
+	if body.treat != null:
+		var uid: Variant = body.treat.get("uid")
+		treating_unit = sim.inventory.unit_index(a.id, "medkit", uid) if uid is String else -1
+		if treating_unit < 0 or treating_unit >= medkits:
+			body.treat = null
+			a.event("notice", {"text": "急救包已经不在身边，包扎已取消。"})
+		else:
+			body.treat["unit"] = treating_unit
 	body.tick(dt)
+	if a.bag().count("medkit") < medkits:
+		sim.inventory.take_uid(sim.inventory.owners[a.id], "medkit", treating_unit)
 	a.school().stam = clampf(a.school().stam, 0, maxf(0, a.school().stamina_max() - body.stamina_cap_drop()))
 	drain(a, "body")
 	var mates := a.feature(&"school.classmates") as ClassmatesModule
@@ -301,10 +311,13 @@ func command(a: CooperativeActor, data: Dictionary) -> Dictionary:
 	var action := String(data.get("action", ""))
 	if a.vehicle: return {"ok": false, "error": "车辆正在行驶。"}
 	var ctx := prepare(a)
-	if action in ["give", "drop", "item"] and data.has("uid") and (data["uid"] == "" or sim.inventory.current_uid(a.id, String(data.get("item", ""))) != data["uid"]):
-		return {"ok": false, "error": "物品已经变动，请重新选择。"}
+	var unit := 0
+	if action == "bag_move" or (action in ["give", "drop", "item"] and data.has("uid")):
+		unit = sim.inventory.unit_index(a.id, String(data.get("item", "")), data.get("uid", ""))
+		if unit < 0 or (action == "give" and unit != 0):
+			return {"ok": false, "error": "物品已经变动，请重新选择。"}
 	if action in ["cancel", "terminal", "mic"] and data.get("operation_id", "") != operation_id(a): return {"ok": false, "error": "操作窗口已变化，请使用当前窗口。"}
-	if (a.feature(&"story.knife") as KnifeModule).captured() and action not in ["item", "hot", "cancel"]: return {"ok": false, "error": "我被抓住了，只能摸向背包。"}
+	if (a.feature(&"story.knife") as KnifeModule).captured() and action not in ["item", "hot", "bag_move", "bag_sort", "cancel"]: return {"ok": false, "error": "我被抓住了，只能摸向背包。"}
 	if not a.choice.is_empty() and action not in ["choice", "cancel"]: return {"ok": false, "error": "请先完成当前选择。"}
 	match action:
 		"debug_recover", "debug_teleport":
@@ -355,7 +368,12 @@ func command(a: CooperativeActor, data: Dictionary) -> Dictionary:
 			var weird := a.feature(&"anomaly.world") as AnomalyModule
 			if weird.warning_visible(): weird.warning_seen(true)
 		"item":
-			if not stories.item(a, String(data.get("item", "")), String(data.get("source", "bag"))): apply_result(a, a.bag().use(String(data.get("item", "")), a.school().tsec))
+			var item := String(data.get("item", ""))
+			if not stories.item(a, item, String(data.get("source", "bag"))):
+				var before := a.bag().count(item)
+				var effect := a.bag().use(item, a.school().tsec, unit)
+				if a.bag().count(item) < before: sim.inventory.take_uid(sim.inventory.owners[a.id], item, unit)
+				apply_result(a, effect, unit)
 		"drop":
 			var item := String(data.get("item", ""))
 			if a.bag().is_bound(item): return {"ok": false, "error": "科技党的随身手机无法丢弃。"}
@@ -371,7 +389,7 @@ func command(a: CooperativeActor, data: Dictionary) -> Dictionary:
 				var anchor := a.school().seated_anchor(true) if a.school().reconcile_seat(a.location(), a.pose) else {}
 				site = world.drop_site(a.pose, anchor)
 				if site.is_empty(): return {"ok": false, "error": "脚边没有可放置的地面。"}
-			if not sim.inventory.drop(a, item, site, offering): return {"ok": false, "error": "物品无法丢弃，地面空间可能已满。"}
+			if not sim.inventory.drop(a, item, site, offering, unit): return {"ok": false, "error": "物品无法丢弃，地面空间可能已满。"}
 			if offering:
 				route.offer_item(room_data, point, a.school().tsec, a.school().day)
 				a.hidden_history["beast"] = true
@@ -387,6 +405,16 @@ func command(a: CooperativeActor, data: Dictionary) -> Dictionary:
 			if not sim.inventory.transfer(a, other, item, sim.physics.can_exchange): return {"ok": false, "error": "交付失败：请确认仍持有该物品，且队友背包可以接收。"}
 			a.event("notice", {"text": "已将「%s」交给 %s。" % [a.bag().item_name(item), sim.room.members[other.id]["name"]]})
 			other.event("notice", {"text": "%s 交给你「%s」。" % [sim.room.members[a.id]["name"], other.bag().item_name(item)]})
+		"bag_move":
+			var cell: Variant = data.get("cell")
+			var rotated: Variant = data.get("rotated")
+			if not SaveSchema.is_integer(cell, 0, a.bag().capacity() - 1) or not rotated is bool:
+				return {"ok": false, "error": "背包摆放位置无效。"}
+			var stack := BagPacking.stack_key(String(data.get("item", "")), unit)
+			if not a.bag().move_stack(stack, int(cell), rotated):
+				return {"ok": false, "error": "物品已经移动，或这里放不下。"}
+		"bag_sort":
+			a.bag().sort_grid()
 		"hot":
 			if not SaveSchema.is_integer(data.get("index"), 0, 1): return {"ok": false, "error": "快捷栏无效。"}
 			a.bag().set_hot(int(data["index"]), data.get("item"))
@@ -493,7 +521,7 @@ func interact(a: CooperativeActor) -> void:
 	apply_result(a, sim.campus().interact_at(a.location(), a.pose))
 
 
-func apply_result(a: CooperativeActor, result: Dictionary) -> void:
+func apply_result(a: CooperativeActor, result: Dictionary, unit: int = 0) -> void:
 	if result.is_empty(): return
 	if result.has("observation"):
 		var site: Dictionary = result.observation
@@ -599,7 +627,8 @@ func apply_result(a: CooperativeActor, result: Dictionary) -> void:
 	if result.has("rest") and lease(a, "facilities"):
 		(a.feature(&"campus.facilities") as FacilitiesModule).rest(String(result["rest"]))
 		drain(a, "facilities")
-	if result.has("leave") and a.school().use_leave(): a.bag().remove("leave")
+	if result.has("leave") and a.school().use_leave() and a.bag().remove("leave", unit):
+		sim.inventory.take_uid(sim.inventory.owners[a.id], "leave", unit)
 	if result.has("phone"): a.event("phone")
 	if result.has("chalk") and lease(a, "marks"):
 		(a.feature(&"campus.marks") as MarksModule).use_chalk()
@@ -607,7 +636,9 @@ func apply_result(a: CooperativeActor, result: Dictionary) -> void:
 	if result.has("medkit"):
 		sim.inventory.reconcile(a)
 		var body := a.feature(&"body.injury") as BodyModule
-		if a.bag().has("medkit") and body.use_medkit() and body.treat != null: body.treat["uid"] = sim.inventory.current_uid(a.id, "medkit")
+		var uid := sim.inventory.current_uid(a.id, "medkit", unit)
+		if body.treat == null and not uid.is_empty() and body.use_medkit(unit):
+			body.treat["uid"] = uid
 		drain(a, "body")
 	if result.has("car"):
 		var garage := a.feature(&"garage.world") as GarageModule

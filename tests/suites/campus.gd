@@ -239,11 +239,13 @@ func _test_inventory_rules() -> void:
 	var inv := InventoryModule.new(rooms, CampusData.campus())
 	inv.reset()
 	inv.set_seed(3)
-	check(inv.capacity() == 8, "the bag holds eight things")
+	check(inv.capacity() == BagPacking.CAPACITY, "the bag has twenty cells")
 	check(inv.add("torch") and not inv.add("torch"), "an item is held once")
 	for id: String in ["chalk", "pen", "coin", "battery", "card", "notebook", "watch"]:
 		inv.add(id)
-	check(inv.bag.size() == 8 and not inv.add("pill") and inv.take_notices().has("我：装不下了。"), "a full bag refuses more")
+	for id: String in inv._items():
+		if not inv.has(id) and id not in ["pill", "snack"] and BagPacking.footprint(id) == Vector2i.ONE: inv.add(id)
+	check(inv.slot_count() == inv.capacity() and not inv.add("pill") and inv.take_notices().has("我：装不下了。"), "a full bag refuses more")
 	check(inv.set_hot(0, "torch") and not inv.set_hot(1, "pill"), "hot slots only take held items")
 	inv.use_hot(0, 700.0)
 	check(inv.torch_on, "the torch toggles from its hot slot")
@@ -387,9 +389,10 @@ func _test_drop_rules() -> void:
 	tech.pick("tech")
 	var bound := InventoryModule.new(CampusData.rooms(), CampusData.campus(), tech)
 	bound.reset()
-	for id: String in ["torch", "coin", "pill", "card", "notebook", "hw", "key", "usb"]:
-		bound.add(id)
-	check(bound.restore_bound_phone() == "usb" and bound.bag.size() == bound.capacity(), "an older full bag restores the permanent phone in a real inventory slot")
+	for id: String in bound._items():
+		if id != "phone" and BagPacking.footprint(id) == Vector2i.ONE: bound.add(id)
+	var last := String(bound.bag.back())
+	check(bound.restore_bound_phone().get("id") == last and bound.slot_count() == bound.capacity(), "an older full bag restores the permanent phone in a real inventory cell")
 	check(bound.is_bound("phone") and not bound.drop("phone") and not bound.remove("phone") and bound.has("phone"), "the tech phone cannot be removed by dropping or directly consuming it")
 	var bag := InventoryModule.new(CampusData.rooms(), CampusData.campus())
 	bag.reset()

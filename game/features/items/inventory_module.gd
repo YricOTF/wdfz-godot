@@ -8,12 +8,13 @@ extends FeatureModule
 ## Item uses that need unported systems (phone, leave slip, compass, coin, atlas, map, memo,
 ## umbrella shield, portal materials) answer honestly that they are not ported yet.
 
-signal item_depleted(id: String)
+signal item_removed(id: String, unit: int)
 
 const STATE_VERSION := 1
-const STACKABLE := ["pill", "snack", "coin", "leave", "medkit", "elixir", "seal", "battery"]
-const MAX_STACK := 99
-const DEFAULT_CAPACITY := 8
+const REPEATABLE := ["pill", "snack", "coin", "leave", "medkit", "elixir", "seal", "battery"]
+const LEGACY_STACK_SIZE := 99
+const DEFAULT_CAPACITY := BagPacking.CAPACITY
+const LEGACY_CAPACITY := 8
 const SEARCH_SECONDS := 0.8
 const SEARCH_REACH := 5.0
 const ITEM_READ := ["card", "notebook", "hw", "usb", "key", "roomkey", "metronome", "goggles", "coat", "battery", "chalk", "pen"]
@@ -34,6 +35,7 @@ var _kid: WudaKidModule
 var bag: Array = []
 ## The bag lists item types in display order. A missing quantity means one item.
 var counts: Dictionary = {}
+var _placements: Dictionary = {}
 var hot: Array = [null, null]
 var torch_on := false
 var brolly_up := false          # USE.brollyShield: persisted with the bag, new runs start closed.
@@ -68,6 +70,7 @@ func state_version() -> int:
 func reset() -> void:
 	bag = []
 	counts = {}
+	_placements = {}
 	hot = [null, null]
 	torch_on = false
 	brolly_up = false
@@ -88,7 +91,7 @@ func set_seed(value: int) -> void:
 
 
 func capture() -> Dictionary:
-	return {"bag": bag.duplicate(), "counts": counts.duplicate(), "hot": hot.duplicate(), "torch": torch_on, "brolly": brolly_up, "pill_t": pill_t, "snack_t": snack_t,
+	return {"bag": bag.duplicate(), "counts": counts.duplicate(), "hot": hot.duplicate(), "positions": placements().duplicate(true), "separate": true, "torch": torch_on, "brolly": brolly_up, "pill_t": pill_t, "snack_t": snack_t,
 		"desk_used": desk_used.duplicate(), "pending_loot": pending_loot.duplicate(), "key_miss": key_miss,
 		"hw_taken": hw_taken, "ground": ground.duplicate(true), "rng_seed": str(_rng.seed), "rng_state": str(_rng.state)}
 
@@ -96,9 +99,14 @@ func capture() -> Dictionary:
 func validate(data: Dictionary) -> String:
 	var items: Dictionary = _items()
 	# The candidate's actual limit is checked after all module payloads have been validated.
-	var limit := capacity_for(_kid != null)
+	var limit := capacity_for(_kid != null) if data.has("positions") else _legacy_capacity(_kid != null)
+	var separate: Variant = data.get("separate", false)
+	if not separate is bool or (data.has("separate") and (not separate or not data.has("positions"))):
+		return "背包摆放版本无效"
+	var kinds_limit := items.size() + BagPacking.LEGACY_STACKS if separate else limit + (BagPacking.LEGACY_STACKS if data.has("positions") else 0)
+	var units_limit := BagPacking.MAX_RESERVE_ITEMS + limit if separate else LEGACY_STACK_SIZE * limit
 	var b: Variant = data.get("bag")
-	if not b is Array or b.size() > limit:
+	if not b is Array or b.size() > kinds_limit:
 		return "背包无效"
 	for id: Variant in b:
 		if not id is String or not items.has(id):
@@ -107,9 +115,12 @@ func validate(data: Dictionary) -> String:
 	if not quantities is Dictionary:
 		return "背包数量无效"
 	for id: Variant in quantities:
-		if not id is String or not stackable(id) or b.count(id) != 1 or not SaveSchema.is_integer(quantities[id], 2, MAX_STACK * limit):
+		if not id is String or not allows_copies(id) or b.count(id) != 1 or not SaveSchema.is_integer(quantities[id], 2, units_limit):
 			return "背包数量无效"
-	if _slots_used(b, quantities) > limit: return "背包格数超出容量"
+	if data.has("positions"):
+		if not _validate_positions(data, limit): return "背包摆放无效"
+	elif _stack_keys(b, quantities, LEGACY_STACK_SIZE).size() > limit:
+		return "背包格数超出容量"
 	var h: Variant = data.get("hot")
 	if not h is Array or h.size() != 2:
 		return "快捷栏无效"
@@ -129,9 +140,18 @@ func validate_snapshot(modules: Dictionary) -> String:
 	if not modules.has("items.bag"): return ""
 	var data: Dictionary = modules["items.bag"]["data"]
 	var holder := bool(modules.get("story.wuda_kid", {}).get("data", {}).get("on", false))
-	if _slots_used(data["bag"], data.get("counts", {})) > capacity_for(holder):
+	var keys := _stack_keys(data["bag"], data.get("counts", {}), LEGACY_STACK_SIZE)
+	if data.has("positions"):
+		if not _validate_positions(data, capacity_for(holder)): return "背包摆放无效"
+	elif keys.size() > _legacy_capacity(holder):
 		return "背包格数超出容量"
 	return ""
+
+
+static func _validate_positions(data: Dictionary, capacity: int) -> bool:
+	var separate: bool = data.get("separate", false)
+	var keys := _stack_keys(data["bag"], data.get("counts", {}), 1 if separate else LEGACY_STACK_SIZE)
+	return BagPacking.validate(data["positions"], keys, capacity, BagPacking.MAX_RESERVE_ITEMS if separate else BagPacking.LEGACY_STACKS)
 
 
 ## Older saves have no ground list; a present one must name known items in finite places.
@@ -141,7 +161,7 @@ static func _validate_ground(list: Variant, items: Dictionary, max_size: int = G
 	for entry: Variant in list:
 		if not entry is Dictionary or not items.has(entry.get("id")) or not entry.get("world") is String or String(entry["world"]).is_empty():
 			return "地上的物品无效"
-		if entry.has("quantity") and (not stackable(entry["id"]) or not SaveSchema.is_integer(entry["quantity"], 2, MAX_STACK)):
+		if entry.has("quantity") and (not allows_copies(entry["id"]) or not SaveSchema.is_integer(entry["quantity"], 2, LEGACY_STACK_SIZE)):
 			return "地面物品数量无效"
 		for axis: String in ["x", "y", "z"]:
 			if not SaveSchema.number_in(entry.get(axis), -100000, 100000):
@@ -153,8 +173,20 @@ func restore(data: Dictionary) -> void:
 	bag = []
 	counts = data.get("counts", {}).duplicate()
 	for id: String in data["bag"]:
-		if stackable(id) and has(id): counts[id] = count(id) + 1
+		if allows_copies(id) and has(id): counts[id] = count(id) + 1
 		else: bag.append(id)
+	# Old saves are packed on first use, after the side-pocket module is restored.
+	_placements = data.get("positions", {}).duplicate(true)
+	if not data.get("separate", false):
+		# Keep one unit at each former stack's position and find space for the rest.
+		for id: String in counts:
+			var old_count := ceili(float(count(id)) / LEGACY_STACK_SIZE)
+			for index in range(1, old_count):
+				var old_key := BagPacking.stack_key(id, index)
+				if _placements.has(old_key):
+					var position: Array = _placements[old_key]
+					_placements.erase(old_key)
+					_placements[BagPacking.stack_key(id, index * LEGACY_STACK_SIZE)] = position
 	hot = data["hot"].duplicate()
 	torch_on = bool(data.get("torch", false)) and bag.has("torch")
 	brolly_up = bool(data.get("brolly", false)) and bag.has("brolly")
@@ -192,7 +224,11 @@ func capacity() -> int:
 
 
 func capacity_for(extra_slot: bool) -> int:
-	return int(_campus.get("bag_capacity", DEFAULT_CAPACITY)) + int(extra_slot)
+	return DEFAULT_CAPACITY + int(extra_slot)
+
+
+func _legacy_capacity(extra_slot: bool) -> int:
+	return int(_campus.get("bag_capacity", LEGACY_CAPACITY)) + int(extra_slot)
 
 
 func _factor(delta: float) -> float:
@@ -211,29 +247,96 @@ func has(id: String) -> bool:
 	return bag.has(id)
 
 
-static func stackable(id: String) -> bool:
-	return id in STACKABLE
+static func allows_copies(id: String) -> bool:
+	return id in REPEATABLE
 
 
 func count(id: String) -> int:
-	return int(counts.get(id, 1)) if has(id) else 0
+	return int(counts[id]) if counts.has(id) else bag.count(id)
 
 
-static func _slots_used(ids: Array, quantities: Dictionary) -> int:
-	var slots := ids.size()
-	for amount: Variant in quantities.values():
-		slots += ceili(float(amount) / MAX_STACK) - 1
-	return slots
+static func _stack_keys(ids: Array, quantities: Dictionary, units_per_cell: int = 1) -> Array[String]:
+	var keys: Array[String] = []
+	var copies := {}
+	for id: String in ids:
+		copies[id] = int(copies.get(id, 0)) + 1
+	for id: String in copies:
+		var units := int(quantities.get(id, 1)) + int(copies[id]) - 1
+		var stacks := ceili(float(units) / units_per_cell) if allows_copies(id) else int(copies[id])
+		for index in stacks:
+			keys.append(BagPacking.stack_key(id, index))
+	return keys
+
+
+func placements() -> Dictionary:
+	var keys := _stack_keys(bag, counts)
+	if _placements.size() != keys.size() or not keys.all(func(key: String) -> bool: return _placements.has(key)):
+		_placements = BagPacking.pack(keys, capacity(), _placements)
+	return _placements
+
+
+func move_stack(key: String, cell: int, rotated: bool) -> bool:
+	var positions := placements()
+	if not positions.has(key) or not BagPacking.can_place(positions, key, cell, rotated, capacity()):
+		return false
+	positions[key] = [cell, rotated]
+	return true
+
+
+func sort_grid() -> void:
+	var keys := _stack_keys(bag, counts)
+	var sorted := BagPacking.pack(keys, capacity())
+	# Keep a complete existing arrangement if the automatic pass would need extra reserve.
+	if _reserve_cells(sorted) <= _reserve_cells(placements()) and BagPacking.validate(sorted, keys, capacity(), BagPacking.MAX_RESERVE_ITEMS):
+		_placements = sorted
+
+
+func _reserve_cells(positions: Dictionary) -> int:
+	var total := 0
+	for key: String in positions:
+		if int(positions[key][0]) >= BagPacking.RESERVE_START:
+			var size := BagPacking.footprint(BagPacking.item_id(key))
+			total += size.x * size.y
+	return total
 
 
 func slot_count() -> int:
-	return _slots_used(bag, counts)
+	var total := 0
+	for key: String in placements():
+		var size := BagPacking.footprint(BagPacking.item_id(key))
+		total += size.x * size.y
+	return total
+
+
+func carried_weight() -> int:
+	var total := 0
+	var seen := {}
+	for id: String in bag:
+		if seen.has(id): continue
+		total += BagPacking.weight(id) * count(id)
+		seen[id] = true
+	return total
+
+
+func _weight_fraction() -> float:
+	return clampf(inverse_lerp(BagPacking.HEAVY_WEIGHT, BagPacking.FULL_PENALTY_WEIGHT, carried_weight()), 0.0, 1.0)
+
+
+func weight_speed() -> float:
+	return lerpf(1.0, 0.8, _weight_fraction())
+
+
+func weight_recovery() -> float:
+	return lerpf(1.0, 0.7, _weight_fraction())
+
+
+func _space_for(id: String) -> Array:
+	return BagPacking.find_space(placements(), BagPacking.stack_key(id, count(id)), capacity())
 
 
 func can_add(id: String) -> bool:
-	if has(id):
-		return stackable(id) and (count(id) % MAX_STACK != 0 or slot_count() < capacity())
-	return _items().has(id) and slot_count() < capacity()
+	return _items().has(id) and (not has(id) or allows_copies(id)) \
+		and not _space_for(id).is_empty()
 
 
 func is_bound(id: String) -> bool:
@@ -241,47 +344,65 @@ func is_bound(id: String) -> bool:
 
 
 ## An older save could fill the slot after dropping its phone. The caller
-## places the displaced item in the world using the restored player position.
-func restore_bound_phone() -> String:
-	if not is_bound("phone") or has("phone"): return ""
-	var displaced := ""
-	if slot_count() >= capacity():
-		# Empty the smallest last stack, preferring the last item for old single-item bags.
-		var smallest := MAX_STACK + 1
+## places the displaced item's exact unit in the world.
+func restore_bound_phone() -> Dictionary:
+	if not is_bound("phone") or has("phone"): return {}
+	var displaced := {}
+	var space := _space_for("phone")
+	if space.is_empty():
+		var positions := placements()
+		var limit := capacity()
 		for index in range(bag.size() - 1, -1, -1):
-			var partial := (count(bag[index]) - 1) % MAX_STACK + 1
-			if partial < smallest:
-				displaced = bag[index]
-				smallest = partial
-		for unit in smallest: remove(displaced)
-	bag.append("phone")
+			var id := String(bag[index])
+			for unit in count(id):
+				var cell := int(positions[BagPacking.stack_key(id, unit)][0])
+				if cell >= limit: continue
+				if remove(id, unit):
+					displaced = {"id": id, "unit": unit}
+					space = [cell, false]
+					break
+			if not space.is_empty(): break
+	if not space.is_empty():
+		bag.append("phone")
+		_placements[BagPacking.stack_key("phone", 0)] = space
 	return displaced
 
 
-## InventoryRules.add + items.js inventoryAdd messages.
 func add(id: String) -> bool:
-	if not _items().has(id):
+	if not _items().has(id) or (has(id) and not allows_copies(id)):
 		return false
-	if not can_add(id):
-		if not has(id): _say("我：装不下了。")
-		elif stackable(id): _say("我：这一叠满了。要再拿「%s」，还需要一格。" % item_name(id))
+	var space := _space_for(id)
+	if space.is_empty():
+		var size := BagPacking.footprint(id)
+		_say("我：装不下了。" if size == Vector2i.ONE else "我：装不下了。需要 %d×%d 的空位。" % [size.x, size.y])
 		return false
-	if has(id): counts[id] = count(id) + 1
+	var quantity := count(id)
+	_placements[BagPacking.stack_key(id, quantity)] = space
+	if quantity > 0: counts[id] = quantity + 1
 	else: bag.append(id)
 	_say("我：拿到了「%s」。" % item_name(id))
 	return true
 
 
-func remove(id: String) -> bool:
+func remove(id: String, unit: int = 0) -> bool:
 	var i := bag.find(id)
-	if i < 0 or is_bound(id):
-		return false
 	var quantity := count(id)
-	if quantity > 1:
+	if i < 0 or is_bound(id) or unit < 0 or unit >= quantity:
+		return false
+	var positions := placements()
+	positions.erase(BagPacking.stack_key(id, unit))
+	for index in range(unit + 1, quantity):
+		var key := BagPacking.stack_key(id, index)
+		positions[BagPacking.stack_key(id, index - 1)] = positions[key]
+		positions.erase(key)
+	if quantity > 1 and counts.has(id):
 		if quantity == 2: counts.erase(id)
 		else: counts[id] = quantity - 1
+		item_removed.emit(id, unit)
 		return true
 	bag.remove_at(i)
+	item_removed.emit(id, unit)
+	if has(id): return true
 	for k in 2:
 		if hot[k] == id:
 			hot[k] = null
@@ -289,15 +410,14 @@ func remove(id: String) -> bool:
 		torch_on = false
 	if id == "brolly":
 		brolly_up = false
-	if not has(id): item_depleted.emit(id)
 	return true
 
 
 ## items.js dropSelected: the item is put down. The app then leaves it on the ground (place_on_ground) where
 ## that is allowed; the unique portal materials can also be taken again from where they were found, so a
 ## wrong drop cannot cut a route (the app clears the facility flag).
-func drop(id: String) -> bool:
-	if not remove(id):
+func drop(id: String, unit: int = 0) -> bool:
+	if not remove(id, unit):
 		return false
 	_say("我：我把「%s」放下了。" % item_name(id))
 	return true
@@ -350,7 +470,7 @@ func pick_up(index: int) -> String:
 	if index < 0 or index >= ground.size():
 		return ""
 	var id := String(ground[index]["id"])
-	if has(id) and not stackable(id):
+	if has(id) and not allows_copies(id):
 		_say("我：我已经带着一份「%s」了，这个先留在地上。" % item_name(id))
 		return ""
 	if not add(id):
@@ -390,8 +510,8 @@ func snack_active() -> bool:
 
 
 ## items.js inventoryUse.
-func use(id: String, tsec: float) -> Dictionary:
-	if not has(id):
+func use(id: String, tsec: float, unit: int = 0) -> Dictionary:
+	if unit < 0 or unit >= count(id):
 		return {}
 	var nm := item_name(id)
 	match id:
@@ -403,11 +523,11 @@ func use(id: String, tsec: float) -> Dictionary:
 			return {"toast": "撑开伞" if brolly_up else "收起伞"}
 		"pill":
 			pill_t = float(_campus.get("pill", {}).get("sec", 30)) * _factor(0.15)
-			remove("pill")
+			remove("pill", unit)
 			return {"hand_action": "pill", "notice": "我：药片很苦。手慢慢不抖了。", "toast": "药片咽下去了 · 作用持续 %s 秒" % String.num(pill_t, 3)}
 		"snack":
 			snack_t = float(_campus.get("stamina", {}).get("snack_sec", 30)) * _factor(0.15)
-			remove("snack")
+			remove("snack", unit)
 			return {"hand_action": "snack", "notice": "我：甜的。腿一下子轻了。", "toast": "士力架 · %s 秒内移速 ×1.5，疾跑不耗体力" % String.num(snack_t, 3)}
 		"watch":
 			return {"hand_action": "watch", "notice": "我：现在是 %s。" % SchoolClock.fmt_clock(tsec), "toast": "现在是 " + SchoolClock.fmt_clock(tsec)}
@@ -524,7 +644,7 @@ func _loot(key: String, id: String) -> void:
 	else:
 		pending_loot[key] = id
 		desk_used.erase(key)
-		if has(id) and not stackable(id):
+		if has(id) and not allows_copies(id):
 			_say("我：这里有「%s」。我已经带着一份，先把它留在这里。" % item_name(id))
 
 
@@ -535,7 +655,7 @@ func do_search(room_id: String, c: int, r: int) -> void:
 	if pending_loot.has(key):
 		_loot(key, String(pending_loot[key]))
 		return
-	if slot_count() >= capacity() and not bag.any(can_add):
+	if BagPacking.find_space(placements(), BagPacking.stack_key("coin", -1), capacity()).is_empty() and not bag.any(can_add):
 		_say("我：装不下了。先腾出一个空位再翻。")
 		return
 	desk_used[key] = true

@@ -22,6 +22,8 @@ signal lift_close_requested
 signal item_use_requested(id: String)
 signal item_hot_requested(index: int, id: String)
 signal item_drop_requested(id: String)
+signal item_move_requested(key: String, cell: int, rotated: bool)
+signal bag_sort_requested()
 signal achievements_requested
 signal archive_requested
 signal archive_omen_requested(id: String)
@@ -857,16 +859,15 @@ func show_stamina(value: float, maximum: float, out_of_breath: bool) -> void:
 	_stamina.modulate = Color(0.85, 0.45, 0.35) if out_of_breath else Color(0.55, 0.75, 0.95)
 
 
-## Bag panel (old manual 背包 tab), redesigned 2026-11-11: a slot grid that shows the capacity on the left
-## and the selected item's picture, description and actions on the right. The actions are the same
-## as before (使用, the two hot slots, 丢弃); dropping now leaves the item on the floor.
-const BAG_COLUMNS := 4
+## The left pane is a spatial grid. The right pane keeps item details and actions.
 var _bag_detail: VBoxContainer
 var _bag_count: Label
+var _bag_weight: Label
 var _bag_hint: Label
 var _bag_body: BoxContainer
 var _bag_actions: GridContainer
 var _bag_entries: Array = []
+var _bag_positions: Dictionary = {}
 var _bag_selected := ""
 var _bag_selected_stack := 0
 var _bag_capacity := InventoryModule.DEFAULT_CAPACITY
@@ -908,7 +909,18 @@ func _build_bag() -> void:
 	_bag_count.theme_type_variation = "HudPill"
 	_bag_count.add_theme_font_size_override("font_size", 14)
 	head.add_child(_bag_count)
+	var sort := Button.new()
+	sort.name = "BagSort"
+	sort.text = "整理"
+	sort.custom_minimum_size = Vector2(64, 44)
+	sort.theme_type_variation = "QuietButton"
+	sort.pressed.connect(bag_sort_requested.emit)
+	head.add_child(sort)
 	box.add_child(head)
+	_bag_weight = Label.new()
+	_bag_weight.name = "BagWeight"
+	_bag_weight.add_theme_font_size_override("font_size", 14)
+	box.add_child(_bag_weight)
 	box.add_child(HSeparator.new())
 	_bag_scroll = TouchScroll.new()
 	_bag_scroll.name = "BagScroll"
@@ -920,14 +932,14 @@ func _build_bag() -> void:
 	_bag_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_bag_body.add_theme_constant_override("separation", 16)
 	_bag_scroll.add_child(_bag_body)
-	var grid := GridContainer.new()
-	grid.name = "BagSlots"
-	grid.columns = BAG_COLUMNS
-	grid.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	grid.add_theme_constant_override("h_separation", 8)
-	grid.add_theme_constant_override("v_separation", 8)
-	_bag_body.add_child(grid)
-	_bag_list = grid
+	_bag_list = BackpackGrid.new()
+	_bag_list.name = "BagSlots"
+	_bag_list.mouse_filter = Control.MOUSE_FILTER_PASS
+	_bag_list.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	_bag_list.scroll = _bag_scroll
+	_bag_list.picked.connect(_pick_bag_stack)
+	_bag_list.placed.connect(_place_bag_stack)
+	_bag_body.add_child(_bag_list)
 	var detail_panel := PanelContainer.new()
 	detail_panel.name = "BagDetail"
 	detail_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1073,15 +1085,18 @@ func _build_bag() -> void:
 		slot.add_child(anchor)
 
 
-func _bag_slot(e: Dictionary, size: float, stack_index: int) -> Button:
+func _bag_slot(e: Dictionary, stack_index: int) -> Button:
 	var id := String(e["id"])
 	var slot := Button.new()
 	slot.name = _slot_name(id, stack_index)
 	slot.toggle_mode = true
 	slot.button_group = _bag_group
-	slot.custom_minimum_size = Vector2(size, size)
 	slot.tooltip_text = String(e["name"])
-	slot.add_theme_stylebox_override("normal", _slot_style(UISkin.CARD, UISkin.CARD_EDGE, 1))
+	var key := BagPacking.stack_key(id, stack_index)
+	var important := id in ["key", "roomkey", "archivekey", "broadcastkey", "broadcastfuse", "coil", "lens", "vial"] or bool(e.get("bound", false))
+	var border := Color(UISkin.WARM, 0.78) if important else UISkin.CARD_EDGE
+	if int(_bag_positions[key][0]) >= BagPacking.RESERVE_START: border = UISkin.WARM.darkened(0.28)
+	slot.add_theme_stylebox_override("normal", _slot_style(UISkin.CARD, border, 1))
 	slot.add_theme_stylebox_override("hover", _slot_style(UISkin.CARD.lightened(0.05), Color(UISkin.ACCENT, 0.55), 1))
 	slot.add_theme_stylebox_override("pressed", _slot_style(UISkin.CARD.lightened(0.08), UISkin.ACCENT, 2))
 	slot.add_theme_stylebox_override("hover_pressed", _slot_style(UISkin.CARD.lightened(0.1), UISkin.ACCENT, 2))
@@ -1109,23 +1124,8 @@ func _bag_slot(e: Dictionary, size: float, stack_index: int) -> Button:
 	label.offset_right = -4
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	slot.add_child(label)
-	var total := int(e.get("count", 1))
-	var quantity := mini(InventoryModule.MAX_STACK, total - stack_index * InventoryModule.MAX_STACK)
-	if total > 1:
-		var amount := Label.new()
-		amount.name = "SlotQuantity"
-		amount.text = "×%d" % quantity
-		amount.add_theme_font_size_override("font_size", 13)
-		amount.add_theme_constant_override("outline_size", 4)
-		amount.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		amount.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		slot.add_child(amount)
-		amount.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-		amount.offset_right = -4
-		amount.offset_left = -40
-		amount.offset_top = 2
 	var hot := int(e.get("hot", -1))
-	if hot >= 0:
+	if hot >= 0 and stack_index == 0:
 		var badge := Label.new()
 		badge.name = "SlotHot"
 		badge.text = str(hot + 1)
@@ -1142,7 +1142,6 @@ func _bag_slot(e: Dictionary, size: float, stack_index: int) -> Button:
 		badge.position = Vector2(4, 4)
 		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		slot.add_child(badge)
-	slot.pressed.connect(select_bag_item.bind(id, stack_index))
 	slot.focus_entered.connect(func() -> void:
 		if _bag_selected != id or _bag_selected_stack != stack_index: select_bag_item(id, stack_index))
 	return slot
@@ -1152,63 +1151,110 @@ func _slot_name(id: String, stack_index: int) -> String:
 	return "Slot_" + id + ("_%d" % stack_index if stack_index > 0 else "")
 
 
-func _empty_slot(index: int, size: float) -> Panel:
-	var empty := Panel.new()
-	empty.name = "SlotEmpty_%d" % index
-	empty.custom_minimum_size = Vector2(size, size)
-	empty.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var style := _slot_style(Color(UISkin.CARD, 0.45), Color(UISkin.CARD_EDGE, 0.7), 1)
-	empty.add_theme_stylebox_override("panel", style)
-	return empty
-
-
 func _slot_size() -> float:
-	var screen := get_viewport().get_visible_rect().size if is_inside_tree() else Vector2(960, 540)
-	var width := minf(900.0, screen.x - 24.0)
-	return clampf((width * 0.38 - 8.0 * (BAG_COLUMNS - 1)) / BAG_COLUMNS, 60.0, 86.0)
+	var screen := get_viewport().get_visible_rect().size
+	return clampf((screen.x - 48.0) / BagPacking.COLUMNS, 44.0, 70.0) if screen.x < 760 else clampf(screen.y * 0.11, 44.0, 70.0)
 
 
-## One entry per occupied slot, with its quantity and optional hotkey.
-func show_bag(entries: Array, capacity: int = -1) -> void:
+func _pick_bag_stack(key: String) -> void:
+	select_bag_item(BagPacking.item_id(key), int(key.get_slice(":", 1)))
+
+
+func _place_bag_stack(key: String, cell: int, rotated: bool) -> void:
+	if _bag_positions.get(key) == [cell, rotated]: return
+	_pick_bag_stack(key)
+	item_move_requested.emit(key, cell, rotated)
+
+
+func _rotate_bag_stack() -> void:
+	var key := BagPacking.stack_key(_bag_selected, _bag_selected_stack)
+	var entry: Array = _bag_positions.get(key, [])
+	if entry.is_empty(): return
+	var foot := BagPacking.footprint(_bag_selected, entry[1])
+	if foot.x == foot.y: return
+	var rotated := not bool(entry[1])
+	var area := BagPacking.rect(int(entry[0]), foot)
+	# Prefer the current corner, then the nearest candidate that touches the original tile.
+	var turned := BagPacking.footprint(_bag_selected, rotated)
+	var best_cell := -1
+	var best_distance := BagPacking.COLUMNS * 2
+	for dy in range(1 - turned.y, foot.y):
+		for dx in range(1 - turned.x, foot.x):
+			var corner := area.position + Vector2i(dx, dy)
+			var distance := absi(dx) + absi(dy)
+			if corner.x < 0 or corner.x >= BagPacking.COLUMNS or corner.y < 0 or distance >= best_distance: continue
+			var cell := corner.y * BagPacking.COLUMNS + corner.x
+			if BagPacking.can_place(_bag_positions, key, cell, rotated, _bag_capacity):
+				best_cell = cell
+				best_distance = distance
+	if best_cell >= 0:
+		_place_bag_stack(key, best_cell, rotated)
+	else:
+		show_bag_notice("周围没有旋转空间。")
+
+
+## Entries hold item details. Positions are supplied by the player inventory or packed for previews.
+func show_bag(entries: Array, capacity: int = -1, positions: Dictionary = {}) -> void:
 	glass.set_overlay(true)
 	var next_capacity := capacity if capacity > 0 else _bag_capacity
-	if bag_open() and entries == _bag_entries and next_capacity == _bag_capacity: return
+	if positions.is_empty() and not entries.is_empty():
+		var keys: Array[String] = []
+		for entry: Dictionary in entries:
+			for index in int(entry.get("count", 1)):
+				keys.append(BagPacking.stack_key(entry["id"], index))
+		positions = BagPacking.pack(keys, next_capacity)
+	if bag_open() and entries == _bag_entries and next_capacity == _bag_capacity and positions == _bag_positions: return
 	if not _bag_pending_drop.is_empty():
 		var previous := _bag_entry(_bag_pending_drop)
 		var matching := entries.any(func(e: Dictionary) -> bool:
-			return e["id"] == _bag_pending_drop and e.get("uid") == previous.get("uid") and not e.get("bound", false))
+			return e["id"] == _bag_pending_drop and not e.get("bound", false) \
+				and e.get("count", 1) == previous.get("count", 1) \
+				and e.get("uid") == previous.get("uid") and e.get("unit_uids") == previous.get("unit_uids"))
 		if not matching: _cancel_drop()
+	var had_reserve := _bag_positions.values().any(func(position: Array) -> bool: return int(position[0]) >= BagPacking.RESERVE_START)
 	_bag_entries = entries.duplicate(true)
+	_bag_positions = positions.duplicate(true)
 	_bag_capacity = next_capacity
-	var ids: Array = entries.map(func(e: Dictionary) -> String: return String(e["id"]))
-	if not ids.has(_bag_selected):
-		_bag_selected = String(ids[0]) if not ids.is_empty() else ""
+	if _bag_entry(_bag_selected).is_empty():
+		_bag_selected = String(entries[0]["id"]) if not entries.is_empty() else ""
 		_bag_selected_stack = 0
-	var selected_count := int(_bag_entry(_bag_selected).get("count", 1))
-	_bag_selected_stack = mini(_bag_selected_stack, ceili(float(selected_count) / InventoryModule.MAX_STACK) - 1)
+	if not _bag_positions.has(BagPacking.stack_key(_bag_selected, _bag_selected_stack)):
+		_bag_selected_stack = 0
 	_bag_scroll.stop_motion()
-	for child in _bag_list.get_children():
-		_bag_list.remove_child(child)
-		child.queue_free()
 	_bag_group = ButtonGroup.new()
-	var size := _slot_size()
-	for e: Dictionary in entries:
-		var stacks := ceili(float(e.get("count", 1)) / InventoryModule.MAX_STACK)
-		for index in stacks:
-			_bag_list.add_child(_bag_slot(e, size, index))
-	var used_slots := _bag_list.get_child_count()
-	for i in range(used_slots, _bag_capacity):
-		_bag_list.add_child(_empty_slot(i, size))
-	_bag_count.text = "%d / %d" % [used_slots, _bag_capacity]
-	_bag_count.add_theme_color_override("font_color", UISkin.WARM if used_slots >= _bag_capacity else UISkin.INK)
+	var tiles := {}
+	var used_cells := 0
+	var reserve := false
+	var weight := 0
+	for key: String in _bag_positions:
+		var id := BagPacking.item_id(key)
+		var entry := _bag_entry(id)
+		if entry.is_empty(): continue
+		var cell_size := BagPacking.footprint(id)
+		used_cells += cell_size.x * cell_size.y
+		weight += BagPacking.weight(id)
+		reserve = reserve or int(_bag_positions[key][0]) >= BagPacking.RESERVE_START
+		tiles[key] = _bag_slot(entry, int(key.get_slice(":", 1)))
+	var was_open := bag_open()
+	_bag_list.reduce_motion = reduce_motion
+	_bag_list.configure(tiles, _bag_positions, next_capacity, was_open)
+	_bag_count.text = "%d / %d" % [used_cells, _bag_capacity]
+	_bag_count.add_theme_color_override("font_color", UISkin.WARM if used_cells >= _bag_capacity else UISkin.INK)
+	_bag_weight.text = "负重 %s kg" % String.num(weight / 1000.0, 3)
+	_bag_weight.add_theme_color_override("font_color", UISkin.INK)
+	if weight > BagPacking.HEAVY_WEIGHT:
+		_bag_weight.text += " · 移速与体力恢复降低"
+		_bag_weight.add_theme_color_override("font_color", UISkin.WARM)
 	_show_bag_detail()
-	var was_open := bag_panel.visible
 	bag_panel.visible = true
 	_refresh_play_controls()
 	_fit_bag()
-	_fit_bag.call_deferred()     # wrapped text and the action row settle after their first layout pass
+	_fit_bag.call_deferred()
+	if reserve:
+		_bag_hint.text = "下方是旧存档暂存区，可把物品拖回背包。"
+	elif not was_open or had_reserve:
+		_bag_hint.text = "拖动物品 · 点按旋转" if _touch_enabled else "拖动物品 · 拖动时按 R 旋转"
 	if not was_open:
-		_bag_hint.text = "看向地上的物品，点「交互」即可拾回。" if _touch_enabled else "看向地上的物品，按 %s 即可拾回。" % interact_key
 		_bag_scroll.scroll_vertical = 0
 	if not was_open and not _touch_enabled:
 		_focus_bag_slot.call_deferred(_bag_selected)
@@ -1221,14 +1267,18 @@ func _focus_bag_slot(id: String) -> void:
 
 
 func select_bag_item(id: String, stack_index: int = 0) -> void:
-	if id != _bag_selected:
-		_cancel_drop()
+	if id == _bag_selected and stack_index == _bag_selected_stack: return
+	_cancel_drop()
 	_bag_selected = id
 	_bag_selected_stack = stack_index
 	for child in _bag_list.get_children():
 		if child is Button:
 			(child as Button).set_pressed_no_signal(child.name == _slot_name(id, stack_index))
 	_show_bag_detail()
+
+
+func bag_selected_unit() -> int:
+	return _bag_selected_stack
 
 
 func bag_selected() -> String:
@@ -1273,8 +1323,6 @@ func _show_bag_detail() -> void:
 	var name_label := Label.new()
 	name_label.name = "BagDetailName"
 	name_label.text = String(entry["name"])
-	var quantity := int(entry.get("count", 1))
-	if quantity > 1: name_label.text += " ×%d" % quantity
 	name_label.theme_type_variation = "HeadingLabel"
 	name_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	name_label.custom_minimum_size.x = 140
@@ -1286,6 +1334,8 @@ func _show_bag_detail() -> void:
 	tag.text = "不在快捷栏"
 	if hot >= 0:
 		tag.text = "在快捷栏 %d · 点按即可使用" % (hot + 1) if _touch_enabled else "在快捷栏 %d · 按 %d 直接使用" % [hot + 1, hot + 1]
+	var size_in_cells := BagPacking.footprint(id, _bag_positions.get(BagPacking.stack_key(id, _bag_selected_stack), [0, false])[1])
+	tag.text = "%d×%d 格 · %d g · %s" % [size_in_cells.x, size_in_cells.y, BagPacking.weight(id), tag.text]
 	tag.add_theme_font_size_override("font_size", 13)
 	tag.add_theme_color_override("font_color", UISkin.WARM if hot >= 0 else UISkin.MUTED)
 	copy.add_child(tag)
@@ -1323,7 +1373,7 @@ func _show_bag_detail() -> void:
 			var shown := String(entry["short"]) if entry.has("short") else String(entry["name"])
 			b.pressed.connect(func() -> void:
 				_bag_pending_drop = id
-				_bag_drop_label.text = ("丢弃 1 件「%s」？它会留在脚边的地上。" if quantity > 1 else "丢弃「%s」？它会留在脚边的地上。") % shown
+				_bag_drop_label.text = "丢弃「%s」？它会留在脚边的地上。" % shown
 				_bag_drop_row.show()
 				_fit_bag.call_deferred())
 		else:
@@ -1335,26 +1385,30 @@ func _show_bag_detail() -> void:
 				b.tooltip_text = "放到快捷栏 %d" % (slot_index + 1)
 			b.pressed.connect(item_hot_requested.emit.bind(slot_index, id))
 		_bag_actions.add_child(b)
+	if size_in_cells.x != size_in_cells.y:
+		var rotate := Button.new()
+		rotate.name = "BagRotate"
+		rotate.text = "旋转"
+		rotate.custom_minimum_size = Vector2(84, 48)
+		rotate.theme_type_variation = "QuietButton"
+		rotate.pressed.connect(_rotate_bag_stack)
+		_bag_actions.add_child(rotate)
 	_fit_bag()
 
 
 func _fit_bag() -> void:
 	if bag_panel == null or not bag_panel.visible:
 		return
-	var size := _slot_size()
-	for child in _bag_list.get_children():
-		(child as Control).custom_minimum_size = Vector2(size, size)
+	_bag_list.resize_cells(_slot_size())
 	var screen := get_viewport().get_visible_rect().size
-	_bag_body.vertical = screen.x < 720
+	_bag_body.vertical = screen.x < 760
 	if is_instance_valid(_bag_actions):
-		_bag_actions.columns = 2 if screen.x < 720 or _bag_detail.get_theme_default_font_size() > 18 else 4
-	var grid_w := size * BAG_COLUMNS + 8.0 * (BAG_COLUMNS - 1)
-	var rows := ceili(float(_bag_list.get_child_count()) / BAG_COLUMNS)
-	var body_height := rows * (size + 8.0)
+		_bag_actions.columns = 2 if screen.x < 760 or _bag_detail.get_theme_default_font_size() > 18 else 3
+	var grid_size := _bag_list.custom_minimum_size
+	var body_height := grid_size.y
 	if _bag_body.vertical:
 		body_height += _bag_detail.get_parent().get_combined_minimum_size().y + 16
-	PanelLayout.fit(bag_panel, _bag_scroll, grid_w + 540.0, maxf(body_height, 260.0))
-
+	PanelLayout.fit(bag_panel, _bag_scroll, grid_size.x + 540.0, maxf(body_height, 260.0))
 
 func show_bag_notice(text: String) -> void:
 	if bag_open(): _bag_hint.text = text
@@ -3465,7 +3519,7 @@ var _status_art: TextureRect
 var _stamina: ProgressBar
 var _status_on := false
 var bag_panel: PanelContainer
-var _bag_list: GridContainer
+var _bag_list: BackpackGrid
 var _bag_scroll: TouchScroll
 var _search_ring: ProgressBar
 var _hot_label: Label

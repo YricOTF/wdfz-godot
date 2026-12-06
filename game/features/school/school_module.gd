@@ -537,7 +537,7 @@ func step(dt: float, ctx: Dictionary) -> void:
 	if dt <= 0.0 or not is_finite(dt):
 		return
 	active_seconds += dt
-	_stamina(dt, bool(ctx.get("moving", false)), bool(ctx.get("running", false)), bool(ctx.get("snack", false)), bool(ctx.get("hiding", false)))
+	_stamina(dt, bool(ctx.get("moving", false)), bool(ctx.get("running", false)), bool(ctx.get("snack", false)), bool(ctx.get("hiding", false)), float(ctx.get("weight_recovery", 1.0)))
 	change_san(float(ctx.get("pill_san", 0.0)))
 	if bool(ctx.get("calendar", true)):
 		clock_tick(dt)
@@ -561,7 +561,7 @@ func can_run(snack: bool = false) -> bool:
 
 
 ## input.js: the snack lets you run while out of breath and running costs nothing.
-func _stamina(dt: float, moving: bool, running: bool, snack: bool = false, hiding: bool = false) -> void:
+func _stamina(dt: float, moving: bool, running: bool, snack: bool = false, hiding: bool = false, recovery: float = 1.0) -> void:
 	var cfg: Dictionary = _campus.get("stamina", {"back": 30, "run": 8, "rest": 12})
 	stam = clampf(stam, 0.0, stamina_max())
 	if stam <= 6.0:
@@ -574,7 +574,7 @@ func _stamina(dt: float, moving: bool, running: bool, snack: bool = false, hidin
 			change_stamina(-float(cfg["run"]) * dt)
 			return
 	var rest_rate := 11.0 if hiding else float(cfg["rest"])
-	change_stamina(rest_rate * dt)
+	change_stamina(rest_rate * dt * recovery)
 
 
 func _rule_there(nw: String, world_id: String, w: Vector2) -> bool:
