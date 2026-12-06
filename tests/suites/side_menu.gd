@@ -240,23 +240,68 @@ func test_app_boot() -> void:
 	shown._menu_frame_cap()
 	check(not shown._menu_fps_capped, "an open settings panel is never throttled")
 	shown.ui.settings_panel.dismiss()
-	# The loading screen (2026-11-13): over everything, takes input, eases its bar, fades out and frees itself.
+	# The loading screen blocks input until the staged oil has covered the last third.
 	var screen := shown.ui.show_loading("读取校园")
 	await _frames(1)
-	check(shown.ui.loading() and screen.mouse_filter == Control.MOUSE_FILTER_STOP and screen.get_parent() == shown.ui.get_node("Root") and screen.get_index() == screen.get_parent().get_child_count() - 1, "the loading screen covers everything and takes input")
+	screen.set_process(false)
+	var cover_layer := screen.get_parent() as CanvasLayer
+	check(shown.ui.loading() and screen.mouse_filter == Control.MOUSE_FILTER_STOP and cover_layer.layer > shown.ui.layer,
+		"the loading screen uses a canvas above the gameplay interface")
+	var late_button := Button.new()
+	late_button.text = "开始考试"
+	late_button.position = Vector2(300, 200)
+	late_button.size = Vector2(100, 44)
+	var presses := [0]
+	late_button.pressed.connect(func() -> void: presses[0] += 1)
+	shown.ui.get_node("Root").add_child(late_button)
+	await _tap(late_button)
+	late_button.grab_focus()
+	for pressed: bool in [true, false]:
+		var key := InputEventKey.new()
+		key.keycode = KEY_ENTER
+		key.pressed = pressed
+		Input.parse_input_event(key)
+		await _frames(1)
+	check(presses[0] == 0, "a late panel cannot receive touch or keyboard input through the cover")
 	shown.ui._last_input_ms = -100000
 	check(not shown.ui.menu_idle(), "the menu is not throttled while a run loads")
 	screen.set_progress(0.6, "布置教室")
 	screen.set_progress(0.3)
 	check(screen.progress == 0.6 and screen.stage == "布置教室", "progress never runs backwards")
+	var before_stall := screen.oil_level
 	screen._process(5.0)
-	check(screen.shown_progress > 0.0 and screen.shown_progress <= 0.6, "the bar eases towards the progress without jumping on a long frame")
-	shown.ui.hide_loading()
-	check(not shown.ui.loading() and screen.closing() and screen.mouse_filter == Control.MOUSE_FILTER_IGNORE, "closing lets input through at once while it fades")
-	for _i in 6:
-		if is_instance_valid(screen): screen._process(0.1)
+	check(screen.oil_level >= before_stall and screen.oil_level - before_stall < 0.04, "a long frame does not make the oil jump")
+	_step(screen, 2.0)
+	check(is_equal_approx(screen.oil_level, 0.36), "progress reports within a stage settle at one level")
+	screen.set_team(1, 2, 2)
+	screen.set_progress(1.0, "本机准备完毕")
+	_step(screen, 2.0)
+	check(is_equal_approx(screen.oil_level, 0.655) and shown.ui.loading(), "a ready client leaves the last third open while waiting for teammates")
+	screen.finish()
+	_step(screen, 0.3)
+	check(screen.oil_level > 0.655 and screen.oil_level < 1.0 and shown.ui.loading(), "on completion the final third fills gradually")
+	for i in 120:
+		if screen.closing(): break
+		_step(screen, 1.0 / 60.0)
+	check(screen.closing() and screen.mouse_filter == Control.MOUSE_FILTER_STOP, "the successful fade keeps its input barrier through the last frame")
+	var released := [false]
+	screen.tree_exited.connect(func() -> void: released[0] = not shown.ui.loading())
+	_step(screen, screen.fade_out + 0.1)
 	await _frames(1)
-	check(not is_instance_valid(screen), "the faded loading screen frees itself")
+	check(not is_instance_valid(screen) and released[0], "the faded loading screen gives input back when it exits the tree")
+	await _tap(late_button)
+	check(presses[0] == 1, "the late panel accepts touch once the loading screen exits")
+	late_button.queue_free()
+	var cancelled := shown.ui.show_loading()
+	cancelled.set_process(false)
+	_step(cancelled, 0.05)
+	var alpha_on_cancel := cancelled.modulate.a
+	shown.ui.hide_loading()
+	check(not shown.ui.loading() and cancelled.closing() and cancelled.mouse_filter == Control.MOUSE_FILTER_IGNORE, "cancelling releases input without filling the screen")
+	_step(cancelled, 0.05)
+	check(cancelled.modulate.a < alpha_on_cancel, "cancelling during fade-in fades from the current opacity without a flash")
+	_step(cancelled, 0.5)
+	await _frames(1)
 	var paths := CampusWorld.asset_paths("teach1")
 	check(paths.has(CampusData.scene_path("teach1")) and paths.has(CampusWorld.PATROL_FIGURE) and CampusWorld.asset_paths("migration_lab").is_empty(), "the loading screen reads the start classroom's models first (none for non-campus worlds)")
 	for path: String in paths:
@@ -302,28 +347,27 @@ func _test_boot_timeline() -> void:
 	check(calm_cues.is_empty(), "reduced flashing plays no flicker or knock cues")
 
 
-## The 2026-11-14 loading screen: clock follows the progress, rotating lines, percentage and the ember bar.
+## The oil cover carries one quiet line and respects reduced flashing.
 func _test_loading_screen() -> void:
 	var screen := LoadingScreen.new()
 	root.add_child(screen)
 	screen.set_process(false)
 	await _frames(2)
-	screen.set_progress(0.5, "读取校园")
-	screen.shown_progress = 0.5
-	screen._apply()
-	var clock := (screen.get_node("LoadingColumn").find_child("LoadingClock", true, false) as ColorRect).material as ShaderMaterial
-	check(is_equal_approx(float(clock.get_shader_parameter("u_minute_hand")), 30.0) and is_equal_approx(float(clock.get_shader_parameter("u_minutes")), 1050.0), "half way the clock reads 17:30")
-	check((screen.find_child("LoadingPercent", true, false) as Label).text == "50%" and (screen.find_child("LoadingStage", true, false) as Label).text == "读取校园", "percentage and step are shown under the bar")
-	var bar := screen.find_child("LoadingBar", true, false) as ColorRect
-	check(absf(bar.size.x - screen._bar_back.custom_minimum_size.x * 0.5) < 0.5, "the bar's filled length follows the progress")
-	var first: Array = screen.line_at(0.5)
-	var second: Array = screen.line_at(LoadingScreen.LINE_TIME + 1.5)
-	check(first[1] == 1.0 and second[1] == 1.0 and first[0] != second[0], "the quiet line changes every few seconds")
-	check(screen.line_at(LoadingScreen.LINE_TIME - 0.01)[1] < 0.1 and screen.line_at(LoadingScreen.LINE_TIME + 0.01)[1] < 0.1, "lines crossfade through nothing")
-	screen.set_progress(0.2)
-	check(screen.progress == 0.5, "progress never runs backwards")
+	var line := screen.get_node("LoadingLine") as Label
+	check(line.horizontal_alignment == HORIZONTAL_ALIGNMENT_RIGHT and line.anchor_bottom == 1.0 and not line.text.is_empty(), "a single line sits in the lower-right corner")
+	var first := line.text
+	_step(screen, LoadingScreen.LINE_TIME - 0.07)
+	check(line.modulate.a < 0.1, "the previous line fades out gently")
+	_step(screen, 0.8)
+	check(line.text != first and line.modulate.a > 0.5, "the next line fades in after a few seconds")
+	screen.reduce_motion = true
+	screen.normal_campus = true
+	_step(screen, 0.2)
+	var calm := line.text
+	_step(screen, LoadingScreen.LINE_TIME + 0.3)
+	check(LoadingScreen.EXAM_LINES.has(calm) and line.text == calm and line.modulate.a == 1.0, "reduced flashing holds one exam line steady")
+	check(screen._oil.get_shader_parameter("flow_time") == 0.0, "reduced flashing stops the idle oil drift")
 	screen.close()
-	screen._fade_started_usec -= int((screen.fade_out + 0.2) * 1000000)
-	screen._process(1.0 / 60.0)
-	check(screen.is_queued_for_deletion() and screen.modulate.a == 0, "a long render frame cannot keep the loading curtain over a ready campus")
+	_step(screen, screen.fade_out + 0.1)
+	check(screen.is_queued_for_deletion(), "a cancelled cover releases its resources")
 	await _frames(1)

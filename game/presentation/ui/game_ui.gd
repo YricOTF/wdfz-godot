@@ -476,23 +476,37 @@ func _enter_menu(wake: bool = true) -> void:
 
 
 var loading_screen: LoadingScreen
+var _loading_overlay: CanvasLayer
 
 
 ## The loading screen before a run (loading_screen.gd); on top of everything until it fades out.
 func show_loading(what: String = "") -> LoadingScreen:
-	if is_instance_valid(loading_screen) and not loading_screen.closing():
+	if loading() and not loading_screen.finishing():
 		loading_screen.set_progress(0.0, what)
 		return loading_screen
+	hide_loading()
+	if not is_instance_valid(_loading_overlay):
+		_loading_overlay = CanvasLayer.new()
+		_loading_overlay.layer = layer + 1
+		add_child(_loading_overlay)
 	loading_screen = LoadingScreen.new()
+	loading_screen.theme = $Root.theme
 	loading_screen.reduce_motion = reduce_motion
 	loading_screen.stage = what
-	$Root.add_child(loading_screen)
+	_loading_overlay.add_child(loading_screen)
 	return loading_screen
 
 
 func set_loading(amount: float, what: String = "") -> void:
 	if is_instance_valid(loading_screen):
 		loading_screen.set_progress(amount, what)
+
+
+func finish_loading() -> void:
+	if DisplayServer.get_name() == "headless":
+		hide_loading()
+	elif is_instance_valid(loading_screen):
+		loading_screen.finish()
 
 
 func hide_loading() -> void:
@@ -502,7 +516,8 @@ func hide_loading() -> void:
 
 
 func loading() -> bool:
-	return is_instance_valid(loading_screen) and not loading_screen.closing()
+	return is_instance_valid(loading_screen) and loading_screen.is_inside_tree() \
+		and (loading_screen.finishing() or not loading_screen.closing())
 
 
 func menu_entering() -> bool:
