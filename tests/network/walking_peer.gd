@@ -273,15 +273,17 @@ func _check_local_windows() -> void:
 
 	var has_inventory := func() -> bool:
 		var items: Dictionary = app.lan.current["items"]
-		return app.lan.current["session"]["world_id"] == "out" and items.has_all(["pen", "phone", "pill"]) and app.items().count("pill") == 2
+		return app.lan.current["session"]["world_id"] == "out" and items.has_all(["pen", "phone", "pill"]) \
+			and app.items().count("pill") == 2 and app.lan.current.get("item_units", {}).get("pill", []).size() == 2
 	if not await _wait_for_guest(has_inventory, "the guest receives the outdoor items with their individual UIDs"):
 		app._close_bag()
 		return
 	var pill_slot := app.ui.bag_panel.find_child("Slot_pill", true, false) as Button
-	var amount := pill_slot.get_node_or_null("SlotQuantity") as Label if pill_slot != null else null
-	check(app.ui.bag_open() and amount != null and amount.is_visible_in_tree() and amount.text == "×2"
-		and app.ui.bag_panel.find_child("Slot_pill_1", true, false) == null,
-		"the already open bag refreshes with one visible two-pill stack")
+	var second_pill_slot := app.ui.bag_panel.find_child("Slot_pill_1", true, false) as Button
+	check(app.ui.bag_open() and is_instance_valid(pill_slot) and is_instance_valid(second_pill_slot)
+		and pill_slot.is_visible_in_tree() and second_pill_slot.is_visible_in_tree()
+		and not pill_slot.get_global_rect().intersects(second_pill_slot.get_global_rect()),
+		"the already open bag refreshes with two pills in separate visible cells")
 	if not _press_bag_button("Slot_pen") or not _press_bag_button("Drop_pen"):
 		app._close_bag()
 		return
@@ -298,20 +300,23 @@ func _check_local_windows() -> void:
 	await _wait_for_guest(func() -> bool: return not app.items().has("pen"), "confirming the discard removes that item through the host")
 	check(app.ui.bag_open(), "confirming the discard keeps the bag open")
 
-	var first_pill: String = app.lan.current["items"].get("pill", "")
-	if not _press_bag_button("Slot_pill") or not _press_bag_button("Drop_pill") or not _press_bag_button("BagConfirmDrop"):
+	var pill_uids: Array = app.lan.current["item_units"]["pill"]
+	var first_pill := String(pill_uids[0])
+	var second_pill := String(pill_uids[1])
+	if not _press_bag_button("Slot_pill_1") or not _press_bag_button("Drop_pill") or not _press_bag_button("BagConfirmDrop"):
 		app._close_bag()
 		return
 	var dropped_one := func() -> bool:
 		var next_pill: String = app.lan.current["items"].get("pill", "")
 		var ground: Array = app.lan.current["session"]["modules"]["items.bag"]["data"]["ground"]
 		var pills := ground.filter(func(e: Dictionary) -> bool: return e.get("id") == "pill")
-		return not first_pill.is_empty() and not next_pill.is_empty() and next_pill != first_pill and app.items().count("pill") == 1 \
-			and pills.size() == 1 and pills[0].get("uid") == first_pill
-	await _wait_for_guest(dropped_one, "confirming a stacked discard over ENet drops one UID and exposes the next pill")
+		return not first_pill.is_empty() and not second_pill.is_empty() and next_pill == first_pill and app.items().count("pill") == 1 \
+			and pills.size() == 1 and pills[0].get("uid") == second_pill
+	await _wait_for_guest(dropped_one, "confirming discard on the second cell drops its UID and preserves the first pill")
 	pill_slot = app.ui.bag_panel.find_child("Slot_pill", true, false) as Button
-	check(app.ui.bag_selected() == "pill" and pill_slot != null and pill_slot.button_pressed and not pill_slot.has_node("SlotQuantity"),
-		"the selected stack stays visible and shows one remaining pill")
+	check(app.ui.bag_selected() == "pill" and pill_slot != null and pill_slot.button_pressed
+		and app.ui.bag_panel.find_child("Slot_pill_1", true, false) == null,
+		"the backpack keeps the remaining pill selected after the refresh")
 	if not _press_bag_button("Slot_phone") or not _press_bag_button("Item_phone_-1"):
 		app._close_bag()
 		return
