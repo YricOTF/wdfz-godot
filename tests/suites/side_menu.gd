@@ -244,7 +244,25 @@ func test_app_boot() -> void:
 	var screen := shown.ui.show_loading("读取校园")
 	await _frames(1)
 	screen.set_process(false)
-	check(shown.ui.loading() and screen.mouse_filter == Control.MOUSE_FILTER_STOP and screen.get_parent() == shown.ui.get_node("Root") and screen.get_index() == screen.get_parent().get_child_count() - 1, "the loading screen covers everything and takes input")
+	var cover_layer := screen.get_parent() as CanvasLayer
+	check(shown.ui.loading() and screen.mouse_filter == Control.MOUSE_FILTER_STOP and cover_layer.layer > shown.ui.layer,
+		"the loading screen uses a canvas above the gameplay interface")
+	var late_button := Button.new()
+	late_button.text = "开始考试"
+	late_button.position = Vector2(300, 200)
+	late_button.size = Vector2(100, 44)
+	var presses := [0]
+	late_button.pressed.connect(func() -> void: presses[0] += 1)
+	shown.ui.get_node("Root").add_child(late_button)
+	await _tap(late_button)
+	late_button.grab_focus()
+	for pressed: bool in [true, false]:
+		var key := InputEventKey.new()
+		key.keycode = KEY_ENTER
+		key.pressed = pressed
+		Input.parse_input_event(key)
+		await _frames(1)
+	check(presses[0] == 0, "a late panel cannot receive touch or keyboard input through the cover")
 	shown.ui._last_input_ms = -100000
 	check(not shown.ui.menu_idle(), "the menu is not throttled while a run loads")
 	screen.set_progress(0.6, "布置教室")
@@ -262,9 +280,18 @@ func test_app_boot() -> void:
 	screen.finish()
 	_step(screen, 0.3)
 	check(screen.oil_level > 0.655 and screen.oil_level < 1.0 and shown.ui.loading(), "on completion the final third fills gradually")
-	_step(screen, 1.3)
+	for i in 120:
+		if screen.closing(): break
+		_step(screen, 1.0 / 60.0)
+	check(screen.closing() and screen.mouse_filter == Control.MOUSE_FILTER_STOP, "the successful fade keeps its input barrier through the last frame")
+	var released := [false]
+	screen.tree_exited.connect(func() -> void: released[0] = not shown.ui.loading())
+	_step(screen, screen.fade_out + 0.1)
 	await _frames(1)
-	check(not is_instance_valid(screen) and not shown.ui.loading(), "the faded loading screen frees itself and gives input back")
+	check(not is_instance_valid(screen) and released[0], "the faded loading screen gives input back when it exits the tree")
+	await _tap(late_button)
+	check(presses[0] == 1, "the late panel accepts touch once the loading screen exits")
+	late_button.queue_free()
 	var cancelled := shown.ui.show_loading()
 	cancelled.set_process(false)
 	shown.ui.hide_loading()

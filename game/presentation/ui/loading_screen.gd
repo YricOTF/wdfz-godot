@@ -137,9 +137,10 @@ func finishing() -> bool:
 func close() -> void:
 	if not closing():
 		_out_t = 0.0
-		mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_team.hide()
-		release_focus()
+	_finish_requested = false
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_team.hide()
+	release_focus()
 
 
 func closing() -> bool:
@@ -148,6 +149,14 @@ func closing() -> bool:
 
 func _gui_input(_event: InputEvent) -> void:
 	accept_event()
+
+
+func _input(event: InputEvent) -> void:
+	if (closing() and not finishing()) or not (event is InputEventKey or event is InputEventJoypadButton): return
+	# A panel built during the load can grab focus even when it is behind the cover.
+	var focus := get_viewport().gui_get_focus_owner()
+	if focus != self and (focus == null or not is_ancestor_of(focus)):
+		get_viewport().set_input_as_handled()
 
 
 func _process(delta: float) -> void:
@@ -192,7 +201,7 @@ func _advance_oil(step: float) -> void:
 	_slide_time = 0.0
 	_settle_left = SETTLE_SECONDS
 	if _step_index == LEVELS.size():
-		close()
+		_out_t = 0.0
 
 
 func _apply() -> void:

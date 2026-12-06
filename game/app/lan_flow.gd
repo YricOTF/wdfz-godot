@@ -399,7 +399,7 @@ func _enter_ready_room() -> void:
 		app.ui.finish_loading()
 		if DisplayServer.get_name() != "headless":
 			await curtain.tree_exited
-			if network.room != room or not network.is_ready() or _lost or _paused: return
+			if network.room != room or room.phase != "playing" or not network.is_ready() or _lost or _paused or app.ui.loading(): return
 		resume()
 	else:
 		panel.hide()
