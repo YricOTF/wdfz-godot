@@ -5,11 +5,45 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
 
 from ci import ios_bundle, package_budget
 from ci.common import ENGINE, ROOT, check_version, file_digest, run
 from export_android import RELEASE_VERSION, RELEASE_VERSION_CODE
+
+
+def extract_revision(revision, destination, *paths):
+    with tempfile.TemporaryFile() as archive:
+        subprocess.run(["git", "archive", revision, *paths], cwd=ROOT, stdout=archive, check=True)
+        archive.seek(0)
+        with tarfile.open(fileobj=archive) as source:
+            source.extractall(destination, filter="data")
+
+
+def stage_project(destination, revision):
+    """Export current scenes with the earlier modeled finishes at their usual paths."""
+    finishes = "assets/campus/finishes"
+    modeled = ios_bundle.MODELED_FINISH_REVISION
+    available = subprocess.run(["git", "cat-file", "-e", f"{modeled}:{finishes}"], cwd=ROOT, capture_output=True)
+    if available.returncode != 0:
+        subprocess.run(["git", "fetch", "--no-tags", "--depth=1", "origin", modeled], cwd=ROOT, check=True)
+    extract_revision(revision, destination)
+    # The export workspace is private to this build. Replace the entire stock
+    # so the newer near-colour maps cannot survive under the same filenames.
+    shutil.rmtree(destination / finishes)
+    extract_revision(modeled, destination, finishes)
+    # SystemFont resolves the OS collection while the theme resource is being
+    # loaded. Make both roles self-contained before import serializes the theme.
+    fonts = destination / "content/fonts"
+    for role, weight in (("interface", 0.0), ("heading", .35)):
+        (fonts / f"{role}_font.tres").write_text(
+            '[gd_resource type="FontVariation" load_steps=2 format=3]\n\n'
+            '[ext_resource type="FontFile" path="res://content/fonts/campus-sc.res" id="sc"]\n\n'
+            '[resource]\nbase_font = ExtResource("sc")\n'
+            f'variation_embolden = {weight}\n',
+            encoding="utf-8",
+        )
 
 
 def main():
@@ -24,18 +58,20 @@ def main():
     reports = ROOT / "build/reports/ios"
     engine = check_version(reports)
     xcode = run("xcode", ["xcodebuild", "-version"], reports).strip()
-    # The headless macOS editor otherwise previews system font collections that FreeType
-    # cannot open on the hosted runner. This flag only applies to these tooling processes.
-    editor = [ENGINE, "--headless", "--text-driver", "Dummy", "--path", str(ROOT)]
-    run("import", [*editor, "--editor", "--import"], reports, timeout=900)
     name = f"wdfz-{RELEASE_VERSION}-ios-arm64-unsigned"
     ipa = packages / (name + ".ipa")
     with tempfile.TemporaryDirectory(prefix="wdfz-iphoneos-") as temp:
         directory = Path(temp)
+        source = directory / "source"
+        stage_project(source, revision)
+        # The headless macOS editor otherwise previews system font collections
+        # that FreeType cannot open on the runner. The packed checks use real text.
+        editor = [ENGINE, "--headless", "--text-driver", "Dummy", "--path", str(source)]
+        run("import", [*editor, "--editor", "--import"], reports, cwd=source, timeout=900)
         project = directory / "wdfz.xcodeproj"
-        package_budget.clear_report(ROOT, project)
-        run("export", [*editor, "--export-release", "iOS Unsigned", str(project)], reports, timeout=900)
-        optimization = package_budget.read_report(ROOT, project)
+        package_budget.clear_report(source, project)
+        run("export", [*editor, "--export-release", "iOS Unsigned", str(project)], reports, cwd=source, timeout=900)
+        optimization = package_budget.read_report(source, project)
         run("build", ["xcodebuild", "-project", str(project), "-scheme", "wdfz", "-configuration", "Release",
                       "-sdk", "iphoneos", "-destination", "generic/platform=iOS", "-derivedDataPath", str(directory / "Derived"),
                       "CODE_SIGNING_ALLOWED=NO", "CODE_SIGNING_REQUIRED=NO", "CODE_SIGN_IDENTITY=",
@@ -64,7 +100,8 @@ def main():
             "platform": "ios", "sdk": "iphoneos", "architecture": "arm64", "minimum_os": ios_bundle.MINIMUM_OS,
             "release": True, "signed": False, "runtime_verified": False,
             "rendering_driver": "metal", "rendering_method": "mobile", "vulkan_fallback": False,
-            "packed_renderer_verified": True, "macos_metal_frame_verified": host_frame, "package_optimization": optimization,
+            "packed_renderer_verified": True, "macos_metal_frame_verified": host_frame,
+            "modeled_finishes_revision": ios_bundle.MODELED_FINISH_REVISION, "package_optimization": optimization,
             "file": ipa.name, "bytes": ipa.stat().st_size, "sha256": digest}
     (packages / (name + ".build.json")).write_text(json.dumps(info, indent=2) + "\n")
     ipa.with_suffix(".ipa.sha256").write_text(f"{digest}  {ipa.name}\n")
