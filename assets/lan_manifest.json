@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "digest": "a5c6b2cb2af40c73b8259a7348f29e64cffc8a114e135bd6dd05757f83189c61",
+  "digest": "738c389ede2d0dc14c0d8e4b93664bade8e50c130bf6aed208d6d4e8e6feb2dc",
   "files": {
     "assets/campus/architecture/courtyard_collision.tscn": "1bd06375b4157430215bc1826bb5c3f6572d5ee9b58aa00e30343c13687034a7",
     "assets/campus/archive.json": "e257d185891fe6fae010accea08aa24d298fc351291a4bb48cccc9640c2b7119",
@@ -87,7 +87,7 @@
     "game/core/domain/run_clock.gd": "98e023f013059705034e2582ffb2e0632776ffaae41e54f2241e7626f72f5da7",
     "game/core/domain/save_schema.gd": "c94ace09c3203525108dc8fa551ddbadeda4b6250d31689470affc3af46dbaf4",
     "game/core/input/key_bindings.gd": "ffaae3ccbd03cac921157e6957f2dc4d36df3aeda36b718be8f9d995cca99b45",
-    "game/core/input/touch_layout.gd": "70f52c379337118d7e2428855062d8645157ea8473bfd0ddb43c47acdf1a3f5f",
+    "game/core/input/touch_layout.gd": "fff6fbe4f71a320bf23ba75942582a312b54f9d5b6deda4e8255e538a6789fca",
     "game/core/modules/feature_module.gd": "0f9f029e00931e706ba3be730a8d774b83d6c91a7549645511ae0a56633c8e6f",
     "game/core/modules/module_host.gd": "854eb511897686b00300fdf3520d08933ae9bd0c2fc101959744a405524a2c8b",
     "game/core/session/cooperative_room.gd": "b0217fe1465f1750acc96284342c09dbf9460bfc9ed99afdf4eba5f1b4b51532",

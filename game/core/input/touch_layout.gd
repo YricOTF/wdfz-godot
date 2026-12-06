@@ -66,8 +66,8 @@ static func opacity(raw: Dictionary) -> float:
 	return float(raw.get("opacity", 100)) / 100.0
 
 
-static func status_reserve(view: Vector2) -> Rect2:
-	return Rect2(0, 0, minf(320, view.x * 0.50), 53)
+static func status_reserve(view: Vector2, origin: Vector2 = Vector2.ZERO) -> Rect2:
+	return Rect2(origin, Vector2(minf(320, view.x * 0.50), 53))
 
 
 ## Map the OS safe rectangle into the canvas, including any letterbox offset.

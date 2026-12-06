@@ -74,6 +74,14 @@ static func shade(parent: Control, opacity: float, tint: Color = SHADE) -> Color
 	return backdrop
 
 
+static func touch_safe_area(viewport: Viewport) -> Rect2:
+	var view := viewport.get_visible_rect()
+	if not OS.has_feature("mobile"): return view
+	var transform := viewport.get_screen_transform()
+	if is_zero_approx(transform.determinant()): return view
+	return TouchLayout.safe_area(view.size, Rect2(DisplayServer.get_display_safe_area()), transform)
+
+
 ## Screen-space decoration, independent of menu panels and their scale.
 static func screen_stains() -> Control:
 	if _stain_materials.is_empty():

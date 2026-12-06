@@ -24,6 +24,7 @@ var _snap: Button
 var _grid: Control
 var _preview := Rect2()
 var _preview_scale := 1.0
+var _safe_area := Rect2()
 
 
 func _ready() -> void:
@@ -151,13 +152,15 @@ func _refit() -> void:
 	if not is_node_ready():
 		return
 	var view := get_viewport_rect().size
-	_bar.position = Vector2(8, 10)
-	_bar.size = Vector2(view.x - 16, 0)
-	var available := Vector2(view.x - 24, maxf(48.0, view.y - _bar.size.y - 32))
+	_safe_area = UISkin.touch_safe_area(get_viewport())
+	_bar.position = _safe_area.position + Vector2(8, 10)
+	_bar.size = Vector2(_safe_area.size.x - 16, 0)
+	var available := Vector2(_safe_area.size.x - 24, maxf(48.0, _safe_area.size.y - _bar.size.y - 32))
 	_preview_scale = minf(available.x / view.x, available.y / view.y)
 	var preview_size := view * _preview_scale
-	_preview = Rect2(Vector2((view.x - preview_size.x) * 0.5, _bar.size.y + 22), preview_size)
-	_rects = TouchLayout.resolve(view, layout, percent, [TouchLayout.status_reserve(view)])
+	var preview_origin := _safe_area.position + Vector2((_safe_area.size.x - preview_size.x) * 0.5, _bar.size.y + 22)
+	_preview = Rect2(preview_origin, preview_size)
+	_rects = TouchLayout.resolve(view, layout, percent, [TouchLayout.status_reserve(view, _safe_area.position)], _safe_area)
 	var alpha := TouchLayout.opacity(layout)
 	for id: String in TouchLayout.IDS:
 		var rect: Rect2 = _rects[id]
@@ -182,7 +185,7 @@ func _draw_grid() -> void:
 			var y := _preview.position.y + _preview.size.y * i / 40.0
 			_grid.draw_line(Vector2(x, _preview.position.y), Vector2(x, _preview.end.y), Color(1, 1, 1, 0.07))
 			_grid.draw_line(Vector2(_preview.position.x, y), Vector2(_preview.end.x, y), Color(1, 1, 1, 0.07))
-	var zone := TouchLayout.stick_area(get_viewport_rect().size, _rects["stick"])
+	var zone := TouchLayout.stick_area(get_viewport_rect().size, _rects["stick"]).intersection(_safe_area)
 	zone = Rect2(_preview.position + zone.position * _preview_scale, zone.size * _preview_scale)
 	_grid.draw_rect(zone, Color(1, 1, 1, 0.055), true)
 	_grid.draw_rect(zone, Color(1, 1, 1, 0.25), false, 1)

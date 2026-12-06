@@ -2233,10 +2233,8 @@ func _refit_touch() -> void:
 		return
 	clear_touch()
 	var view := get_viewport().get_visible_rect().size
-	var safe := _hud_safe_rect(view)
-	var status_reserve := TouchLayout.status_reserve(view)
-	status_reserve.position = safe.position
-	var reserved: Array[Rect2] = [status_reserve]
+	var safe := UISkin.touch_safe_area(get_viewport())
+	var reserved: Array[Rect2] = [TouchLayout.status_reserve(view, safe.position)]
 	if _drive_mode == "driver":
 		var pedals := _drive_pedals.get_combined_minimum_size()
 		var bottom_right := safe.end - Vector2(24, 24)
@@ -2263,13 +2261,6 @@ func _refit_touch() -> void:
 	_caption_stack.offset_bottom = -58.0 - (view.y - safe.end.y)
 	_fit_status()
 	_hot_icons.visible = not _touch_enabled
-
-
-func _hud_safe_rect(view: Vector2) -> Rect2:
-	if not OS.has_feature("mobile"): return Rect2(Vector2.ZERO, view)
-	var transform := get_viewport().get_screen_transform()
-	if is_zero_approx(transform.determinant()): return Rect2(Vector2.ZERO, view)
-	return TouchLayout.safe_area(view, Rect2(DisplayServer.get_display_safe_area()), transform)
 
 
 func _set_hud_hidden(hidden: bool) -> void:

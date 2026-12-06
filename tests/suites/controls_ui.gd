@@ -126,6 +126,9 @@ func test_touch_layout_v2() -> void:
 	ui.show_touch_layout_editor()
 	await _frames(3)
 	var edit := ui._layout_editor
+	check(TouchLayout.IDS.all(func(id: String) -> bool:
+		return (edit._rects[id] as Rect2).is_equal_approx(ui.touch_control(id).get_global_rect())),
+		"the touch editor previews the same safe positions as the live HUD")
 	edit.select("torch")
 	var torch_width := (edit._rects.torch as Rect2).size.x
 	edit._size_slider.value = 140
