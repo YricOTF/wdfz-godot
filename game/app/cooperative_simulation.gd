@@ -434,7 +434,7 @@ func motion(for_id: String) -> Dictionary:
 		if id == viewer.id:
 			var snack := a.bag().snack_active()
 			state["sprint"] = a.school().can_run(snack) and body.can_run()
-			state["speed"] = roundi(1000.0 * (1.5 if snack else 1.0) * body.speed_mul())
+			state["speed"] = roundi(1000.0 * a.bag().weight_speed() * (1.5 if snack else 1.0) * body.speed_mul())
 		var act := ""
 		if a.vehicle: act = "drive" if gameplay.driver == id else "ride"
 		elif body.fall != null: act = "fall" if body.fall["kind"] == "roof" else "vault"
@@ -478,8 +478,11 @@ func state_for(id: String) -> Dictionary:
 	data["room"] = room.public_state()
 	data["item_revision"] = inventory.revision
 	data["items"] = {}
+	data["item_units"] = {}
 	for item: String in inventory.owners.get(id, {}):
 		data["items"][item] = inventory.current_uid(id, item)
+		var held: Variant = inventory.owners[id][item]
+		data["item_units"][item] = held.duplicate() if held is Array else [held]
 	data["patrol_target"] = patrol.target if room.debug_run else ""
 	data["cyber_unlocked"] = gameplay.cyber_unlocked
 	data["driver"] = gameplay.driver

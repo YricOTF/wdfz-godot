@@ -24,7 +24,7 @@ const CLINIC := {"room": "admin1", "c": 6.0, "r": 15.85}
 
 var injury := 0.0
 var rest_t := 0.0
-var treat: Variant = null     # {t}
+var treat: Variant = null     # {t, unit}, with a UID in co-op
 var fall: Variant = null      # {kind, room, side, t, from {x, y, ang}}
 var med_day: Dictionary = {}
 var events: Array = []
@@ -39,13 +39,17 @@ func _init(rooms: Dictionary = {}, inventory: InventoryModule = null, kid: WudaK
 	_rooms = rooms
 	_inventory = inventory
 	_kid = kid
-	if _inventory != null: _inventory.item_depleted.connect(_item_depleted)
+	if _inventory != null: _inventory.item_removed.connect(_item_removed)
 
 
-func _item_depleted(id: String) -> void:
-	if treat != null and id == "medkit":
+func _item_removed(id: String, unit: int) -> void:
+	if treat == null or id != "medkit": return
+	var treating_unit := int(treat.get("unit", 0))
+	if unit == treating_unit:
 		treat = null
 		_say("急救包已经不在身边，包扎已取消。")
+	elif unit < treating_unit:
+		treat["unit"] = treating_unit - 1
 
 
 func module_id() -> StringName:
@@ -207,14 +211,14 @@ func treatment_seconds() -> float:
 	return MEDKIT_TIME * _perk_factor(-0.2)
 
 
-func use_medkit() -> bool:
-	if _inventory == null or not _inventory.has("medkit"): return false
+func use_medkit(unit: int = 0) -> bool:
+	if _inventory == null or unit < 0 or unit >= _inventory.count("medkit"): return false
 	if injury <= 0.0:
 		_say("我：我没有受伤。")
 		return false
 	if treat != null:
 		return true
-	treat = {"t": 0.0}
+	treat = {"t": 0.0, "unit": unit}
 	_emit("hand_action", {"action": "medkit", "item": "medkit"})
 	_say("我：我蹲下来包扎。（%s 秒，别动）" % String.num(treatment_seconds(), 1).trim_suffix(".0"))
 	return true
@@ -281,8 +285,9 @@ func tick(dt: float) -> void:
 			return
 		treat["t"] = float(treat["t"]) + dt
 		if float(treat["t"]) >= treatment_seconds():
+			var unit := int(treat.get("unit", 0))
 			treat = null
-			if _inventory == null or not _inventory.remove("medkit"): return
+			if _inventory == null or not _inventory.remove("medkit", unit): return
 			var before := injury
 			injury = maxf(0.0, injury - MEDKIT * _perk_factor(0.2))
 			_emit("fact", {"what": "treated", "from": before, "to": injury})

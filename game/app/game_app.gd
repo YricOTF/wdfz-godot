@@ -173,6 +173,8 @@ func _ready() -> void:
 	ui.item_use_requested.connect(_use_item)
 	ui.item_hot_requested.connect(_set_hot)
 	ui.item_drop_requested.connect(_drop_item)
+	ui.item_move_requested.connect(_move_bag_stack)
+	ui.bag_sort_requested.connect(_sort_bag)
 	ui.boot_cue.connect(func(id: String) -> void: audio.play(id))
 	return_to_menu()
 	lan = LanFlow.new()
@@ -620,7 +622,17 @@ func _load_then(world_id: String, work: Callable, entry_pose: Variant = null, ho
 		if DisplayServer.get_name() != "headless": await RenderingServer.frame_post_draw
 		if generation != _load_generation: return
 		ui.set_loading(1.0, "准备完毕")
-		ui.hide_loading()
+		if DisplayServer.get_name() == "headless":
+			ui.hide_loading()
+		else:
+			var restore_input := player.enabled
+			player.enabled = false
+			player.clear_input()
+			ui.finish_loading()
+			await curtain.tree_exited
+			if generation != _load_generation: return
+			if restore_input and ui._mode == "play" and not get_tree().paused:
+				player.enabled = true
 	_starting = false
 	if not hold_for_team and CampusEntryLog.available() and session != null:
 		if is_instance_valid(curtain) and curtain.is_inside_tree(): await curtain.tree_exited
@@ -1168,7 +1180,7 @@ func _physics_process(delta: float) -> void:
 	if is_instance_valid(lan) and lan.active(): return
 	if is_instance_valid(archive_flow) and archive_flow.active(): return
 	if is_instance_valid(debug_flow) and debug_flow.blocks_simulation(): return
-	if _death_phase == "dream_wake": return
+	if _death_phase == "dream_wake" or ui.loading(): return
 	if _choice_left > 0.0 and ui.choice_open():
 		_choice_left -= delta
 		ui.show_choice_timer(maxf(0.0, _choice_left))
@@ -1530,7 +1542,7 @@ func _campus_interact() -> void:
 	_apply_result(result)
 
 
-func _apply_result(result: Dictionary) -> void:
+func _apply_result(result: Dictionary, unit: int = 0) -> void:
 	if result.is_empty():
 		return
 	if result.has("observation"):
@@ -1627,12 +1639,12 @@ func _apply_result(result: Dictionary) -> void:
 		return
 	if result.has("medkit") and body() != null:
 		body().set_context(_body_context())
-		body().use_medkit()
+		body().use_medkit(unit)
 		_apply_body_events()
 		return
 	if result.has("leave") and school() != null:
 		if school().use_leave() and items() != null:
-			items().remove("leave")
+			items().remove("leave", unit)
 		for line: String in school().take_notices():
 			ui.show_notice(line)
 		return
@@ -1718,7 +1730,7 @@ func _school_step(delta: float, rules: CampusModule, advance_calendar: bool = tr
 		for text: String in bag.take_notices():
 			ui.show_notice(text)
 		ui.show_search(bag.search_progress())
-		player.speed_multiplier = (1.5 if snack else 1.0) * (body().speed_mul() if body() != null else 1.0) * (2.6 if debug_flow.fast else 1.0)
+		player.speed_multiplier = bag.weight_speed() * (1.5 if snack else 1.0) * (body().speed_mul() if body() != null else 1.0) * (2.6 if debug_flow.fast else 1.0)
 		player.camera.get_node("Torch").visible = bag.torch_on
 		var hot_names := bag.hot_names()
 		ui.show_hot("1 · %s    2 · %s" % hot_names, bag.hot, hot_names)
@@ -1735,7 +1747,7 @@ func _school_step(delta: float, rules: CampusModule, advance_calendar: bool = tr
 	day_rules.step(delta, {"anomaly_active": weird_now != null and weird_now.is_active(), "hiding": hiding_now, "patrol_threat": watcher != null and watcher.local_threat(), "world_id": session.world_id, "w": world_at,
 		"height": float(p[1]), "moving": player.moving, "running": player.sprinting, "calendar": router.current.advances_calendar and advance_calendar,
 		"ang": CampusGeometry.ang_from_yaw(float(pose["yaw"])), "pitch": float(pose["pitch"]),
-		"can_stand": _can_stand.bind(room, float(p[1])), "line_clear": _line_clear.bind(room), "snack": snack, "pill_san": pill_san})
+		"can_stand": _can_stand.bind(room, float(p[1])), "line_clear": _line_clear.bind(room), "snack": snack, "pill_san": pill_san, "weight_recovery": bag.weight_recovery() if bag != null else 1.0})
 	var world := _campus_world()
 	if world != null:
 		world.set_player_scene(Vector3(float(p[0]), float(p[1]), float(p[2])))
@@ -1931,9 +1943,12 @@ func _bag_entries() -> Array:
 	var bag := items()
 	var out: Array = []
 	var owned: Dictionary = lan.current.get("items", {}) if is_instance_valid(lan) and lan.playing() else {}
+	var units: Dictionary = lan.current.get("item_units", {}) if is_instance_valid(lan) and lan.playing() else {}
 	for id: String in bag.bag:
+		if out.any(func(entry: Dictionary) -> bool: return entry["id"] == id): continue
 		out.append({"id": id, "name": bag.item_name(id) + (" · 撑开着" if id == "brolly" and bag.brolly_up else "") + (" · 开着" if id == "torch" and bag.torch_on else ""),
-			"short": bag.item_name(id), "count": bag.count(id), "text": bag.item_text(id), "hot": bag.hot.find(id), "bound": bag.is_bound(id), "uid": owned.get(id, "")})
+			"short": bag.item_name(id), "count": bag.count(id), "text": bag.item_text(id), "hot": bag.hot.find(id), "bound": bag.is_bound(id),
+			"uid": owned.get(id, ""), "unit_uids": units.get(id, [])})
 	return out
 
 
@@ -2032,7 +2047,34 @@ func _open_bag() -> void:
 	player.clear_input()
 	ui.clear_touch()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	ui.show_bag(_bag_entries(), items().capacity())
+	_show_bag_contents()
+
+
+func _show_bag_contents() -> void:
+	var bag := items()
+	if bag != null: ui.show_bag(_bag_entries(), bag.capacity(), bag.placements())
+
+
+func _move_bag_stack(key: String, cell: int, rotated: bool) -> void:
+	if is_instance_valid(lan) and lan.playing():
+		var id := BagPacking.item_id(key)
+		var unit := int(key.get_slice(":", 1))
+		lan.send("bag_move", {"item": id, "uid": _bag_unit_uid(id, unit), "cell": cell, "rotated": rotated})
+		return
+	var bag := items()
+	if bag == null or not ui.bag_open(): return
+	if bag.move_stack(key, cell, rotated): _show_bag_contents()
+	else: ui.show_bag_notice("这里放不下。")
+
+
+func _sort_bag() -> void:
+	if is_instance_valid(lan) and lan.playing():
+		lan.send("bag_sort")
+		return
+	var bag := items()
+	if bag == null or not ui.bag_open(): return
+	bag.sort_grid()
+	_show_bag_contents()
 
 
 func _close_bag() -> void:
@@ -2043,26 +2085,33 @@ func _close_bag() -> void:
 
 
 func _use_item(id: String) -> void:
+	var unit := ui.bag_selected_unit() if ui.bag_open() and ui.bag_selected() == id else 0
 	if is_instance_valid(lan) and lan.playing():
 		ui.hide_bag()
-		lan.send("item", {"item": id})
+		lan.send("item", {"item": id, "uid": _bag_unit_uid(id, unit)})
 		return
 	var bag := items()
 	if bag == null:
 		return
 	if knife_flow.use(id):
-		if ui.bag_open(): ui.show_bag(_bag_entries(), items().capacity())
+		if ui.bag_open(): _show_bag_contents()
 		return
 	_close_bag()
 	if maze_flow.intercept_item(id) or inception_flow.use(id):
 		return
-	_apply_result(bag.use(id, school().tsec if school() != null else 0.0))
+	_apply_result(bag.use(id, school().tsec if school() != null else 0.0, unit), unit)
+
+
+func _bag_unit_uid(id: String, unit: int) -> String:
+	var uids: Array = lan.current.get("item_units", {}).get(id, [])
+	if unit >= 0 and unit < uids.size(): return String(uids[unit])
+	return String(lan.current.get("items", {}).get(id, "")) if unit == 0 and uids.is_empty() else ""
 
 
 func _drop_item(id: String) -> void:
+	var unit := ui.bag_selected_unit() if ui.bag_open() and ui.bag_selected() == id else 0
 	if is_instance_valid(lan) and lan.playing():
-		var uid: String = lan.current.get("items", {}).get(id, "")
-		lan.send("drop", {"item": id, "uid": uid})
+		lan.send("drop", {"item": id, "uid": _bag_unit_uid(id, unit)})
 		return
 	var bag := items()
 	if bag == null or _dead():
@@ -2088,7 +2137,7 @@ func _drop_item(id: String) -> void:
 		if site.is_empty():
 			ui.show_bag_notice("脚边没有可放置的地面。")
 			return
-	if not bag.drop(id): return
+	if not bag.drop(id, unit): return
 	_play_hand_action("drop", id, {} if offering else {"position": site.pose.position})
 	if id in ["coil", "lens", "vial"] and facilities() != null:
 		facilities().flags[id] = false
@@ -2100,7 +2149,7 @@ func _drop_item(id: String) -> void:
 		var pos: Array = site.pose.position
 		bag.place_on_ground(id, session.world_id, Vector3(pos[0], pos[1], pos[2]))
 		_ground_step(bag)
-	ui.show_bag(_bag_entries(), items().capacity())
+	_show_bag_contents()
 
 
 # ---- dropped items on the floor (InventoryModule.ground, presentation GroundItems) ----
@@ -2185,7 +2234,7 @@ func _pick_up_ground(index: int) -> void:
 	_ground_step(bag)
 	_hint_cooldown = 0.0
 	if ui.bag_open():
-		ui.show_bag(_bag_entries(), items().capacity())
+		_show_bag_contents()
 
 
 func _set_hot(index: int, id: String) -> void:
@@ -2195,7 +2244,7 @@ func _set_hot(index: int, id: String) -> void:
 	var bag := items()
 	if bag != null and bag.set_hot(index, id):
 		ui.show_notice("「%s」放到快捷栏 %d" % [bag.item_name(id), index + 1])
-		ui.show_bag(_bag_entries(), items().capacity())
+		_show_bag_contents()
 
 
 # ---- locker hiding (patrol.js hideIn / hideOut) ----
