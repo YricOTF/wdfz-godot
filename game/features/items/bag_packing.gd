@@ -6,7 +6,21 @@ const COLUMNS := 5
 const CAPACITY := 20
 const LEGACY_STACKS := 9
 const RESERVE_START := CAPACITY + COLUMNS
-const MAX_CELL := RESERVE_START + LEGACY_STACKS * 3 * COLUMNS - 1
+const MAX_RESERVE_ITEMS := (CAPACITY + 1 + LEGACY_STACKS) * 99
+const MAX_CELL := RESERVE_START + MAX_RESERVE_ITEMS * 3 * COLUMNS - 1
+const FULL_PENALTY_WEIGHT := 5000
+const HEAVY_WEIGHT := 3500
+
+const WEIGHTS := {
+	"card": 10, "phone": 220, "chalk": 15, "map": 50, "key": 80, "torch": 650,
+	"brolly": 750, "coat": 1050, "pill": 5, "notebook": 450, "pen": 20, "snack": 55,
+	"battery": 100, "compass": 240, "metronome": 750, "goggles": 330, "hw": 380,
+	"coin": 10, "usb": 20, "watch": 85, "memo": 5, "roomkey": 35, "coil": 900,
+	"lens": 300, "vial": 200, "atlas": 700, "elixir": 10, "seal": 5, "leave": 5,
+	"paper": 5, "medkit": 1050, "small_knife": 90, "top": 80, "archivekey": 40,
+	"broadcastkey": 40, "broadcastfuse": 250, "notice_fake": 10, "notice1": 5,
+	"notice2": 5, "notice3": 5, "notice4": 5,
+}
 
 const SIZES := {
 	"torch": Vector2i(1, 2), "brolly": Vector2i(1, 3), "coat": Vector2i(2, 2),
@@ -14,6 +28,10 @@ const SIZES := {
 	"medkit": Vector2i(2, 1), "metronome": Vector2i(1, 2), "goggles": Vector2i(2, 1),
 	"coil": Vector2i(2, 1),
 }
+
+
+static func weight(id: String) -> int:
+	return int(WEIGHTS.get(id, 100))
 
 
 static func footprint(id: String, rotated: bool = false) -> Vector2i:
@@ -49,6 +67,7 @@ static func _clear(positions: Dictionary, key: String, area: Rect2i) -> bool:
 	for other: String in positions:
 		if other == key: continue
 		var position: Array = positions[other]
+		if int(position[0]) >= RESERVE_START and area.position.y < RESERVE_START / float(COLUMNS): continue
 		if area.intersects(rect(int(position[0]), footprint(item_id(other), position[1]))):
 			return false
 	return true
@@ -73,6 +92,9 @@ static func pack(keys: Array, capacity: int, previous: Dictionary = {}) -> Dicti
 			positions[key] = entry
 			if int(entry[0]) >= RESERVE_START:
 				reserve = maxi(reserve, rect(int(entry[0]), footprint(item_id(key), entry[1])).end.y * COLUMNS)
+	var usable := positions.duplicate()
+	for key: String in positions:
+		if int(positions[key][0]) >= RESERVE_START: usable.erase(key)
 	var pending := keys.filter(func(key: String) -> bool: return not positions.has(key))
 	pending.sort_custom(func(a: String, b: String) -> bool:
 		var size_a := footprint(item_id(a))
@@ -81,17 +103,21 @@ static func pack(keys: Array, capacity: int, previous: Dictionary = {}) -> Dicti
 		var score_b := size_b.x * size_b.y * COLUMNS + maxi(size_b.x, size_b.y)
 		return score_a > score_b if score_a != score_b else a < b)
 	for key: String in pending:
-		var position := find_space(positions, key, capacity)
+		var position := find_space(usable, key, capacity)
 		if position.is_empty():
+			var size := footprint(item_id(key))
+			if reserve % COLUMNS + size.x > COLUMNS or size.y > 1 and reserve % COLUMNS != 0:
+				reserve = ceili(float(reserve) / COLUMNS) * COLUMNS
 			position = [reserve, false]
-			reserve += footprint(item_id(key)).y * COLUMNS
+			reserve += size.x if size.y == 1 else size.y * COLUMNS
 		positions[key] = position
+		if int(position[0]) < capacity: usable[key] = position
 	return positions
 
 
-static func validate(positions: Variant, keys: Array, capacity: int) -> bool:
+static func validate(positions: Variant, keys: Array, capacity: int, reserve_limit: int = LEGACY_STACKS) -> bool:
 	if not positions is Dictionary or positions.size() != keys.size(): return false
-	var checked := {}
+	var occupied := {}
 	var reserve_count := 0
 	for key: String in keys:
 		var entry: Variant = positions.get(key)
@@ -101,9 +127,12 @@ static func validate(positions: Variant, keys: Array, capacity: int) -> bool:
 		var area := rect(cell, footprint(item_id(key), entry[1]))
 		if cell >= RESERVE_START:
 			reserve_count += 1
-			if reserve_count > LEGACY_STACKS or not inside(area, MAX_CELL + 1): return false
+			if reserve_count > reserve_limit or not inside(area, MAX_CELL + 1): return false
 		elif not inside(area, capacity):
 			return false
-		if not _clear(checked, key, area): return false
-		checked[key] = entry
+		for y in range(area.position.y, area.end.y):
+			for x in range(area.position.x, area.end.x):
+				var index := y * COLUMNS + x
+				if occupied.has(index): return false
+				occupied[index] = true
 	return true

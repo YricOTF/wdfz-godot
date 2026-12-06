@@ -634,7 +634,7 @@ func _snapshot(data: Dictionary) -> void:
 		app.player.seated = app.school().seated
 		app.player.hiding = bool(app.patrol().hide["on"])
 		app.player.can_sprint = app.school().can_run(app.items().snack_active()) and app.body().can_run()
-		app.player.speed_multiplier = (1.5 if app.items().snack_active() else 1.0) * app.body().speed_mul()
+		app.player.speed_multiplier = app.items().weight_speed() * (1.5 if app.items().snack_active() else 1.0) * app.body().speed_mul()
 	_scene = int(data["scene"])
 	var next_scene := int(view["scene"])
 	var member := _observing if _spectating else network.local_id

@@ -1531,7 +1531,7 @@ func _campus_interact() -> void:
 	_apply_result(result)
 
 
-func _apply_result(result: Dictionary) -> void:
+func _apply_result(result: Dictionary, unit: int = 0) -> void:
 	if result.is_empty():
 		return
 	if result.has("observation"):
@@ -1633,7 +1633,7 @@ func _apply_result(result: Dictionary) -> void:
 		return
 	if result.has("leave") and school() != null:
 		if school().use_leave() and items() != null:
-			items().remove("leave")
+			items().remove("leave", unit)
 		for line: String in school().take_notices():
 			ui.show_notice(line)
 		return
@@ -1719,7 +1719,7 @@ func _school_step(delta: float, rules: CampusModule, advance_calendar: bool = tr
 		for text: String in bag.take_notices():
 			ui.show_notice(text)
 		ui.show_search(bag.search_progress())
-		player.speed_multiplier = (1.5 if snack else 1.0) * (body().speed_mul() if body() != null else 1.0) * (2.6 if debug_flow.fast else 1.0)
+		player.speed_multiplier = bag.weight_speed() * (1.5 if snack else 1.0) * (body().speed_mul() if body() != null else 1.0) * (2.6 if debug_flow.fast else 1.0)
 		player.camera.get_node("Torch").visible = bag.torch_on
 		var hot_names := bag.hot_names()
 		ui.show_hot("1 · %s    2 · %s" % hot_names, bag.hot, hot_names)
@@ -1736,7 +1736,7 @@ func _school_step(delta: float, rules: CampusModule, advance_calendar: bool = tr
 	day_rules.step(delta, {"anomaly_active": weird_now != null and weird_now.is_active(), "hiding": hiding_now, "patrol_threat": watcher != null and watcher.local_threat(), "world_id": session.world_id, "w": world_at,
 		"height": float(p[1]), "moving": player.moving, "running": player.sprinting, "calendar": router.current.advances_calendar and advance_calendar,
 		"ang": CampusGeometry.ang_from_yaw(float(pose["yaw"])), "pitch": float(pose["pitch"]),
-		"can_stand": _can_stand.bind(room, float(p[1])), "line_clear": _line_clear.bind(room), "snack": snack, "pill_san": pill_san})
+		"can_stand": _can_stand.bind(room, float(p[1])), "line_clear": _line_clear.bind(room), "snack": snack, "pill_san": pill_san, "weight_recovery": bag.weight_recovery() if bag != null else 1.0})
 	var world := _campus_world()
 	if world != null:
 		world.set_player_scene(Vector3(float(p[0]), float(p[1]), float(p[2])))
@@ -1933,6 +1933,7 @@ func _bag_entries() -> Array:
 	var out: Array = []
 	var owned: Dictionary = lan.current.get("items", {}) if is_instance_valid(lan) and lan.playing() else {}
 	for id: String in bag.bag:
+		if out.any(func(entry: Dictionary) -> bool: return entry["id"] == id): continue
 		out.append({"id": id, "name": bag.item_name(id) + (" · 撑开着" if id == "brolly" and bag.brolly_up else "") + (" · 开着" if id == "torch" and bag.torch_on else ""),
 			"short": bag.item_name(id), "count": bag.count(id), "text": bag.item_text(id), "hot": bag.hot.find(id), "bound": bag.is_bound(id), "uid": owned.get(id, "")})
 	return out
@@ -2069,9 +2070,10 @@ func _close_bag() -> void:
 
 
 func _use_item(id: String) -> void:
+	var unit := ui.bag_selected_unit() if ui.bag_open() and ui.bag_selected() == id else 0
 	if is_instance_valid(lan) and lan.playing():
 		ui.hide_bag()
-		lan.send("item", {"item": id})
+		lan.send("item", {"item": id, "uid": _bag_unit_uid(id, unit)})
 		return
 	var bag := items()
 	if bag == null:
@@ -2082,13 +2084,18 @@ func _use_item(id: String) -> void:
 	_close_bag()
 	if maze_flow.intercept_item(id) or inception_flow.use(id):
 		return
-	_apply_result(bag.use(id, school().tsec if school() != null else 0.0))
+	_apply_result(bag.use(id, school().tsec if school() != null else 0.0, unit), unit)
+
+
+func _bag_unit_uid(id: String, unit: int) -> String:
+	var uids: Variant = lan.current.get("item_units", {}).get(id, [])
+	return String(uids[unit]) if unit < uids.size() else String(lan.current.get("items", {}).get(id, ""))
 
 
 func _drop_item(id: String) -> void:
+	var unit := ui.bag_selected_unit() if ui.bag_open() and ui.bag_selected() == id else 0
 	if is_instance_valid(lan) and lan.playing():
-		var uid: String = lan.current.get("items", {}).get(id, "")
-		lan.send("drop", {"item": id, "uid": uid})
+		lan.send("drop", {"item": id, "uid": _bag_unit_uid(id, unit)})
 		return
 	var bag := items()
 	if bag == null or _dead():
@@ -2114,7 +2121,7 @@ func _drop_item(id: String) -> void:
 		if site.is_empty():
 			ui.show_bag_notice("脚边没有可放置的地面。")
 			return
-	if not bag.drop(id): return
+	if not bag.drop(id, unit): return
 	_play_hand_action("drop", id, {} if offering else {"position": site.pose.position})
 	if id in ["coil", "lens", "vial"] and facilities() != null:
 		facilities().flags[id] = false

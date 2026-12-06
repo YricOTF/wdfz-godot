@@ -151,6 +151,8 @@ func _input(event: InputEvent) -> void:
 		return
 	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed and _pointer == MOUSE_POINTER:
 		_release(event.position, false)
+		# Let Godot clear the GUI mouse capture acquired on press.
+		return
 	elif event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_R and is_instance_valid(_ghost):
 		_rotate_drag()
 	else:

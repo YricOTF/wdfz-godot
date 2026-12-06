@@ -849,6 +849,7 @@ func show_stamina(value: float, maximum: float, out_of_breath: bool) -> void:
 ## The left pane is a spatial grid. The right pane keeps item details and actions.
 var _bag_detail: VBoxContainer
 var _bag_count: Label
+var _bag_weight: Label
 var _bag_hint: Label
 var _bag_body: BoxContainer
 var _bag_actions: GridContainer
@@ -903,6 +904,10 @@ func _build_bag() -> void:
 	sort.pressed.connect(bag_sort_requested.emit)
 	head.add_child(sort)
 	box.add_child(head)
+	_bag_weight = Label.new()
+	_bag_weight.name = "BagWeight"
+	_bag_weight.add_theme_font_size_override("font_size", 14)
+	box.add_child(_bag_weight)
 	box.add_child(HSeparator.new())
 	_bag_scroll = TouchScroll.new()
 	_bag_scroll.name = "BagScroll"
@@ -1106,23 +1111,8 @@ func _bag_slot(e: Dictionary, stack_index: int) -> Button:
 	label.offset_right = -4
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	slot.add_child(label)
-	var total := int(e.get("count", 1))
-	var quantity := mini(InventoryModule.MAX_STACK, total - stack_index * InventoryModule.MAX_STACK)
-	if total > 1:
-		var amount := Label.new()
-		amount.name = "SlotQuantity"
-		amount.text = "×%d" % quantity
-		amount.add_theme_font_size_override("font_size", 13)
-		amount.add_theme_constant_override("outline_size", 4)
-		amount.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		amount.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		slot.add_child(amount)
-		amount.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-		amount.offset_right = -4
-		amount.offset_left = -40
-		amount.offset_top = 2
 	var hot := int(e.get("hot", -1))
-	if hot >= 0:
+	if hot >= 0 and stack_index == 0:
 		var badge := Label.new()
 		badge.name = "SlotHot"
 		badge.text = str(hot + 1)
@@ -1197,7 +1187,7 @@ func show_bag(entries: Array, capacity: int = -1, positions: Dictionary = {}) ->
 	if positions.is_empty() and not entries.is_empty():
 		var keys: Array[String] = []
 		for entry: Dictionary in entries:
-			for index in ceili(float(entry.get("count", 1)) / InventoryModule.MAX_STACK):
+			for index in int(entry.get("count", 1)):
 				keys.append(BagPacking.stack_key(entry["id"], index))
 		positions = BagPacking.pack(keys, next_capacity)
 	if bag_open() and entries == _bag_entries and next_capacity == _bag_capacity and positions == _bag_positions: return
@@ -1220,12 +1210,14 @@ func show_bag(entries: Array, capacity: int = -1, positions: Dictionary = {}) ->
 	var tiles := {}
 	var used_cells := 0
 	var reserve := false
+	var weight := 0
 	for key: String in _bag_positions:
 		var id := BagPacking.item_id(key)
 		var entry := _bag_entry(id)
 		if entry.is_empty(): continue
 		var cell_size := BagPacking.footprint(id)
 		used_cells += cell_size.x * cell_size.y
+		weight += BagPacking.weight(id)
 		reserve = reserve or int(_bag_positions[key][0]) >= BagPacking.RESERVE_START
 		tiles[key] = _bag_slot(entry, int(key.get_slice(":", 1)))
 	var was_open := bag_open()
@@ -1233,6 +1225,11 @@ func show_bag(entries: Array, capacity: int = -1, positions: Dictionary = {}) ->
 	_bag_list.configure(tiles, _bag_positions, next_capacity, was_open)
 	_bag_count.text = "%d / %d" % [used_cells, _bag_capacity]
 	_bag_count.add_theme_color_override("font_color", UISkin.WARM if used_cells >= _bag_capacity else UISkin.INK)
+	_bag_weight.text = "负重 %s kg" % String.num(weight / 1000.0, 3)
+	_bag_weight.add_theme_color_override("font_color", UISkin.INK)
+	if weight > BagPacking.HEAVY_WEIGHT:
+		_bag_weight.text += " · 移速与体力恢复降低"
+		_bag_weight.add_theme_color_override("font_color", UISkin.WARM)
 	_show_bag_detail()
 	bag_panel.visible = true
 	_refresh_play_controls()
@@ -1263,6 +1260,10 @@ func select_bag_item(id: String, stack_index: int = 0) -> void:
 		if child is Button:
 			(child as Button).set_pressed_no_signal(child.name == _slot_name(id, stack_index))
 	_show_bag_detail()
+
+
+func bag_selected_unit() -> int:
+	return _bag_selected_stack
 
 
 func bag_selected() -> String:
@@ -1307,8 +1308,6 @@ func _show_bag_detail() -> void:
 	var name_label := Label.new()
 	name_label.name = "BagDetailName"
 	name_label.text = String(entry["name"])
-	var quantity := int(entry.get("count", 1))
-	if quantity > 1: name_label.text += " ×%d" % quantity
 	name_label.theme_type_variation = "HeadingLabel"
 	name_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	name_label.custom_minimum_size.x = 140
@@ -1321,7 +1320,7 @@ func _show_bag_detail() -> void:
 	if hot >= 0:
 		tag.text = "在快捷栏 %d · 点按即可使用" % (hot + 1) if _touch_enabled else "在快捷栏 %d · 按 %d 直接使用" % [hot + 1, hot + 1]
 	var size_in_cells := BagPacking.footprint(id, _bag_positions.get(BagPacking.stack_key(id, _bag_selected_stack), [0, false])[1])
-	tag.text = "%d×%d 格 · %s" % [size_in_cells.x, size_in_cells.y, tag.text]
+	tag.text = "%d×%d 格 · %d g · %s" % [size_in_cells.x, size_in_cells.y, BagPacking.weight(id), tag.text]
 	tag.add_theme_font_size_override("font_size", 13)
 	tag.add_theme_color_override("font_color", UISkin.WARM if hot >= 0 else UISkin.MUTED)
 	copy.add_child(tag)
@@ -1359,7 +1358,7 @@ func _show_bag_detail() -> void:
 			var shown := String(entry["short"]) if entry.has("short") else String(entry["name"])
 			b.pressed.connect(func() -> void:
 				_bag_pending_drop = id
-				_bag_drop_label.text = ("丢弃 1 件「%s」？它会留在脚边的地上。" if quantity > 1 else "丢弃「%s」？它会留在脚边的地上。") % shown
+				_bag_drop_label.text = "丢弃「%s」？它会留在脚边的地上。" % shown
 				_bag_drop_row.show()
 				_fit_bag.call_deferred())
 		else:

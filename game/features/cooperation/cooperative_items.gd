@@ -4,7 +4,7 @@ extends RefCounted
 var ground: Array = []
 ## Protected overflow from death/departure, drained as soon as a ground slot opens.
 var stash: Array = []
-## One UID for a singleton, or an ordered array of UIDs for a stack. Actions use its first unit.
+## One UID for a singleton, or an ordered array of UIDs for separate copies.
 var owners: Dictionary = {}
 var containers := {"desk_used": {}, "pending_loot": {}, "key_miss": 0, "hw_taken": false, "rng_seed": "1", "rng_state": "1"}
 var searches: Dictionary = {}
@@ -27,10 +27,16 @@ func _append_uid(own: Dictionary, item: String, uid: String) -> void:
 		own[item] = [own[item], uid]
 
 
-func _take_uid(own: Dictionary, item: String) -> String:
+func unit_index(actor_id: String, item: String, uid: String) -> int:
+	if uid.is_empty(): return -1
+	var stored: Variant = owners.get(actor_id, {}).get(item, "")
+	return stored.find(uid) if stored is Array else (0 if stored == uid else -1)
+
+
+func take_uid(own: Dictionary, item: String, unit: int = 0) -> String:
 	if own[item] is Array:
 		var units: Array = own[item]
-		var first := String(units.pop_front())
+		var first := String(units.pop_at(unit))
 		if units.size() == 1: own[item] = units[0]
 		return first
 	var only := String(own[item])
@@ -51,7 +57,7 @@ func reconcile(a: CooperativeActor) -> void:
 		var held: int = units.size() if units is Array else int(units != null)
 		var wanted := a.bag().count(item)
 		for i in range(wanted, held):
-			_take_uid(own, item)
+			take_uid(own, item)
 		for i in range(held, wanted):
 			serial += 1
 			_append_uid(own, item, "item-%d" % serial)
@@ -115,10 +121,10 @@ func release(id: String) -> void:
 		if searches[key] == id: searches.erase(key)
 
 
-func drop(a: CooperativeActor, item: String, site: Dictionary = {}, offering: bool = false) -> bool:
+func drop(a: CooperativeActor, item: String, site: Dictionary = {}, offering: bool = false, unit: int = 0) -> bool:
 	reconcile(a)
-	if (not offering and ground.size() >= InventoryModule.GROUND_MAX) or not a.bag().remove(item): return false
-	var uid := _take_uid(owners[a.id], item)
+	if (not offering and ground.size() >= InventoryModule.GROUND_MAX) or not a.bag().remove(item, unit): return false
+	var uid := take_uid(owners[a.id], item, unit)
 	var contact := {}
 	if not offering:
 		var p: Array = site.get("pose", a.pose)["position"]
@@ -154,7 +160,7 @@ func recover(a: CooperativeActor) -> void:
 		var p: Array = site.get("pose", a.pose)["position"]
 		for i in a.bag().count(item):
 			a.bag().remove(item)
-			var entry := {"uid": _take_uid(owners[a.id], item), "id": item, "world": site.get("world", a.location()), "x": p[0], "y": p[1], "z": p[2]}
+			var entry := {"uid": take_uid(owners[a.id], item), "id": item, "world": site.get("world", a.location()), "x": p[0], "y": p[1], "z": p[2]}
 			if ground.size() < InventoryModule.GROUND_MAX: ground.append(entry)
 			else: stash.append(entry)
 			revision += 1
@@ -189,7 +195,7 @@ func transfer(a: CooperativeActor, b: CooperativeActor, item: String, reachable:
 	var q: Array = b.pose["position"]
 	var near: bool = reachable.call(a, b) if reachable.is_valid() else a.location() == b.location() and Vector3(p[0], p[1], p[2]).distance_to(Vector3(q[0], q[1], q[2])) <= 2.0
 	if not near or not b.bag().add(item): return false
-	_append_uid(owners[b.id], item, _take_uid(owners[a.id], item))
+	_append_uid(owners[b.id], item, take_uid(owners[a.id], item))
 	if item == "phone":
 		_sync_phone(a, "")
 		_sync_phone(b, String(owners[b.id][item]))
@@ -208,7 +214,7 @@ func restore_phone(a: CooperativeActor) -> void:
 	var at: Array = a.pose["position"] if world == a.location() else campus.default_spawn(world)["position"]
 	var previous: int = own[displaced].size() if own[displaced] is Array else 1
 	for i in previous - a.bag().count(displaced):
-		var entry := {"uid": _take_uid(own, displaced), "id": displaced, "world": world, "x": at[0], "y": at[1], "z": at[2]}
+		var entry := {"uid": take_uid(own, displaced), "id": displaced, "world": world, "x": at[0], "y": at[1], "z": at[2]}
 		if ground.size() < InventoryModule.GROUND_MAX: ground.append(entry)
 		else: stash.append(entry)
 		revision += 1
