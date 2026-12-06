@@ -1,4 +1,4 @@
-[gd_resource type="Theme" load_steps=35 format=3]
+[gd_resource type="Theme" load_steps=34 format=3]
 
 [ext_resource type="Texture2D" path="res://content/ui/icons/checked.svg" id="checked"]
 
@@ -10,8 +10,8 @@
 
 [ext_resource type="Texture2D" path="res://content/ui/icons/thumb.svg" id="thumb"]
 
-[ext_resource type="SystemFont" path="res://content/fonts/interface_font.tres" id="Font"]
-[ext_resource type="FontFile" path="res://content/fonts/campus-sc.res" id="sc"]
+[ext_resource type="Font" path="res://content/fonts/interface_font.tres" id="Font"]
+[ext_resource type="Font" path="res://content/fonts/heading_font.tres" id="Heading"]
 
 [sub_resource type="StyleBoxFlat" id="Normal"]
 bg_color = Color(0.10980, 0.15686, 0.20784, 1.0)
@@ -304,11 +304,6 @@ corner_radius_top_right = 10
 corner_radius_bottom_left = 10
 corner_radius_bottom_right = 10
 
-[sub_resource type="SystemFont" id="Heading"]
-font_names = PackedStringArray("Noto Serif CJK SC", "Source Han Serif SC", "Songti SC", "SimSun", "serif")
-fallbacks = Array[Font]([ExtResource("sc")])
-font_weight = 600
-
 [sub_resource type="StyleBoxFlat" id="PrimaryPressed"]
 bg_color = Color(0.60392, 0.78824, 0.80392, 1.0)
 border_color = Color(0.72549, 0.87059, 0.88235, 1.0)
@@ -514,7 +509,7 @@ HudPill/base_type = &"Label"
 HudPill/styles/normal = SubResource("HudPill")
 HudPill/colors/font_color = Color(0.92549, 0.90196, 0.85490, 1.0)
 HeadingLabel/base_type = &"Label"
-HeadingLabel/fonts/font = SubResource("Heading")
+HeadingLabel/fonts/font = ExtResource("Heading")
 HeadingLabel/colors/font_color = Color(0.92549, 0.90196, 0.85490, 1.0)
 Panel/styles/panel = SubResource("Panel")
 PopupMenu/styles/panel = SubResource("Panel")

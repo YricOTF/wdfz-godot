@@ -595,7 +595,7 @@ func _vending() -> void:
 		if roll < 0:
 			got = v[0]
 			break
-	if got != null and _has(String(got)) and not InventoryModule.stackable(String(got)):
+	if got != null and _has(String(got)) and not InventoryModule.allows_copies(String(got)):
 		got = null
 	if got == null:
 		_say("我：硬币吞进去了。机器里咔哒响了一声，什么也没掉下来。玻璃后面，有一排东西转过来对着我。")
