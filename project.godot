@@ -60,7 +60,6 @@ environment/defaults/default_clear_color=Color(0.035, 0.05, 0.065, 1)
 enabled=PackedStringArray("res://addons/package_optimizer/plugin.cfg")
 
 [gui]
-theme/custom="res://content/ui/theme.tres"
 theme/custom_font="res://content/fonts/campus-sc.res"
 
 [input]
