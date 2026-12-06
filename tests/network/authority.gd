@@ -254,21 +254,25 @@ func stack_transactions() -> void:
 		check(not CooperativeValidation.validate(corrupt).is_empty(), "a single %s UID cannot represent multiple items" % where)
 	sim.restore(data)
 	check(sim.inventory.stash.size() == data["items"]["stash"].size(), "pending stacked recovery survives host restart")
-	# A pre-binding checkpoint can contain all occupied cells and no single unit to displace.
+	# The oldest coin is in legacy reserve while all usable cells are occupied.
 	var full_cells := a.bag().capacity()
 	a.bag().bag = ["coin"]
-	a.bag().counts = {"coin": full_cells}
+	a.bag().counts = {"coin": full_cells + 1}
+	a.bag()._placements = {"coin:0": [BagPacking.RESERVE_START, false]}
+	for cell in full_cells:
+		a.bag()._placements[BagPacking.stack_key("coin", cell + 1)] = [cell, false]
 	a.bag().hot = [null, null]
 	a.talent().pick("tech")
 	sim.room.members[a.id]["talent"] = "tech"
 	sim.inventory.reconcile(a)
-	var displaced: Array = sim.inventory.owners[a.id]["coin"].slice(0, 1)
+	var displaced: Array = sim.inventory.owners[a.id]["coin"].slice(1, 2)
 	var before := sim.capture()
 	check(CooperativeValidation.validate(before).is_empty(), "a full grid survives validation before a bound phone is restored")
 	sim.restore(before)
-	check(a.bag().has("phone") and a.bag().count("coin") == full_cells - 1 and a.bag().slot_count() == a.bag().capacity()
+	check(a.bag().has("phone") and a.bag().count("coin") == full_cells and int(a.bag().placements()["phone:0"][0]) < full_cells
+		and int(a.bag().placements()["coin:0"][0]) == BagPacking.RESERVE_START
 		and sim.inventory.stash.slice(-1).map(func(e: Dictionary): return e.uid) == displaced
-		and CooperativeValidation.validate(sim.capture()).is_empty(), "restoring the bound phone displaces one exact coin UID from an occupied cell")
+		and CooperativeValidation.validate(sim.capture()).is_empty(), "restoring the bound phone frees a real cell and preserves the reserve coin UID")
 
 
 func personal_rest() -> void:
