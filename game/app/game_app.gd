@@ -996,13 +996,11 @@ func _restore_loaded_world() -> void:
 	if bag != null and bag.is_bound("phone") and not bag.has("phone"):
 		var found := bag.ground.find_custom(func(entry: Dictionary) -> bool: return entry["id"] == "phone")
 		if found >= 0: bag.ground.remove_at(found)
-		var previous := bag.counts.duplicate()
 		var displaced := bag.restore_bound_phone()
 		if not displaced.is_empty():
 			var world := session.world_id if _ground_allowed() else initial_world
 			var at: Array = (player.capture_pose() if world == session.world_id else campus().default_spawn(world))["position"]
-			var quantity := int(previous.get(displaced, 1)) - bag.count(displaced)
-			bag.place_on_ground(displaced, world, Vector3(at[0], at[1], at[2]), quantity)
+			bag.place_on_ground(displaced["id"], world, Vector3(at[0], at[1], at[2]))
 	if atmos() != null and phone() != null:
 		atmos().set_seed(phone().run_seed)
 	if runscore() != null:

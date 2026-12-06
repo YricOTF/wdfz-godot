@@ -210,12 +210,11 @@ func restore_phone(a: CooperativeActor) -> void:
 	var world := "teach1" if a.location() in [MazeModule.ROOM, InceptionModule.ROOM] else a.location()
 	var campus := a.feature(&"campus.world") as CampusModule
 	var at: Array = a.pose["position"] if world == a.location() else campus.default_spawn(world)["position"]
-	var previous: int = own[displaced].size() if own[displaced] is Array else 1
-	for i in previous - a.bag().count(displaced):
-		var entry := {"uid": take_uid(own, displaced), "id": displaced, "world": world, "x": at[0], "y": at[1], "z": at[2]}
-		if ground.size() < InventoryModule.GROUND_MAX: ground.append(entry)
-		else: stash.append(entry)
-		revision += 1
+	var id := String(displaced["id"])
+	var entry := {"uid": take_uid(own, id, int(displaced["unit"])), "id": id, "world": world, "x": at[0], "y": at[1], "z": at[2]}
+	if ground.size() < InventoryModule.GROUND_MAX: ground.append(entry)
+	else: stash.append(entry)
+	revision += 1
 
 
 func capture() -> Dictionary:
