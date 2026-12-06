@@ -344,26 +344,27 @@ func is_bound(id: String) -> bool:
 
 
 ## An older save could fill the slot after dropping its phone. The caller
-## places the displaced item in the world using the restored player position.
-func restore_bound_phone() -> String:
-	if not is_bound("phone") or has("phone"): return ""
-	var displaced := ""
+## places the displaced item's exact unit in the world.
+func restore_bound_phone() -> Dictionary:
+	if not is_bound("phone") or has("phone"): return {}
+	var displaced := {}
 	var space := _space_for("phone")
 	if space.is_empty():
-		for id: String in bag.duplicate():
-			var key := BagPacking.stack_key(id, 0)
-			if int(placements()[key][0]) < capacity():
-				displaced = id
-				remove(id)
-				break
-		space = _space_for("phone")
-	if space.is_empty():
-		var keys := _stack_keys(bag, counts)
-		var phone_key := BagPacking.stack_key("phone", 0)
-		keys.append(phone_key)
-		space = BagPacking.pack(keys, capacity(), placements())[phone_key]
-	bag.append("phone")
-	_placements[BagPacking.stack_key("phone", 0)] = space
+		var positions := placements()
+		var limit := capacity()
+		for index in range(bag.size() - 1, -1, -1):
+			var id := String(bag[index])
+			for unit in count(id):
+				var cell := int(positions[BagPacking.stack_key(id, unit)][0])
+				if cell >= limit: continue
+				if remove(id, unit):
+					displaced = {"id": id, "unit": unit}
+					space = [cell, false]
+					break
+			if not space.is_empty(): break
+	if not space.is_empty():
+		bag.append("phone")
+		_placements[BagPacking.stack_key("phone", 0)] = space
 	return displaced
 
 
