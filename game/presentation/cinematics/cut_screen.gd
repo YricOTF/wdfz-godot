@@ -66,7 +66,7 @@ func setup(screen_mode: String, w: int, h: int) -> void:
 	transparent_bg = false
 	_canvas = Control.new()
 	_canvas.theme = preload("res://content/ui/theme.tres")
-	var base := _canvas.theme.default_font
+	var base: Font = _canvas.theme.default_font
 	if base is SystemFont:
 		_bold = base.duplicate()
 		(_bold as SystemFont).font_weight = 700

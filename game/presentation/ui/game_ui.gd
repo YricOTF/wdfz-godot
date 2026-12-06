@@ -2717,7 +2717,7 @@ func show_ending(title: String, tag: String, lines: Array, meta: String, achieve
 		box.add_child(_ending_text)
 		_ending_evidence = _card_label(box)
 		_ending_evidence.visible_characters_behavior = TextServer.VC_CHARS_AFTER_SHAPING
-		var evidence_font := BASE_THEME.default_font
+		var evidence_font: Font = BASE_THEME.default_font
 		if evidence_font is SystemFont:
 			var pen := SystemFont.new()
 			pen.font_names = PackedStringArray(["KaiTi","STKaiti","Noto Serif CJK SC","serif"])
