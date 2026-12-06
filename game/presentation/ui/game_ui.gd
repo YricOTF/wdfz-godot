@@ -2,6 +2,8 @@ class_name GameUI
 extends CanvasLayer
 
 const BASE_THEME: Theme = preload("res://content/ui/theme.tres")
+const CAMPUS_FONT: FontFile = preload("res://content/fonts/campus-sc.res")
+const LANDSCAPE_CANVAS := Vector2i(960, 540)
 
 signal new_requested
 signal new_hard_requested
@@ -85,6 +87,24 @@ var _paper_pad: PaperFlightPad
 var _paper_read := false
 var _paper_progress: ProgressBar
 var _toast_seconds := 0.0
+
+
+func _enter_tree() -> void:
+	if OS.has_feature("ios"): configure_apple_canvas(get_window())
+
+
+## iPhone and iPad keep a landscape canvas even while UIKit is delivering a
+## transient window resize during launch or rotation.
+static func configure_apple_canvas(window: Window) -> void:
+	window.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_KEEP
+	window.content_scale_size = LANDSCAPE_CANVAS
+	var theme := BASE_THEME
+	if theme.default_font == CAMPUS_FONT: return
+	theme.default_font = CAMPUS_FONT
+	var heading := FontVariation.new()
+	heading.base_font = CAMPUS_FONT
+	heading.variation_embolden = .35
+	theme.set_font(&"font", &"HeadingLabel", heading)
 
 
 func _ready() -> void:
@@ -299,9 +319,10 @@ var _orient_hint: Label
 
 func _resize() -> void:
 	var window := get_tree().root
-	var reference := Vector2i(480, 800) if window.size.x < window.size.y else Vector2i(960, 540)
-	if window.content_scale_size != reference:
-		window.content_scale_size = reference
+	if not OS.has_feature("ios"):
+		var reference := Vector2i(480, 800) if window.size.x < window.size.y else LANDSCAPE_CANVAS
+		if window.content_scale_size != reference:
+			window.content_scale_size = reference
 	clear_touch()
 	_update_orient_hint()
 	if choice_panel != null and choice_panel.visible:
@@ -2704,11 +2725,13 @@ func show_ending(title: String, tag: String, lines: Array, meta: String, achieve
 		box.add_child(_ending_text)
 		_ending_evidence = _card_label(box)
 		_ending_evidence.visible_characters_behavior = TextServer.VC_CHARS_AFTER_SHAPING
-		var pen := SystemFont.new()
-		pen.font_names = PackedStringArray(["KaiTi","STKaiti","Noto Serif CJK SC","serif"])
-		var base := preload("res://content/ui/theme.tres").default_font
-		pen.fallbacks = [base]
-		_ending_evidence.add_theme_font_override("font",pen)
+		var evidence_font := BASE_THEME.default_font
+		if evidence_font is SystemFont:
+			var pen := SystemFont.new()
+			pen.font_names = PackedStringArray(["KaiTi","STKaiti","Noto Serif CJK SC","serif"])
+			pen.fallbacks = [evidence_font]
+			evidence_font = pen
+		_ending_evidence.add_theme_font_override("font",evidence_font)
 		_ending_meta = _card_label(box)
 		_ending_meta.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		_ending_papers = EndingPapers.new()

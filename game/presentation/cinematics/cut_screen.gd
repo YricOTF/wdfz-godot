@@ -23,8 +23,8 @@ var _canvas: Control
 var _n := 0                       # log lines shown
 var _st := {"s": 0, "rows": 0, "marks": 0, "blink": 0}
 var _bold: Font
-var _mono: SystemFont
-var _bold_mono: SystemFont
+var _mono: Font
+var _bold_mono: Font
 
 
 static func log_lines(t: float) -> int:
@@ -66,13 +66,24 @@ func setup(screen_mode: String, w: int, h: int) -> void:
 	transparent_bg = false
 	_canvas = Control.new()
 	_canvas.theme = preload("res://content/ui/theme.tres")
-	_bold = _canvas.theme.default_font.duplicate()
-	if _bold is SystemFont: _bold.font_weight = 700
-	_mono = SystemFont.new()
-	_mono.font_names = PackedStringArray(["Noto Sans Mono","monospace","Noto Sans CJK SC"])
-	_mono.fallbacks = _canvas.theme.default_font.fallbacks
-	_bold_mono = _mono.duplicate()
-	_bold_mono.font_weight = 700
+	var base := _canvas.theme.default_font
+	if base is SystemFont:
+		_bold = base.duplicate()
+		(_bold as SystemFont).font_weight = 700
+		var mono := SystemFont.new()
+		mono.font_names = PackedStringArray(["Noto Sans Mono","monospace","Noto Sans CJK SC"])
+		mono.fallbacks = base.fallbacks
+		_mono = mono
+		var bold_mono := mono.duplicate() as SystemFont
+		bold_mono.font_weight = 700
+		_bold_mono = bold_mono
+	else:
+		var bold := FontVariation.new()
+		bold.base_font = base
+		bold.variation_embolden = .45
+		_bold = bold
+		_mono = base
+		_bold_mono = bold
 	_canvas.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_canvas.draw.connect(_draw_canvas)
 	add_child(_canvas)
