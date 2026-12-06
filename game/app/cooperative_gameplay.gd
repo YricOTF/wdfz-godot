@@ -304,7 +304,7 @@ func command(a: CooperativeActor, data: Dictionary) -> Dictionary:
 	if action in ["give", "drop", "item"] and data.has("uid") and (data["uid"] == "" or sim.inventory.current_uid(a.id, String(data.get("item", ""))) != data["uid"]):
 		return {"ok": false, "error": "物品已经变动，请重新选择。"}
 	if action in ["cancel", "terminal", "mic"] and data.get("operation_id", "") != operation_id(a): return {"ok": false, "error": "操作窗口已变化，请使用当前窗口。"}
-	if (a.feature(&"story.knife") as KnifeModule).captured() and action not in ["item", "hot", "cancel"]: return {"ok": false, "error": "我被抓住了，只能摸向背包。"}
+	if (a.feature(&"story.knife") as KnifeModule).captured() and action not in ["item", "hot", "bag_move", "bag_sort", "cancel"]: return {"ok": false, "error": "我被抓住了，只能摸向背包。"}
 	if not a.choice.is_empty() and action not in ["choice", "cancel"]: return {"ok": false, "error": "请先完成当前选择。"}
 	match action:
 		"debug_recover", "debug_teleport":
@@ -387,6 +387,16 @@ func command(a: CooperativeActor, data: Dictionary) -> Dictionary:
 			if not sim.inventory.transfer(a, other, item, sim.physics.can_exchange): return {"ok": false, "error": "交付失败：请确认仍持有该物品，且队友背包可以接收。"}
 			a.event("notice", {"text": "已将「%s」交给 %s。" % [a.bag().item_name(item), sim.room.members[other.id]["name"]]})
 			other.event("notice", {"text": "%s 交给你「%s」。" % [sim.room.members[a.id]["name"], other.bag().item_name(item)]})
+		"bag_move":
+			var stack: Variant = data.get("stack")
+			var cell: Variant = data.get("cell")
+			var rotated: Variant = data.get("rotated")
+			if not stack is String or stack.length() > 64 or not SaveSchema.is_integer(cell, 0, a.bag().capacity() - 1) or not rotated is bool:
+				return {"ok": false, "error": "背包摆放位置无效。"}
+			if not a.bag().move_stack(stack, int(cell), rotated):
+				return {"ok": false, "error": "物品已经移动，或这里放不下。"}
+		"bag_sort":
+			a.bag().sort_grid()
 		"hot":
 			if not SaveSchema.is_integer(data.get("index"), 0, 1): return {"ok": false, "error": "快捷栏无效。"}
 			a.bag().set_hot(int(data["index"]), data.get("item"))

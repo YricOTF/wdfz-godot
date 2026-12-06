@@ -172,6 +172,8 @@ func _ready() -> void:
 	ui.item_use_requested.connect(_use_item)
 	ui.item_hot_requested.connect(_set_hot)
 	ui.item_drop_requested.connect(_drop_item)
+	ui.item_move_requested.connect(_move_bag_stack)
+	ui.bag_sort_requested.connect(_sort_bag)
 	ui.boot_cue.connect(func(id: String) -> void: audio.play(id))
 	return_to_menu()
 	lan = LanFlow.new()
@@ -2031,7 +2033,32 @@ func _open_bag() -> void:
 	player.clear_input()
 	ui.clear_touch()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	ui.show_bag(_bag_entries(), items().capacity())
+	_show_bag_contents()
+
+
+func _show_bag_contents() -> void:
+	var bag := items()
+	if bag != null: ui.show_bag(_bag_entries(), bag.capacity(), bag.placements())
+
+
+func _move_bag_stack(key: String, cell: int, rotated: bool) -> void:
+	if is_instance_valid(lan) and lan.playing():
+		lan.send("bag_move", {"stack": key, "cell": cell, "rotated": rotated})
+		return
+	var bag := items()
+	if bag == null or not ui.bag_open(): return
+	if bag.move_stack(key, cell, rotated): _show_bag_contents()
+	else: ui.show_bag_notice("这里放不下。")
+
+
+func _sort_bag() -> void:
+	if is_instance_valid(lan) and lan.playing():
+		lan.send("bag_sort")
+		return
+	var bag := items()
+	if bag == null or not ui.bag_open(): return
+	bag.sort_grid()
+	_show_bag_contents()
 
 
 func _close_bag() -> void:
@@ -2050,7 +2077,7 @@ func _use_item(id: String) -> void:
 	if bag == null:
 		return
 	if knife_flow.use(id):
-		if ui.bag_open(): ui.show_bag(_bag_entries(), items().capacity())
+		if ui.bag_open(): _show_bag_contents()
 		return
 	_close_bag()
 	if maze_flow.intercept_item(id) or inception_flow.use(id):
@@ -2099,7 +2126,7 @@ func _drop_item(id: String) -> void:
 		var pos: Array = site.pose.position
 		bag.place_on_ground(id, session.world_id, Vector3(pos[0], pos[1], pos[2]))
 		_ground_step(bag)
-	ui.show_bag(_bag_entries(), items().capacity())
+	_show_bag_contents()
 
 
 # ---- dropped items on the floor (InventoryModule.ground, presentation GroundItems) ----
@@ -2184,7 +2211,7 @@ func _pick_up_ground(index: int) -> void:
 	_ground_step(bag)
 	_hint_cooldown = 0.0
 	if ui.bag_open():
-		ui.show_bag(_bag_entries(), items().capacity())
+		_show_bag_contents()
 
 
 func _set_hot(index: int, id: String) -> void:
@@ -2194,7 +2221,7 @@ func _set_hot(index: int, id: String) -> void:
 	var bag := items()
 	if bag != null and bag.set_hot(index, id):
 		ui.show_notice("「%s」放到快捷栏 %d" % [bag.item_name(id), index + 1])
-		ui.show_bag(_bag_entries(), items().capacity())
+		_show_bag_contents()
 
 
 # ---- locker hiding (patrol.js hideIn / hideOut) ----

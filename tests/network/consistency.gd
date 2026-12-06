@@ -185,7 +185,9 @@ func extensions() -> void:
 	sim.inventory.recover(a)
 	check(a.phone_uid == uid and a.bag().has("phone") and not sim.inventory.ground.any(func(item: Dictionary) -> bool: return item["uid"] == uid), "death recovery never exposes the bound phone as team loot")
 	data = saved("tech phone")
-	data["actors"][a.id]["session"]["modules"]["items.bag"]["data"]["bag"].erase("phone")
+	var pack: Dictionary = data["actors"][a.id]["session"]["modules"]["items.bag"]["data"]
+	pack["bag"].erase("phone")
+	pack["positions"].erase(BagPacking.stack_key("phone", 0))
 	data["actors"][a.id]["phone_uid"] = ""
 	data["items"]["owners"][a.id].erase("phone")
 	check(CooperativeValidation.validate(data).is_empty(), "a checkpoint predating binding may have dropped the tech phone")

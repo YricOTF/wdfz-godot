@@ -169,9 +169,17 @@ func stack_transactions() -> void:
 	b.pose = a.pose.duplicate(true)
 	a.bag().add("key")
 	sim.inventory.reconcile(a)
+	var position := BagPacking.stack_key("key", 0)
+	check(command(a, "bag_move", {"stack": position, "cell": 19, "rotated": false}).get("ok", false)
+		and a.bag().placements()[position] == [19, false], "the host accepts a legal backpack move")
+	check(not command(b, "bag_move", {"stack": position, "cell": 19, "rotated": false}).get("ok", false)
+		and not command(a, "bag_move", {"stack": position, "cell": 20, "rotated": false}).get("ok", false),
+		"the host rejects another player's tile and out-of-range cells")
+
 	var legacy := sim.capture()
 	for person: Dictionary in legacy.actors.values():
 		person.session.modules["items.bag"].data.erase("counts")
+		person.session.modules["items.bag"].data.erase("positions")
 	var key_uid: String = sim.inventory.owners[a.id]["key"]
 	check(CooperativeValidation.validate(legacy).is_empty(), "old cooperative saves without counts retain their single-instance format")
 	sim.restore(legacy)
@@ -209,9 +217,9 @@ func stack_transactions() -> void:
 	check(sim.inventory.transfer(a, b, "coin") and b.bag().count("coin") == InventoryModule.MAX_STACK + 1, "a gift starts the next stack when the first is full")
 	while b.bag().count("coin") < InventoryModule.MAX_STACK * 2:
 		if not b.bag().add("coin"): break
-	for item: String in ["card", "watch", "hw", "pen", "torch", "compass", "map", "usb"]:
+	for item: String in b.bag()._items():
 		if b.bag().slot_count() == b.bag().capacity(): break
-		b.bag().add(item)
+		if not b.bag().has(item) and BagPacking.footprint(item) == Vector2i.ONE: b.bag().add(item)
 	a.bag().add("coin")
 	sim.inventory.reconcile(a)
 	sim.inventory.reconcile(b)
@@ -234,21 +242,21 @@ func stack_transactions() -> void:
 		check(not CooperativeValidation.validate(corrupt).is_empty(), "a single %s UID cannot represent multiple items" % where)
 	sim.restore(data)
 	check(sim.inventory.stash.size() == data["items"]["stash"].size(), "pending stacked recovery survives host restart")
-	# A pre-binding checkpoint can contain eight occupied slots and no single unit to displace.
-	var seven_stacks := InventoryModule.MAX_STACK * 7
+	# A pre-binding checkpoint can contain all occupied cells and no single unit to displace.
+	var full_stacks := InventoryModule.MAX_STACK * (a.bag().capacity() - 1)
 	a.bag().bag = ["coin"]
-	a.bag().counts = {"coin": seven_stacks + 2}
+	a.bag().counts = {"coin": full_stacks + 2}
 	a.bag().hot = [null, null]
 	a.talent().pick("tech")
 	sim.room.members[a.id]["talent"] = "tech"
 	sim.inventory.reconcile(a)
 	var displaced: Array = sim.inventory.owners[a.id]["coin"].slice(0, 2)
 	var before := sim.capture()
-	check(CooperativeValidation.validate(before).is_empty(), "eight occupied stacks survive validation before a bound phone is restored")
+	check(CooperativeValidation.validate(before).is_empty(), "a full grid survives validation before a bound phone is restored")
 	sim.restore(before)
-	check(a.bag().has("phone") and a.bag().count("coin") == seven_stacks and a.bag().slot_count() == 8
+	check(a.bag().has("phone") and a.bag().count("coin") == full_stacks and a.bag().slot_count() == a.bag().capacity()
 		and sim.inventory.stash.slice(-2).map(func(e: Dictionary): return e.uid) == displaced
-		and CooperativeValidation.validate(sim.capture()).is_empty(), "restoring the bound phone displaces both exact coin UIDs from the eighth slot")
+		and CooperativeValidation.validate(sim.capture()).is_empty(), "restoring the bound phone displaces both exact coin UIDs from the last cell")
 
 
 func personal_rest() -> void:

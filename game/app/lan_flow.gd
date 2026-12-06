@@ -701,7 +701,7 @@ func _snapshot(data: Dictionary) -> void:
 	# Network snapshots update world state. Local view culling runs through prefetch,
 	# so packets cannot alternate between eye-height and body-height region lists.
 	if not view_changed: app._sync_world(false)
-	if app.ui.bag_open(): app.ui.show_bag(app._bag_entries(), app.items().capacity())
+	if app.ui.bag_open(): app._show_bag_contents()
 	if panel.visible:
 		panel.inventory(app._bag_entries())
 		panel.show_team(data.get("team", {}))
