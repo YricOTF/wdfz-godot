@@ -465,7 +465,7 @@ var loading_screen: LoadingScreen
 
 ## The loading screen before a run (loading_screen.gd); on top of everything until it fades out.
 func show_loading(what: String = "") -> LoadingScreen:
-	if is_instance_valid(loading_screen) and not loading_screen.closing():
+	if loading():
 		loading_screen.set_progress(0.0, what)
 		return loading_screen
 	loading_screen = LoadingScreen.new()
@@ -480,6 +480,13 @@ func set_loading(amount: float, what: String = "") -> void:
 		loading_screen.set_progress(amount, what)
 
 
+func finish_loading() -> void:
+	if DisplayServer.get_name() == "headless":
+		hide_loading()
+	elif is_instance_valid(loading_screen):
+		loading_screen.finish()
+
+
 func hide_loading() -> void:
 	if is_instance_valid(loading_screen):
 		loading_screen.close()
@@ -487,7 +494,7 @@ func hide_loading() -> void:
 
 
 func loading() -> bool:
-	return is_instance_valid(loading_screen) and not loading_screen.closing()
+	return is_instance_valid(loading_screen) and (loading_screen.finishing() or not loading_screen.closing())
 
 
 func menu_entering() -> bool:

@@ -619,7 +619,17 @@ func _load_then(world_id: String, work: Callable, entry_pose: Variant = null, ho
 		if DisplayServer.get_name() != "headless": await RenderingServer.frame_post_draw
 		if generation != _load_generation: return
 		ui.set_loading(1.0, "准备完毕")
-		ui.hide_loading()
+		if DisplayServer.get_name() == "headless":
+			ui.hide_loading()
+		else:
+			var restore_input := player.enabled
+			player.enabled = false
+			player.clear_input()
+			ui.finish_loading()
+			await curtain.tree_exited
+			if generation != _load_generation: return
+			if restore_input and ui._mode == "play" and not get_tree().paused:
+				player.enabled = true
 	_starting = false
 	if not hold_for_team and CampusEntryLog.available() and session != null:
 		if is_instance_valid(curtain) and curtain.is_inside_tree(): await curtain.tree_exited
@@ -1167,7 +1177,7 @@ func _physics_process(delta: float) -> void:
 	if is_instance_valid(lan) and lan.active(): return
 	if is_instance_valid(archive_flow) and archive_flow.active(): return
 	if is_instance_valid(debug_flow) and debug_flow.blocks_simulation(): return
-	if _death_phase == "dream_wake": return
+	if _death_phase == "dream_wake" or ui.loading(): return
 	if _choice_left > 0.0 and ui.choice_open():
 		_choice_left -= delta
 		ui.show_choice_timer(maxf(0.0, _choice_left))

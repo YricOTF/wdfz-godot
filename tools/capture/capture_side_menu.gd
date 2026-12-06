@@ -91,9 +91,9 @@ func _run() -> void:
 		screen.set_process(false)
 		screen.modulate.a = 1.0
 		for spec: Array in [[1.3, 0.3, "读取校园"], [6.1, 0.85, "布置教室"]]:
-			screen._t = spec[0]
-			screen.shown_progress = spec[1]
 			screen.set_progress(spec[1], spec[2])
+			while screen._t < float(spec[0]):
+				screen._process(1.0 / 60.0)
 			await shot("loading-screen-%d" % roundi(spec[1] * 100.0), 6)
 		ui.hide_loading()
 		screen.queue_free()

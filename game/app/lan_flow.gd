@@ -391,9 +391,15 @@ func _loading_cover(stage: String) -> LoadingScreen:
 func _enter_ready_room() -> void:
 	if not network.is_ready(): return
 	if app.ui.loading():
+		var curtain := app.ui.loading_screen
+		if curtain.finishing(): return
+		var room := network.room
 		if DisplayServer.get_name() != "headless": network.begin_play_presentation()
 		app.ui.set_loading(1.0, "队伍就绪")
-		app.ui.hide_loading()
+		app.ui.finish_loading()
+		if DisplayServer.get_name() != "headless":
+			await curtain.tree_exited
+			if network.room != room or not network.is_ready() or _lost or _paused: return
 		resume()
 	else:
 		panel.hide()
