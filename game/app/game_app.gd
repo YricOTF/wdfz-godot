@@ -1932,10 +1932,12 @@ func _bag_entries() -> Array:
 	var bag := items()
 	var out: Array = []
 	var owned: Dictionary = lan.current.get("items", {}) if is_instance_valid(lan) and lan.playing() else {}
+	var units: Dictionary = lan.current.get("item_units", {}) if is_instance_valid(lan) and lan.playing() else {}
 	for id: String in bag.bag:
 		if out.any(func(entry: Dictionary) -> bool: return entry["id"] == id): continue
 		out.append({"id": id, "name": bag.item_name(id) + (" · 撑开着" if id == "brolly" and bag.brolly_up else "") + (" · 开着" if id == "torch" and bag.torch_on else ""),
-			"short": bag.item_name(id), "count": bag.count(id), "text": bag.item_text(id), "hot": bag.hot.find(id), "bound": bag.is_bound(id), "uid": owned.get(id, "")})
+			"short": bag.item_name(id), "count": bag.count(id), "text": bag.item_text(id), "hot": bag.hot.find(id), "bound": bag.is_bound(id),
+			"uid": owned.get(id, ""), "unit_uids": units.get(id, [])})
 	return out
 
 
@@ -2044,7 +2046,9 @@ func _show_bag_contents() -> void:
 
 func _move_bag_stack(key: String, cell: int, rotated: bool) -> void:
 	if is_instance_valid(lan) and lan.playing():
-		lan.send("bag_move", {"stack": key, "cell": cell, "rotated": rotated})
+		var id := BagPacking.item_id(key)
+		var unit := int(key.get_slice(":", 1))
+		lan.send("bag_move", {"item": id, "uid": _bag_unit_uid(id, unit), "cell": cell, "rotated": rotated})
 		return
 	var bag := items()
 	if bag == null or not ui.bag_open(): return
@@ -2088,8 +2092,9 @@ func _use_item(id: String) -> void:
 
 
 func _bag_unit_uid(id: String, unit: int) -> String:
-	var uids: Variant = lan.current.get("item_units", {}).get(id, [])
-	return String(uids[unit]) if unit < uids.size() else String(lan.current.get("items", {}).get(id, ""))
+	var uids: Array = lan.current.get("item_units", {}).get(id, [])
+	if unit >= 0 and unit < uids.size(): return String(uids[unit])
+	return String(lan.current.get("items", {}).get(id, "")) if unit == 0 and uids.is_empty() else ""
 
 
 func _drop_item(id: String) -> void:

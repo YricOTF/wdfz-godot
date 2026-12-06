@@ -303,8 +303,8 @@ func command(a: CooperativeActor, data: Dictionary) -> Dictionary:
 	if a.vehicle: return {"ok": false, "error": "车辆正在行驶。"}
 	var ctx := prepare(a)
 	var unit := 0
-	if action in ["give", "drop", "item"] and data.has("uid"):
-		unit = sim.inventory.unit_index(a.id, String(data.get("item", "")), data["uid"])
+	if action == "bag_move" or (action in ["give", "drop", "item"] and data.has("uid")):
+		unit = sim.inventory.unit_index(a.id, String(data.get("item", "")), data.get("uid", ""))
 		if unit < 0 or (action == "give" and unit != 0):
 			return {"ok": false, "error": "物品已经变动，请重新选择。"}
 	if action in ["cancel", "terminal", "mic"] and data.get("operation_id", "") != operation_id(a): return {"ok": false, "error": "操作窗口已变化，请使用当前窗口。"}
@@ -397,11 +397,11 @@ func command(a: CooperativeActor, data: Dictionary) -> Dictionary:
 			a.event("notice", {"text": "已将「%s」交给 %s。" % [a.bag().item_name(item), sim.room.members[other.id]["name"]]})
 			other.event("notice", {"text": "%s 交给你「%s」。" % [sim.room.members[a.id]["name"], other.bag().item_name(item)]})
 		"bag_move":
-			var stack: Variant = data.get("stack")
 			var cell: Variant = data.get("cell")
 			var rotated: Variant = data.get("rotated")
-			if not stack is String or stack.length() > 64 or not SaveSchema.is_integer(cell, 0, a.bag().capacity() - 1) or not rotated is bool:
+			if not SaveSchema.is_integer(cell, 0, a.bag().capacity() - 1) or not rotated is bool:
 				return {"ok": false, "error": "背包摆放位置无效。"}
+			var stack := BagPacking.stack_key(String(data.get("item", "")), unit)
 			if not a.bag().move_stack(stack, int(cell), rotated):
 				return {"ok": false, "error": "物品已经移动，或这里放不下。"}
 		"bag_sort":

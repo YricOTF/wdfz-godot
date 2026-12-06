@@ -487,7 +487,8 @@ func test_bag_ui() -> void:
 	ui.show_bag(entries.slice(1), 20)
 	await _frames(2)
 	check(ui.bag_selected() == "phone", "the selection survives a refresh while the item is still there")
-	ui.show_bag([{"id":"coin", "name":"硬币", "text":"", "count":2}], 20)
+	var coins := {"id":"coin", "name":"硬币", "text":"", "count":2, "uid":"item-1", "unit_uids":["item-1", "item-2"]}
+	ui.show_bag([coins], 20)
 	await _frames(2)
 	var extra := grid.get_node("Slot_coin_1") as Button
 	check(grid.get_node("Slot_coin").get_node_or_null("SlotQuantity") == null and extra.get_node_or_null("SlotQuantity") == null and ui._bag_count.text == "2 / 20",
@@ -495,6 +496,11 @@ func test_bag_ui() -> void:
 	await _tap(extra)
 	check(extra.button_pressed and ui.bag_selected() == "coin" and ui.bag_panel.find_child("BagDetailName", true, false).text == "硬币",
 		"the second coin is independently selectable")
+	await _tap(ui.bag_panel.find_child("Drop_coin", true, false))
+	check(ui._bag_drop_row.visible, "the second coin can be marked for dropping")
+	coins["unit_uids"] = ["item-1", "item-3"]
+	ui.show_bag([coins], 20)
+	check(not ui._bag_drop_row.visible, "replacing the selected copy cancels its drop confirmation")
 	ui.show_bag([], 20)
 	await _frames(2)
 	check(ui.bag_panel.find_child("BagEmpty", true, false) != null and (ui.bag_panel.find_child("BagCount", true, false) as Label).text == "0 / 20", "an empty bag says so")

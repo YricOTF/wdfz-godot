@@ -1194,7 +1194,9 @@ func show_bag(entries: Array, capacity: int = -1, positions: Dictionary = {}) ->
 	if not _bag_pending_drop.is_empty():
 		var previous := _bag_entry(_bag_pending_drop)
 		var matching := entries.any(func(e: Dictionary) -> bool:
-			return e["id"] == _bag_pending_drop and e.get("uid") == previous.get("uid") and not e.get("bound", false))
+			return e["id"] == _bag_pending_drop and not e.get("bound", false) \
+				and e.get("count", 1) == previous.get("count", 1) \
+				and e.get("uid") == previous.get("uid") and e.get("unit_uids") == previous.get("unit_uids"))
 		if not matching: _cancel_drop()
 	var had_reserve := _bag_positions.values().any(func(position: Array) -> bool: return int(position[0]) >= BagPacking.RESERVE_START)
 	_bag_entries = entries.duplicate(true)

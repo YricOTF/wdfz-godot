@@ -170,10 +170,11 @@ func stack_transactions() -> void:
 	a.bag().add("key")
 	sim.inventory.reconcile(a)
 	var position := BagPacking.stack_key("key", 0)
-	check(command(a, "bag_move", {"stack": position, "cell": 19, "rotated": false}).get("ok", false)
+	var key_uid := sim.inventory.current_uid(a.id, "key")
+	check(command(a, "bag_move", {"item": "key", "uid": key_uid, "cell": 19, "rotated": false}).get("ok", false)
 		and a.bag().placements()[position] == [19, false], "the host accepts a legal backpack move")
-	check(not command(b, "bag_move", {"stack": position, "cell": 19, "rotated": false}).get("ok", false)
-		and not command(a, "bag_move", {"stack": position, "cell": 20, "rotated": false}).get("ok", false),
+	check(not command(b, "bag_move", {"item": "key", "uid": key_uid, "cell": 19, "rotated": false}).get("ok", false)
+		and not command(a, "bag_move", {"item": "key", "uid": key_uid, "cell": 20, "rotated": false}).get("ok", false),
 		"the host rejects another player's tile and out-of-range cells")
 
 	var legacy := sim.capture()
@@ -181,7 +182,6 @@ func stack_transactions() -> void:
 		person.session.modules["items.bag"].data.erase("counts")
 		person.session.modules["items.bag"].data.erase("positions")
 		person.session.modules["items.bag"].data.erase("separate")
-	var key_uid: String = sim.inventory.owners[a.id]["key"]
 	check(CooperativeValidation.validate(legacy).is_empty(), "old cooperative saves without counts retain their single-instance format")
 	sim.restore(legacy)
 	check(a.bag().count("key") == 1 and sim.inventory.current_uid(a.id, "key") == key_uid, "restoring an old save preserves the key and its original UID")
@@ -196,6 +196,13 @@ func stack_transactions() -> void:
 	check(sim.command(a.id, packet).get("ok", false) and sim.command(a.id, packet).get("ok", false), "repeating an acknowledged stacked transfer returns its receipt")
 	check(a.bag().count("pill") == 2 and b.bag().count("pill") == 2 and sim.inventory.owners[b.id]["pill"] == [other, initial[0]], "giving into an existing stack moves exactly the advertised unit")
 	check(not command(a, "give", {"item": "pill", "uid": initial[0], "to": b.id}).get("ok", false) and not command(a, "drop", {"item": "pill", "uid": initial[0]}).get("ok", false), "a new command with an already moved UID cannot give or drop the next unit")
+	var free_cell := int(BagPacking.find_space(a.bag().placements(), "pill:new", a.bag().capacity())[0])
+	check(not command(a, "bag_move", {"item": "pill", "uid": initial[0], "cell": free_cell, "rotated": false}).get("ok", false),
+		"dragging an item after it leaves the bag cannot move its replacement")
+	var first_tile: Array = a.bag().placements()["pill:0"].duplicate()
+	check(command(a, "bag_move", {"item": "pill", "uid": initial[2], "cell": free_cell, "rotated": false}).get("ok", false)
+		and a.bag().placements()["pill:1"] == [free_cell, false] and a.bag().placements()["pill:0"] == first_tile,
+		"the host moves the same surviving item after its tile index shifts")
 	var data := sim.capture()
 	check(CooperativeValidation.validate(data).is_empty(), "a checkpoint with stacked UID arrays passes validation")
 	var corrupt := data.duplicate(true)
