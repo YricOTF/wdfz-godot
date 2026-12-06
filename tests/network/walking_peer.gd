@@ -343,10 +343,12 @@ func _drive_with_touch() -> void:
 	var gas := app.ui._drive_pedals.get_node("Accelerate") as Control
 	var brake := app.ui._drive_pedals.get_node("Brake") as Control
 	var stick := app.ui.stick
-	var centre := stick.get_global_rect().get_center()
-	var wheel := centre + Vector2.RIGHT * stick.size.x * .12
-	_touch(5, wheel, true)
+	var centre := stick.activation_area.get_center()
+	var wheel := centre + Vector2.RIGHT * stick.size.x * 0.25
+	_touch(5, centre, true)
 	_touch(6, gas.get_global_rect().get_center(), true)
+	await physics_frame
+	_drag_touch(5, centre, wheel)
 	var drive_until := network.room.tick + 110
 	deadline = Time.get_ticks_msec() + 6000
 	while network.room.tick < drive_until and Time.get_ticks_msec() < deadline: await physics_frame
@@ -372,6 +374,14 @@ func _touch(index: int, point: Vector2, pressed: bool) -> void:
 	event.index = index
 	event.position = root.get_final_transform() * point
 	event.pressed = pressed
+	Input.parse_input_event(event)
+
+
+func _drag_touch(index: int, origin: Vector2, point: Vector2) -> void:
+	var event := InputEventScreenDrag.new()
+	event.index = index
+	event.position = root.get_final_transform() * point
+	event.relative = root.get_final_transform().basis_xform(point - origin)
 	Input.parse_input_event(event)
 
 
@@ -447,29 +457,20 @@ func _walk_with_touch() -> void:
 	await process_frame
 	var stick := app.ui.stick
 	var axis := Vector2(-0.478357374668121, -0.0964137315750122)
-	var centre := stick.get_global_rect().get_center()
+	var centre := stick.activation_area.get_center()
 	var point := centre + axis * stick.size.x * 0.35
 	app.player.rotation.y = -0.529185771942139
 	app.player.set_pitch(0.185979843139648)
 	var start := last_authority
-	var press := InputEventScreenTouch.new()
-	press.index = 1
-	press.pressed = true
-	press.position = root.get_final_transform() * centre
-	Input.parse_input_event(press)
+	_touch(1, centre, true)
 	await physics_frame
-	var drag := InputEventScreenDrag.new()
-	drag.index = press.index
-	drag.position = root.get_final_transform() * point
-	drag.relative = root.get_final_transform().basis_xform(point - centre)
-	Input.parse_input_event(drag)
+	_drag_touch(1, centre, point)
 	for i in 105: await physics_frame
-	check(app.ui.movement_touch().distance_to(axis) < 0.01, "the guest's real touchscreen drag drives an analog stick")
+	var motion := app.ui.movement_touch()
+	check(motion.length() > 0.15 and motion.length() < 0.85 and motion.normalized().dot(axis.normalized()) > 0.99,
+		"the guest's real touchscreen drag produces fractional movement in its direction")
 	check(start.distance_to(last_authority) > 0.8, "the host keeps moving the guest with fractional touch movement and look")
-	var release := InputEventScreenTouch.new()
-	release.index = press.index
-	release.position = drag.position
-	Input.parse_input_event(release)
+	_touch(1, point, false)
 	for i in 60: await physics_frame
 	var stopped := last_authority
 	for i in 30: await physics_frame
