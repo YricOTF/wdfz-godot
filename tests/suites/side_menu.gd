@@ -346,14 +346,28 @@ func _test_boot_timeline() -> void:
 	check(calm_cues.is_empty(), "reduced flashing plays no flicker or knock cues")
 
 
-## The oil cover carries one quiet line and respects reduced flashing.
+## The oil cover shows progress alongside its rotating line and respects reduced flashing.
 func _test_loading_screen() -> void:
 	var screen := LoadingScreen.new()
 	root.add_child(screen)
 	screen.set_process(false)
 	await _frames(2)
-	var line := screen.get_node("LoadingLine") as Label
-	check(line.horizontal_alignment == HORIZONTAL_ALIGNMENT_RIGHT and line.anchor_bottom == 1.0 and not line.text.is_empty(), "a single line sits in the lower-right corner")
+	var line := screen.find_child("LoadingLine", true, false) as Label
+	var stage := screen.find_child("LoadingStage", true, false) as Label
+	var percent := screen.find_child("LoadingPercent", true, false) as Label
+	var bar := screen.find_child("LoadingBar", true, false) as ProgressBar
+	var has_footer := line != null and stage != null and percent != null and bar != null
+	check(has_footer, "the loading cover has a line, stage, percentage and progress bar")
+	if not has_footer:
+		screen.queue_free()
+		await _frames(1)
+		return
+	check(line.horizontal_alignment == HORIZONTAL_ALIGNMENT_RIGHT and line.get_global_rect().position.y > screen.size.y * 0.5 and not line.text.is_empty(),
+		"a single line sits above the progress panel near the lower-right corner")
+	screen.set_progress(0.45, "准备校园碰撞")
+	screen.set_progress(0.26)
+	check(stage.text == "准备校园碰撞" and percent.text == "45%" and bar.value == 45.0,
+		"the stage is shown and displayed progress cannot go backwards")
 	var first := line.text
 	_step(screen, LoadingScreen.LINE_TIME - 0.07)
 	check(line.modulate.a < 0.1, "the previous line fades out gently")
@@ -366,6 +380,10 @@ func _test_loading_screen() -> void:
 	_step(screen, LoadingScreen.LINE_TIME + 0.3)
 	check(LoadingScreen.EXAM_LINES.has(calm) and line.text == calm and line.modulate.a == 1.0, "reduced flashing holds one exam line steady")
 	check(screen._oil.get_shader_parameter("flow_time") == 0.0, "reduced flashing stops the idle oil drift")
+	screen.set_progress(1.0)
+	check(percent.text == "99%", "the cover reserves 100% until the world or room is ready")
+	screen.finish()
+	check(percent.text == "100%" and bar.value == 100.0, "finishing shows 100% before revealing the world")
 	screen.close()
 	_step(screen, screen.fade_out + 0.1)
 	check(screen.is_queued_for_deletion(), "a cancelled cover releases its resources")

@@ -3,18 +3,19 @@ name: Public Release
 on:
   workflow_dispatch:
     inputs:
+      channel:
+        description: Formal (full CI) or snapshot (reduced CI, prerelease)
+        required: true
+        default: formal
+        type: choice
+        options: [formal, snapshot]
       tag:
-        description: Formal version for Android, iOS (unsigned), Windows and Linux
+        description: Formal version tag; snapshot tag is generated from version and source SHA
         required: true
         default: v0.7.6
         type: string
       draft:
         description: Stop at a verified draft release after uploading all twelve assets
-        required: true
-        default: true
-        type: boolean
-      wait_for_regression:
-        description: Verify the merged PR’s pre-merge regression results before publishing
         required: true
         default: true
         type: boolean
@@ -28,37 +29,61 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  regression:
-    name: Verify release source and optionally wait for CI
-    permissions:
-      actions: read
-      contents: read
-      pull-requests: read
+  version:
+    name: Pin release channel, tag and source
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.identity.outputs.version }}
+      tag: ${{ steps.identity.outputs.tag }}
+      tier: ${{ steps.identity.outputs.tier }}
     steps:
       - uses: actions/checkout@v4
-      - name: Verify release version
+      - id: identity
         env:
           RELEASE_TAG: ${{ inputs.tag }}
+          CHANNEL: ${{ inputs.channel }}
         run: |
           python - <<'PYCODE'
-          import os, sys
+          import os, re, sys
           sys.path.insert(0, 'tools')
           from export_android import RELEASE_VERSION
-          if os.environ['RELEASE_TAG'] != 'v' + RELEASE_VERSION:
-              raise SystemExit('Tag must match the release version')
+          channel = os.environ['CHANNEL']
+          revision = os.environ['GITHUB_SHA']
+          if not re.fullmatch(r'[0-9a-f]{40}', revision):
+              raise SystemExit('Invalid source SHA')
+          if channel == 'formal':
+              tag = 'v' + RELEASE_VERSION
+              if os.environ['RELEASE_TAG'] != tag:
+                  raise SystemExit('Tag must match the release version')
+              tier = 'full'
+          elif channel == 'snapshot':
+              tag = 'v' + RELEASE_VERSION + '-snapshot-' + revision[:12]
+              tier = 'snapshot'
+          else:
+              raise SystemExit('Invalid release channel')
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as out:
+              print(f'version={RELEASE_VERSION}', f'tag={tag}', f'tier={tier}', sep='\n', file=out)
           PYCODE
-      - name: Check pre-merge single-player, cooperation and Vulkan CI on the release tree
-        if: inputs.wait_for_regression
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python tools/ci/wait_for_ci.py
+
+  regression:
+    name: Godot release regression
+    needs: version
+    uses: ./.github/workflows/godot.yml
+    with:
+      tier: ${{ needs.version.outputs.tier }}
+
+  cooperation:
+    name: Cooperation release regression
+    needs: version
+    uses: ./.github/workflows/lan.yml
+    with:
+      tier: ${{ needs.version.outputs.tier }}
 
   desktop:
     name: Build and verify Linux and Windows release
-    if: github.ref == 'refs/heads/main'
+    needs: version
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
@@ -75,8 +100,8 @@ jobs:
         with:
           name: desktop-public-release-${{ github.sha }}
           path: |
-            build/packages/wdfz-0.7.6-linux-x86_64.*
-            build/packages/wdfz-0.7.6-windows-x86_64.*
+            build/packages/wdfz-${{ needs.version.outputs.version }}-linux-x86_64.*
+            build/packages/wdfz-${{ needs.version.outputs.version }}-windows-x86_64.*
           if-no-files-found: error
           compression-level: 0
           retention-days: 7
@@ -91,7 +116,7 @@ jobs:
 
   build:
     name: Verify and sign release APK
-    if: github.ref == 'refs/heads/main'
+    needs: version
     runs-on: ubuntu-24.04
     timeout-minutes: 95
     steps:
@@ -108,17 +133,6 @@ jobs:
           cmdline-tools-version: '13114758'
           packages: 'platform-tools build-tools;36.1.0 platforms;android-36'
           log-accepted-android-sdk-licenses: 'false'
-      - name: Check release version and source
-        env:
-          RELEASE_TAG: ${{ inputs.tag }}
-        run: |
-          python - <<'PY'
-          import os, sys
-          sys.path.insert(0, 'tools')
-          from export_android import RELEASE_VERSION
-          if os.environ['RELEASE_TAG'] != 'v' + RELEASE_VERSION:
-              raise SystemExit('Tag must match the APK release version')
-          PY
       - name: Decode release keystore
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -146,9 +160,9 @@ jobs:
         with:
           name: android-public-release-${{ github.sha }}
           path: |
-            build/packages/wdfz-0.7.6-android-arm64.apk
-            build/packages/wdfz-0.7.6-android-arm64.apk.sha256
-            build/packages/wdfz-0.7.6-android-arm64.build.json
+            build/packages/wdfz-${{ needs.version.outputs.version }}-android-arm64.apk
+            build/packages/wdfz-${{ needs.version.outputs.version }}-android-arm64.apk.sha256
+            build/packages/wdfz-${{ needs.version.outputs.version }}-android-arm64.build.json
           if-no-files-found: error
           compression-level: 0
           retention-days: 7
@@ -164,12 +178,12 @@ jobs:
           retention-days: 14
 
   ios:
-    if: github.ref == 'refs/heads/main'
+    needs: version
     uses: ./.github/workflows/ios-unsigned.yml
 
   publish:
     name: Publish verified public release
-    needs: [regression, build, desktop, ios]
+    needs: [version, regression, cooperation, build, desktop, ios]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -192,5 +206,18 @@ jobs:
       - name: Verify all twelve assets before publishing
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ inputs.tag }}
-        run: python tools/publish_release.py --assets release-assets --tag "$RELEASE_TAG" --notes docs/releases/0.7.6.md ${{ inputs.draft && '--draft-only' || '' }}
+          RELEASE_TAG: ${{ needs.version.outputs.tag }}
+          BASE_VERSION: ${{ needs.version.outputs.version }}
+          CHANNEL: ${{ inputs.channel }}
+          DRAFT: ${{ inputs.draft }}
+        run: |
+          args=(--assets release-assets --tag "$RELEASE_TAG")
+          if [ "$CHANNEL" = snapshot ]; then
+            notes="$RUNNER_TEMP/snapshot-notes.md"
+            printf '# Snapshot %s\n\nSource: `%s`\n\nReduced CI: headless regression and basic cooperation. Not a formal release or device-playtest certification.\n' "$RELEASE_TAG" "$GITHUB_SHA" > "$notes"
+            args+=(--snapshot --notes "$notes")
+          else
+            args+=(--notes "docs/releases/$BASE_VERSION.md")
+          fi
+          if [ "$DRAFT" = true ]; then args+=(--draft-only); fi
+          python tools/publish_release.py "${args[@]}"

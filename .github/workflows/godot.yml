@@ -1,21 +1,35 @@
 name: Godot CI
-run-name: 'PR #${{ github.event.number }}'
+run-name: '${{ github.event_name == ''pull_request'' && format(''PR #{0}'', github.event.number) || format(''{0} / {1}'', github.ref_name, inputs.tier) }}'
 
 on:
   pull_request:
-    types: [opened, reopened, ready_for_review, synchronize, converted_to_draft]
+    types: [opened, reopened, ready_for_review, synchronize, converted_to_draft, labeled, unlabeled]
+    paths-ignore:
+      - 'docs/**'
+      - 'review/**'
+      - 'pictures/**'
+      - 'README.md'
+      - 'AGENTS.md'
+      - 'CLAUDE.md'
+      - 'CONTRIBUTING.md'
+  workflow_call:
+    inputs:
+      tier:
+        description: full or snapshot
+        required: true
+        type: string
 
 permissions:
   contents: read
 
 concurrency:
-  group: godot-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: godot-${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
 
 jobs:
   structure:
     name: Structure and tooling
-    if: github.event.pull_request.draft == false
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     outputs:
       tree: ${{ steps.source.outputs.tree }}
     runs-on: ubuntu-24.04
@@ -44,28 +58,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - name: headless
-            mode: headless
-            renderer: forward_plus
-            suites: all
-          # Keep the existing required-check name for desktop windowed regression.
-          - name: windowed
-            mode: windowed
-            renderer: forward_plus
-            suites: features
-          - name: Vulkan Mobile
-            mode: windowed
-            renderer: mobile
-            suites: features
-          - name: windowed integration
-            mode: windowed
-            renderer: forward_plus
-            suites: integration
-          - name: Vulkan Mobile integration
-            mode: windowed
-            renderer: mobile
-            suites: integration
+        include: ${{ fromJSON((inputs.tier == 'full' || contains(github.event.pull_request.labels.*.name, 'ci-full') || contains(github.event.pull_request.labels.*.name, 'lan-soak')) && '[{"name":"headless","mode":"headless","renderer":"forward_plus","suites":"all"},{"name":"windowed","mode":"windowed","renderer":"forward_plus","suites":"features"},{"name":"Vulkan Mobile","mode":"windowed","renderer":"mobile","suites":"features"},{"name":"windowed integration","mode":"windowed","renderer":"forward_plus","suites":"integration"},{"name":"Vulkan Mobile integration","mode":"windowed","renderer":"mobile","suites":"integration"}]' || '[{"name":"headless","mode":"headless","renderer":"forward_plus","suites":"all"}]') }}
     env:
       # Mesa's Vulkan CPU device is deterministic and available on hosted runners.
       LP_NUM_THREADS: '4'
@@ -89,6 +82,7 @@ jobs:
   desktop-build:
     name: Desktop builds
     needs: [structure, regression]
+    if: (inputs.tier == 'full' || contains(github.event.pull_request.labels.*.name, 'ci-full') || contains(github.event.pull_request.labels.*.name, 'lan-soak'))
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:

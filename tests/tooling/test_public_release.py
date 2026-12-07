@@ -258,3 +258,11 @@ class PublicReleaseTests(unittest.TestCase):
         verify_renderer.assert_called_once()
         self.assertEqual(set(uploaded), {f.name for f in files})
         self.assertFalse(any(c[:3] == ["gh", "release", "edit"] for c in calls), "a draft-only run never publishes")
+
+    def test_snapshot_identity_is_distinct_and_source_pinned(self):
+        from publish_release import expected_release_tag
+        self.assertEqual(expected_release_tag(self.sha), "v" + RELEASE_VERSION)
+        self.assertEqual(expected_release_tag(self.sha, True), "v" + RELEASE_VERSION + "-snapshot-" + self.sha[:12])
+        self.assertNotEqual(expected_release_tag(self.sha, True), expected_release_tag("2" * 40, True))
+        with self.assertRaises(ValueError):
+            expected_release_tag("short", True)
