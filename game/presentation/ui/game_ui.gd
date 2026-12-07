@@ -1299,7 +1299,7 @@ func show_bag(entries: Array, capacity: int = -1, positions: Dictionary = {}, ki
 	if held_weight > 0: _bag_weight.text += " · 持物减速"
 	_bag_weight.add_theme_color_override("font_color", UISkin.INK)
 	if pack_weight + held_weight > BagPacking.HEAVY_WEIGHT:
-		_bag_weight.text += " · 恢复变慢"
+		_bag_weight.text += " · 重载减速、恢复变慢"
 		_bag_weight.add_theme_color_override("font_color", UISkin.WARM)
 	_show_bag_detail()
 	bag_panel.visible = true

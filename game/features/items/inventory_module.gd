@@ -136,7 +136,8 @@ static func _validate_contents(data: Dictionary, items: Dictionary, limit: int, 
 		return "背包摆放版本无效"
 	if not old_grid and not separate: return "书包格子信息缺失"
 	var kinds_limit := items.size() + BagPacking.LEGACY_STACKS if separate else limit + (BagPacking.LEGACY_STACKS if data.has("positions") else 0)
-	var units_limit := BagPacking.MAX_RESERVE_ITEMS + limit if separate else LEGACY_STACK_SIZE * limit
+	var extra_hands := BagPacking.HANDS if allow_worn_hands and not old_grid and limit != BagPacking.HANDS else 0
+	var units_limit := BagPacking.MAX_RESERVE_ITEMS + limit + extra_hands if separate else LEGACY_STACK_SIZE * limit
 	var b: Variant = data.get("bag")
 	if not b is Array or b.size() > kinds_limit:
 		return "背包无效"

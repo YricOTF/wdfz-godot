@@ -21,6 +21,7 @@ func test_rules() -> void:
 		"hands slow the player independently of a lightweight pack, and a blocked stow leaves the item held")
 	var full_drop := bag.take_off_pack("teach1", Vector3.ZERO)
 	check(full_drop.entry.contents.counts.coin == 16 and bag.hot == ["coat", "brolly"], "setting down the full pack preserves its contents and both hands")
+	_test_legacy_reserve_with_hands()
 	var starter := InventoryModule.pack_entry(InventoryModule.STANDARD_PACK, "teach1", Vector3.ZERO)
 	check(bag.put_on_pack(starter) and bag.capacity() == 16 and bag.slot_count() == 0 and bag.hot == ["coat", "brolly"],
 		"wearing the empty standard bag opens a separate 4x4 grid")
@@ -103,6 +104,34 @@ func test_rules() -> void:
 	bag.do_search("teach2", drawer.x, drawer.y)
 	check(bag.ground.size() == 1, "a successful drawer cannot create another backpack")
 	check(bag.pick_up(0) == InventoryModule.LARGE_PACK and bag.capacity() == 30 and BagPacking.columns(bag.capacity()) == 5, "the large backpack opens a 5x6 grid")
+
+
+func _test_legacy_reserve_with_hands() -> void:
+	var capacity := BagPacking.CAPACITY
+	var quantity := capacity + BagPacking.MAX_RESERVE_ITEMS
+	var positions := {}
+	for unit in quantity:
+		var cell := unit if unit < capacity else BagPacking.RESERVE_START + unit - capacity
+		positions[BagPacking.stack_key("coin", unit)] = [cell, false]
+	var pack := InventoryModule.pack_entry(InventoryModule.STANDARD_PACK, "teach1", Vector3.ZERO)
+	pack["contents"] = {"bag": ["coin"], "counts": {"coin": quantity}, "positions": positions,
+		"pocket": false, "separate": true}
+	var bag := InventoryModule.new(CampusData.rooms(), CampusData.campus())
+	bag.start_hands()
+	bag.add("coin")
+	bag.add("coin")
+	bag.ground.append(pack)
+	check(bag.validate(bag.capture()).is_empty(), "a backpack can hold its full legacy reserve while both hands hold the same item")
+	check(bag.pick_up(0) == InventoryModule.STANDARD_PACK and bag.hot == ["coin", "coin"],
+		"wearing the full legacy backpack keeps both held units")
+	var saved := bag.capture()
+	var error := bag.validate(saved)
+	check(error.is_empty(), "units in both hands count separately from the backpack and reserve at save time")
+	if error.is_empty():
+		bag.reset()
+		bag.restore(saved)
+		check(bag.count("coin") == quantity + BagPacking.HANDS and bag.hot == ["coin", "coin"],
+			"loading restores every reserve and hand unit after the backpack is equipped")
 
 
 func test_loading() -> void:

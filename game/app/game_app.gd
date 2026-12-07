@@ -2633,7 +2633,7 @@ func _patrol_context(room: Variant, pose: Dictionary) -> Dictionary:
 		"running": player.enabled and player.moving and player.sprinting,
 		"playing": true, "inspection_room": String(cur.get("room", "")) if not cur.is_empty() else "",
 		"calm": float(day_rules.inspection.get("calm", 0.0)) if day_rules != null else 0.0, "calm_room": String(day_rules.inspection.get("calm_room", "")) if day_rules != null else "",
-		"has_seal": bag != null and bag.has("seal"), "exposed_pack": day_rules.pack_exposed(),
+		"has_seal": bag != null and bag.has("seal"), "exposed_pack": day_rules != null and day_rules.pack_exposed(),
 		"active_seconds": day_rules.active_seconds if day_rules != null else 0.0, "car_chase": false}
 
 
