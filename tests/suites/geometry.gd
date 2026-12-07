@@ -93,6 +93,51 @@ func test_empty_baked_exterior() -> void:
 	if exterior != null: exterior.free()
 
 
+func _interior_point(room: Dictionary, cell: Vector2, height: float) -> Vector3:
+	var point := CampusGeometry.to_scene(room, Vector2(room.ox, room.oy) + (cell + Vector2(.5, .5)) * Vector2(room.tw, room.th))
+	return Vector3(point.x, height, point.y)
+
+
+func test_furnished_interiors() -> void:
+	var space := CampusSpace.new(CampusData.rooms(), CampusData.layout("out"), CampusData.campus())
+	for spec: Array in [
+		["lab2", "lab2:5:15", [Vector2(5,16.6), Vector2(5,3.1)], Vector2(2.6,6.8), 2.30],
+		["admin5", "admin5:5:16", [Vector2(5,17.6), Vector2(5,14.15), Vector2(3.45,13.2), Vector2(3.45,8.6), Vector2(5,7.45)], Vector2(5,4.65), 2.67],
+	]:
+		var world := CampusWorld.new()
+		world.scene_id = spec[0]
+		world.collision_only = true
+		root.add_child(world)
+		world.set_door_open(spec[1], true)
+		var body: PlayerController = preload("res://game/presentation/actors/player.tscn").instantiate()
+		body.enabled = false
+		root.add_child(body)
+		body.position = _interior_point(world.layout, spec[2][0], .05)
+		await _frames(2)
+		for cell: Vector2 in spec[2].slice(1):
+			var destination := _interior_point(world.layout, cell, .05)
+			check(body.move_and_collide(destination - body.position) == null, "%s retains a walkable approach to %s" % [world.scene_id, cell])
+			check(body.position.distance_to(destination) < .02, "%s approach fits the actual player capsule" % world.scene_id)
+
+		var table := _interior_point(world.layout, spec[3], .05)
+		var extents: Array = world.layout.boxes.filter(func(b: Dictionary) -> bool:
+			return b.k == "furniture" and absf(float(b.x1) - float(b.x0) - float(spec[4])) < .001)
+		check(not extents.is_empty(), "%s exports a full-width tabletop collision" % world.scene_id)
+		var pose := {"position": [table.x, table.y, table.z], "yaw": .5, "pitch": -.1}
+		var saved := space.resume_pose(world.scene_id, pose)
+		check(saved.position != pose.position and saved.yaw == pose.yaw and saved.pitch == pose.pitch,
+			"%s moves a saved player clear of new furniture while preserving their view" % world.scene_id)
+		var capsule := body.get_node("CollisionShape3D") as CollisionShape3D
+		var query := PhysicsShapeQueryParameters3D.new()
+		query.shape = capsule.shape
+		query.collision_mask = 1
+		query.transform.origin = Vector3(saved.position[0], saved.position[1], saved.position[2]) + capsule.position
+		check(world.get_world_3d().direct_space_state.intersect_shape(query, 1).is_empty(), "%s restored pose fits the physics capsule" % world.scene_id)
+		body.queue_free()
+		world.queue_free()
+		await _frames(2)
+
+
 func test_campus_joins() -> void:
 	var world := CampusWorld.new()
 	world.scene_id = "teach1"

@@ -22,6 +22,14 @@
 
 在仓库根目录运行 `python3 tools/remodel/campus_architecture.py` 可以重新生成模型、材质贴图和庭院碰撞。生成工具使用 NumPy 和 Pillow。Godot 通过 `CampusArchitecture` 把这些资源装入可玩场景及相邻场景预览。
 
+### 实验楼和行政楼内设
+
+实验楼借鉴中学实验教学的分区。理化教室按教师演示区、双人实验台、纵向主通道和器材储存区布置。化学区增加嵌水槽的操作台、洗涤台与准备间通风橱。机房改为成组工位，地理和生物区设围坐工作台，音乐层有琴房和合奏位。具体尺寸按游戏现有房间和通行空间调整。[教育部《中小学理科实验室装备规范》发布通知](https://www.moe.gov.cn/srcsite/A06/jcys_jyzb/200607/t20060719_78417.html)
+
+行政楼采用成组办公桌、接待等候区、靠墙档案柜与独立会议桌。普通办公桌宽约 1.82–1.86 米、进深约 0.82–0.89 米。校长办公室设 2.67 米宽的木质主桌、高背椅、会客沙发、陈列柜和两盆落地绿植。
+
+新增实验台、器材柜、办公桌和植物由本项目配方生成，沿用仓库 AGPL v3。模型、家具碰撞及巡察数据的生成方法见[场景导出说明](../../tools/export_scenes/README.md)。
+
 `assets/ui/campus_satellite.jpg` 由本项目的室外校园模型生成，沿用项目的 AGPL v3。正交相机北朝上，画幅与 `campus.json` 中的 `bound_map` 对齐。修改室外布局后，从仓库根目录运行 `godot --windowed --rendering-driver vulkan --audio-driver Dummy --script res://tools/capture/capture_campus_satellite.gd` 重新烘焙底图。
 
 ## 坐标

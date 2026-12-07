@@ -1453,7 +1453,7 @@ func _build_collision() -> void:
 		for b: Dictionary in layout["walls"] + layout["boxes"]:
 			var rect := _rect_of(b)
 			var kind := String(b.k)
-			if kind == "office":
+			if kind == "furniture":
 				_add_box(body, rect, float(b.y0), float(b.y1), kind)
 				continue
 			if kind == "foot" and layout.get("host") == "teach" and _classroom_furniture(body, rect):
