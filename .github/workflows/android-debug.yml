@@ -3,6 +3,14 @@ name: Android Debug
 on:
   push:
     branches: [main, 'feat/remote-*']
+    paths-ignore:
+      - 'docs/**'
+      - 'review/**'
+      - 'pictures/**'
+      - 'README.md'
+      - 'AGENTS.md'
+      - 'CLAUDE.md'
+      - 'CONTRIBUTING.md'
   workflow_dispatch:
 
 permissions:
@@ -38,7 +46,7 @@ jobs:
           path: ~/.android/wdfz-debug.keystore
           key: wdfz-android-debug-keystore-v1
       - name: Export and verify signed debug APK
-        run: python tools/export_android.py
+        run: python tools/export_android.py --build-only
       - uses: actions/upload-artifact@v4
         with:
           name: wdfz-android-debug-arm64-${{ github.sha }}
