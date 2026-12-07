@@ -277,8 +277,6 @@ static func sanity_stage(value: float) -> int:
 
 func change_san(amount: float, minimum: float = -INF, maximum: float = INF) -> void:
 	var multiplier := vital_recovery_mul() if amount > 0.0 else vital_drain_mul()
-	if amount < 0.0 and _inventory != null and _inventory.exposed_pack() and not on_leave():
-		multiplier *= InventoryModule.PACK_SAN_LOSS
 	san = clampf(san + amount * multiplier, minimum, maximum)
 
 
@@ -301,9 +299,13 @@ func _settle_san() -> void:
 func _add_violation(amount: float, exempt: bool) -> void:
 	if amount > 0.0 and exempt:
 		return
-	if amount > 0.0 and _inventory != null and _inventory.exposed_pack() and not on_leave():
+	if amount > 0.0 and pack_exposed():
 		amount *= InventoryModule.PACK_VIOLATION_GAIN
 	viol = clampf(viol + amount * (vital_drain_mul() if amount > 0.0 else 1.0), 0.0, 100.0)
+
+
+func pack_exposed() -> bool:
+	return _inventory != null and _inventory.exposed_pack() and not on_leave()
 
 
 # ---- places ----

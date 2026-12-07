@@ -5,13 +5,30 @@ func test_rules() -> void:
 	var bag := InventoryModule.new(CampusData.rooms(), CampusData.campus())
 	bag.reset()
 	bag.start_hands()
-	check(bag.add("coat") and bag.add("brolly") and not bag.add("watch"), "each hand has one slot regardless of an item's footprint")
+	check(bag.add("coat"), "a coat fits one hand")
+	var one_hand := bag.weight_speed()
+	check(bag.add("brolly") and not bag.add("watch"), "each hand has one slot regardless of an item's footprint")
+	var two_hands := bag.weight_speed()
+	check(one_hand < 1.0 and two_hands < one_hand, "each occupied hand slows movement with no backpack")
 	check(bag.slot_count() == 2 and bag.hot == ["coat", "brolly"], "hands track the two physical items")
+	var full := InventoryModule.new(CampusData.rooms(), CampusData.campus())
+	for _cell in full.capacity(): full.add("coin")
+	var full_pack := InventoryModule.pack_entry(InventoryModule.STANDARD_PACK, "teach1", Vector3.ZERO)
+	full_pack["contents"] = full._contents(full.placements())
+	check(bag.put_on_pack(full_pack) and bag.slot_count() == 16 and bag.hot == ["coat", "brolly"],
+		"a completely full pack can be equipped without moving either item out of hand")
+	check(not bag.set_hot(0, null) and bag.hot[0] == "coat" and is_equal_approx(bag.weight_speed(), two_hands),
+		"hands slow the player independently of a lightweight pack, and a blocked stow leaves the item held")
+	var full_drop := bag.take_off_pack("teach1", Vector3.ZERO)
+	check(full_drop.entry.contents.counts.coin == 16 and bag.hot == ["coat", "brolly"], "setting down the full pack preserves its contents and both hands")
 	var starter := InventoryModule.pack_entry(InventoryModule.STANDARD_PACK, "teach1", Vector3.ZERO)
-	check(bag.put_on_pack(starter) and bag.capacity() == 16 and bag.slot_count() == 7, "wearing the standard bag restores 4x4 packing")
+	check(bag.put_on_pack(starter) and bag.capacity() == 16 and bag.slot_count() == 0 and bag.hot == ["coat", "brolly"],
+		"wearing the empty standard bag opens a separate 4x4 grid")
 	check(bag.add("pill") and bag.add("pill") and bag.add("torch"), "consumables and equipment occupy separate pack cells")
-	bag.set_hot(0, "pill")
-	bag.set_hot(1, "torch")
+	check(bag.set_hot(0, "pill", 1) and bag.set_hot(1, "torch") and bag.hot_unit(0) == 1,
+		"swapping items into hands retains the exact pill copy and stores both replaced items")
+	bag.sort_grid()
+	check(bag.hot == ["pill", "torch"] and bag.hot_unit(0) == 1, "sorting the backpack leaves both hands untouched")
 	var dropped := bag.take_off_pack("teach1", Vector3(1, 0, 2))
 	bag.ground.append(dropped.entry)
 	check(bag.hot == ["pill", "torch"] and bag.count("pill") == 1 and not bag.has("coat"), "the two assigned items stay in hand when the bag is set down")
@@ -20,6 +37,8 @@ func test_rules() -> void:
 	check(restored.validate(saved).is_empty(), "the filled bag and its position validate after serializing")
 	restored.restore(saved)
 	check(restored.pick_up(0) == InventoryModule.STANDARD_PACK and restored.count("pill") == 2 and restored.has("coat") and restored.has("brolly"), "equipping a saved bag recovers its original contents once")
+	check(restored.hot == ["pill", "torch"] and restored.hot_unit(0) == 1, "re-equipping keeps hand positions and reindexes duplicate units exactly")
+	check(restored.set_hot(1, null) and restored.hot[1] == null and restored.has("torch"), "the player can return a held item to the grid")
 	check(restored.ground.is_empty() and restored.pick_up(0).is_empty(), "the backpack cannot be acquired a second time")
 	restored.add("leave")
 	check(not restored.exposed_pack(), "a carried pass suppresses the backpack penalty")
@@ -28,11 +47,23 @@ func test_rules() -> void:
 	school.reset()
 	school.change_san(-8.0)
 	school.add_violation(10.0)
-	check(is_equal_approx(school.san, 90.0) and is_equal_approx(school.viol, 13.5), "wearing adds 25 percent SAN loss and 35 percent violation gain")
+	check(is_equal_approx(school.san, 92.0) and is_equal_approx(school.viol, 13.5), "wearing preserves ordinary SAN loss and adds 35 percent violation gain")
+	var event := AnomalyModule.new(CampusData.rooms(), {}, CampusData.campus())
+	event.reset()
+	event.set_context({"scene": "teach1", "exposed_pack": school.pack_exposed()})
+	event.tick(10.0)
+	check(is_equal_approx(float(event.an["next"]), 49.0), "an exposed backpack advances the anomaly clock ten percent faster")
+	event.an["locked"] = true
+	event.tick(10.0)
+	check(is_equal_approx(float(event.an["next"]), 39.0), "a locked forecast keeps its original countdown")
+	event.an["locked"] = false
+	event.an["pre"] = "cup"
+	event.tick(10.0)
+	check(is_equal_approx(float(event.an["next"]), 29.0), "a scheduled warning keeps its original timing while wearing the bag")
 	restored.add("leave")
 	school.change_san(-8.0)
 	school.add_violation(10.0)
-	check(is_equal_approx(school.san, 82.0) and is_equal_approx(school.viol, 23.5), "the pass removes both backpack multipliers")
+	check(is_equal_approx(school.san, 84.0) and is_equal_approx(school.viol, 23.5) and not school.pack_exposed(), "the pass suppresses the backpack risk")
 	var patrol := PatrolModule.new()
 	var base_range := patrol.sight_range()
 	patrol.set_context({"exposed_pack": true})
@@ -48,7 +79,8 @@ func test_rules() -> void:
 	for cell in 20: old["positions"][BagPacking.stack_key("pill", cell)] = [cell, false]
 	check(bag.validate(old).is_empty(), "the old twenty-cell geometry still validates for migration")
 	bag.restore(old)
-	check(bag.capacity() == 16 and bag.count("pill") == 20 and bag.validate(bag.capture()).is_empty(), "migration preserves units that overflow the new grid")
+	check(bag.capacity() == 16 and bag.count("pill") == 20 and bag.hot == ["pill", null] and bag.validate(bag.capture()).is_empty(),
+		"migration preserves overflow units and moves the old shortcut to its hand")
 	bag.reset()
 	bag.start_hands()
 	bag.add("coat")
@@ -125,6 +157,8 @@ func test_live() -> void:
 	app._open_bag()
 	await _frames(3)
 	check(app.ui._bag_list._columns == 4 and app.ui._bag_list._rows == 4, "equipped inventory displays four rows of four")
+	check(app.ui._bag_hands.visible and app.ui._bag_hands.find_child("Slot_torch", true, false) != null and not app.ui._bag_list._tiles.has("torch:0"),
+		"the worn inventory shows the flashlight in a separate hand slot")
 	if DisplayServer.get_name() == "headless":
 		app.ui._pack_drop.pressed.emit()
 		app.ui._bag_confirm.pressed.emit()
@@ -171,6 +205,11 @@ func test_cooperation() -> void:
 	check(a.bag().capacity() == 2 and b.bag().capacity() == 2 and first["x"] != second["x"], "both members start with distinct book bags at their seats")
 	check(sim.reachable(a, first) and sim.reachable(b, second), "the host sees a reachable bag from both seated anchors")
 	check(sim.inventory.pickup(a, first["uid"], sim.reachable), "the host can equip its assigned book bag")
+	sim.gameplay.anomaly_owner = b.id
+	var shared := b.feature(&"anomaly.world") as AnomalyModule
+	shared.an["next"] = 60.0
+	sim.gameplay._anomaly_tick(10.0)
+	check(is_equal_approx(float(shared.an["next"]), 49.0), "an exposed teammate quickens the shared clock even when another member owns it")
 	check(not sim.inventory.pickup(b, first["uid"], sim.reachable), "the same UID cannot be picked up again")
 	a.bag().add("phone")
 	a.bag().add("pill")

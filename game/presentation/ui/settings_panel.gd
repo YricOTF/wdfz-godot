@@ -296,6 +296,11 @@ func _add_graphics(column: VBoxContainer) -> void:
 		_graphics_boxes[id]=box
 		if id=="细节": _add_setting(box,PRESET_ROW)
 		for row: Array in section[1]: _add_setting(box,row)
+		if id == "细节":
+			var extended := _label("拓展模型 · 功能尚未完成\n精细及以上模型细节可载入后续接入的模型。", 13, MUTED)
+			extended.name = "ExtendedModelsStatus"
+			extended.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			box.add_child(extended)
 	select_graphics_section(graphics_section)
 
 

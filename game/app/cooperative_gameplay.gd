@@ -315,7 +315,7 @@ func command(a: CooperativeActor, data: Dictionary) -> Dictionary:
 	if not data.get("action") is String: return {"ok": false, "error": "操作格式无效。"}
 	for key: String in ["item", "uid", "to", "operation", "line", "paper", "route"]:
 		if data.has(key) and (not data[key] is String or String(data[key]).length() > 256): return {"ok": false, "error": "操作参数无效。"}
-	for key: String in ["accept", "held"]:
+	for key: String in ["accept", "held", "stow"]:
 		if data.has(key) and not data[key] is bool: return {"ok": false, "error": "操作确认无效。"}
 	var action := String(data.get("action", ""))
 	if a.vehicle: return {"ok": false, "error": "车辆正在行驶。"}
@@ -378,7 +378,11 @@ func command(a: CooperativeActor, data: Dictionary) -> Dictionary:
 			if weird.warning_visible(): weird.warning_seen(true)
 		"item":
 			var item := String(data.get("item", ""))
-			if not stories.item(a, item, String(data.get("source", "bag"))):
+			var source := String(data.get("source", "bag"))
+			if source == "hot":
+				var cell := int(a.bag().placements().get(BagPacking.stack_key(item, unit), [-1])[0])
+				if BagPacking.hand_slot(cell, a.bag().capacity()) < 0: return {"ok": false, "error": "这件物品已经不在手里。"}
+			if not stories.item(a, item, source):
 				var before := a.bag().count(item)
 				var effect := a.bag().use(item, a.school().tsec, unit)
 				if a.bag().count(item) < before: sim.inventory.take_uid(sim.inventory.owners[a.id], item, unit)
@@ -428,8 +432,13 @@ func command(a: CooperativeActor, data: Dictionary) -> Dictionary:
 		"bag_sort":
 			a.bag().sort_grid()
 		"hot":
-			if not SaveSchema.is_integer(data.get("index"), 0, 1): return {"ok": false, "error": "快捷栏无效。"}
-			a.bag().set_hot(int(data["index"]), data.get("item"), unit)
+			if not SaveSchema.is_integer(data.get("index"), 0, 1): return {"ok": false, "error": "手持栏无效。"}
+			var slot := int(data["index"])
+			var stow := bool(data.get("stow", false))
+			if stow and (not data.has("uid") or a.bag().hot[slot] != data.get("item") or a.bag().hot_unit(slot) != unit):
+				return {"ok": false, "error": "手里的物品已经变动。"}
+			if not a.bag().set_hot(slot, null if stow else data.get("item"), unit):
+				return {"ok": false, "error": "这里放不下该物品。"}
 		"lesson":
 			if lease(a, "investigation") and (a.feature(&"story.investigation") as InvestigationModule).open_desk(): drain(a, "investigation")
 			else:
@@ -1219,8 +1228,12 @@ func _anomaly_tick(dt: float) -> void:
 			_copy_anomaly_schedule(old_effect, sim.actor(anomaly_owner).feature(&"anomaly.world") as AnomalyModule)
 			anomaly_participants.clear()
 	var a := sim.actor(anomaly_owner)
-	prepare(a)
+	var ctx := prepare(a)
 	var weird := a.feature(&"anomaly.world") as AnomalyModule
+	# The room shares one anomaly clock. Any exposed backpack can quicken it once.
+	ctx["exposed_pack"] = alive.any(func(id: String) -> bool:
+		return sim.room.members[id]["connected"] and sim.actor(id).school().pack_exposed())
+	weird.set_context(ctx)
 	var was := weird.is_active()
 	weird.tick(dt)
 	if not was and weird.is_active():

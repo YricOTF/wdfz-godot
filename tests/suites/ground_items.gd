@@ -121,13 +121,15 @@ func _test_personal_bag() -> void:
 
 func _test_weight_and_copies() -> void:
 	var bag := _bag()
+	check(CampusData.campus()["items"].keys().all(func(id: String) -> bool: return BagPacking.WEIGHTS.has(id) and BagPacking.weight(id) > 0),
+		"each campus item has an explicit positive weight")
 	bag.start_hands()
 	bag.put_on_pack(InventoryModule.pack_entry(InventoryModule.LARGE_PACK, "teach1", Vector3.ZERO))
 	for id: String in InventoryModule.REPEATABLE:
 		check(bag.add(id) and bag.add(id), "two copies of %s can be carried in separate cells" % id)
 	check(bag.placements().size() == 16, "each copy has its own position")
-	check(bag.carried_weight() == 2 * InventoryModule.REPEATABLE.reduce(func(total: int, id: String) -> int: return total + BagPacking.weight(id), 0),
-		"all copies contribute to weight")
+	check(bag.carried_weight() == BagPacking.weight(InventoryModule.LARGE_PACK) + 2 * InventoryModule.REPEATABLE.reduce(func(total: int, id: String) -> int: return total + BagPacking.weight(id), 0),
+		"all copies and the empty pack contribute to weight")
 	check(bag.weight_speed() == 1.0 and bag.weight_recovery() == 1.0, "light loads have no penalty")
 	bag.set_hot(0, "pill")
 	var first: Array = bag.placements()["pill:0"].duplicate()
@@ -138,11 +140,17 @@ func _test_weight_and_copies() -> void:
 	check(bag.count("pill") == 0 and bag.hot[0] == null, "using the last pill clears its shortcut")
 
 	bag.reset()
+	bag.start_hands()
+	bag.put_on_pack(InventoryModule.pack_entry(InventoryModule.LARGE_PACK, "teach1", Vector3.ZERO))
 	for id: String in ["coat", "medkit", "brolly", "coil", "atlas"]:
 		check(bag.add(id), "%s fits" % id)
 	check(bag.weight_speed() < 1.0 and bag.weight_recovery() < bag.weight_speed(), "a heavy load reduces movement and recovery")
-	check(bag.add("torch") and bag.carried_weight() > BagPacking.FULL_PENALTY_WEIGHT and bag.add("coin"),
+	check(bag.add("torch") and bag.add("medkit") and bag.carried_weight() > BagPacking.FULL_PENALTY_WEIGHT and bag.add("coin"),
 		"weight does not restrict pickups when the grid has room")
+	var packed_speed := bag.weight_speed()
+	var total_weight := bag.carried_weight()
+	check(bag.set_hot(0, "torch") and bag.carried_weight() == total_weight and bag.weight_speed() < packed_speed,
+		"holding an item adds its own slowdown while total carried weight stays the same")
 	bag.reset()
 	for i in bag.capacity(): check(bag.add("coin"), "each coin fills a cell")
 	bag.place_on_ground("coin", "teach1", Vector3.ZERO)
@@ -311,12 +319,12 @@ func test_app() -> void:
 	await _wait_for_handoff(app)
 	check(bag.has("torch") and bag.ground.is_empty() and world.ground_items.count() == 0, "touch interaction picks the saved item back up once and clears the floor")
 	app._open_bag()
-	var pill_slot := app.ui.bag_panel.find_child("Slot_pill", true, false) as Button
+	var pill_slot := app.ui.bag_panel.find_child("Slot_pill_1", true, false) as Button
 	await _tap(pill_slot)
 	check(pill_slot.get_node_or_null("SlotQuantity") == null and app.ui.bag_panel.find_child("Slot_pill_2", true, false) != null, "the loaded doses have separate tiles")
 	await _tap(app.ui.bag_panel.find_child("Drop_pill", true, false))
 	await _tap(app.ui.bag_panel.find_child("BagConfirmDrop", true, false))
-	check(bag.count("pill") == 2 and bag.hot[1] == "pill" and bag.ground.size() == 1, "touch drops just one dose and preserves the hotkey")
+	check(bag.count("pill") == 2 and bag.hot[1] == "pill" and bag.ground.size() == 1, "touch drops a stored dose and preserves the separately held dose")
 	await _tap(app.ui.bag_panel.find_child("BagClose", true, false))
 	await _frames(3)
 	await _tap(app.ui.get_node("%TouchInteract"))
@@ -445,9 +453,9 @@ func test_bag_ui() -> void:
 	await _frames(2)
 	var ui := app.ui
 	var entries := [
-		{"id": "torch", "name": "手电筒 · 开着", "short": "手电筒", "text": "光很弱。", "hot": 0},
-		{"id": "phone", "name": "手机", "short": "手机", "text": "可以查看网络工具。", "hot": -1},
-		{"id": "chalk", "name": "粉笔", "short": "粉笔", "text": "白的。", "hot": 1}]
+		{"id": "torch", "name": "手电筒 · 开着", "short": "手电筒", "text": "光很弱。"},
+		{"id": "phone", "name": "手机", "short": "手机", "text": "可以查看网络工具。"},
+		{"id": "chalk", "name": "粉笔", "short": "粉笔", "text": "白的。"}]
 	ui.show_bag(entries, BagPacking.CAPACITY)
 	await _frames(3)
 	var grid := ui.bag_panel.find_child("BagSlots", true, false) as BackpackGrid
@@ -457,8 +465,8 @@ func test_bag_ui() -> void:
 	var phone_tile := grid.get_node("Slot_phone") as Button
 	check(torch_tile.size.y > phone_tile.size.y * 1.9 and is_equal_approx(torch_tile.size.x, phone_tile.size.x), "the flashlight visibly spans two rows")
 	check(ui.bag_selected() == "torch" and (grid.get_node("Slot_torch") as Button).button_pressed, "the first item is selected when the bag opens")
-	check(grid.get_node("Slot_torch").find_child("SlotHot", false, false).text == "1" and grid.get_node("Slot_chalk").find_child("SlotHot", false, false).text == "2" and grid.get_node("Slot_phone").find_child("SlotHot", false, false) == null, "hot slot badges mark the items on the hot bar")
-	check((ui.bag_panel.find_child("BagDetailName", true, false) as Label).text == "手电筒 · 开着" and (ui.bag_panel.find_child("BagDetailTag", true, false) as Label).text.contains("快捷栏 1"), "the detail pane names the selected item and its hot slot")
+	check(grid.find_child("SlotHot", true, false) == null, "stored equipment has no hand badge")
+	check((ui.bag_panel.find_child("BagDetailName", true, false) as Label).text == "手电筒 · 开着" and (ui.bag_panel.find_child("BagDetailTag", true, false) as Label).text.contains("420 g"), "the detail pane names the selected item and reports its weight")
 	var moves: Array = []
 	ui.item_move_requested.connect(func(key: String, cell: int, rotated: bool) -> void: moves.append([key, cell, rotated]))
 	var start := torch_tile.get_global_rect().position + Vector2(14, 14)
@@ -489,7 +497,7 @@ func test_bag_ui() -> void:
 	await _tap(ui.bag_panel.find_child("Item_phone_-1", true, false))
 	check(picked[0] == "use:phone", "使用 uses the selected item")
 	await _tap(ui.bag_panel.find_child("Item_phone_1", true, false))
-	check(picked[0] == "hot1:phone", "the hot slot buttons still assign the item")
+	check(picked[0] == "hot1:phone", "the right hand button assigns the item")
 	await _tap(ui.bag_panel.find_child("Drop_phone", true, false))
 	await _frames(3)
 	check(picked[0] == "hot1:phone" and ui._bag_drop_row.visible and ui._bag_drop_label.text.contains("留在脚边的地上"), "丢弃 first asks, and says the item stays on the floor")
@@ -499,6 +507,18 @@ func test_bag_ui() -> void:
 	await _frames(2)
 	await _tap(grid.get_node("Slot_torch"))
 	check(not ui._bag_drop_row.visible, "selecting another item cancels a pending drop")
+	var held := {"torch:0": [BagPacking.hand_cell(0, BagPacking.CAPACITY), false], "phone:0": [1, false],
+		"chalk:0": [BagPacking.hand_cell(1, BagPacking.CAPACITY), false]}
+	ui.show_bag(entries, BagPacking.CAPACITY, held)
+	await _frames(3)
+	var left := ui._bag_hands.find_child("Slot_torch", true, false) as Button
+	var right := ui._bag_hands.find_child("Slot_chalk", true, false) as Button
+	check(left != null and right != null and grid.get_child_count() == 1, "held items get independent tiles outside the grid")
+	if left != null and right != null:
+		check(left.get_node("SlotHot").text == "1" and right.get_node("SlotHot").text == "2", "hand badges show the actual left and right slot")
+		await _tap(left)
+		await _tap(ui.bag_panel.find_child("BagStowHand", true, false))
+		check(picked[0] == "hot0:", "a held item can be stowed from its details")
 	await _tap(grid.get_node("Slot_phone"))
 	ui.show_bag(entries.slice(1), BagPacking.CAPACITY)
 	await _frames(2)

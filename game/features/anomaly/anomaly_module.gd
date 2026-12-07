@@ -15,6 +15,7 @@ const CUP_H := 10.6
 const CUP_R := 0.95
 const CUP_WOB := {"easy": 0.85, "normal": 0.60, "hard": 0.40}
 const FORECAST_LEAD := 8.0
+const PACK_COUNTDOWN_SPEED := 1.10
 const COLA_H := 14.0
 const COLA_R := 0.85
 const COLA_WARN := 1.6
@@ -1331,12 +1332,19 @@ func tick(dt: float) -> void:
 			return
 		if bool(_c.get("inspection_quiet", false)) or bool(_c.get("reading_counterfoil", false)):
 			return
-		an["next"] = float(an["next"]) - dt
+		var remaining := float(an["next"])
+		var chase := bool(_c.get("patrol_chase", false))
+		# Keep the warned part of the countdown and the post-chase grace in real time.
+		var warned := bool(an["locked"]) or bool(DEFS.get(an["pre"], {}).get("warn", false))
+		var speed := PACK_COUNTDOWN_SPEED if _c.get("exposed_pack", false) and not warned and not chase else 1.0
+		var grace_time := maxf(FORECAST_LEAD, CHASE_GRACE)
+		var accelerated := minf(dt, maxf(0.0, remaining - grace_time) / speed)
+		an["next"] = remaining - dt - accelerated * (speed - 1.0)
 		# 2026-11-14 scare-overlap audit (docs/plan/中式与西式恐怖及吓人手法.md, item 1): while the patroller
 		# chases the player, a new anomaly does not start on top of it; the countdown holds at CHASE_GRACE and
 		# runs out at least that long after the chase ends. A foretold anomaly (chalk / pendulum, an["locked"])
 		# keeps its told time.
-		if bool(_c.get("patrol_chase", false)) and not bool(an["locked"]):
+		if chase and not bool(an["locked"]):
 			an["next"] = maxf(float(an["next"]), CHASE_GRACE)
 		if float(an["next"]) <= 0.0:
 			_start()

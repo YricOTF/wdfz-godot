@@ -9,21 +9,24 @@ const HANDS := 2
 const OLD_CAPACITY := 20
 const OLD_RESERVE_START := 25
 const LEGACY_STACKS := 9
+## Hand cells in a worn pack layout sit between the largest grid and its reserve.
+const HAND_CELL_START := 32
 const RESERVE_START := 40
 const MAX_RESERVE_ITEMS := (OLD_CAPACITY + 1 + LEGACY_STACKS) * 99
 const MAX_CELL := RESERVE_START + MAX_RESERVE_ITEMS * 3 * COLUMNS - 1
 const FULL_PENALTY_WEIGHT := 5000
 const HEAVY_WEIGHT := 3500
 
+## Grams per item, including the empty weight of each backpack.
 const WEIGHTS := {
-	"card": 10, "phone": 220, "chalk": 15, "map": 50, "key": 80, "torch": 650,
-	"brolly": 750, "coat": 1050, "pill": 5, "notebook": 450, "pen": 20, "snack": 55,
-	"battery": 100, "compass": 240, "metronome": 750, "goggles": 330, "hw": 380,
-	"coin": 10, "usb": 20, "watch": 85, "memo": 5, "roomkey": 35, "coil": 900,
-	"lens": 300, "vial": 200, "atlas": 700, "elixir": 10, "seal": 5, "leave": 5,
-	"paper": 5, "medkit": 1050, "small_knife": 90, "top": 80, "archivekey": 40,
-	"broadcastkey": 40, "broadcastfuse": 250, "notice_fake": 10, "notice1": 5,
-	"notice2": 5, "notice3": 5, "notice4": 5,
+	"card": 6, "phone": 205, "chalk": 9, "map": 32, "key": 42, "torch": 420,
+	"brolly": 470, "coat": 750, "pill": 2, "notebook": 340, "pen": 14, "snack": 52,
+	"battery": 55, "compass": 180, "metronome": 420, "goggles": 140, "hw": 250,
+	"coin": 6, "usb": 12, "watch": 55, "memo": 2, "roomkey": 25, "coil": 780,
+	"lens": 240, "vial": 125, "atlas": 560, "elixir": 3, "seal": 2, "leave": 3,
+	"paper": 4, "medkit": 680, "small_knife": 72, "top": 55, "archivekey": 30,
+	"broadcastkey": 26, "broadcastfuse": 65, "notice_fake": 4, "notice1": 3,
+	"notice2": 3, "notice3": 3, "notice4": 3, "schoolbag": 620, "large_schoolbag": 900,
 }
 
 const SIZES := {
@@ -46,6 +49,15 @@ static func footprint(id: String, rotated: bool = false) -> Vector2i:
 static func columns(capacity: int) -> int:
 	if capacity == HANDS: return HANDS
 	return 4 if capacity <= CAPACITY + 1 else COLUMNS
+
+
+static func hand_cell(slot: int, capacity: int) -> int:
+	return slot if capacity == HANDS else HAND_CELL_START + slot
+
+
+static func hand_slot(cell: int, capacity: int) -> int:
+	var slot := cell - hand_cell(0, capacity)
+	return slot if slot >= 0 and slot < HANDS else -1
 
 
 static func cell_size(key: String, rotated: bool, capacity: int) -> Vector2i:
@@ -86,7 +98,7 @@ static func _clear(positions: Dictionary, key: String, area: Rect2i, capacity: i
 	for other: String in positions:
 		if other == key: continue
 		var position: Array = positions[other]
-		if int(position[0]) >= RESERVE_START: continue
+		if int(position[0]) >= capacity: continue
 		if area.intersects(rect(int(position[0]), cell_size(other, position[1], capacity), width)):
 			return false
 	return true
@@ -135,7 +147,7 @@ static func pack(keys: Array, capacity: int, previous: Dictionary = {}) -> Dicti
 	return positions
 
 
-static func validate(positions: Variant, keys: Array, capacity: int, reserve_limit: int = LEGACY_STACKS, old_grid: bool = false) -> bool:
+static func validate(positions: Variant, keys: Array, capacity: int, reserve_limit: int = LEGACY_STACKS, old_grid: bool = false, allow_worn_hands: bool = false) -> bool:
 	if not positions is Dictionary or positions.size() != keys.size(): return false
 	var width := COLUMNS if old_grid else columns(capacity)
 	var reserve_start := OLD_RESERVE_START if old_grid else RESERVE_START
@@ -147,6 +159,10 @@ static func validate(positions: Variant, keys: Array, capacity: int, reserve_lim
 			return false
 		var cell := int(entry[0])
 		if capacity == HANDS and (entry[1] or cell >= HANDS): return false
+		if not old_grid and capacity != HANDS and hand_slot(cell, capacity) >= 0:
+			if not allow_worn_hands or entry[1] or occupied.has(cell): return false
+			occupied[cell] = true
+			continue
 		var area := rect(cell, cell_size(key, entry[1], capacity), width)
 		if cell >= reserve_start:
 			reserve_count += 1
