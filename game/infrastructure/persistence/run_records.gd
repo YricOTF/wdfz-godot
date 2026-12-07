@@ -60,6 +60,7 @@ func read() -> Dictionary:
 						out["grades"][g["g"]] = {"first": float(v.get("first", 0)), "count": int(v.get("count", 0))}
 						if v.has("firstUtcOffsetMinutes"):
 							out["grades"][g["g"]]["firstUtcOffsetMinutes"] = v["firstUtcOffsetMinutes"]
+	_restore_unique_ids(out["list"])
 	_refresh_grade_bests(out)
 	_cache = out
 	return out
@@ -175,13 +176,42 @@ func _save_replay(d: Dictionary, id: String, data: Dictionary) -> bool:
 	return false
 
 
+func _available_id(base: String, occupied: Dictionary) -> String:
+	var id := base
+	var suffix := 2
+	while occupied.has(id) or FileAccess.file_exists(_replay_path(id)):
+		id = "%s-%d" % [base, suffix]
+		suffix += 1
+	return id
+
+
+func _restore_unique_ids(records: Array) -> void:
+	# When older records shared a path, the last record that wrote a replay owns it.
+	var owners := {}
+	for record: Dictionary in records:
+		var id: String = record["id"]
+		if not owners.has(id) or int(record.get("replay", 0)) != 0:
+			owners[id] = record
+	for record: Dictionary in records:
+		var id: String = record["id"]
+		if not is_same(owners[id], record):
+			var replacement := _available_id(id, owners)
+			record["id"] = replacement
+			record["replay"] = 0
+			owners[replacement] = record
+
+
 ## Add a record (a copy of meta) with its replay pack; returns the id.
 func add(meta: Dictionary, replay: Dictionary = {}) -> String:
 	var d := read()
 	var rec: Dictionary = meta.duplicate(true)
 	if not rec.has("utcOffsetMinutes"):
 		rec["utcOffsetMinutes"] = current_utc_offset_minutes()
-	rec["id"] = "c%d%04d" % [int(Time.get_unix_time_from_system() * 1000.0), randi() % 10000]
+	var base := "c%d%04d" % [int(Time.get_unix_time_from_system() * 1000.0), randi() % 10000]
+	var occupied := {}
+	for existing: Dictionary in d["list"]:
+		occupied[existing["id"]] = true
+	rec["id"] = _available_id(base, occupied)
 	rec["replay"] = 0
 	(d["list"] as Array).append(rec)
 	if is_base(rec):
