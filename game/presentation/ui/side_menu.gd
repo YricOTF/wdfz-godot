@@ -117,6 +117,8 @@ func setup(source: VBoxContainer) -> void:
 	_front.add_theme_constant_override("separation", 7)
 	pages.add_child(_front)
 	_start = _action(_front, "StartMenu", "开始游戏")
+	_start.theme_type_variation = "PrimaryButton"
+	_start.add_theme_font_size_override("font_size", 20)
 	_start.pressed.connect(_show_page.bind("StartMenu"))
 	_group_buttons["StartMenu"] = _start
 	_play_actions = VBoxContainer.new()
@@ -126,6 +128,7 @@ func setup(source: VBoxContainer) -> void:
 	_play_actions.hide()
 	_load = _move_action(source, _play_actions, "LoadGame")
 	_new_game = _move_action(source, _play_actions, "NewGame")
+	_new_game.theme_type_variation = "PrimaryButton"
 	_new_game.text = "新游戏"
 	_new_game.tooltip_text = "普通难度 · 预知梦"
 	_secondary = HBoxContainer.new()
@@ -160,7 +163,7 @@ func setup(source: VBoxContainer) -> void:
 static func background_scrim() -> TextureRect:
 	var gradient := Gradient.new()
 	gradient.offsets = PackedFloat32Array([0.0, 0.35, 0.64, 1.0])
-	gradient.colors = PackedColorArray([Color(0, 0, 0, 0.87), Color(0, 0, 0, 0.73), Color(0, 0, 0, 0.19), Color(0, 0, 0, 0.08)])
+	gradient.colors = PackedColorArray([Color("100c10f4"), Color("170d12d1"), Color("190e111c"), Color("10090e42")])
 	var mask := GradientTexture2D.new()
 	mask.gradient = gradient
 	var scrim := TextureRect.new()

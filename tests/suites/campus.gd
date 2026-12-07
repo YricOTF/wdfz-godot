@@ -239,7 +239,7 @@ func _test_inventory_rules() -> void:
 	var inv := InventoryModule.new(rooms, CampusData.campus())
 	inv.reset()
 	inv.set_seed(3)
-	check(inv.capacity() == BagPacking.CAPACITY, "the bag has twenty cells")
+	check(inv.capacity() == BagPacking.CAPACITY, "the standard bag has sixteen cells")
 	check(inv.add("torch") and not inv.add("torch"), "an item is held once")
 	for id: String in ["chalk", "pen", "coin", "battery", "card", "notebook", "watch"]:
 		inv.add(id)

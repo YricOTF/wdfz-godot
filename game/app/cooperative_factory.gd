@@ -4,7 +4,7 @@ extends RefCounted
 const SHARED := [&"campus.world", &"campus.facilities", &"story.routes", &"garage.world", &"story.broadcast", &"story.exchange", &"story.investigation", &"campus.marks"]
 
 
-static func actor(id: String, slot: int, difficulty: String, gift: String, seed_value: int, shared: Dictionary) -> CooperativeActor:
+static func actor(id: String, slot: int, difficulty: String, gift: String, seed_value: int, shared: Dictionary, fresh: bool = false) -> CooperativeActor:
 	var a := CooperativeActor.new()
 	a.id = id
 	a.session = SessionFactory.create()
@@ -23,6 +23,7 @@ static func actor(id: String, slot: int, difficulty: String, gift: String, seed_
 	a.input["yaw"] = a.pose["yaw"]
 	a.fate().diff = difficulty
 	a.talent().pick(gift)
+	if fresh: a.bag().start_hands()
 	if gift == "tech": a.bag().add("phone")
 	a.bag().set_seed(seed_value)
 	a.school().danger_mul = func(kind: String) -> float: return a.talent().danger_mul(kind) * (a.feature(&"school.days") as DayModule).drain_mul(a.school().day, a.school().tsec)

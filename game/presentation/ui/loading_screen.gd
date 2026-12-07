@@ -40,7 +40,12 @@ var _slide_time := 0.0
 var _settle_left := 0.0
 var _line_index := 0
 var _line: Label
-var _team: HBoxContainer
+var _footer: VBoxContainer
+var _progress_panel: PanelContainer
+var _stage_label: Label
+var _percent: Label
+var _bar: ProgressBar
+var _team: BoxContainer
 var _team_status: Label
 var _oil: ShaderMaterial
 
@@ -63,34 +68,76 @@ func _ready() -> void:
 	surface.material = _oil
 	add_child(surface)
 
+	_footer = VBoxContainer.new()
+	_footer.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	_footer.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_footer.add_theme_constant_override("separation", 8)
+	_footer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_footer)
 	_line = Label.new()
 	_line.name = "LoadingLine"
 	_line.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_line.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_line.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_line.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_line.add_theme_color_override("font_color", Color("e0e0e0"))
 	_line.add_theme_color_override("font_outline_color", Color("111111"))
 	_line.add_theme_constant_override("outline_size", 4)
 	_line_index = randi() % LINES.size()
-	add_child(_line)
+	_footer.add_child(_line)
 
-	_team = HBoxContainer.new()
-	_team.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
-	_team.add_theme_constant_override("separation", 12)
+	_progress_panel = PanelContainer.new()
+	_progress_panel.name = "LoadingProgress"
+	var style := UISkin.panel(14)
+	style.bg_color = Color("171014")
+	style.border_color = UISkin.DANGER.darkened(0.45)
+	style.border_width_top = 1
+	style.border_width_bottom = 1
+	_progress_panel.add_theme_stylebox_override("panel", style)
+	_footer.add_child(_progress_panel)
+	var stack := VBoxContainer.new()
+	stack.add_theme_constant_override("separation", 9)
+	_progress_panel.add_child(stack)
+	var row := HBoxContainer.new()
+	stack.add_child(row)
+	_stage_label = Label.new()
+	_stage_label.name = "LoadingStage"
+	_stage_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_stage_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	row.add_child(_stage_label)
+	_percent = Label.new()
+	_percent.name = "LoadingPercent"
+	_percent.add_theme_color_override("font_color", UISkin.DANGER)
+	_percent.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	row.add_child(_percent)
+	_bar = ProgressBar.new()
+	_bar.name = "LoadingBar"
+	_bar.custom_minimum_size.y = 4
+	_bar.show_percentage = false
+	_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var fill := StyleBoxFlat.new()
+	fill.bg_color = UISkin.DANGER
+	_bar.add_theme_stylebox_override("fill", fill)
+	stack.add_child(_bar)
+	_team = BoxContainer.new()
+	_team.alignment = BoxContainer.ALIGNMENT_END
+	_team.add_theme_constant_override("separation", 10)
 	_team_status = Label.new()
 	_team_status.name = "LoadingTeamStatus"
-	_team_status.add_theme_color_override("font_color", Color("cccccc"))
+	_team_status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_team_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_team_status.add_theme_color_override("font_color", UISkin.MUTED)
 	_team.add_child(_team_status)
 	var leave := Button.new()
 	leave.text = "离开房间"
 	leave.custom_minimum_size.y = 44
 	leave.pressed.connect(leave_requested.emit)
 	_team.add_child(leave)
-	add_child(_team)
+	stack.add_child(_team)
 	_team.hide()
 
 	resized.connect(_fit)
+	_sync_progress()
 	_fit()
 	_apply()
 	grab_focus.call_deferred()
@@ -98,15 +145,15 @@ func _ready() -> void:
 
 func _fit() -> void:
 	var margin := clampf(size.y * 0.055, 18.0, 42.0)
-	_line.offset_left = margin
-	_line.offset_top = -margin - 44.0
-	_line.offset_right = -margin
-	_line.offset_bottom = -margin
+	var safe := UISkin.touch_safe_area(get_viewport())
+	var bottom := minf(safe.end.y, size.y) - margin
+	_footer.offset_left = maxf(0.0, safe.position.x) + margin
+	_footer.offset_right = minf(safe.end.x - size.x, 0.0) - margin
+	_footer.offset_top = bottom - size.y
+	_footer.offset_bottom = bottom - size.y
+	_team.vertical = size.x < 430.0
 	var text_scale := get_theme_default_font_size() / 16.0
 	_line.add_theme_font_size_override("font_size", roundi(clampf(size.y * 0.023, 16.0, 23.0) * text_scale))
-	_team.offset_left = margin
-	_team.offset_top = -margin - 95.0
-	_team.offset_bottom = -margin - 50.0
 	_oil.set_shader_parameter("aspect", size.x / maxf(size.y, 1.0))
 
 
@@ -114,6 +161,15 @@ func set_progress(amount: float, what: String = "") -> void:
 	progress = clampf(maxf(progress, amount), 0.0, 1.0)
 	if not what.is_empty():
 		stage = what
+	_sync_progress()
+
+
+func _sync_progress() -> void:
+	if not is_instance_valid(_bar): return
+	var percent := 100 if _finish_requested else mini(99, floori(progress * 100.0))
+	_stage_label.text = stage if not stage.is_empty() else "准备进入校园"
+	_percent.text = "%d%%" % percent
+	_bar.value = percent
 
 
 func set_team(ready: int, total: int, minimum: int) -> void:
@@ -127,6 +183,7 @@ func finish() -> void:
 	if _finish_requested or closing():
 		return
 	_finish_requested = true
+	set_progress(1.0)
 	_team.hide()
 
 

@@ -74,7 +74,7 @@ func setup(content: VBoxContainer) -> void:
 	var resume := _move(content, box, "Resume", "continue")
 	resume.text = "继续游戏"
 	resume.custom_minimum_size.y = 52
-	resume.theme_type_variation = "MenuRow"
+	resume.theme_type_variation = "PrimaryButton"
 	scroll = TouchScroll.new()
 	scroll.name = "MenuScroll"
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED

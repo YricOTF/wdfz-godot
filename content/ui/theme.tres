@@ -39,22 +39,22 @@ border_color = Color(1, 1, 1, 0.92)
 border_width_bottom = 1
 
 [sub_resource type="StyleBoxFlat" id="Primary"]
-bg_color = Color(0, 0, 0, 0)
+bg_color = Color(0.29, 0.094, 0.091, 0.86)
 content_margin_left = 12.0
 content_margin_top = 7.0
 content_margin_right = 12.0
 content_margin_bottom = 7.0
-border_color = Color(1, 1, 1, 0.86)
-border_width_left = 2
+border_color = Color(0.88, 0.46, 0.39, 1)
+border_width_left = 3
 
 [sub_resource type="StyleBoxFlat" id="PrimaryHover"]
-bg_color = Color(0, 0, 0, 0)
+bg_color = Color(0.43, 0.13, 0.12, 0.94)
 content_margin_left = 12.0
 content_margin_top = 7.0
 content_margin_right = 12.0
 content_margin_bottom = 7.0
-border_color = Color(1, 1, 1, 0.92)
-border_width_left = 1
+border_color = Color(1, 0.65, 0.55, 1)
+border_width_left = 3
 border_width_bottom = 1
 
 [sub_resource type="StyleBoxFlat" id="Focus"]
@@ -76,14 +76,17 @@ border_width_bottom = 2
 content_margin_bottom = 0.0
 
 [sub_resource type="StyleBoxFlat" id="Panel"]
-bg_color = Color(0, 0, 0, 0.89)
+bg_color = Color(0.067, 0.047, 0.055, 0.96)
+border_color = Color(0.42, 0.30, 0.27, 0.85)
+border_width_top = 1
+border_width_bottom = 1
 content_margin_left = 16.0
 content_margin_top = 16.0
 content_margin_right = 16.0
 content_margin_bottom = 16.0
 
 [sub_resource type="StyleBoxFlat" id="Card"]
-bg_color = Color(0, 0, 0, 0)
+bg_color = Color(0.080, 0.061, 0.066, 0.64)
 content_margin_left = 10.0
 content_margin_top = 8.0
 content_margin_right = 10.0
@@ -127,7 +130,7 @@ content_margin_right = 2.0
 content_margin_bottom = 2.0
 
 [sub_resource type="StyleBoxFlat" id="Separator"]
-bg_color = Color(1, 1, 1, 0.18)
+bg_color = Color(0.76, 0.46, 0.39, 0.42)
 content_margin_left = 0.0
 content_margin_top = 0.0
 content_margin_right = 0.0
@@ -141,7 +144,9 @@ content_margin_right = 7.0
 content_margin_bottom = 3.0
 
 [sub_resource type="StyleBoxFlat" id="GraySelection"]
-bg_color = Color(0.25, 0.25, 0.25, 0.78)
+bg_color = Color(0.30, 0.145, 0.13, 0.88)
+border_color = Color(0.75, 0.43, 0.37, 0.87)
+border_width_left = 2
 content_margin_left = 12.0
 content_margin_top = 7.0
 content_margin_right = 12.0
@@ -209,7 +214,7 @@ PrimaryButton/styles/hover = SubResource("PrimaryHover")
 PrimaryButton/styles/pressed = SubResource("PrimaryHover")
 PrimaryButton/styles/hover_pressed = SubResource("PrimaryHover")
 PrimaryButton/colors/font_color = Color(0.96, 0.96, 0.96, 1)
-DangerButton/colors/font_color = Color(0.96, 0.96, 0.96, 1)
+DangerButton/colors/font_color = Color(0.94, 0.55, 0.51, 1)
 Panel/styles/panel = SubResource("Panel")
 PanelContainer/styles/panel = SubResource("Panel")
 PopupMenu/styles/panel = SubResource("Panel")

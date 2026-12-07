@@ -32,8 +32,10 @@ func setup(state: CooperativeRoom, seed_value: int, new_game: bool = true) -> vo
 	gift_rng.seed = seed_value
 	var slot := 0
 	for id: String in room.members:
-		var a := CooperativeFactory.actor(id, slot, room.difficulty, String(room.members[id]["talent"]), seed_value, shared)
+		var a := CooperativeFactory.actor(id, slot, room.difficulty, String(room.members[id]["talent"]), seed_value, shared, new_game)
 		if new_game:
+			inventory.ground.append(a.bag().seat_pack(a.location(), a.pose, a.own_seat))
+			inventory.identify_pack(inventory.ground.back())
 			var kid := a.feature(&"story.wuda_kid") as WudaKidModule
 			kid.start(room.members[id].get("wuda_armed", false), gift_rng.randf(), false, a.bag())
 		a.session.character_id = String(room.members[id]["character"])

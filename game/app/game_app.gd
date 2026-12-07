@@ -175,6 +175,7 @@ func _ready() -> void:
 	ui.item_drop_requested.connect(_drop_item)
 	ui.item_move_requested.connect(_move_bag_stack)
 	ui.bag_sort_requested.connect(_sort_bag)
+	ui.pack_drop_requested.connect(_put_down_pack)
 	ui.boot_cue.connect(func(id: String) -> void: audio.play(id))
 	return_to_menu()
 	lan = LanFlow.new()
@@ -722,9 +723,10 @@ func start_new_game(difficulty: String = "easy", talent_id: String = "none", cha
 	if weirdness != null:
 		weirdness.begin_run(fate.diff if fate != null else "easy")
 	var gift := candidate.modules.get_module(&"story.talent") as TalentModule
+	var bag0 := candidate.modules.get_module(&"items.bag") as InventoryModule
+	if bag0 != null and initial_world == CampusData.rules().start_world(): bag0.start_hands()
 	if gift != null:
 		gift.pick(talent_id)
-		var bag0 := candidate.modules.get_module(&"items.bag") as InventoryModule
 		if gift.has("tech") and bag0 != null:
 			bag0.add("phone")
 			bag0.take_notices()
@@ -779,6 +781,8 @@ func start_new_game(difficulty: String = "easy", talent_id: String = "none", cha
 		var seated := day_rules.start_seated(initial_world)
 		if not seated.is_empty():
 			pose = seated
+	if bag0 != null and bag0.worn_pack.is_empty():
+		bag0.ground.append(bag0.seat_pack(initial_world, pose, day_rules.seat_id))
 	_install_session(candidate, pose)
 	if dread() != null:
 		dread().set_context(_dread_context())
@@ -1378,6 +1382,9 @@ func _refresh_interaction_prompt(delta: float = 0.0) -> void:
 	if anomaly() != null and anomaly().near_roster():
 		_show_immediate_prompt("那张名单")
 		return
+	if _targeting_pack(_ground_target) and (player.seated or not player.has_focus()):
+		_show_immediate_prompt(items().ground_prompt(_ground_target))
+		return
 	if player.seated:
 		var door := rules.aimed_door(session.world_id, player.capture_pose(), CameraMotion.SEATED_EYE)
 		if not door.is_empty(): _show_immediate_prompt(rules.door_hint(session.world_id, door))
@@ -1387,7 +1394,7 @@ func _refresh_interaction_prompt(delta: float = 0.0) -> void:
 		_show_immediate_prompt(player.focus_prompt())
 		return
 	if _ground_target >= 0 and items() != null:
-		_show_immediate_prompt("拾取「%s」" % items().ground_name(_ground_target))
+		_show_immediate_prompt(items().ground_prompt(_ground_target))
 		return
 	if _hint_cooldown <= 0.0:
 		_hint_cooldown = 0.1
@@ -1457,7 +1464,10 @@ func _lift_crowd_events() -> void:
 
 func _campus_interact() -> void:
 	if is_instance_valid(lan) and lan.playing():
-		if player.seated and school().looking_at_card(player.look_pitch()) and campus().aimed_door(session.world_id, player.capture_pose(), CameraMotion.SEATED_EYE).is_empty() and (anomaly() == null or not anomaly().near_roster()): lan.send("seat_card")
+		var ground_index := _ground_pick_index()
+		if _targeting_pack(ground_index) and not player.hiding and (anomaly() == null or not anomaly().near_roster()):
+			lan.send("pickup", {"uid": items().ground[ground_index]["uid"]})
+		elif player.seated and school().looking_at_card(player.look_pitch()) and campus().aimed_door(session.world_id, player.capture_pose(), CameraMotion.SEATED_EYE).is_empty() and (anomaly() == null or not anomaly().near_roster()): lan.send("seat_card")
 		else: lan.send("interact")
 		return
 	var rules := campus()
@@ -1479,6 +1489,10 @@ func _campus_interact() -> void:
 		var bag_here := items()
 		weird.use_roster(bag_here != null and (bag_here.has("pen") or bag_here.has("chalk")))
 		return
+	var lying := _ground_pick_index()
+	if _targeting_pack(lying):
+		_pick_up_ground(lying)
+		return
 	# The card lies flat on the player's own desk. Looking up leaves E as stand up.
 	if day_rules != null and day_rules.seated:
 		var door := rules.aimed_door(session.world_id, pose, CameraMotion.SEATED_EYE)
@@ -1486,7 +1500,6 @@ func _campus_interact() -> void:
 		elif day_rules.looking_at_card(float(pose["pitch"])): _read_seat_card()
 		else: _stand_up("我站了起来。")
 		return
-	var lying := _ground_pick_index()
 	if lying >= 0:
 		_pick_up_ground(lying)
 		return
@@ -1724,7 +1737,7 @@ func _school_step(delta: float, rules: CampusModule, advance_calendar: bool = tr
 		snack = bag.snack_active()
 		var room_here: Variant = rules.room(session.world_id)
 		var here: Array = player.capture_pose()["position"]
-		bag.search_tick(60.0 if debug_flow.instant_search else delta, session.world_id, CampusGeometry.to_world(room_here, float(here[0]), float(here[2])))
+		bag.search_tick(60.0 if debug_flow.instant_search else delta, session.world_id, CampusGeometry.to_world(room_here, float(here[0]), float(here[2])), _pack_floor_site)
 		for text: String in bag.take_notices():
 			ui.show_notice(text)
 		ui.show_search(bag.search_progress())
@@ -1807,6 +1820,7 @@ func _school_step(delta: float, rules: CampusModule, advance_calendar: bool = tr
 	if watcher != null and bool(watcher.pat["permanent"]) and not frozen:
 		period += " · 持续追踪"
 	ui.show_status(day_rules.place_name(session.world_id, float(p[1]), world_at), period, day_rules.period_class(frozen), "??:??" if inception_flow.here() else ("???" if maze_flow.here() else day_rules.clock_text(bag != null and bag.has_clock())))
+	ui.show_pressure(day_rules.san, watcher != null and watcher.local_chase())
 	ui.show_sprint_available(player.can_sprint)
 	ui.show_stamina(day_rules.stam, day_rules.stamina_max(), day_rules.tired)
 	var lit := _campus_world()
@@ -1965,7 +1979,9 @@ func _touch_torch() -> void:
 
 func _touch_hot(index: int) -> void:
 	if is_instance_valid(lan) and lan.playing():
-		if index in [0, 1] and items().hot[index] != null: lan.send("item", {"item": items().hot[index], "source": "hot"})
+		if index in [0, 1] and items().hot[index] != null:
+			var id := String(items().hot[index])
+			lan.send("item", {"item": id, "source": "hot", "uid": _bag_unit_uid(id, items().hot_unit(index))})
 		return
 	if is_instance_valid(debug_flow) and debug_flow.blocks_simulation(): return
 	if session==null or get_tree().paused or story().over() or (not player.enabled and not knife_flow.captured()):
@@ -2050,7 +2066,7 @@ func _open_bag() -> void:
 
 func _show_bag_contents() -> void:
 	var bag := items()
-	if bag != null: ui.show_bag(_bag_entries(), bag.capacity(), bag.placements())
+	if bag != null: ui.show_bag(_bag_entries(), bag.capacity(), bag.placements(), bag.worn_pack)
 
 
 func _move_bag_stack(key: String, cell: int, rotated: bool) -> void:
@@ -2115,7 +2131,7 @@ func _drop_item(id: String) -> void:
 	if bag == null or _dead():
 		return
 	if bag.is_bound(id):
-		ui.show_bag_notice("这部手机是科技党的随身物品，始终占用一格背包。")
+		ui.show_bag_notice("这部手机是科技党的随身物品，始终占用一个携带位置。")
 		return
 	if not bag.has(id): return
 	var world := _campus_world()
@@ -2150,6 +2166,38 @@ func _drop_item(id: String) -> void:
 	_show_bag_contents()
 
 
+func _put_down_pack() -> void:
+	if is_instance_valid(lan) and lan.playing():
+		lan.send("pack_drop")
+		return
+	var bag := items()
+	if bag == null or not ui.bag_open() or bag.worn_pack.is_empty() or _dead() or knife_flow.captured(): return
+	var world := _campus_world()
+	if world == null or not _ground_allowed():
+		ui.show_bag_notice("回到校园地面再放下书包。")
+		return
+	if bag.ground.size() >= InventoryModule.GROUND_MAX:
+		ui.show_bag_notice("地上放不下了。先拾回一件物品。")
+		return
+	var site := _pack_floor_site()
+	if site.is_empty():
+		ui.show_bag_notice("脚边没有可放置书包的地面。")
+		return
+	var at: Array = site.pose.position
+	var change := bag.take_off_pack(session.world_id, Vector3(at[0], at[1], at[2]))
+	if change.is_empty(): return
+	bag.ground.append(change.entry)
+	_ground_step(bag)
+	_show_bag_contents()
+	ui.show_bag_notice("书包留在脚边。随身只剩双手里的物品。")
+
+
+func _pack_floor_site() -> Dictionary:
+	var world := _campus_world()
+	if world == null or not _ground_allowed(): return {}
+	return world.drop_site(player.capture_pose(), school().seated_anchor(true), true, items().ground)
+
+
 # ---- dropped items on the floor (InventoryModule.ground, presentation GroundItems) ----
 
 ## The bag index of the ground item in reach and in front, -1 for none; refreshed every campus step.
@@ -2172,6 +2220,11 @@ func _ground_pick_index() -> int:
 	var eye := player.scene_camera_transform()
 	var world := _campus_world()
 	return bag.ground_target(session.world_id, player.position, eye.origin, -eye.basis.z, world.ground_visible) if world != null else -1
+
+
+func _targeting_pack(index: int) -> bool:
+	var bag := items()
+	return bag != null and index >= 0 and index < bag.ground.size() and InventoryModule.is_pack(bag.ground[index]["id"])
 
 
 func _ground_step(bag: InventoryModule) -> void:
@@ -2223,7 +2276,7 @@ func _pick_up_ground(index: int) -> void:
 	var entry: Dictionary = bag.ground[index] if index >= 0 and index < bag.ground.size() else {}
 	var id := bag.pick_up(index)
 	if not id.is_empty():
-		_play_hand_action("pickup", id, {"position": [entry.x, entry.y, entry.z]})
+		if not InventoryModule.is_pack(id): _play_hand_action("pickup", id, {"position": [entry.x, entry.y, entry.z]})
 		audio.play("ui.pickup")
 		if id in ["coil", "lens", "vial"] and facilities() != null:
 			facilities().flags[id] = true     # carried again: the source does not hand out a second one
@@ -2236,12 +2289,15 @@ func _pick_up_ground(index: int) -> void:
 
 
 func _set_hot(index: int, id: String) -> void:
-	if is_instance_valid(lan) and lan.playing():
-		lan.send("hot", {"index": index, "item": id})
-		return
 	var bag := items()
-	if bag != null and bag.set_hot(index, id):
-		ui.show_notice("「%s」放到快捷栏 %d" % [bag.item_name(id), index + 1])
+	if bag == null: return
+	var unit := ui.bag_selected_unit() if ui.bag_open() and ui.bag_selected() == id else 0
+	if is_instance_valid(lan) and lan.playing():
+		lan.send("hot", {"index": index, "item": id, "uid": _bag_unit_uid(id, unit)})
+		return
+	if bag.set_hot(index, id, unit):
+		var slot := ("左手" if index == 0 else "右手") if bag.worn_pack.is_empty() else ("快捷栏 %d" % (index + 1))
+		ui.show_notice("「%s」放到%s" % [bag.item_name(id), slot])
 		_show_bag_contents()
 
 
@@ -2566,7 +2622,8 @@ func _patrol_context(room: Variant, pose: Dictionary) -> Dictionary:
 		"running": player.enabled and player.moving and player.sprinting,
 		"playing": true, "inspection_room": String(cur.get("room", "")) if not cur.is_empty() else "",
 		"calm": float(day_rules.inspection.get("calm", 0.0)) if day_rules != null else 0.0, "calm_room": String(day_rules.inspection.get("calm_room", "")) if day_rules != null else "",
-		"has_seal": bag != null and bag.has("seal"), "active_seconds": day_rules.active_seconds if day_rules != null else 0.0, "car_chase": false}
+		"has_seal": bag != null and bag.has("seal"), "exposed_pack": bag != null and bag.exposed_pack() and not day_rules.on_leave(),
+		"active_seconds": day_rules.active_seconds if day_rules != null else 0.0, "car_chase": false}
 
 
 ## The phone camera photographs the actual viewport, so it shares this camera and its occluders.
@@ -5797,6 +5854,7 @@ func _drive_axis() -> Vector2:
 
 func _present_drive(chase: Dictionary, role: String = "") -> void:
 	_drive_view.update(chase)
+	ui.show_pressure(school().san, false)
 	ui.show_status("校外道路" + role, "速度 %d · 车况 %d/3 · %d%%" % [roundi(float(chase["speed"]) * 3.6), int(chase["hp"]), roundi(float(chase["distance"]) / CarChaseRules.DISTANCE * 100.0)], "warn" if float(chase["pursuit"]) > 40.0 else "", "")
 
 

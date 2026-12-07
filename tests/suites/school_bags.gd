@@ -1,0 +1,200 @@
+extends "res://tests/support/test_suite.gd"
+
+
+func test_rules() -> void:
+	var bag := InventoryModule.new(CampusData.rooms(), CampusData.campus())
+	bag.reset()
+	bag.start_hands()
+	check(bag.add("coat") and bag.add("brolly") and not bag.add("watch"), "each hand has one slot regardless of an item's footprint")
+	check(bag.slot_count() == 2 and bag.hot == ["coat", "brolly"], "hands track the two physical items")
+	var starter := InventoryModule.pack_entry(InventoryModule.STANDARD_PACK, "teach1", Vector3.ZERO)
+	check(bag.put_on_pack(starter) and bag.capacity() == 16 and bag.slot_count() == 7, "wearing the standard bag restores 4x4 packing")
+	check(bag.add("pill") and bag.add("pill") and bag.add("torch"), "consumables and equipment occupy separate pack cells")
+	bag.set_hot(0, "pill")
+	bag.set_hot(1, "torch")
+	var dropped := bag.take_off_pack("teach1", Vector3(1, 0, 2))
+	bag.ground.append(dropped.entry)
+	check(bag.hot == ["pill", "torch"] and bag.count("pill") == 1 and not bag.has("coat"), "the two assigned items stay in hand when the bag is set down")
+	var restored := InventoryModule.new(CampusData.rooms(), CampusData.campus())
+	var saved: Dictionary = JSON.parse_string(JSON.stringify(bag.capture()))
+	check(restored.validate(saved).is_empty(), "the filled bag and its position validate after serializing")
+	restored.restore(saved)
+	check(restored.pick_up(0) == InventoryModule.STANDARD_PACK and restored.count("pill") == 2 and restored.has("coat") and restored.has("brolly"), "equipping a saved bag recovers its original contents once")
+	check(restored.ground.is_empty() and restored.pick_up(0).is_empty(), "the backpack cannot be acquired a second time")
+	restored.add("leave")
+	check(not restored.exposed_pack(), "a carried pass suppresses the backpack penalty")
+	restored.remove("leave")
+	var school := SchoolModule.new({}, {}, {}, null, restored)
+	school.reset()
+	school.change_san(-8.0)
+	school.add_violation(10.0)
+	check(is_equal_approx(school.san, 90.0) and is_equal_approx(school.viol, 13.5), "wearing adds 25 percent SAN loss and 35 percent violation gain")
+	restored.add("leave")
+	school.change_san(-8.0)
+	school.add_violation(10.0)
+	check(is_equal_approx(school.san, 82.0) and is_equal_approx(school.viol, 23.5), "the pass removes both backpack multipliers")
+	var patrol := PatrolModule.new()
+	var base_range := patrol.sight_range()
+	patrol.set_context({"exposed_pack": true})
+	check(is_equal_approx(patrol.sight_range(), base_range * 1.2), "a conspicuous backpack extends patrol sight distance")
+	var old := bag.capture()
+	old.erase("pack")
+	old.erase("pack_uid")
+	old["ground"] = []
+	old["bag"] = ["pill"]
+	old["counts"] = {"pill": 20}
+	old["hot"] = ["pill", null]
+	old["positions"] = {}
+	for cell in 20: old["positions"][BagPacking.stack_key("pill", cell)] = [cell, false]
+	check(bag.validate(old).is_empty(), "the old twenty-cell geometry still validates for migration")
+	bag.restore(old)
+	check(bag.capacity() == 16 and bag.count("pill") == 20 and bag.validate(bag.capture()).is_empty(), "migration preserves units that overflow the new grid")
+	bag.reset()
+	bag.start_hands()
+	bag.add("coat")
+	bag.add("phone")
+	var lab := CampusData.rooms()["teach2"] as Dictionary
+	var drawer := Vector2i(-1, -1)
+	for r in lab["grid"].size():
+		var c := String(lab["grid"][r]).find("d")
+		if c < 0: continue
+		drawer = Vector2i(c, r)
+		break
+	check(drawer.x >= 0, "fixture uses a real classroom drawer")
+	if drawer.x < 0: return
+	var drawer_key := "teach2:%d:%d" % [drawer.x, drawer.y]
+	for seed_value in 2048:
+		bag.set_seed(seed_value)
+		if bag._large_pack_roll(drawer_key): break
+	bag.do_search("teach2", drawer.x, drawer.y)
+	check(bag.ground.size() == 1 and bag.ground[0]["id"] == InventoryModule.LARGE_PACK, "a rare drawer find works even with both hands occupied")
+	bag.do_search("teach2", drawer.x, drawer.y)
+	check(bag.ground.size() == 1, "a successful drawer cannot create another backpack")
+	check(bag.pick_up(0) == InventoryModule.LARGE_PACK and bag.capacity() == 30 and BagPacking.columns(bag.capacity()) == 5, "the large backpack opens a 5x6 grid")
+
+
+func test_loading() -> void:
+	var old_size := root.size
+	root.size = Vector2i(844, 390)
+	var screen := LoadingScreen.new()
+	screen.theme = UISkin.THEME
+	screen.reduce_motion = true
+	root.add_child(screen)
+	await _frames(3)
+	screen.set_progress(0.47, "预载附近场景")
+	screen.set_progress(0.21)
+	check(screen._stage_label.text == "预载附近场景" and screen._percent.text == "47%" and screen._bar.value == 47, "black oil displays a stable, monotonic loading stage and percentage")
+	screen.set_progress(1.0, "本机准备完毕 · 等待队员")
+	screen.set_team(1, 2, 2)
+	await _frames(3)
+	check(screen._percent.text == "99%" and screen._team.visible, "the lobby displays its wait without claiming the run is ready")
+	if DisplayServer.get_name() != "headless":
+		check(root.get_visible_rect().encloses(screen._footer.get_global_rect()), "the progress and leave action fit the mobile landscape viewport")
+		check(screen._line.get_global_rect().end.y <= screen._progress_panel.get_global_rect().position.y, "flavor text does not cover progress")
+	screen.finish()
+	check(screen._percent.text == "100%" and not screen._team.visible, "the final percentage appears on room release")
+	screen.queue_free()
+	root.size = old_size
+	await process_frame
+
+
+func test_live() -> void:
+	var app := APP.instantiate() as GameApp
+	app.play_boot = false
+	app.saves = SaveStore.new(_test_path.get_base_dir().path_join("school-bags.json"))
+	app.settings = GameSettings.new(app.saves.side_path("school-bags-settings.json"))
+	root.add_child(app)
+	check(app.start_new_game(), "start a game at the assigned desk")
+	await _frames(3)
+	var bag := app.items()
+	check(bag.capacity() == 2 and bag.ground.size() == 1, "a new run starts with two hands and a single seat backpack")
+	if bag.ground.is_empty():
+		app.queue_free()
+		return
+	var e: Dictionary = bag.ground[0]
+	_aim(app, Vector3(e.x, e.y, e.z))
+	await _frames(2)
+	check(app._ground_pick_index() == 0 and app.ui.get_node("%Prompt").text.contains("背上"), "the seated player can aim at the bag on their own desk")
+	app.player.request_interaction()
+	check(bag.worn_pack == InventoryModule.STANDARD_PACK and app.school().seated, "interacting at the backpack equips it without standing or opening the name card")
+	check(bag.add("torch") and bag.add("pill") and bag.set_hot(0, "torch"), "assign the item to keep when taking the bag off")
+	var old_size := root.size
+	root.size = Vector2i(844, 390)
+	app.ui.set_touch_enabled(true)
+	app._open_bag()
+	await _frames(3)
+	check(app.ui._bag_list._columns == 4 and app.ui._bag_list._rows == 4, "equipped inventory displays four rows of four")
+	if DisplayServer.get_name() == "headless":
+		app.ui._pack_drop.pressed.emit()
+		app.ui._bag_confirm.pressed.emit()
+	else:
+		await _tap(app.ui._pack_drop)
+		check(root.get_visible_rect().encloses(app.ui._bag_confirm.get_global_rect()), "touch confirmation for removing the bag fits on screen")
+		await _tap(app.ui._bag_confirm)
+	check(bag.worn_pack.is_empty() and bag.has("torch") and not bag.has("pill"), "the UI puts down the physical book bag and leaves the assigned hand item")
+	check(app.ui._bag_list._columns == 2 and app.ui._bag_list._rows == 1 and not app.ui._pack_drop.visible, "the two-hand UI has two cells and no pack action")
+	app._close_bag()
+	app.save_game(true)
+	app.load_game()
+	await _frames(3)
+	bag = app.items()
+	check(bag.worn_pack.is_empty() and bag.ground.size() == 1 and bag.ground[0].contents.bag.has("pill"), "continuing a save restores the dropped bag and inaccessible contents")
+	root.size = old_size
+	app.queue_free()
+	await _frames(3)
+
+
+func _aim(app: GameApp, point: Vector3) -> void:
+	var direction := app.player.scene_camera_transform().origin.direction_to(point)
+	var pose := app.player.capture_pose()
+	pose["yaw"] = atan2(-direction.x, -direction.z)
+	pose["pitch"] = asin(direction.y)
+	app.player.restore_pose(pose)
+
+
+func test_cooperation() -> void:
+	var room := CooperativeRoom.new()
+	room.add_member("a", "房主", true)
+	room.add_member("b", "队友")
+	for id: String in room.members: room.ready(id, true, "none")
+	room.begin("school-bags")
+	for id: String in room.members: room.loaded(id)
+	var sim := CooperativeSimulation.new()
+	root.add_child(sim)
+	sim.setup(room, 619)
+	await _frames(3)
+	var a := sim.actor("a")
+	var b := sim.actor("b")
+	var first: Dictionary = sim.inventory.ground[0]
+	var second: Dictionary = sim.inventory.ground[1]
+	check(a.bag().capacity() == 2 and b.bag().capacity() == 2 and first["x"] != second["x"], "both members start with distinct book bags at their seats")
+	check(sim.reachable(a, first) and sim.reachable(b, second), "the host sees a reachable bag from both seated anchors")
+	check(sim.inventory.pickup(a, first["uid"], sim.reachable), "the host can equip its assigned book bag")
+	check(not sim.inventory.pickup(b, first["uid"], sim.reachable), "the same UID cannot be picked up again")
+	a.bag().add("phone")
+	a.bag().add("pill")
+	a.bag().add("pill")
+	a.bag().set_hot(0, "pill")
+	sim.inventory.reconcile(a)
+	var phone := sim.inventory.current_uid(a.id, "phone")
+	var pill := sim.inventory.current_uid(a.id, "pill", 1)
+	(a.feature(&"phone.network") as PhoneModule).device["battery"] = 37.0
+	var dropped := sim.gameplay.command(a, {"action": "pack_drop", "scene": a.scene_version})
+	check(dropped.get("ok", false), "host drop command finds a safe floor site for the backpack: " + String(dropped.get("error", "")))
+	check(a.bag().count("pill") == 1 and not a.bag().has("phone"), "only the chosen unit remains accessible to the former wearer")
+	var snapshot := sim.capture()
+	var error := CooperativeValidation.validate(snapshot)
+	check(error.is_empty(), "co-op saves validate the packed UID ledger: " + error)
+	if dropped.get("ok", false) and error.is_empty():
+		var duplicate := snapshot.duplicate(true)
+		duplicate["items"]["ground"].back()["units"]["pill"] = sim.inventory.current_uid(a.id, "pill")
+		check(not CooperativeValidation.validate(duplicate).is_empty(), "a stored unit UID cannot also belong to a hand")
+		sim.restore(snapshot)
+		var packed: Dictionary = sim.inventory.ground.back()
+		check(packed["units"]["phone"] == phone and packed["units"]["pill"] == pill, "readback preserves each stored item's identity")
+		var reachable := func(_a: CooperativeActor, _e: Dictionary) -> bool: return true
+		check(sim.inventory.pickup(b, packed["uid"], reachable), "a teammate can equip the dropped bag")
+		check(sim.inventory.current_uid(b.id, "phone") == phone and sim.inventory.current_uid(b.id, "pill") == pill, "team pickup transfers exact item UIDs")
+		check((b.feature(&"phone.network") as PhoneModule).device["battery"] == 37.0, "a phone keeps its charge while inside a dropped backpack")
+	sim.queue_free()
+	await _frames(2)

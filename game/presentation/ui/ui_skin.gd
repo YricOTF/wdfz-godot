@@ -1,16 +1,16 @@
 class_name UISkin
 extends RefCounted
-## One monochrome theme for the menus, documents and HUD.
+## Ink, aged paper and emergency red for the menus, documents and HUD.
 const THEME: Theme = preload("res://content/ui/theme.tres")
 const TITLE: Font = preload("res://content/fonts/menu-title.otf")
-const INK := Color("f5f5f5")
-const MUTED := Color("bbbbbb")
-const ACCENT := Color.WHITE
-const WARM := Color("dddddd")
-const DANGER := Color.WHITE
-const CARD := Color(0, 0, 0, 0.24)
-const CARD_EDGE := Color(1, 1, 1, 0.24)
-const SHADE := Color.BLACK
+const INK := Color("f3e9d9")
+const MUTED := Color("c5b9aa")
+const ACCENT := Color("e9c8a9")
+const WARM := Color("edba83")
+const DANGER := Color("ef8d81")
+const CARD := Color("21191bf2")
+const CARD_EDGE := Color("69534b")
+const SHADE := Color("0f0a0d")
 const GLASS := Color.BLACK
 static var _monochrome: ShaderMaterial
 static var _stain_materials: Array[ShaderMaterial] = []
@@ -30,6 +30,9 @@ static func frameless(margin: int = 0) -> StyleBoxEmpty:
 static func printed_title(label: Label) -> void:
 	label.add_theme_font_override("font", TITLE)
 	label.add_theme_color_override("font_color", INK)
+	label.add_theme_color_override("font_shadow_color", Color("6b2927"))
+	label.add_theme_constant_override("shadow_offset_x", 2)
+	label.add_theme_constant_override("shadow_offset_y", 3)
 
 
 static func monochrome() -> ShaderMaterial:

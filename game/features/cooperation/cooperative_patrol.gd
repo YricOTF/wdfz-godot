@@ -149,7 +149,8 @@ func step(dt: float, actors: Dictionary, contexts: Dictionary, members: Dictiona
 			var w := a.watcher()
 			var known: bool = permanent.has(id) or (w.eligible() and not w.exempt() and (w.sees() or bool(w.hide["seen"])))
 			if not known: continue
-			var rank := w.distance() - a.school().viol * 0.1 - (100000.0 if permanent.has(id) else 0.0)
+			var pack_attention := 72.0 if contexts[id].get("exposed_pack", false) else 0.0
+			var rank := w.distance() - a.school().viol * 0.1 - pack_attention - (100000.0 if permanent.has(id) else 0.0)
 			if rank < best:
 				best = rank
 				next = id

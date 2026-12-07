@@ -90,21 +90,18 @@ static func validate(data: Dictionary) -> String:
 		if entry.has("quantity"): return "合作地面与保管物品必须逐件编号。"
 		if not entry.get("uid") is String or item_ids.has(entry["uid"]): return "合作物品编号重复。"
 		item_ids[entry["uid"]] = true
+		if InventoryModule.is_pack(entry["id"]) and not _record_items(entry.get("contents", {}), entry.get("units", {}), item_ids):
+			return "地上书包的物品归属无效。"
 	if inventory["owners"].size() != actors.size(): return "个人物品归属表不完整。"
 	for id: String in actors:
 		var ownership: Variant = inventory["owners"].get(id)
-		if not ownership is Dictionary: return "缺少个人物品归属。"
 		var bag: Dictionary = actors[id]["session"]["modules"]["items.bag"]["data"]
 		if bag.get("ground", []).any(func(entry: Dictionary): return entry.has("quantity")): return "个人地面记录包含未编号的物品。"
-		if ownership.size() != bag["bag"].size(): return "背包与物品归属不一致。"
-		for item: String in bag["bag"]:
-			var held: Variant = ownership.get(item)
-			var amount := int(bag.get("counts", {}).get(item, 1))
-			if amount == 1 and not held is String: return "物品缺少唯一编号。"
-			if amount > 1 and (not held is Array or held.size() != amount): return "堆叠数量与物品编号不符。"
-			for uid: Variant in (held if held is Array else [held]):
-				if not uid is String or item_ids.has(uid): return "同一物品存在多个所有者。"
-				item_ids[uid] = true
+		if not _record_items(bag, ownership, item_ids): return "背包与物品归属不一致。"
+		var pack_uid := String(bag.get("pack_uid", ""))
+		if not pack_uid.is_empty():
+			if item_ids.has(pack_uid): return "书包编号重复。"
+			item_ids[pack_uid] = true
 	for uid: String in item_ids:
 		if not uid.begins_with("item-") or not uid.trim_prefix("item-").is_valid_int() or int(uid.trim_prefix("item-")) < 1 or int(uid.trim_prefix("item-")) > int(inventory["serial"]): return "合作物品序列无效。"
 	for key: String in ["desk_used", "pending_loot"]:
@@ -140,6 +137,23 @@ static func validate(data: Dictionary) -> String:
 		if not actors.has(data["leases"][key]): return "合作占用者不存在。"
 	if not SaveSchema.number_in(room.get("paused"), 0, CooperativeRoom.PAUSE_SECONDS) or not room.get("debug") is bool: return "合作暂停状态无效。"
 	return _gameplay(data["gameplay"], actors)
+
+
+static func _record_items(contents: Dictionary, ownership: Variant, seen: Dictionary) -> bool:
+	var items: Array = contents.get("bag", [])
+	var distinct := {}
+	for item: String in items: distinct[item] = int(distinct.get(item, 0)) + 1
+	if not ownership is Dictionary or ownership.size() != distinct.size(): return false
+	var counts: Dictionary = contents.get("counts", {})
+	for item: String in distinct:
+		var held: Variant = ownership.get(item)
+		var amount := int(counts.get(item, distinct[item]))
+		if amount == 1 and not held is String: return false
+		if amount > 1 and (not held is Array or held.size() != amount): return false
+		for uid: Variant in (held if held is Array else [held]):
+			if not uid is String or seen.has(uid): return false
+			seen[uid] = true
+	return true
 
 
 static func _runtime(a: Dictionary) -> String:
