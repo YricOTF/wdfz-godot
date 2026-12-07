@@ -56,6 +56,8 @@ func run() -> void:
 	transport_ordering()
 	lobby_reconnect()
 	await fresh()
+	await world_loot()
+	await fresh()
 	personal_rest()
 	await fresh()
 	stack_transactions()
@@ -161,6 +163,32 @@ func transactions() -> void:
 	sim.inventory.reconcile(a)
 	check(sim.inventory.ground.size() == InventoryModule.GROUND_MAX and sim.inventory.stash.size() == held.size() - 1, "protected overflow returns when a slot opens")
 	check(CooperativeValidation.validate(sim.capture()).is_empty(), "overflow ownership save validates")
+
+
+func world_loot() -> void:
+	var a := sim.actor("a")
+	var b := sim.actor("b")
+	var stock := a.bag().pickup_entries("teach1")
+	var index := stock.find_custom(func(e: Dictionary) -> bool: return e["id"] == "hw")
+	check(index >= 0 and b.bag().pickup_entries("teach1") == stock, "authority exposes one shared campus stock before either player interacts")
+	if index < 0: return
+	var homework: Dictionary = stock[index]
+	var look := Vector3(1.0, homework.y + .04 - .05 - CameraMotion.EYE, 0)
+	var pose := {"position": [homework.x - 1.0, .05, homework.z], "yaw": -PI * .5, "pitch": atan2(look.y, look.x)}
+	for actor: CooperativeActor in [a, b]:
+		sim.travel(actor, "teach1", pose)
+	await physics_frame
+	var before := sim.capture()
+	sim.restore(before)
+	await physics_frame
+	check(a.bag().pickup_entries("teach1") == stock and b.bag().pickup_entries("teach1") == stock, "unclaimed loot is unchanged across a cooperative checkpoint")
+	command(a, "interact")
+	command(b, "interact")
+	check(a.bag().has("hw") and not b.bag().has("hw") and not b.bag().pending_loot.has(homework.site), "the real interaction awards a shared site to only one player")
+	var after := sim.capture()
+	check(CooperativeValidation.validate(after).is_empty(), "a collected world item gets a valid inventory instance ID")
+	sim.restore(after)
+	check(a.bag().has("hw") and not b.bag().pending_loot.has(homework.site), "a claimed site does not return on cooperative restore")
 
 
 func stack_transactions() -> void:

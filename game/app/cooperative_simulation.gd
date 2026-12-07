@@ -57,6 +57,7 @@ func setup(state: CooperativeRoom, seed_value: int, new_game: bool = true) -> vo
 	gameplay.setup(seed_value)
 	inventory.containers["rng_seed"] = str(seed_value)
 	inventory.containers["rng_state"] = str((actors.values()[0] as CooperativeActor).bag()._rng.state)
+	if new_game: inventory.stock_room(actor(room.host_id))
 
 
 func campus() -> CampusModule:
@@ -118,9 +119,7 @@ func release(id: String, stop_movement: bool = true) -> void:
 		if leases[key] == id:
 			leases.erase(key)
 			lease_info.erase(key)
-	inventory.release(id)
 	if actors.has(id):
-		actors[id].bag().cancel_search()
 		if actors[id].choice.get("source") == "day":
 			(actors[id].feature(&"school.days") as DayModule).answer(-1, CooperativeContext.base(actors[id]))
 		actors[id].choice.clear()
@@ -270,7 +269,6 @@ func _step(dt: float) -> void:
 	for a: CooperativeActor in actors.values():
 		inventory.reconcile(a)
 		if room.members[a.id]["state"] == "departed": continue
-		a.bag().desk_used = inventory.containers["desk_used"]
 		if not a.fate().over():
 			for death: Dictionary in a.school().take_deaths(): gameplay.kill(a, String(death["msg"]), String(death["fx"]), String(death["source"]))
 		if not a.fate().over() and not a.vehicle and a.choice.is_empty():
@@ -356,6 +354,7 @@ func travel(a: CooperativeActor, world: String, pose: Dictionary, continuous: bo
 		pose = physics.space.local_pose(world, physics.space.global_pose(a.location(), a.pose))
 	a.travel(world, pose, same_school)
 	physics.place(a,same_school)
+	inventory.stock_room(a)
 
 
 func command(id: String, data: Dictionary) -> Dictionary:
@@ -439,7 +438,6 @@ func motion(for_id: String) -> Dictionary:
 		if a.vehicle: act = "drive" if gameplay.driver == id else "ride"
 		elif body.fall != null: act = "fall" if body.fall["kind"] == "roof" else "vault"
 		elif body.treat != null: act = "bandage"
-		elif a.bag().searching(): act = "search"
 		elif a.terminal or a.activities.game == "snake": act = "type"
 		elif a.mic: act = "speak"
 		elif (a.feature(&"story.knife") as KnifeModule).captured(): act = "crouch"
@@ -574,6 +572,7 @@ func restore(data: Dictionary) -> void:
 	room.tick = int(data["room"]["tick"])
 	room.debug_run = bool(data["room"].get("debug", false))
 	for a: CooperativeActor in actors.values(): inventory.reconcile(a)
+	for a: CooperativeActor in active_actors(): inventory.stock_room(a)
 
 
 func _exit_tree() -> void:

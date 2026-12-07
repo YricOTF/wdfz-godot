@@ -558,12 +558,10 @@ func _test_classmates_rules() -> void:
 	var taken: Vector2i = lay["seats"][0]
 	var campus := CampusData.make_module()
 	campus.reset()
-	campus.desk_taken = c.occupied
 	var t1 := CampusData.layout("teach1")
 	var stand := CampusGeometry.tile_center(t1, taken.x + 1, taken.y)
 	var res := campus.interact_at("teach1", _campus_pose(t1, stand, PI))
-	check(res.get("notice", "") == "我：他坐在这儿。我不能翻他的抽屉。" or not res.has("search"), "an occupied desk cannot be searched")
-	campus.desk_taken = Callable()
+	check(not res.has("search"), "an ordinary classroom desk has no drawer interaction")
 	c.tick("teach1", Vector2(float(t1["ox"]) + 50 * 9.0, float(t1["oy"]) + 15 * 9.0), 72.0, false)
 	check(c.take_events()[0]["text"] == "我：他们都在看着我。可是没有人说话。" and c.pressure("teach1", 72.0) == 0.12, "at 70 they stare and SAN drains")
 	c.tick("teach1", Vector2(float(t1["ox"]) + 50 * 9.0, float(t1["oy"]) + 15 * 9.0), 95.0, false)

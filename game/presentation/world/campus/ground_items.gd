@@ -1,8 +1,7 @@
 class_name GroundItems
 extends Node3D
-## Items the player dropped (InventoryModule.ground) lying on the floor of this scene. Each one is the item's
-## own solid model resting on a soft contact shadow. The item in reach lifts over a dim pool of light.
-## No collision: a dropped item never blocks a door, a desk or the patrol path.
+## Loot and dropped items use their own models and soft contact shadows.
+## The focused item lifts slightly. Item models do not block movement.
 
 const SIZE := 0.34
 const LIFT := 0.012         # above the floor, clear of z-fighting
@@ -80,9 +79,11 @@ func _build(i: int, entry: Dictionary) -> void:
 	holder.name = "Ground_%d_%s" % [i, String(entry["id"])]
 	var x := float(entry["x"])
 	var z := float(entry["z"])
-	holder.position = Vector3(x, _floor_y(x, float(entry["y"]), z), z)
+	var y := float(entry["y"])
+	holder.position = Vector3(x, y if entry.has("site") else _floor_y(x, y, z), z)
 	# A stable small turn per item so a pile does not look stamped.
-	holder.rotation.y = float(hash("%s:%d" % [entry["id"], i]) % 628) / 100.0
+	var orientation: String = entry.get("site", "%s:%d" % [entry["id"], i])
+	holder.rotation.y = float(orientation.hash() % 628) / 100.0
 	add_child(holder)
 	var shadow := Sprite3D.new()
 	shadow.name = "Shadow"
@@ -101,11 +102,16 @@ func _build(i: int, entry: Dictionary) -> void:
 	holder.add_child(art)
 	if art.mesh != null:
 		var bounds := art.mesh.get_aabb()
-		shadow.scale = Vector3(maxf(.06, bounds.size.x) / SIZE, 1.0, maxf(.06, bounds.size.z) / SIZE)
+		if entry.has("site"):
+			# A coin or USB stick should still read as a pickup at standing height.
+			var width := maxf(bounds.size.x, bounds.size.z)
+			art.scale *= clampf(.12 / maxf(width, .01), 1.0, 2.2)
+		var size := bounds.size * art.scale
+		shadow.scale = Vector3(maxf(.06, size.x) / SIZE, 1.0, maxf(.06, size.z) / SIZE)
 	_models.append(art)
 
 
-## index is the position in this scene's list (InventoryModule.ground_in order), -1 for none.
+## Index in the rendered pickup list, or -1 for no focus.
 func set_focus(index: int) -> void:
 	if _focus == index: return
 	if _focus >= 0 and _focus < _models.size() and _models[_focus] != _falling: _models[_focus].position.y = LIFT

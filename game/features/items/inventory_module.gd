@@ -1,9 +1,6 @@
 class_name InventoryModule
 extends FeatureModule
-## Bag, hot slots, container search and item use, ported from the Web version (reference
-## wd-fz.github.io@0bf508a): domain/inventory.js (InventoryRules), items.js (ITEMS, ITEM_USE,
-## ITEM_READ, toggleTorch, pill / snack timers) and interact.js (searchContainer, doSearch,
-## searchLoot, DESK_LOOT, LAB_LOOT, podium chalk).
+## Bag, hot slots, campus loot and item use. Uses the original desk and lab loot tables.
 ##
 ## Item uses that need unported systems (phone, leave slip, compass, coin, atlas, map, memo,
 ## umbrella shield, portal materials) answer honestly that they are not ported yet.
@@ -14,18 +11,18 @@ const STATE_VERSION := 1
 const STACKABLE := ["pill", "snack", "coin", "leave", "medkit", "elixir", "seal", "battery"]
 const MAX_STACK := 99
 const DEFAULT_CAPACITY := 8
-const SEARCH_SECONDS := 0.8
-const SEARCH_REACH := 5.0
 const ITEM_READ := ["card", "notebook", "hw", "usb", "key", "roomkey", "metronome", "goggles", "coat", "battery", "chalk", "pen"]
 const NOT_PORTED: Array = []
 ## Dropped items lie where they were put down (user change 2026-11-11; the Web version let them vanish).
 const GROUND_MAX := 64
 ## Pick-up reach in metres (horizontal) and the most a floor may differ (stairs, platforms).
 const PICK_REACH := 1.4
+## Reach over adjacent classroom desks to the next row of visible loot.
+const LOOT_REACH := 2.15
 const PICK_RISE := 1.1
 ## Largest angle (radians) between the view and an item that still counts as looking at it.
 const PICK_AIM := 0.62
-const EMPTY_LINES := ["我：空的。只有一层灰。", "我：空的。抽屉底下用圆珠笔写着一个名字，被涂黑了。", "我：空的。最里面有一小撮头发。"]
+const LOOT_AIM := 0.21
 
 var _rooms: Dictionary = {}
 var _campus: Dictionary = {}
@@ -40,12 +37,14 @@ var brolly_up := false          # USE.brollyShield: persisted with the bag, new 
 var pill_t := 0.0
 var snack_t := 0.0
 var desk_used: Dictionary = {}
+## Unclaimed items by furniture tile. Older saves already use this for loot left in a drawer.
 var pending_loot: Dictionary = {}
+var stocked_rooms: Dictionary = {}
 var key_miss := 0
 var hw_taken := false
 ## [{id, world, x, y, z}] in scene coordinates (metres); only rooms the app allows (not moving or rebuilt spaces).
 var ground: Array = []
-var _job: Dictionary = {}
+var _loot_sites: Dictionary = {}
 var _rng := RandomNumberGenerator.new()
 var _notices: PackedStringArray = []
 
@@ -75,10 +74,10 @@ func reset() -> void:
 	snack_t = 0.0
 	desk_used = {}
 	pending_loot = {}
+	stocked_rooms = {}
 	key_miss = 0
 	hw_taken = false
 	ground = []
-	_job = {}
 	_rng.randomize()
 	_notices = PackedStringArray()
 
@@ -90,7 +89,8 @@ func set_seed(value: int) -> void:
 func capture() -> Dictionary:
 	return {"bag": bag.duplicate(), "counts": counts.duplicate(), "hot": hot.duplicate(), "torch": torch_on, "brolly": brolly_up, "pill_t": pill_t, "snack_t": snack_t,
 		"desk_used": desk_used.duplicate(), "pending_loot": pending_loot.duplicate(), "key_miss": key_miss,
-		"hw_taken": hw_taken, "ground": ground.duplicate(true), "rng_seed": str(_rng.seed), "rng_state": str(_rng.state)}
+		"hw_taken": hw_taken, "stocked_rooms": stocked_rooms.duplicate(), "ground": ground.duplicate(true),
+		"rng_seed": str(_rng.seed), "rng_state": str(_rng.state)}
 
 
 func validate(data: Dictionary) -> String:
@@ -120,6 +120,8 @@ func validate(data: Dictionary) -> String:
 		return "物品计时无效"
 	if not data.get("desk_used") is Dictionary or not data.get("pending_loot") is Dictionary:
 		return "翻找记录无效"
+	if not valid_stocked_rooms(data.get("stocked_rooms", {}), _rooms):
+		return "物资地点记录无效"
 	if not String(data.get("rng_state", "")).is_valid_int():
 		return "物品随机状态无效"
 	return _validate_ground(data.get("ground", []), items)
@@ -149,6 +151,13 @@ static func _validate_ground(list: Variant, items: Dictionary, max_size: int = G
 	return ""
 
 
+static func valid_stocked_rooms(value: Variant, rooms: Dictionary) -> bool:
+	if not value is Dictionary or value.size() > rooms.size(): return false
+	for id: Variant in value:
+		if not rooms.has(id) or value[id] != true: return false
+	return true
+
+
 func restore(data: Dictionary) -> void:
 	bag = []
 	counts = data.get("counts", {}).duplicate()
@@ -162,6 +171,7 @@ func restore(data: Dictionary) -> void:
 	snack_t = float(data["snack_t"])
 	desk_used = data["desk_used"].duplicate()
 	pending_loot = data["pending_loot"].duplicate()
+	stocked_rooms = data.get("stocked_rooms", {}).duplicate()
 	key_miss = int(data.get("key_miss", 0))
 	hw_taken = bool(data.get("hw_taken", false))
 	ground = []
@@ -170,7 +180,6 @@ func restore(data: Dictionary) -> void:
 		if entry.has("quantity"): ground.back()["quantity"] = int(entry["quantity"])
 	_rng.seed = int(String(data.get("rng_seed", "0")))
 	_rng.state = int(String(data["rng_state"]))
-	_job = {}
 
 
 func take_notices() -> PackedStringArray:
@@ -313,38 +322,6 @@ func place_on_ground(id: String, world: String, at: Vector3, quantity: int = 1) 
 		ground.remove_at(0)
 
 
-func ground_in(world: String) -> Array:
-	var out: Array = []
-	for entry: Dictionary in ground:
-		if String(entry["world"]) == world:
-			out.append(entry)
-	return out
-
-
-## The ground item to pick up: within reach of the feet, at about the same floor, and close to where the
-## camera looks (the crosshair), so with several on the floor the one looked at is taken. -1 when none.
-func ground_target(world: String, feet: Vector3, eye: Vector3, look: Vector3, visible: Callable = Callable()) -> int:
-	var best := -1
-	var best_angle := PICK_AIM
-	var dir := look.normalized()
-	for i in ground.size():
-		var entry: Dictionary = ground[i]
-		if String(entry["world"]) != world or absf(float(entry["y"]) - feet.y) > PICK_RISE:
-			continue
-		var spot := Vector3(float(entry["x"]), float(entry["y"]), float(entry["z"]))
-		if Vector2(spot.x - feet.x, spot.z - feet.z).length() > PICK_REACH:
-			continue
-		var angle := dir.angle_to(spot - eye)
-		if angle < best_angle and (not visible.is_valid() or visible.call(eye, spot)):
-			best_angle = angle
-			best = i
-	return best
-
-
-func ground_name(index: int) -> String:
-	return item_name(String(ground[index]["id"])) if index >= 0 and index < ground.size() else ""
-
-
 ## Pick a ground item up through the ordinary bag rules: a full bag or a second copy leaves it where it lies.
 func pick_up(index: int) -> String:
 	if index < 0 or index >= ground.size():
@@ -460,47 +437,97 @@ func step(dt: float) -> float:
 	return san_gain
 
 
-# ---- searching (interact.js searchContainer / searchTick / doSearch) ----
+# ---- loot placed in the scene ----
 
-func searching() -> bool:
-	return not _job.is_empty()
-
-
-func search_seconds() -> float:
-	return SEARCH_SECONDS * _factor(-0.20)
+func _sites_for(world: String) -> Dictionary:
+	if not _loot_sites.has(world):
+		_loot_sites[world] = CampusLoot.sites(_rooms.get(world, {}), _campus)
+	return _loot_sites[world]
 
 
-func search_progress() -> float:
-	return 0.0 if _job.is_empty() else clampf(float(_job["t"]) / search_seconds(), 0.0, 1.0)
+## Before a region is shown for the first time, fill a sparse selection of its
+## furniture sites. Persist the result so revisits, reloads and other players
+## cannot reroll the stock.
+func stock_room(world: String, already_owns: Callable = Callable()) -> void:
+	if not _rooms.has(world) or stocked_rooms.has(world): return
+	stocked_rooms[world] = true
+	var room: Dictionary = _rooms[world]
+	var sites := _sites_for(world)
+	var free: Array[String] = []
+	for key: String in sites:
+		if not desk_used.has(key) and not pending_loot.has(key): free.append(key)
+	if world == "teach1" and not hw_taken:
+		var near_class: Array[String] = free.filter(func(key: String) -> bool:
+			var cell := key.split(":")
+			return int(cell[1]) > 44 and int(cell[2]) < 14 and String(room.grid[int(cell[2])])[int(cell[1])] == "d")
+		_reserve_site(free, near_class, "teach1:47:7", "hw", already_owns, sites)
+	elif bool(room.get("flags", {}).get("principal", false)):
+		var office: Array[String] = free.filter(func(key: String) -> bool: return int(key.get_slice(":", 1)) < 9)
+		_reserve_site(free, office, "admin5:4:5", "key", already_owns, sites)
+		_reserve_site(free, office, "admin5:2:2", "roomkey", already_owns, sites)
+		_reserve_site(free, office, "admin5:6:2", "atlas", already_owns, sites)
+	elif world == "lab3":
+		_reserve_site(free, free, "lab3:47:13", "usb", already_owns, sites)
+	if world == "teach1":
+		for key: String in free.duplicate():
+			if String(room.grid[int(key.get_slice(":", 2))])[int(key.get_slice(":", 1))] == "T":
+				pending_loot[key] = "chalk"
+				free.erase(key)
+	var table: Array = _campus.get("lab_loot", {}).get(str(int(room.get("floor", 0))), []) if room.get("host") == "lab" else _campus.get("desk_loot", [])
+	var density := 8 if room.get("host") == "teach" else 3
+	var slots := mini(free.size(), ceili(float(sites.size()) / density))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = ("%s:%s" % [_rng.seed, world]).hash()
+	for _i in slots:
+		var site: String = free.pop_at(rng.randi_range(0, free.size() - 1))
+		var roll := rng.randf()
+		var item := "elixir" if room.get("flags", {}).get("principal", false) and roll < .06 else _roll(table, roll)
+		if not item.is_empty() and item != "usb": pending_loot[site] = item
 
 
-func start_search(room_id: String, c: int, r: int, me: Vector2) -> bool:
-	var key := "%s:%d:%d" % [room_id, c, r]
-	if desk_used.has(key):
-		_say("我：翻过了。")
-		return false
-	if not _job.is_empty(): return false
-	_job = {"room": room_id, "c": c, "r": r, "x": me.x, "y": me.y, "t": 0.0}
-	return true
-
-
-## Walking away (5 units) or leaving the room cancels a search.
-func search_tick(dt: float, room_id: String, me: Vector2) -> void:
-	if _job.is_empty():
+func _reserve_site(free: Array[String], group: Array[String], preferred: String, item: String, already_owns: Callable, sites: Dictionary) -> void:
+	if pending_loot.values().has(item): return
+	if already_owns.is_valid():
+		if already_owns.call(item): return
+	elif has(item) or ground.any(func(entry: Dictionary) -> bool: return entry["id"] == item):
 		return
-	if room_id != _job["room"] or me.distance_to(Vector2(_job["x"], _job["y"])) > SEARCH_REACH:
-		_job = {}
-		_say("我：手一松，没翻完。")
-		return
-	_job["t"] = float(_job["t"]) + dt
-	if float(_job["t"]) >= search_seconds():
-		var j := _job
-		_job = {}
-		do_search(String(j["room"]), int(j["c"]), int(j["r"]))
+	# A legacy run may have searched every desk here without finding the key.
+	var site := preferred if sites.has(preferred) and not pending_loot.has(preferred) else ""
+	if site.is_empty():
+		for key: String in group:
+			if free.has(key):
+				site = key
+				break
+	if not site.is_empty():
+		desk_used.erase(site)
+		pending_loot[site] = item
+		free.erase(site)
 
 
-func cancel_search() -> void:
-	_job = {}
+func pickup_entries(world: String, space: CampusSpace = null) -> Array:
+	var entries := CooperativeGround.local_entries(ground, world, space)
+	var sites := _sites_for(world)
+	for key: String in sites:
+		var item: Variant = pending_loot.get(key)
+		if not item is String or not _items().has(item): continue
+		var at: Vector3 = sites[key]
+		entries.append({"site": key, "id": item, "world": world, "x": at.x, "y": at.y, "z": at.z})
+	return entries
+
+
+## Consume the particular site's item only once it fits in the bag.
+func pick_up_loot(entry: Dictionary) -> String:
+	var site := String(entry.get("site", ""))
+	var item := String(entry.get("id", ""))
+	if not pending_loot.has(site) or pending_loot[site] != item: return ""
+	if has(item) and not stackable(item):
+		_say("我：已经带着「%s」了，先留在这里。" % item_name(item))
+		return ""
+	if not add(item): return ""
+	pending_loot.erase(site)
+	desk_used[site] = true
+	if item == "hw": hw_taken = true
+	return item
 
 
 func _roll(table: Array, roll: float) -> String:
@@ -515,89 +542,3 @@ func _roll(table: Array, roll: float) -> String:
 		if roll < float(entry[0]):
 			return String(entry[1])
 	return ""
-
-
-func _loot(key: String, id: String) -> void:
-	if add(id):
-		desk_used[key] = true
-		pending_loot.erase(key)
-	else:
-		pending_loot[key] = id
-		desk_used.erase(key)
-		if has(id) and not stackable(id):
-			_say("我：这里有「%s」。我已经带着一份，先把它留在这里。" % item_name(id))
-
-
-func do_search(room_id: String, c: int, r: int) -> void:
-	var key := "%s:%d:%d" % [room_id, c, r]
-	if desk_used.has(key):
-		return
-	if pending_loot.has(key):
-		_loot(key, String(pending_loot[key]))
-		return
-	if slot_count() >= capacity() and not bag.any(can_add):
-		_say("我：装不下了。先腾出一个空位再翻。")
-		return
-	desk_used[key] = true
-	var room: Dictionary = _rooms.get(room_id, {})
-	var principal := bool(room.get("flags", {}).get("principal", false))
-	if room.get("host") == "admin":
-		var miss: Array = []
-		for k: String in ["key", "roomkey"]:
-			if not has(k):
-				miss.append(k)
-		var pity := principal and key_miss >= 3
-		if not miss.is_empty() and (pity or _rng.randf() < (0.45 if principal else 0.01)):
-			key_miss = 0
-			var kk := String(miss[int(floor(_rng.randf() * miss.size()))])
-			_say("我：抽屉最里面压着一串车钥匙，牌号刻在环上。" if kk == "key" else "我：抽屉里有一把铜钥匙，塑料标签上写着「机房」。")
-			_loot(key, kk)
-			return
-		if not miss.is_empty() and principal:
-			key_miss += 1
-		if principal:
-			var pr := _rng.randf()
-			if pr < 0.12 and not has("atlas"):
-				_say("我：抽屉里卷着一大张图纸，是整个学校每一层的平面图。")
-				_loot(key, "atlas")
-				return
-			if pr < 0.18:
-				_say("我：一个空药盒里只剩一粒药丸，盒子上的字被刮掉了。")
-				_loot(key, "elixir")
-				return
-	var grid: Array = room.get("grid", [])
-	if room_id == "lab3" and r < grid.size() and String(grid[r]).substr(c, 1) == "R" and not has("usb"):
-		_say("我：货架最上层有个文件盒，里面躺着一个 U 盘。标签上写着「门禁」。")
-		_loot(key, "usb")
-		return
-	if room.get("host") == "lab":
-		var table: Variant = _campus.get("lab_loot", {}).get(str(int(room.get("floor", 0))))
-		var lv := _roll(table, _rng.randf()) if table is Array else ""
-		if lv.is_empty():
-			_say("我：空的。抽屉里只有一层灰。")
-		else:
-			_loot(key, lv)
-		return
-	var give := _roll(_campus.get("desk_loot", []), _rng.randf())
-	if room_id == "teach1" and not hw_taken and r > 1 and r < 14:
-		hw_taken = true
-		give = "hw"
-	if not give.is_empty():
-		_loot(key, give)
-	else:
-		_say(EMPTY_LINES[_rng.randi() % EMPTY_LINES.size()])
-
-
-## interact.js 'T': the own classroom's podium holds the handover note (InvestigationModule.notice, handled by the app);
-## other podiums in teach1 have a piece of chalk.
-func podium(room_id: String, c: int, r: int) -> Dictionary:
-	if CampusGeometry.is_handover_podium(_campus, room_id, [c, r]):
-		return {"notice": ""}
-	if room_id == "teach1":
-		if has("chalk"):
-			return {"notice": "我：讲台上有一支粉笔，我已经带了一支。"}
-		if add("chalk"):
-			_notices.remove_at(_notices.size() - 1)
-			return {"notice": "我：讲台上有一支粉笔。"}
-		return {}
-	return {"notice": "我：讲台是空的。"}

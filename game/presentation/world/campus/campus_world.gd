@@ -21,7 +21,7 @@ var banner: DayBanner
 var chalk: ChalkNotes
 var phantoms: Phantoms
 var traces: Traces
-## Dropped items on this scene's floor (InventoryModule.ground_in); the app syncs them every frame.
+## Items on desks and the floor; the app syncs them every frame.
 var ground_items: GroundItems
 var _traces_seen := -1
 var _trace_data: Array=[]
@@ -1619,7 +1619,7 @@ func _add_rect(parent: Node3D, b: Dictionary) -> CollisionShape3D:
 ## 2D footprints also include each tube of the chair they replaced.
 func _classroom_furniture(body: StaticBody3D, rect: Rect2) -> bool:
 	var center := rect.get_center()
-	var grid_cell := Vector2i((center + Vector2(layout.cols, layout.rows) * .5 - Vector2(.14, 0)).floor())
+	var grid_cell := CampusGeometry.classroom_cell(layout, center)
 	if grid_cell.y < 0 or grid_cell.y >= int(layout.rows) or grid_cell.x < 0 or grid_cell.x >= int(layout.cols): return false
 	if String(layout.grid[grid_cell.y]).substr(grid_cell.x, 1) not in ["d", "P"]: return false
 	# One tabletop footprint per pair. Rebuild the seat and back from the
@@ -1627,7 +1627,7 @@ func _classroom_furniture(body: StaticBody3D, rect: Rect2) -> bool:
 	if rect.size.y > .7:
 		var top := Rect2(Vector2.ZERO, Vector2(CampusArchitecture.DESK_DEPTH, .78))
 		top.position = center - Vector2(CampusArchitecture.DESK_SETBACK, 0) - top.size * .5
-		_add_box(body, top, 0, .761, "desk")
+		_add_box(body, top, 0, CampusGeometry.CLASSROOM_DESK_TOP, "desk")
 		var chair := center + Vector2(.40, 0)
 		_add_box(body, Rect2(chair - Vector2(.185, .1925), Vector2(.37, .385)), 0, .445, "chair")
 		_add_box(body, Rect2(chair + Vector2(.145, -.19), Vector2(.09, .38)), .445, .81, "chair")

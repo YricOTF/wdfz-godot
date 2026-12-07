@@ -329,7 +329,7 @@ func _make_pages(parent: VBoxContainer) -> VBoxContainer:
 	var status: VBoxContainer=_pages["状态"]
 	_live=_label(status,"没有进行中的一局")
 	var switches:=_row(status)
-	for pair: Array in [["freeze","冻结模拟"],["fast","快跑 ×2.6"],["god","无敌"],["search","立即翻找"]]:
+	for pair: Array in [["freeze","冻结模拟"],["fast","快跑 ×2.6"],["god","无敌"]]:
 		var key:=String(pair[0])
 		var b:=_button(switches,pair[1],"Dev"+key,_send.bind(key,{}))
 		b.toggle_mode=true

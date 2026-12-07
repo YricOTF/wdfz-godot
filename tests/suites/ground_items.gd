@@ -1,5 +1,5 @@
 extends "res://tests/support/test_suite.gd"
-## Dropped items lie on the floor and come back with the interact key (user change 2026-11-11).
+## Physical campus loot and player drops share the same pickup interaction.
 
 
 func _bag() -> InventoryModule:
@@ -17,18 +17,19 @@ func test_rules() -> void:
 	check(bag.drop("torch"), "dropping still removes the item from the bag")
 	bag.place_on_ground("torch", "teach1", Vector3(10.0, 0.0, 5.0))
 	bag.place_on_ground("not-an-item", "teach1", Vector3.ZERO)
-	check(bag.ground.size() == 1 and bag.ground_in("teach1").size() == 1 and bag.ground_in("teach2").is_empty(), "the ground keeps known items by scene only")
+	check(bag.ground.size() == 1 and bag.pickup_entries("teach1").size() == 1 and bag.pickup_entries("teach2").is_empty(), "the ground keeps known items by scene only")
 	var feet := Vector3(10.0, 0.0, 6.0)
 	var eye := feet + Vector3(0, 1.65, 0)
 	var down := Vector3(0, -1.65, -1.0)     # looking at the floor a metre ahead
-	check(bag.ground_target("teach1", feet, eye, down) == 0, "an item in reach that is looked at is the pick target")
-	check(bag.ground_target("teach1", feet, eye, Vector3(0, -1.65, 1.0)) == -1, "an item behind the view is not picked")
-	check(bag.ground_target("teach1", feet, eye, Vector3(0, 0, -1)) == -1, "looking straight ahead over an item at the feet does not pick it")
-	check(bag.ground_target("teach1", Vector3(10.0, 0.0, 8.0), Vector3(10.0, 1.65, 8.0), Vector3(0, -1.0, -1.0)) == -1, "an item out of reach is not picked")
-	check(bag.ground_target("teach1", Vector3(10.0, 3.0, 6.0), Vector3(10.0, 4.65, 6.0), Vector3(0, -4.65, -1.0)) == -1, "an item on another floor height is not picked")
-	check(bag.ground_target("teach2", feet, eye, down) == -1, "an item in another scene is not picked")
+	var entries := bag.pickup_entries("teach1")
+	check(CooperativeGround.target(entries, feet, eye, down) == 0, "an item in reach that is looked at is the pick target")
+	check(CooperativeGround.target(entries, feet, eye, Vector3(0, -1.65, 1.0)) == -1, "an item behind the view is not picked")
+	check(CooperativeGround.target(entries, feet, eye, Vector3(0, 0, -1)) == -1, "looking straight ahead over an item at the feet does not pick it")
+	check(CooperativeGround.target(entries, Vector3(10.0, 0.0, 8.0), Vector3(10.0, 1.65, 8.0), Vector3(0, -1.0, -1.0)) == -1, "an item out of reach is not picked")
+	check(CooperativeGround.target(entries, Vector3(10.0, 3.0, 6.0), Vector3(10.0, 4.65, 6.0), Vector3(0, -4.65, -1.0)) == -1, "an item on another floor height is not picked")
 	bag.place_on_ground("torch", "teach1", Vector3(10.6, 0.0, 5.0))
-	check(bag.ground_target("teach1", feet, eye, Vector3(0.6, -1.65, -1.0)) == 1 and bag.ground_target("teach1", feet, eye, down) == 0, "with two on the floor, the one looked at is taken")
+	entries = bag.pickup_entries("teach1")
+	check(CooperativeGround.target(entries, feet, eye, Vector3(0.6, -1.65, -1.0)) == 1 and CooperativeGround.target(entries, feet, eye, down) == 0, "with two on the floor, the one looked at is taken")
 	bag.ground.remove_at(1)
 	var saved := bag.capture()
 	check(bag.validate(JSON.parse_string(JSON.stringify(saved))).is_empty(), "a save with items on the ground validates through JSON")
@@ -62,6 +63,49 @@ func test_rules() -> void:
 	check(full.ground.is_empty(), "a new run starts with nothing on the ground")
 	_test_stacks()
 	_test_personal_bag()
+	_test_loot_rules()
+
+
+func _test_loot_rules() -> void:
+	var bag := _bag()
+	for id: String in ["torch", "chalk", "pen", "watch", "pill", "snack", "card", "notebook"]:
+		bag.add(id)
+	bag.stock_room("teach1")
+	var entries := bag.pickup_entries("teach1")
+	var hw: Dictionary = entries[entries.find_custom(func(e: Dictionary) -> bool: return e.id == "hw")]
+	check(entries.size() > 3 and bag.ground.is_empty() and not bag.has("hw"), "a full bag still discovers sparse physical loot")
+	check(hw.site == "teach1:47:7" and is_equal_approx(hw.y, CampusGeometry.CLASSROOM_DESK_TOP), "homework remains on a classroom desk")
+	check(bag.pick_up_loot(hw).is_empty() and bag.pickup_entries("teach1") == entries, "a failed pickup leaves all stock in place")
+	bag.stock_room("teach1")
+	check(bag.pickup_entries("teach1") == entries, "revisiting does not roll again")
+	check(bag.remove("pen") and bag.pick_up_loot(hw) == "hw" and bag.hw_taken, "freeing one slot lets the player take the same item")
+	check(bag.pick_up_loot(hw).is_empty() and bag.desk_used.has(hw.site), "a claimed site cannot be taken twice")
+	var restored := _bag()
+	restored.restore(JSON.parse_string(JSON.stringify(bag.capture())))
+	restored.stock_room("teach1")
+	check(restored.pickup_entries("teach1") == bag.pickup_entries("teach1"), "save and load preserve both stocked and collected sites")
+	var repeat := _bag()
+	repeat.stock_room("teach1")
+	check(repeat.pickup_entries("teach1") == entries, "the same run seed and room give the same initial stock")
+	repeat.stock_room("admin5")
+	repeat.stock_room("lab3")
+	var keys: Array = repeat.pickup_entries("admin5").filter(func(e: Dictionary) -> bool: return e.id in ["key", "roomkey"])
+	check(keys.size() == 2 and keys.all(func(e: Dictionary) -> bool: return int(e.site.get_slice(":", 1)) < 9), "both route keys are available in the principal's office")
+	check(repeat.pickup_entries("lab3").any(func(e: Dictionary) -> bool: return e.site == "lab3:47:13" and e.id == "usb"), "the network-center USB is guaranteed by the rack")
+	var legacy := _bag().capture()
+	legacy.erase("stocked_rooms")
+	legacy["desk_used"] = {"teach1:47:7": true}
+	legacy["pending_loot"] = {"teach1:48:7": "watch"}
+	legacy["hw_taken"] = true
+	check(restored.validate(legacy).is_empty(), "older slots without a stock table still validate")
+	restored.restore(legacy)
+	restored.stock_room("teach1")
+	check(restored.pickup_entries("teach1").any(func(e: Dictionary) -> bool: return e.site == "teach1:48:7" and e.id == "watch"), "a previously discovered drawer item is placed in the scene")
+	check(not restored.pickup_entries("teach1").any(func(e: Dictionary) -> bool: return e.site == "teach1:47:7" or e.id == "hw"), "legacy searched desks and the already-taken homework stay empty")
+	legacy["desk_used"] = {"admin5:4:5": true, "admin5:2:2": true, "admin5:6:2": true}
+	restored.restore(legacy)
+	restored.stock_room("admin5")
+	check(restored.pickup_entries("admin5").any(func(e: Dictionary) -> bool: return e.id == "key"), "old empty searches cannot leave a route key unavailable")
 
 
 func _test_personal_bag() -> void:
@@ -88,14 +132,9 @@ func _test_personal_bag() -> void:
 	kid.on = true
 	for difficulty: String in ["hard", "easy"]:
 		story.diff = difficulty
-		var duration := 0.64 if difficulty == "hard" else 0.68
 		var loot_chance := 0.575 if difficulty == "hard" else 0.55625
 		var boost := 1.15 if difficulty == "hard" else 1.1125
-		check(bag.capacity() == 9 and is_equal_approx(bag.search_seconds(), duration), "search uses the owner's difficulty while the extra slot stays discrete")
-		bag.start_search("teach1", 0, 0, Vector2.ZERO)
-		bag.search_tick(duration * 0.5, "teach1", Vector2.ZERO)
-		check(is_equal_approx(bag.search_progress(), 0.5), "the ring uses the same duration as search completion")
-		bag.cancel_search()
+		check(bag.capacity() == 9, "the owner's extra slot stays discrete")
 		check(bag._roll(table, loot_chance - 0.0001) == "coin" and bag._roll(table, loot_chance + 0.0001).is_empty(), "only the relative empty probability is reduced")
 		bag.use("pill", 0.0)
 		bag.use("snack", 0.0)
@@ -117,9 +156,9 @@ func _test_stacks() -> void:
 	bag.use_hot(0, 0)
 	check(bag.count("pill") == 0 and bag.hot[0] == null, "the last dose frees the slot and hotkey")
 	bag.add("torch")
-	bag.pending_loot["teach1:0:0"] = "coin"
-	bag.do_search("teach1", 0, 0)
-	check(bag.count("coin") == 3 and bag.desk_used.has("teach1:0:0"), "a full bag can take a coin saved in a drawer")
+	bag.pending_loot["teach1:47:7"] = "coin"
+	bag.pick_up_loot({"site": "teach1:47:7", "id": "coin"})
+	check(bag.count("coin") == 3 and bag.desk_used.has("teach1:47:7"), "a full bag can take a world coin into an existing stack")
 	while bag.count("coin") < InventoryModule.MAX_STACK: bag.add("coin")
 	bag.place_on_ground("coin", "teach1", Vector3.ZERO)
 	check(bag.pick_up(0).is_empty() and bag.ground.size() == 1, "a capped stack leaves the coin on the ground")
@@ -190,6 +229,25 @@ func test_app() -> void:
 	app.anomaly().an["next"] = 10000.0
 	app.school().tsec = 900
 	var room := CampusData.layout("teach1")
+	var bag := app.items()
+	var homework: Dictionary = bag.pickup_entries("teach1").filter(func(e: Dictionary) -> bool: return e.id == "hw").front()
+	var eye_offset := Vector3(1.0, CampusGeometry.CLASSROOM_DESK_TOP + .04 - CameraMotion.EYE, 0)
+	var look_at_homework := {"position": [homework.x - 1.0, 0.05, homework.z], "yaw": -PI * .5,
+		"pitch": atan2(eye_offset.y, eye_offset.x)}
+	app.travel("teach1", look_at_homework, false)
+	await _frames(4)
+	var region := app._campus_world()
+	var visible_stock := region.ground_items
+	var at := region.to_global(Vector3(homework.x, homework.y, homework.z))
+	var support := PhysicsRayQueryParameters3D.create(at + Vector3.UP * .05, at - Vector3.UP * .05, 3)
+	var hit := region.get_world_3d().direct_space_state.intersect_ray(support)
+	check(not hit.is_empty() and Vector3(hit["normal"]).y > .9, "the homework rests on the desk's physical surface")
+	check(visible_stock.count() == bag.pickup_entries("teach1").size() and not bag.has("hw"), "classroom stock is already visible before interacting")
+	check(app._ground_focus.get("site") == homework.site and String(app.ui.get_node("%Prompt").text).contains(bag.item_name("hw")), "the real desktop pickup ray reaches the homework and names it")
+	app._campus_interact()
+	await _wait_for_handoff(app)
+	check(bag.has("hw") and not bag.pending_loot.has(homework.site) and bag.ground.is_empty(), "the normal interact action takes the visible homework exactly once")
+	bag.remove("hw")
 	var stand := Vector2.ZERO
 	for r in range(2, (room["grid"] as Array).size() - 2):
 		var row := String(room["grid"][r])
@@ -201,7 +259,7 @@ func test_app() -> void:
 			break
 	app.travel("teach1", _campus_pose(room, stand, 0.0), false)
 	await _frames(4)
-	var bag := app.items()
+	var stock_count := bag.pickup_entries("teach1").size()
 	bag.add("torch")
 	bag.take_notices()
 	bag.set_hot(0, "torch")
@@ -228,19 +286,20 @@ func test_app() -> void:
 	await _wait_for_handoff(app)
 	var world := app._campus_world()
 	check(not bag.has("torch") and bag.ground.size() == 1 and String(bag.ground[0]["world"]) == "teach1", "dropping in a classroom leaves the item on the floor")
-	check(world.ground_items.count() == 1 and world.ground_items.find_child("Ground_0_torch", true, false) != null, "the scene shows the dropped item")
-	var art := world.ground_items.find_child("Art", true, false) as MeshInstance3D
+	var torch := world.ground_items.get_node_or_null("Ground_0_torch")
+	check(world.ground_items.count() == stock_count + 1 and torch != null, "the scene shows the dropped item alongside its stock")
+	var art := torch.get_node("Art") as MeshInstance3D
 	check(art != null and art.mesh != null and art.mesh.get_aabb().size.y > .04 and art.mesh.get_surface_count() >= 3, "the dropped torch has a barrel, lens and switch above the floor")
 	check(world.ground_items.get_children().all(func(n: Node) -> bool: return n.find_children("*", "CollisionObject3D", true, false).is_empty()), "dropped items carry no collision")
 	await _tap(app.ui.bag_panel.find_child("BagClose", true, false))
 	check(not app.ui.bag_open() and app.ui.touch_controls.is_visible_in_tree(), "closing the bag restores touch interactions")
 	await _frames(2)
-	check(app._ground_target == -1, "looking straight ahead does not target the item at the feet")
+	check(app._ground_focus.is_empty(), "looking straight ahead does not target the item at the feet")
 	var down_pose := app.player.capture_pose()
 	down_pose["pitch"] = -1.3
 	app.player.restore_pose(down_pose)
 	await _frames(3)
-	check(app._ground_target == 0 and world.ground_items.focus() == 0, "the item in front is targeted")
+	check(app._ground_focus.get("index") == 0 and world.ground_items.focus() == 0, "the item in front is targeted")
 	check(String(app.ui.get_node("%Prompt").text).contains("拾取「手电筒」"), "the prompt offers to pick it up")
 	for i in 3: bag.add("pill")
 	bag.set_hot(1, "pill")
@@ -250,11 +309,11 @@ func test_app() -> void:
 	await _frames(4)
 	bag = app.items()
 	world = app._campus_world()
-	check(bag.ground.size() == 1 and world.ground_items.count() == 1, "the item on the floor survives save and load")
+	check(bag.ground.size() == 1 and world.ground_items.count() == stock_count + 1 and not bag.pending_loot.has(homework.site), "the item on the floor and the collected stock survive save and load")
 	app.ui.set_touch_enabled(true)
 	await _tap(app.ui.get_node("%TouchInteract"))
 	await _wait_for_handoff(app)
-	check(bag.has("torch") and bag.ground.is_empty() and world.ground_items.count() == 0, "touch interaction picks the saved item back up once and clears the floor")
+	check(bag.has("torch") and bag.ground.is_empty() and world.ground_items.count() == stock_count, "touch interaction picks the saved item back up once and clears that drop")
 	app._open_bag()
 	var pill_slot := app.ui.bag_panel.find_child("Slot_pill", true, false) as Button
 	await _tap(pill_slot)
@@ -272,16 +331,16 @@ func test_app() -> void:
 	var here := app.player.capture_pose()
 	app.travel("teach2", _campus_pose(CampusData.layout("teach2"), stand, 0.0), false)
 	await _frames(3)
-	check(app._campus_world().ground_items.count() == 0 and app._ground_target == -1, "items lie only in the scene they were dropped in")
+	check(app._campus_world().ground_items.count() == bag.pickup_entries("teach2").size() and not app._ground_focus.has("index"), "drops lie only in the scene they were dropped in")
 	app.travel("teach1", here, false)
 	await _frames(3)
-	check(app._campus_world().ground_items.count() == 1 and app._ground_target == 0, "coming back finds the item where it was")
+	check(app._campus_world().ground_items.count() == stock_count + 1 and app._ground_focus.get("index") == 0, "coming back finds the drop where it was")
 	# Portal materials: still retakable at the source, and carrying one again marks it taken.
 	bag.add("coil")
 	app.facilities().flags["coil"] = true
 	app._drop_item("coil")
 	check(app.facilities().flags["coil"] == false and bag.ground.size() == 2, "a dropped door part lies on the floor and can also be taken again at the source")
-	app._pick_up_ground(1)
+	app._pick_up_world(bag.pickup_entries("teach1")[1])
 	check(bag.has("coil") and app.facilities().flags["coil"] == true, "picking the door part up marks it carried again")
 	bag.add("pen")
 	bag.set_hot(1, "pen")
@@ -323,8 +382,8 @@ func _test_treatment_ownership(app: GameApp) -> void:
 	app.resume_game()
 	app._body_step(BodyModule.MEDKIT_TIME)
 	check(app.body().injury == 60 and app.items().ground.size() == 2, "resuming after dropping treatment supplies cannot heal")
-	app._pick_up_ground(0)
-	app._pick_up_ground(0)
+	app._pick_up_world(app.items().pickup_entries(app.session.world_id)[0])
+	app._pick_up_world(app.items().pickup_entries(app.session.world_id)[0])
 	app._use_item("medkit")
 	app._body_step(1.0)
 	app.save_game(true)

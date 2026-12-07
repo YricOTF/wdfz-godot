@@ -1,13 +1,12 @@
 class_name CooperativeItems
 extends RefCounted
-## Shared containers and stable instance IDs; each bag remains a personal module.
+## Shared world loot and stable instance IDs; each bag remains a personal module.
 var ground: Array = []
 ## Protected overflow from death/departure, drained as soon as a ground slot opens.
 var stash: Array = []
 ## One UID for a singleton, or an ordered array of UIDs for a stack. Actions use its first unit.
 var owners: Dictionary = {}
-var containers := {"desk_used": {}, "pending_loot": {}, "key_miss": 0, "hw_taken": false, "rng_seed": "1", "rng_state": "1"}
-var searches: Dictionary = {}
+var containers := {"desk_used": {}, "pending_loot": {}, "stocked_rooms": {}, "key_miss": 0, "hw_taken": false, "rng_seed": "1", "rng_state": "1"}
 var serial := 0
 var revision := 0
 var phones_by_uid: Dictionary = {}
@@ -57,6 +56,10 @@ func reconcile(a: CooperativeActor) -> void:
 			_append_uid(own, item, "item-%d" % serial)
 	_sync_phone(a, String(own.get("phone", "")))
 	a.bag().ground = ground
+	a.bag().desk_used = containers["desk_used"]
+	a.bag().pending_loot = containers["pending_loot"]
+	a.bag().stocked_rooms = containers["stocked_rooms"]
+	a.bag().hw_taken = bool(containers["hw_taken"])
 	var facility := a.feature(&"campus.facilities") as FacilitiesModule
 	for material: String in ["coil", "lens", "vial"]:
 		var exists := ground.any(func(e: Dictionary) -> bool: return e["id"] == material) or stash.any(func(e: Dictionary) -> bool: return e["id"] == material)
@@ -83,36 +86,25 @@ func _sync_phone(a: CooperativeActor, next: String) -> void:
 		phones_by_uid[next] = phone.device.duplicate(true)
 
 
-func prepare_search(a: CooperativeActor) -> void:
-	var b := a.bag()
-	b.desk_used = containers["desk_used"]
-	b.pending_loot = containers["pending_loot"]
-	b.key_miss = int(containers["key_miss"])
-	b.hw_taken = bool(containers["hw_taken"])
-	b._rng.seed = int(containers["rng_seed"])
-	b._rng.state = int(containers["rng_state"])
+func stock_room(a: CooperativeActor) -> void:
+	a.bag().stock_room(a.location(), _owns_loot)
 
 
-func finish_search(a: CooperativeActor) -> void:
-	var b := a.bag()
-	containers = {"desk_used": b.desk_used, "pending_loot": b.pending_loot, "key_miss": b.key_miss, "hw_taken": b.hw_taken, "rng_seed": str(b._rng.seed), "rng_state": str(b._rng.state)}
-	if not b.searching(): release(a.id)
+func _owns_loot(id: String) -> bool:
+	for own: Dictionary in owners.values():
+		if own.has(id): return true
+	for entry: Dictionary in ground + stash:
+		if entry["id"] == id: return true
+	return false
+
+
+func pickup_loot(a: CooperativeActor, entry: Dictionary) -> void:
+	var item := a.bag().pick_up_loot(entry)
+	if item.is_empty(): return
+	containers["hw_taken"] = a.bag().hw_taken
 	reconcile(a)
-
-
-func search(a: CooperativeActor, scene: String, c: int, r: int, at: Vector2) -> bool:
-	var key := "%s:%d:%d" % [scene, c, r]
-	if searches.has(key) and searches[key] != a.id: return false
-	prepare_search(a)
-	if a.bag().start_search(scene, c, r, at):
-		searches[key] = a.id
-		a.hand_action("drawer", "", {"cell": [c, r]})
-	return true
-
-
-func release(id: String) -> void:
-	for key: String in searches.keys():
-		if searches[key] == id: searches.erase(key)
+	revision += 1
+	a.hand_action("pickup", item, {"world": entry["world"], "site": entry["site"], "position": [entry.x, entry.y, entry.z]})
 
 
 func drop(a: CooperativeActor, item: String, site: Dictionary = {}, offering: bool = false) -> bool:
@@ -222,7 +214,7 @@ func capture() -> Dictionary:
 		if entry["id"] == "phone": devices[entry["uid"]] = true
 	for uid: String in phones_by_uid.keys():
 		if not devices.has(uid): phones_by_uid.erase(uid)
-	return {"phones": phones_by_uid.duplicate(true), "ground": ground.duplicate(true), "stash": stash.duplicate(true), "owners": owners.duplicate(true), "containers": containers.duplicate(true), "searches": searches.duplicate(), "serial": serial, "revision": revision}
+	return {"phones": phones_by_uid.duplicate(true), "ground": ground.duplicate(true), "stash": stash.duplicate(true), "owners": owners.duplicate(true), "containers": containers.duplicate(true), "searches": {}, "serial": serial, "revision": revision}
 
 
 func restore(data: Dictionary) -> void:
@@ -231,6 +223,6 @@ func restore(data: Dictionary) -> void:
 	stash = data["stash"].duplicate(true)
 	owners = data["owners"].duplicate(true)
 	containers = data["containers"].duplicate(true)
-	searches = data["searches"].duplicate()
+	if not containers.has("stocked_rooms"): containers["stocked_rooms"] = {}
 	serial = int(data["serial"])
 	revision = int(data["revision"])

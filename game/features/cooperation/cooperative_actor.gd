@@ -187,7 +187,6 @@ func travel(world: String, at: Dictionary, seamless: bool = false) -> void:
 			sample["scene"] = scene_version
 			sample["yaw"] = wrapf(float(sample["yaw"]) + frame_yaw, -PI, PI)
 	else: clear_input()
-	bag().cancel_search()
 	choice.clear()
 	terminal = false
 	enter_cool = 1.0
@@ -205,7 +204,7 @@ func capture(checkpoint: bool = false) -> Dictionary:
 		"life": {"dead": fate().dead, "ended": fate().ended, "fx": fate().death_fx, "msg": fate().death_msg, "source": fate().death_source,
 			"wake": fate().wake_pending, "elapsed": death_elapsed, "id": death_id, "retargeted": fate().death_retargeted},
 		"choice": choice.duplicate(true), "terminal": terminal, "mic": mic, "activities": activities.capture(), "phone_uid": phone_uid, "special_return": special_return.duplicate(true), "hidden_history": hidden_history.duplicate(), "tunnel_return": tunnel_return.duplicate(true), "locker": {"t": locker.t, "stage": locker.stage}, "vehicle": vehicle, "events": history.duplicate(true), "event_seq": event_sequence,
-		"search": bag()._job.duplicate(true), "pending": pending.duplicate(true), "runtime": runtime.duplicate(true), "rest_cool": rest_cool.duplicate()}
+		"search": {}, "pending": pending.duplicate(true), "runtime": runtime.duplicate(true), "rest_cool": rest_cool.duplicate()}
 
 
 func restore(data: Dictionary) -> void:
@@ -238,7 +237,6 @@ func restore(data: Dictionary) -> void:
 	vehicle = bool(data.get("vehicle", false))
 	events = data.get("events", []).duplicate(true)
 	event_sequence = int(data.get("event_seq", 0))
-	bag()._job = data.get("search", {}).duplicate(true)
 	rest_cool = data.get("rest_cool", (feature(&"campus.facilities") as FacilitiesModule).act_cool).duplicate()
 	for key: String in rest_cool.keys():
 		if not FacilitiesModule.SAN_ACTS.has(key): rest_cool.erase(key)

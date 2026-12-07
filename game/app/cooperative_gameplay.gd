@@ -210,9 +210,6 @@ func personal(a: CooperativeActor, dt: float) -> void:
 	ctx["pill_san"] = a.bag().step(dt)
 	ctx["patrol_threat"] = a.watcher().local_threat() and sim.patrol.target == a.id
 	a.school().step(dt, ctx)
-	sim.inventory.prepare_search(a)
-	a.bag().search_tick(dt, a.location(), ctx["w"])
-	sim.inventory.finish_search(a)
 	for e: Dictionary in a.school().take_events():
 		if e["kind"] == "absence": sim.patrol.permanent[a.id] = String(e["id"])
 		elif e["kind"] == "rollcall_sound": a.event("sound", {"cue": e["cue"], "options": {"k": .65}})
@@ -464,9 +461,15 @@ func interact(a: CooperativeActor) -> void:
 	var feet := Vector3(p[0], p[1], p[2])
 	var look := Basis.from_euler(Vector3(float(a.pose["pitch"]), float(a.pose["yaw"]), 0)) * Vector3.FORWARD
 	var region: CampusWorld = sim.physics.geometry[CooperativePhysics.instance_key(a)]
-	var pick := CooperativeGround.target(CooperativeGround.local_entries(sim.inventory.ground, a.location(), sim.physics.space), feet, feet + Vector3.UP * CameraMotion.EYE, look, region.ground_visible)
-	if pick >= 0 and pick < sim.inventory.ground.size():
-		sim.inventory.pickup(a, String(sim.inventory.ground[pick]["uid"]), sim.reachable)
+	sim.inventory.stock_room(a)
+	var pickups := a.bag().pickup_entries(a.location(), sim.physics.space)
+	var pick := CooperativeGround.target(pickups, feet, feet + Vector3.UP * CameraMotion.EYE, look, region.ground_visible)
+	if pick >= 0:
+		var entry: Dictionary = pickups[pick]
+		if entry.has("site"):
+			sim.inventory.pickup_loot(a, entry)
+		else:
+			sim.inventory.pickup(a, String(entry["uid"]), sim.reachable)
 		return
 	var radio := a.feature(&"story.broadcast") as BroadcastModule
 	if lease(a, "broadcast", true):
@@ -529,17 +532,6 @@ func apply_result(a: CooperativeActor, result: Dictionary) -> void:
 				a.event("notice", {"text": "这个座位已经有人了。"})
 				return
 		apply_result(a, a.school().sit(a.location(), int(seat[0]), int(seat[1])))
-	if result.has("search"):
-		var seat_id := "%s:%d:%d" % [a.location(), int(result["search"][0]), int(result["search"][1])]
-		if seat_id == a.own_seat:
-			apply_result(a, {"seat": result["search"]})
-			return
-		var reserved := false
-		for person: CooperativeActor in sim.active_actors(): reserved = reserved or person.own_seat == seat_id
-		if not reserved and (a.feature(&"school.classmates") as ClassmatesModule).occupied(a.location(), int(result["search"][0]), int(result["search"][1])):
-			a.event("notice", {"text": "这个座位坐着同学。"})
-			return
-		if not sim.inventory.search(a, a.location(), int(result["search"][0]), int(result["search"][1]), a.point(CampusData.rooms())): a.event("notice", {"text": "队友正在翻找这里。"})
 	if result.has("hide"):
 		for other: CooperativeActor in sim.active_actors():
 			if other.id != a.id and other.location() == a.location() and bool(other.watcher().hide["on"]) and [other.watcher().hide["c"], other.watcher().hide["r"]] == result["hide"]: return
@@ -589,10 +581,8 @@ func apply_result(a: CooperativeActor, result: Dictionary) -> void:
 			if not lease(a, "investigation"): return
 			(a.feature(&"story.investigation") as InvestigationModule).notice()
 			drain(a, "investigation")
-		else:
-			sim.inventory.prepare_search(a)
-			apply_result(a, a.bag().podium(a.location(), int(result["podium"][0]), int(result["podium"][1])))
-			sim.inventory.finish_search(a)
+		elif a.location() != "teach1":
+			a.event("notice", {"text": "我：讲台是空的。"})
 	if result.has("facility_item") and lease(a, "facilities"):
 		(a.feature(&"campus.facilities") as FacilitiesModule).use_item(String(result["facility_item"]))
 		drain(a, "facilities")

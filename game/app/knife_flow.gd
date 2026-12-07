@@ -33,7 +33,6 @@ func catch_player(message: String, retargeted: bool = false) -> bool:
 	app.ui.hide_choice()
 	for panel: Control in [app.ui.notes_panel, app.ui.map_panel]:
 		if is_instance_valid(panel): panel.hide()
-	app.items().cancel_search()
 	app.player.enabled=false
 	app.player.clear_input()
 	app.ui.clear_touch()

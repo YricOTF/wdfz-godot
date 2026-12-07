@@ -109,6 +109,7 @@ static func validate(data: Dictionary) -> String:
 		if not uid.begins_with("item-") or not uid.trim_prefix("item-").is_valid_int() or int(uid.trim_prefix("item-")) < 1 or int(uid.trim_prefix("item-")) > int(inventory["serial"]): return "合作物品序列无效。"
 	for key: String in ["desk_used", "pending_loot"]:
 		if not inventory["containers"].get(key) is Dictionary: return "合作容器无效。"
+	if not InventoryModule.valid_stocked_rooms(inventory["containers"].get("stocked_rooms", {}), CampusData.rooms()): return "合作物资地点无效。"
 	if not SaveSchema.is_integer(inventory["containers"].get("key_miss"), 0, 1000000) or not inventory["containers"].get("hw_taken") is bool: return "合作容器抽取无效。"
 	for key: String in ["rng_seed", "rng_state"]:
 		if not inventory["containers"].get(key) is String or not String(inventory["containers"][key]).is_valid_int(): return "合作随机序列无效。"
@@ -166,9 +167,6 @@ static func _runtime(a: Dictionary) -> String:
 			if not SaveSchema.number_in(fall["from"].get(key), -100000, 100000): return "翻越起点无效。"
 	var lesson := String(a["runtime"].get("school.days", {}).get("lesson_key", ""))
 	if not lesson.is_empty() and not a["session"]["modules"]["school.days"]["data"]["lessons"].has(lesson): return "课堂任务不存在。"
-	var job: Dictionary = a["search"]
-	if not job.is_empty():
-		if not CampusData.rooms().has(job.get("room")) or not SaveSchema.is_integer(job.get("c"), 0, 1000) or not SaveSchema.is_integer(job.get("r"), 0, 1000) or not SaveSchema.number_in(job.get("t"), 0, InventoryModule.SEARCH_SECONDS) or not SaveSchema.number_in(job.get("x"), -100000, 100000) or not SaveSchema.number_in(job.get("y"), -100000, 100000): return "搜索进度无效。"
 	var choice: Dictionary = a["choice"]
 	if not choice.is_empty():
 		if choice.get("source") not in ["lift", "seat_card", "paper_gate"] and not CooperativeGameplay.SOURCES.has(choice.get("source")): return "选择来源无效。"

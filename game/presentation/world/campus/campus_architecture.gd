@@ -12,7 +12,7 @@ const ORANGE_WALK := preload("res://assets/campus/architecture/orange_walk.glb")
 const FURNITURE := preload("res://assets/campus/architecture/furnishings.glb")
 const COURTYARD_COLLISION := preload("res://assets/campus/architecture/courtyard_collision.tscn")
 # The desk moves towards the board so a seated student's sleeves clear the near edge.
-const DESK_SETBACK := .14
+const DESK_SETBACK := CampusGeometry.CLASSROOM_DESK_SETBACK
 const DESK_DEPTH := .44
 const SURFACE_SLOTS := preload("res://game/presentation/world/campus/campus_surface_slots.gd")
 

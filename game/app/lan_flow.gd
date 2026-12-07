@@ -451,7 +451,6 @@ func resume() -> void:
 func stop() -> void:
 	if _installed and app.campus() != null:
 		app.campus().seat_query = Callable()
-		app.campus().desk_taken = Callable()
 	app.player.network_driven = false
 	_clear_maze_fx()
 	_cancel_preparation()
@@ -615,11 +614,6 @@ func _snapshot(data: Dictionary) -> void:
 				occupied = occupied or (id != network.local_id and person.get("seated", false) and person.get("seat_id") == key)
 			return {"own": app.school()._campus["own_seat"]["seatId"] == key, "occupied": occupied}
 		return {}
-	app.campus().desk_taken = func(world: String, c: int, r: int) -> bool:
-		var seat := "%s:%d:%d" % [world, c, r]
-		for member: Dictionary in network.room.members.values():
-			if member.get("seat") == seat: return false
-		return app.classmates().occupied(world, c, r)
 	var life: Dictionary = data["life"]
 	app.story().dead = bool(life["dead"])
 	app.story().ended = String(life["ended"])
@@ -737,7 +731,7 @@ func _place_view(member: String, scene: int, destination: String, pose: Dictiona
 	if continuous: app.player.place(pose)
 	else: app.player.restore_pose(pose)
 	app._hint_cooldown = 0.0
-	app._ground_target = -1
+	app._ground_focus.clear()
 	app.ui.show_prompt("")
 	app.inception_flow.changed_world()
 	app._sync_world(true, not _spectating)
@@ -1131,7 +1125,7 @@ func _present(dt: float) -> void:
 	app.ui.show_runtime(app.session.clock.active_seconds)
 	var subject: Dictionary = current.get("observed", current) if _spectating else current
 	var work: Dictionary = subject.get("car_job", {})
-	app.ui.show_search(float(work.get("t", 0)) / maxf(.001, float(work.get("dur", 1))) if not work.is_empty() else float(subject.get("search", {}).get("t", 0)) / app.items().search_seconds())
+	app.ui.show_search(float(work.get("t", 0)) / maxf(.001, float(work.get("dur", 1))))
 	app.ui.show_hiding(app.player.hiding)
 	app.player.camera.get_node("Torch").visible = app.items().torch_on
 	var hot_names := app.items().hot_names()
@@ -1226,16 +1220,6 @@ func open_mic() -> void:
 	app.player.clear_input()
 	app.player.enabled = false
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-
-
-func ground_entries() -> Array:
-	var space: CampusSpace = app.router.resident.space if is_instance_valid(app.router.resident) else null
-	return CooperativeGround.local_entries(app.items().ground, app.session.world_id, space)
-
-func ground_target() -> int:
-	var eye := app.player.scene_camera_transform()
-	var world := app._campus_world()
-	return CooperativeGround.target(ground_entries(), app.player.position, eye.origin, -eye.basis.z, world.ground_visible) if world != null else -1
 
 
 func patrol_view() -> Dictionary:
