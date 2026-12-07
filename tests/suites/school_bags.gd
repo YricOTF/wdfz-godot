@@ -104,6 +104,7 @@ func test_live() -> void:
 	app.saves = SaveStore.new(_test_path.get_base_dir().path_join("school-bags.json"))
 	app.settings = GameSettings.new(app.saves.side_path("school-bags-settings.json"))
 	root.add_child(app)
+	app.wuda_roll = func() -> float: return 1.0
 	check(app.start_new_game(), "start a game at the assigned desk")
 	await _frames(3)
 	var bag := app.items()
