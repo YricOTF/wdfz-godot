@@ -28,7 +28,7 @@ window.NativeOffices = (() => {
     ['principal', 'reception', 'meeting', 'records', 'staff', 'meeting'],
   ];
   const columns = [1, 10, 18, 26, 34, 42];
-  const tiles = {desk:'d', lending:'d', filing:'d', files:'R', cabinet:'f', archive:'R',
+  const tiles = {desk:'d', lending:'d', filing:'d', files:'R', cabinet:'f', archive:'R', credenza:'d',
     officeComputer:'K', executive:'d', island:'d', computerIsland:'d', counter:'d'};
 
   function arrange(rooms) {
@@ -48,7 +48,10 @@ window.NativeOffices = (() => {
         add('cabinet', 46, 2);
         add('plant', 15.85, 1.14);
       }
-      if (index === 2) add('lending', 7.98, 2, -1);
+      if (index === 2) {
+        add('lending', 7.98, 1.88, -1);
+        add('filing', 30, 3);
+      }
     });
   }
 

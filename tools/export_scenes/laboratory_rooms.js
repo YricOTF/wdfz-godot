@@ -9,22 +9,19 @@ window.NativeLabs = (() => {
     function add(kind, col, row, turn = 0) {
       window.NativeFurniture.place(room, draw, kind, col, row, turn, tiles[kind] || 'o');
     }
-    function rows(bay, kind, positions) {
-      const [left] = bays[bay];
+    function teachingBay(bay, kind, positions = [4.1,6.65,9.2,11.75], readingGap = -1) {
+      const [left, right] = bays[bay];
       for (const row of positions) {
-        add(kind, left+1.60, row);
+        if (row !== readingGap) add(kind, left+1.60, row);
         add(kind, left+5.65, row);
       }
-    }
-    function teachingBay(bay, kind, positions = [4.1,6.65,9.2,11.75]) {
-      const [left, right] = bays[bay];
-      rows(bay, kind, positions);
       add('board', right+.38, 2.1, -1);
       add('cabinet', left+1.65, 13.98, 2);
     }
     switch (room.id) {
       case 'lab1':
-        teachingBay(0, 'dry');
+        // Leave the wall exhibit's full approach in the western physics room.
+        teachingBay(0, 'dry', [4.1,6.65,9.2,11.75], 9.2);
         add('worktop', 4.65, 1.36);
         teachingBay(1, 'dry', [4.55,7.15,9.75,12.15]);
         // Keep the approach in front of the main apparatus clear for its animations.
@@ -45,7 +42,7 @@ window.NativeLabs = (() => {
         teachingBay(0, 'wet', [4.2,6.8,9.4,11.9]);
         add('wash', 1.07, 12.9, 1);
         add('worktop', 4.65, 1.36);
-        teachingBay(1, 'wet', [4.55,7.15,9.75,12.15]);
+        teachingBay(1, 'wet', [4.55,7.15,9.91,12.15]);
         add('worktop', 12.68, 1.38);
         add('wetDemo', 25, 1);
         teachingBay(2, 'wet');
@@ -63,7 +60,9 @@ window.NativeLabs = (() => {
         break;
       case 'lab3':
         // Paired computer stations, cross aisles and room to stand behind each row.
-        for (const row of [4,6,9,12]) {
+        // The first row leaves a larger open area beside the teaching station.
+        for (const col of [3,4, 14,15, 19,20, 24,25, 29,30]) add('studentPC', col, 4);
+        for (const row of [6,9,12]) {
           for (const col of [3,4, 8,9, 13,14, 19,20, 24,25, 29,30]) add('studentPC', col, row);
         }
         add('cabinet', 1.08, 5.5, 1);

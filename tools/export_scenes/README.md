@@ -20,13 +20,13 @@ python3 tools/export_scenes/gen_worlds.py                                 # 生�
 
 行政楼和实验楼分别使用 `admin_offices.js` 和 `laboratory_rooms.js` 布置五层内设。`interior_furniture.js` 在同一个局部坐标系中生成网格标记、模型和带高度的碰撞盒。格子标记用于地图与交互，家具的实际尺寸以米为单位。巡察导航从第 2 档布局重烘。
 
-修改两栋楼的家具时，重新导出改动楼层的五档模型，第 2 档同时导出布局与巡察数据，并刷新联机内容清单。
+修改两栋楼的家具时，重新导出改动楼层的四套在用模型。第 2 档同时导出布局与巡察数据，并刷新联机内容清单。
 
 ```bash
 floors=admin1,admin2,admin3,admin4,admin5,lab1,lab2,lab3,lab4,lab5
 python3 tools/export_scenes/export_scenes.py --old <旧仓库目录> --only "$floors"
 python3 tools/export_scenes/export_scenes.py --old <旧仓库目录> --only patrol --layout-only
-for tier in 0 1 3 4; do
+for tier in 0 1 3; do
   python3 tools/export_scenes/export_scenes.py --old <旧仓库目录> --only "$floors" \
     --quality "$tier" --models-only --out "assets/campus_q$tier"
 done

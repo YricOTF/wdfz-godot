@@ -153,13 +153,15 @@ func test_admin_offices() -> void:
 		var grid := "".join(room.grid)
 		check(grid.count("d") >= 6 and grid.count("d") < 20 and grid.count("R") >= 4,
 			"%s has searchable office desks and file shelves" % room.id)
-		check(room.boxes.any(func(b: Dictionary) -> bool: return b.k == "office" and is_equal_approx(float(b.y1), .774)),
-			"%s has desk-height furniture collision" % room.id)
-		# The shared north-wall workstation is separate. Staff screens sit on a .75 m
-		# desktop; document trays and meeting boards have higher bases.
-		var staff_screens: Array = room.boxes.filter(func(b: Dictionary) -> bool:
-			return b.k == "office" and is_equal_approx(float(b.y0), .75) and float(b.y1) > 1.0)
-		check(staff_screens.size() == (0 if floor_number == 1 else 1),
+		check(room.boxes.any(func(b: Dictionary) -> bool:
+			return b.k == "furniture" and float(b.y1) >= .75 and float(b.y1) <= .80 \
+				and maxf(float(b.x1) - float(b.x0), float(b.z1) - float(b.z0)) >= 1.8),
+			"%s has a desk-height collision at adult workstation width" % room.id)
+		# Every floor has a north-wall computer. Floors 2–5 also have one in a staff island.
+		var screens: Array = room.boxes.filter(func(b: Dictionary) -> bool:
+			return b.k == "furniture" and float(b.y0) > .9 and float(b.y1) > 1.25 \
+				and is_equal_approx(float(b.x1) - float(b.x0), .53))
+		check(screens.size() == (1 if floor_number == 1 else 2),
 			"%s keeps the planned number of staff-room computers" % room.id)
 	var registry := CampusData.layout("admin3")
 	var at := CampusGeometry.to_scene(registry, CampusGeometry.tile_center(registry, 30, 3))
