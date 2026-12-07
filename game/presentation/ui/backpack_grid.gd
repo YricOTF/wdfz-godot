@@ -14,6 +14,7 @@ var scroll: ScrollContainer
 var _tiles: Dictionary = {}
 var _positions: Dictionary = {}
 var _capacity := BagPacking.CAPACITY
+var _columns := 4
 var _rows := 4
 var _step := 64.0
 var _pointer := NO_POINTER
@@ -45,6 +46,7 @@ func configure(tiles: Dictionary, positions: Dictionary, capacity: int, animate:
 	_tiles = tiles
 	_positions = positions
 	_capacity = capacity
+	_columns = BagPacking.columns(capacity)
 	for key: String in _tiles:
 		var tile: Button = _tiles[key]
 		add_child(tile)
@@ -86,31 +88,31 @@ func _stop_moves() -> void:
 
 
 func _layout() -> void:
-	_rows = ceili(float(_capacity) / BagPacking.COLUMNS)
+	_rows = ceili(float(_capacity) / _columns)
 	for key: String in _tiles:
 		var tile: Button = _tiles[key]
 		var entry: Array = _positions[key]
-		var area := BagPacking.rect(int(entry[0]), BagPacking.footprint(BagPacking.item_id(key), entry[1]))
+		var area := BagPacking.rect(int(entry[0]), BagPacking.cell_size(key, entry[1], _capacity), _columns)
 		tile.position = Vector2(area.position) * _step
 		tile.size = Vector2(area.size) * _step - Vector2.ONE * GAP
 		_rows = maxi(_rows, area.end.y)
-	custom_minimum_size = Vector2(_step * BagPacking.COLUMNS, _step * _rows) - Vector2.ONE * GAP
+	custom_minimum_size = Vector2(_step * _columns, _step * _rows) - Vector2.ONE * GAP
 	queue_redraw()
 
 
 func _draw() -> void:
-	for index in _rows * BagPacking.COLUMNS:
+	for index in _rows * _columns:
 		if index >= _capacity and index < BagPacking.RESERVE_START: continue
-		var cell := BagPacking.rect(index, Vector2i.ONE)
+		var cell := BagPacking.rect(index, Vector2i.ONE, _columns)
 		var area := Rect2(Vector2(cell.position) * _step, Vector2.ONE * (_step - GAP))
-		var edge := UISkin.CARD_EDGE if index < _capacity else UISkin.WARM.darkened(0.52)
-		draw_rect(area, Color(UISkin.CARD, 0.66))
+		var edge := UISkin.BAG_EDGE if index < _capacity else UISkin.BRASS.darkened(0.52)
+		draw_rect(area, Color(UISkin.BAG_CELL, 0.66))
 		draw_rect(area, edge, false, 1.0)
 	if _target >= 0 and is_instance_valid(_ghost):
-		var size_in_cells := BagPacking.footprint(BagPacking.item_id(_key), _rotated)
-		var area := BagPacking.rect(_target, size_in_cells)
+		var size_in_cells := BagPacking.cell_size(_key, _rotated, _capacity)
+		var area := BagPacking.rect(_target, size_in_cells, _columns)
 		var box := Rect2(Vector2(area.position) * _step, Vector2(area.size) * _step - Vector2.ONE * GAP)
-		var color := Color("87b7a0") if _fits else UISkin.DANGER
+		var color := Color("87b7a0") if _fits else UISkin.EMBER
 		draw_rect(box, Color(color, 0.38))
 		draw_rect(box, color, false, 2.0)
 
@@ -180,15 +182,15 @@ func _update_drag() -> void:
 	_ghost.position = local - _grab
 	var xy := Vector2i(((_ghost.position + Vector2.ONE * (_step * 0.5)) / _step).floor())
 	var in_scroll := Rect2(Vector2.ZERO, scroll.size).has_point(scroll.get_global_transform_with_canvas().affine_inverse() * _point)
-	var in_grid := xy.x >= 0 and xy.x < BagPacking.COLUMNS and xy.y >= 0 and local.y < size.y
-	_target = xy.y * BagPacking.COLUMNS + xy.x if in_grid and in_scroll else -1
+	var in_grid := xy.x >= 0 and xy.x < _columns and xy.y >= 0 and local.y < size.y
+	_target = xy.y * _columns + xy.x if in_grid and in_scroll else -1
 	_fits = BagPacking.can_place(_positions, _key, _target, _rotated, _capacity)
 	_ghost.modulate = Color(1, 1, 1, 0.88) if _fits else Color(1, 0.54, 0.53, 0.84)
 	queue_redraw()
 
 
 func _rotate_drag() -> void:
-	var foot := BagPacking.footprint(BagPacking.item_id(_key), _rotated)
+	var foot := BagPacking.cell_size(_key, _rotated, _capacity)
 	if foot.x == foot.y: return
 	var ratio := _grab / _ghost.size
 	_rotated = not _rotated

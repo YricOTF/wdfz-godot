@@ -66,9 +66,20 @@ func reconcile(a: CooperativeActor) -> void:
 	a.bag().ground = ground
 	var facility := a.feature(&"campus.facilities") as FacilitiesModule
 	for material: String in ["coil", "lens", "vial"]:
-		var exists := ground.any(func(e: Dictionary) -> bool: return e["id"] == material) or stash.any(func(e: Dictionary) -> bool: return e["id"] == material)
+		var exists := ground.any(_contains_item.bind(material)) or stash.any(_contains_item.bind(material))
 		for bag: Dictionary in owners.values(): exists = exists or bag.has(material)
 		if not facility.portal.get("open", false): facility.flags[material] = exists
+
+
+func _contains_item(entry: Dictionary, id: String) -> bool:
+	return entry["id"] == id or entry.get("contents", {}).get("bag", []).has(id)
+
+
+func identify_pack(entry: Dictionary) -> void:
+	if entry.has("uid"): return
+	serial += 1
+	entry["uid"] = "item-%d" % serial
+	revision += 1
 
 
 func _sync_phone(a: CooperativeActor, next: String) -> void:
@@ -92,6 +103,7 @@ func _sync_phone(a: CooperativeActor, next: String) -> void:
 
 func prepare_search(a: CooperativeActor) -> void:
 	var b := a.bag()
+	b.ground = ground
 	b.desk_used = containers["desk_used"]
 	b.pending_loot = containers["pending_loot"]
 	b.key_miss = int(containers["key_miss"])
@@ -100,8 +112,10 @@ func prepare_search(a: CooperativeActor) -> void:
 	b._rng.state = int(containers["rng_state"])
 
 
-func finish_search(a: CooperativeActor) -> void:
+func finish_search(a: CooperativeActor, prior_ground_size: int = -1) -> void:
 	var b := a.bag()
+	if prior_ground_size >= 0 and ground.size() > prior_ground_size and InventoryModule.is_pack(ground.back()["id"]):
+		identify_pack(ground.back())
 	containers = {"desk_used": b.desk_used, "pending_loot": b.pending_loot, "key_miss": b.key_miss, "hw_taken": b.hw_taken, "rng_seed": str(b._rng.seed), "rng_state": str(b._rng.state)}
 	if not b.searching(): release(a.id)
 	reconcile(a)
@@ -137,11 +151,56 @@ func drop(a: CooperativeActor, item: String, site: Dictionary = {}, offering: bo
 	return true
 
 
+func drop_pack(a: CooperativeActor, site: Dictionary, protect: bool = false) -> bool:
+	if ground.size() >= InventoryModule.GROUND_MAX and not protect: return false
+	reconcile(a)
+	var p: Array = site.get("pose", a.pose)["position"]
+	var change := a.bag().take_off_pack(site.get("world", a.location()), Vector3(p[0], p[1], p[2]))
+	if change.is_empty(): return false
+	var moved := {}
+	var hands := {}
+	var own: Dictionary = owners[a.id]
+	for id: String in own:
+		var uids: Array = own[id] if own[id] is Array else [own[id]]
+		for unit in uids.size():
+			var destination := hands if change.kept.has(BagPacking.stack_key(id, unit)) else moved
+			_append_uid(destination, id, uids[unit])
+	owners[a.id] = hands
+	var entry: Dictionary = change.entry
+	entry["units"] = moved
+	identify_pack(entry)
+	if ground.size() < InventoryModule.GROUND_MAX: ground.append(entry)
+	else: stash.append(entry)
+	_sync_phone(a, String(hands.get("phone", "")))
+	revision += 1
+	a.event("notice", {"text": "书包已放下。"})
+	return true
+
+
+func _wear_pack(a: CooperativeActor, entry: Dictionary) -> bool:
+	if not a.bag().put_on_pack(entry): return false
+	var old_hands: Dictionary = owners.get(a.id, {})
+	var combined: Dictionary = entry.get("units", {}).duplicate(true)
+	# The layout puts each hand's units after any copies already in the bag.
+	for id: String in old_hands:
+		for uid: String in (old_hands[id] if old_hands[id] is Array else [old_hands[id]]):
+			_append_uid(combined, id, uid)
+	owners[a.id] = combined
+	_sync_phone(a, String(combined.get("phone", "")))
+	return true
+
+
 func pickup(a: CooperativeActor, uid: String, reachable: Callable) -> bool:
 	for i in ground.size():
 		var entry: Dictionary = ground[i]
 		if entry["uid"] != uid: continue
-		if not reachable.call(a, entry) or not a.bag().add(entry["id"]): return false
+		if not reachable.call(a, entry): return false
+		if InventoryModule.is_pack(entry["id"]):
+			if not _wear_pack(a, entry): return false
+			ground.remove_at(i)
+			revision += 1
+			return true
+		if not a.bag().add(entry["id"]): return false
 		if not owners.has(a.id): owners[a.id] = {}
 		_append_uid(owners[a.id], entry["id"], uid)
 		if entry["id"] == "phone": _sync_phone(a, uid)
@@ -165,6 +224,7 @@ func recover(a: CooperativeActor) -> void:
 			else: stash.append(entry)
 			revision += 1
 		if item == "phone": _sync_phone(a, "")
+	if not a.bag().worn_pack.is_empty(): drop_pack(a, site, true)
 
 
 func _recovery_site(a: CooperativeActor) -> Dictionary:
@@ -223,6 +283,8 @@ func capture() -> Dictionary:
 		if own.has("phone"): devices[own["phone"]] = true
 	for entry: Dictionary in ground + stash:
 		if entry["id"] == "phone": devices[entry["uid"]] = true
+		var packed_phone: String = entry.get("units", {}).get("phone", "")
+		if not packed_phone.is_empty(): devices[packed_phone] = true
 	for uid: String in phones_by_uid.keys():
 		if not devices.has(uid): phones_by_uid.erase(uid)
 	return {"phones": phones_by_uid.duplicate(true), "ground": ground.duplicate(true), "stash": stash.duplicate(true), "owners": owners.duplicate(true), "containers": containers.duplicate(true), "searches": searches.duplicate(), "serial": serial, "revision": revision}

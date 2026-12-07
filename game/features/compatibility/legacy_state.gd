@@ -47,6 +47,8 @@ func convert(plan: Dictionary, defaults: Dictionary, rooms: Dictionary, campus: 
 	inv.erase("positions")
 	inv.erase("separate")
 	inv.erase("counts")
+	inv.erase("pack")
+	inv.erase("pack_uid")
 	_copy(inv, plan, {"bag":"bag", "hot":"hot"})
 	_copy(inv, s, {"pillT":"pill_t", "snackT":"snack_t"})
 	_copy(inv, rt, {"deskUsed":"desk_used", "pendingLoot":"pending_loot", "keyMiss":"key_miss", "hwTaken":"hw_taken"})

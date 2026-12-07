@@ -58,5 +58,6 @@ void fragment() {
 	float oil = 0.015 + 0.010 * vignette
 		+ band * mix(0.025, 0.35, light * light)
 		+ soft_band * (0.022 + 0.12 * streak * light);
-	COLOR *= vec4(vec3(mix(wall, oil, covered)), 1.0);
+	vec3 liquid = oil * vec3(1.0, 0.82, 0.87) + band * light * vec3(0.094, 0.017, 0.026);
+	COLOR *= vec4(mix(vec3(wall * 1.06, wall * 0.94, wall), liquid, covered), 1.0);
 }

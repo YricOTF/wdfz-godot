@@ -212,8 +212,9 @@ func personal(a: CooperativeActor, dt: float) -> void:
 	ctx["patrol_threat"] = a.watcher().local_threat() and sim.patrol.target == a.id
 	a.school().step(dt, ctx)
 	sim.inventory.prepare_search(a)
-	a.bag().search_tick(dt, a.location(), ctx["w"])
-	sim.inventory.finish_search(a)
+	var prior_ground_size := sim.inventory.ground.size()
+	a.bag().search_tick(dt, a.location(), ctx["w"], _ground_site.bind(a, true))
+	sim.inventory.finish_search(a, prior_ground_size)
 	for e: Dictionary in a.school().take_events():
 		if e["kind"] == "absence": sim.patrol.permanent[a.id] = String(e["id"])
 		elif e["kind"] == "rollcall_sound": a.event("sound", {"cue": e["cue"], "options": {"k": .65}})
@@ -301,6 +302,14 @@ func shared_tick(dt: float) -> void:
 			phone.termination = common_phone.termination.duplicate(true)
 
 
+func _ground_site(a: CooperativeActor, pack: bool) -> Dictionary:
+	var world: CampusWorld = sim.physics.geometry.get(CooperativePhysics.instance_key(a))
+	if world == null: return {}
+	var anchor := a.school().seated_anchor(true) if a.school().reconcile_seat(a.location(), a.pose) else {}
+	var occupied := CooperativeGround.local_entries(sim.inventory.ground, a.location(), sim.physics.space) if pack else []
+	return world.drop_site(a.pose, anchor, pack, occupied)
+
+
 func command(a: CooperativeActor, data: Dictionary) -> Dictionary:
 	if not SaveSchema.is_integer(data.get("scene"), 1, 2147483647) or int(data["scene"]) != a.scene_version: return {"ok": false, "error": "场景已经变化，请重试。"}
 	if not data.get("action") is String: return {"ok": false, "error": "操作格式无效。"}
@@ -312,7 +321,7 @@ func command(a: CooperativeActor, data: Dictionary) -> Dictionary:
 	if a.vehicle: return {"ok": false, "error": "车辆正在行驶。"}
 	var ctx := prepare(a)
 	var unit := 0
-	if action == "bag_move" or (action in ["give", "drop", "item"] and data.has("uid")):
+	if action == "bag_move" or (action in ["give", "drop", "item", "hot"] and data.has("uid")):
 		unit = sim.inventory.unit_index(a.id, String(data.get("item", "")), data.get("uid", ""))
 		if unit < 0 or (action == "give" and unit != 0):
 			return {"ok": false, "error": "物品已经变动，请重新选择。"}
@@ -374,7 +383,8 @@ func command(a: CooperativeActor, data: Dictionary) -> Dictionary:
 				var effect := a.bag().use(item, a.school().tsec, unit)
 				if a.bag().count(item) < before: sim.inventory.take_uid(sim.inventory.owners[a.id], item, unit)
 				apply_result(a, effect, unit)
-		"drop":
+		"drop", "pack_drop":
+			var pack := action == "pack_drop"
 			var item := String(data.get("item", ""))
 			if a.bag().is_bound(item): return {"ok": false, "error": "科技党的随身手机无法丢弃。"}
 			if CooperativePhysics.private_world(a.location()) or a.location() in ElevatorModule.RIDE_ROOMS or a.vehicle:
@@ -382,20 +392,22 @@ func command(a: CooperativeActor, data: Dictionary) -> Dictionary:
 			var route := a.feature(&"story.routes") as RoutesModule
 			var room_data: Variant = CampusData.rooms().get(a.location())
 			var point := a.point(CampusData.rooms())
-			var offering := route.can_offer_item(room_data, point, a.school().tsec)
+			var offering := not pack and route.can_offer_item(room_data, point, a.school().tsec)
 			var site := {}
 			if not offering:
-				var world: CampusWorld = sim.physics.geometry[CooperativePhysics.instance_key(a)]
-				var anchor := a.school().seated_anchor(true) if a.school().reconcile_seat(a.location(), a.pose) else {}
-				site = world.drop_site(a.pose, anchor)
+				site = _ground_site(a, pack)
 				if site.is_empty(): return {"ok": false, "error": "脚边没有可放置的地面。"}
-			if not sim.inventory.drop(a, item, site, offering, unit): return {"ok": false, "error": "物品无法丢弃，地面空间可能已满。"}
+			var dropped := sim.inventory.drop_pack(a, site) if pack else sim.inventory.drop(a, item, site, offering, unit)
+			if not dropped: return {"ok": false, "error": "无法放下。请检查物品是否还在身上、脚边是否有空位。"}
 			if offering:
 				route.offer_item(room_data, point, a.school().tsec, a.school().day)
 				a.hidden_history["beast"] = true
 				drain(a, "routes")
 		"pickup":
-			if not sim.inventory.pickup(a, String(data.get("uid", "")), sim.reachable): return {"ok": false, "error": "物品已被拿走、无法触及或背包已满。"}
+			if a.watcher().hide["on"]: return {"ok": false, "error": "先离开藏身处。"}
+			if not sim.inventory.pickup(a, String(data.get("uid", "")), sim.reachable):
+				var notices := a.bag().take_notices()
+				return {"ok": false, "error": notices[notices.size() - 1] if not notices.is_empty() else "物品已被拿走或无法触及。"}
 		"give":
 			var other := sim.actor(String(data.get("to", "")))
 			if other == null or other.vehicle or other.id not in sim.room.alive_ids() or not sim.room.members[other.id]["connected"]: return {"ok": false, "error": "这位队友暂时无法接收物品。"}
@@ -417,7 +429,7 @@ func command(a: CooperativeActor, data: Dictionary) -> Dictionary:
 			a.bag().sort_grid()
 		"hot":
 			if not SaveSchema.is_integer(data.get("index"), 0, 1): return {"ok": false, "error": "快捷栏无效。"}
-			a.bag().set_hot(int(data["index"]), data.get("item"))
+			a.bag().set_hot(int(data["index"]), data.get("item"), unit)
 		"lesson":
 			if lease(a, "investigation") and (a.feature(&"story.investigation") as InvestigationModule).open_desk(): drain(a, "investigation")
 			else:

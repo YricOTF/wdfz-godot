@@ -188,6 +188,7 @@ func extensions() -> void:
 	var pack: Dictionary = data["actors"][a.id]["session"]["modules"]["items.bag"]["data"]
 	pack["bag"].erase("phone")
 	pack["positions"].erase(BagPacking.stack_key("phone", 0))
+	pack["hot"] = [null, null]
 	data["actors"][a.id]["phone_uid"] = ""
 	data["items"]["owners"][a.id].erase("phone")
 	check(CooperativeValidation.validate(data).is_empty(), "a checkpoint predating binding may have dropped the tech phone")

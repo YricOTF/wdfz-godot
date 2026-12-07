@@ -90,6 +90,8 @@ func _test_personal_bag() -> void:
 	var old: Dictionary = saved["items.bag"]["data"]
 	old.erase("positions")
 	old.erase("separate")
+	old.erase("pack")
+	old.erase("pack_uid")
 	old["bag"] = ["brolly", "coat", "phone", "pen", "watch", "pill", "snack", "card"]
 	check(session.modules.validate(saved).is_empty(), "an ordinary eight-stack legacy inventory remains valid")
 	for id: String in bag.bag.duplicate(): bag.remove(id)
@@ -119,6 +121,8 @@ func _test_personal_bag() -> void:
 
 func _test_weight_and_copies() -> void:
 	var bag := _bag()
+	bag.start_hands()
+	bag.put_on_pack(InventoryModule.pack_entry(InventoryModule.LARGE_PACK, "teach1", Vector3.ZERO))
 	for id: String in InventoryModule.REPEATABLE:
 		check(bag.add(id) and bag.add(id), "two copies of %s can be carried in separate cells" % id)
 	check(bag.placements().size() == 16, "each copy has its own position")
@@ -151,13 +155,15 @@ func _test_weight_and_copies() -> void:
 	check(restored.slot_count() == bag.capacity(), "every coin still has a cell after loading")
 
 	saved.erase("separate")
+	saved.erase("pack")
+	saved.erase("pack_uid")
 	saved["counts"] = {"coin": 100}
 	saved["positions"] = {"coin:0": [4, false], "coin:1": [8, false]}
 	check(bag.validate(saved).is_empty(), "legacy grid stacks are valid before migration")
 	restored.restore(saved)
-	check(restored.slot_count() == 100 and restored.placements()["coin:0"][0] == 4
-		and restored.placements()["coin:99"][0] == 8 and restored.validate(restored.capture()).is_empty(),
-		"migration keeps every unit and preserves old stack locations for one copy")
+	check(restored.slot_count() == 100 and restored.placements()["coin:99"][0] == 7
+		and restored.validate(restored.capture()).is_empty(),
+		"migration keeps every unit and converts the old corner that fits the narrower grid")
 	saved["counts"] = {"torch": 2}
 	check(not bag.validate(saved).is_empty(), "a forged equipment count is rejected")
 
@@ -175,29 +181,32 @@ func _test_grid_rules() -> void:
 	check(bag.slot_count() == 8, "a long umbrella, watch and folded coat occupy 3, 1 and 4 cells")
 	var umbrella := BagPacking.stack_key("brolly", 0)
 	var watch := BagPacking.stack_key("watch", 0)
-	check(bag.move_stack(watch, 19, false) and not bag.move_stack(umbrella, 18, true), "rotation cannot wrap through the backpack edge")
-	check(bag.move_stack(umbrella, 10, true) and not bag.move_stack(watch, 11, false), "a rotated tile prevents other items from occupying its covered cells")
+	check(bag.move_stack(watch, 15, false) and not bag.move_stack(umbrella, 14, true), "rotation cannot wrap through the backpack edge")
+	check(bag.move_stack(umbrella, 12, true) and not bag.move_stack(watch, 13, false), "a rotated tile prevents other items from occupying its covered cells")
 	var snapshot: Dictionary = JSON.parse_string(JSON.stringify(bag.capture()))
 	check(bag.validate(snapshot).is_empty(), "rotated layout validates after JSON serialization")
 	var restored := _bag()
 	restored.restore(snapshot)
-	check(int(restored.placements()[umbrella][0]) == 10 and restored.placements()[umbrella][1], "restoring keeps the precise tile location and rotation")
-	snapshot.positions[watch] = [11, false]
+	check(int(restored.placements()[umbrella][0]) == 12 and restored.placements()[umbrella][1], "restoring keeps the precise tile location and rotation")
+	snapshot.positions[watch] = [13, false]
 	check(not bag.validate(snapshot).is_empty(), "overlapping saved positions are rejected")
 	var sparse := _bag()
 	var singles: Array[String] = []
+	var cells := [0, 2, 5, 7, 8, 10, 13, 15]
 	for id: String in sparse._items():
-		if BagPacking.footprint(id) == Vector2i.ONE and singles.size() < 10: singles.append(id)
+		if BagPacking.footprint(id) == Vector2i.ONE and singles.size() < cells.size(): singles.append(id)
 	for id: String in singles: sparse.add(id)
 	for index in range(singles.size() - 1, -1, -1):
-		sparse.move_stack(BagPacking.stack_key(singles[index], 0), index * 2, false)
-	check(sparse.slot_count() == 10 and not sparse.can_add("torch"), "ten isolated empty cells cannot fit a two-cell flashlight")
+		sparse.move_stack(BagPacking.stack_key(singles[index], 0), cells[index], false)
+	check(sparse.slot_count() == 8 and not sparse.can_add("torch"), "a checkerboard of empty cells cannot fit a two-cell flashlight")
 	sparse.sort_grid()
 	check(sparse.can_add("torch"), "sorting frees contiguous space")
 
 	var legacy := bag.capture()
 	legacy.erase("positions")
 	legacy.erase("separate")
+	legacy.erase("pack")
+	legacy.erase("pack_uid")
 	legacy.bag = ["coat", "coat", "coat", "coat", "coat", "coat", "coat", "coat"]
 	legacy.hot = ["coat", null]
 	check(bag.validate(legacy).is_empty(), "full old saves remain valid")
@@ -229,6 +238,7 @@ func test_app() -> void:
 	app.wuda_roll = func() -> float: return 1.0
 	app.start_new_game("easy", "none")
 	await _frames(2)
+	app._pick_up_ground(0)
 	app._stand_up()
 	app.patrol().pat["safety"] = 999.0
 	app.patrol().pat["next"] = 10000.0
@@ -438,11 +448,11 @@ func test_bag_ui() -> void:
 		{"id": "torch", "name": "手电筒 · 开着", "short": "手电筒", "text": "光很弱。", "hot": 0},
 		{"id": "phone", "name": "手机", "short": "手机", "text": "可以查看网络工具。", "hot": -1},
 		{"id": "chalk", "name": "粉笔", "short": "粉笔", "text": "白的。", "hot": 1}]
-	ui.show_bag(entries, 20)
+	ui.show_bag(entries, BagPacking.CAPACITY)
 	await _frames(3)
 	var grid := ui.bag_panel.find_child("BagSlots", true, false) as BackpackGrid
 	check(ui.bag_open() and grid.get_child_count() == 3, "three items draw three independent tiles")
-	check((ui.bag_panel.find_child("BagCount", true, false) as Label).text == "4 / 20", "the bag reports covered cells")
+	check((ui.bag_panel.find_child("BagCount", true, false) as Label).text == "4 / 16", "the bag reports covered cells")
 	var torch_tile := grid.get_node("Slot_torch") as Button
 	var phone_tile := grid.get_node("Slot_phone") as Button
 	check(torch_tile.size.y > phone_tile.size.y * 1.9 and is_equal_approx(torch_tile.size.x, phone_tile.size.x), "the flashlight visibly spans two rows")
@@ -454,20 +464,20 @@ func test_bag_ui() -> void:
 	var start := torch_tile.get_global_rect().position + Vector2(14, 14)
 	var destination := start + Vector2(grid._step * 3, grid._step * 2)
 	await _drag_bag(start, destination, true)
-	check(moves == [["torch:0", 13, false]], "a real finger drag snaps a tall tile to its upper-left destination")
+	check(moves == [["torch:0", 11, false]], "a real finger drag snaps a tall tile to its upper-left destination")
 	await _drag_bag(start, start + Vector2(grid._step, 0), false)
 	check(moves.size() == 1, "a mouse drop over an occupied cell returns the tile and makes no move")
 	await _drag_bag(start, destination, false)
-	check(moves.size() == 2 and moves.back() == ["torch:0", 13, false], "the same destination works with the mouse")
+	check(moves.size() == 2 and moves.back() == ["torch:0", 11, false], "the same destination works with the mouse")
 	ui.select_bag_item("phone")
 	await _frames(2)
-	var rotated_positions := {"torch:0": [10, false], "phone:0": [1, false], "chalk:0": [2, false]}
-	ui.show_bag(entries, 20, rotated_positions)
+	var rotated_positions := {"torch:0": [8, false], "phone:0": [1, false], "chalk:0": [2, false]}
+	ui.show_bag(entries, BagPacking.CAPACITY, rotated_positions)
 	await _frames(10)
 	ui.select_bag_item("torch")
 	await _tap(ui.bag_panel.find_child("BagRotate", true, false))
-	check(moves.size() == 3 and moves.back() == ["torch:0", 10, true], "the on-screen rotate action requests the exact new footprint")
-	ui.show_bag(entries, 20)
+	check(moves.size() == 3 and moves.back() == ["torch:0", 8, true], "the on-screen rotate action requests the exact new footprint")
+	ui.show_bag(entries, BagPacking.CAPACITY)
 	await _frames(10)
 	var picked := [""]
 	ui.item_drop_requested.connect(func(id: String) -> void: picked[0] = "drop:" + id)
@@ -490,7 +500,7 @@ func test_bag_ui() -> void:
 	await _tap(grid.get_node("Slot_torch"))
 	check(not ui._bag_drop_row.visible, "selecting another item cancels a pending drop")
 	await _tap(grid.get_node("Slot_phone"))
-	ui.show_bag(entries.slice(1), 20)
+	ui.show_bag(entries.slice(1), BagPacking.CAPACITY)
 	await _frames(2)
 	check(ui.bag_selected() == "phone", "the selection survives a refresh while the item is still there")
 	var coins := {"id":"coin", "name":"硬币", "text":"", "count":2, "uid":"item-1", "unit_uids":["item-1", "item-2"]}

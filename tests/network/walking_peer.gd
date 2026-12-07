@@ -93,6 +93,13 @@ func run() -> void:
 			var stand_deadline := Time.get_ticks_msec() + 8000
 			while not ready_to_leave.call() and Time.get_ticks_msec() < stand_deadline: await physics_frame
 			for actor: CooperativeActor in network.simulation.actors.values():
+				var inventory := network.simulation.inventory
+				if actor.bag().worn_pack.is_empty():
+					var pack := actor.bag().seat_pack("teach1", actor.pose, actor.own_seat)
+					var index := inventory.ground.find_custom(func(entry: Dictionary) -> bool:
+						return entry["id"] == pack["id"] and entry["world"] == pack["world"] and entry["x"] == pack["x"])
+					check(index >= 0 and inventory.pickup(actor, inventory.ground[index]["uid"], func(_actor, _entry): return true),
+						"equip the seat backpack for the outdoor inventory scenario")
 				actor.bag().add("phone")
 				actor.bag().add("pen")
 				actor.bag().add("pill")

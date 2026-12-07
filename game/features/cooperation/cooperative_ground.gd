@@ -21,7 +21,8 @@ static func target(entries: Array, feet: Vector3, eye: Vector3, look: Vector3, v
 		var p := Vector3(e["x"], e["y"], e["z"])
 		if absf(p.y - feet.y) > InventoryModule.PICK_RISE or Vector2(p.x - feet.x, p.z - feet.z).length() > InventoryModule.PICK_REACH: continue
 		var candidate := look.angle_to(p - eye)
-		if candidate < angle and (not visible.is_valid() or visible.call(eye, p)):
+		var limit := InventoryModule.PACK_AIM if InventoryModule.is_pack(e["id"]) else InventoryModule.PICK_AIM
+		if candidate < minf(angle, limit) and (not visible.is_valid() or visible.call(eye, p)):
 			angle = candidate
 			best = int(e["index"])
 	return best

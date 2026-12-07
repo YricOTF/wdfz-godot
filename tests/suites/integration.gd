@@ -424,6 +424,7 @@ func _test_patrol_app(app: GameApp) -> void:
 func _test_whitelist_route(app: GameApp) -> void:
 	app.saves.clear()
 	app.start_new_game()
+	app._pick_up_ground(0)
 	await _frames(3)
 	app._stand_up()
 	app.items().add("usb")
@@ -584,6 +585,7 @@ func _test_portal_route(app: GameApp) -> void:
 	app.saves.clear()
 	app.start_new_game()
 	await _frames(3)
+	app._pick_up_ground(0)
 	app._stand_up()
 	app.patrol().pat["safety"] = 999.0
 	check(await _face_tile(app, "lab1", "K", "facility"), "the physics bench can be reached")
@@ -635,6 +637,7 @@ func _test_dismissal_route(app: GameApp) -> void:
 	app.saves.clear()
 	app.start_new_game()
 	await _frames(3)
+	app._pick_up_ground(0)
 	app._stand_up()
 	app.patrol().pat["safety"] = 999.0
 	var day := app.school()

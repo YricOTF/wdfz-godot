@@ -33,6 +33,9 @@ func fresh() -> void:
 	sim.setup(room, 421)
 	await physics_frame
 	await physics_frame
+	for id: String in ["a", "b"]:
+		check(sim.inventory.pickup(sim.actor(id), sim.inventory.ground.front()["uid"], sim.reachable),
+			"equip the seat backpack for the inventory scenarios")
 
 
 func command(a: CooperativeActor, action: String, fields: Dictionary = {}) -> Dictionary:
@@ -156,10 +159,10 @@ func transactions() -> void:
 		sim.inventory.ground.append({"uid": "item-%d" % sim.inventory.serial, "id": "coin", "world": "teach1", "x": 0.0, "y": 0.05, "z": 0.0})
 	var held := b.bag().bag.duplicate()
 	sim.inventory.recover(b)
-	check(b.bag().bag.is_empty() and sim.inventory.stash.size() == held.size(), "departure preserves all items when ground is full")
+	check(b.bag().bag.is_empty() and sim.inventory.stash.size() == held.size() + 1, "departure preserves the items and the backpack when ground is full")
 	sim.inventory.ground.pop_back()
 	sim.inventory.reconcile(a)
-	check(sim.inventory.ground.size() == InventoryModule.GROUND_MAX and sim.inventory.stash.size() == held.size() - 1, "protected overflow returns when a slot opens")
+	check(sim.inventory.ground.size() == InventoryModule.GROUND_MAX and sim.inventory.stash.size() == held.size(), "protected overflow returns when a slot opens")
 	check(CooperativeValidation.validate(sim.capture()).is_empty(), "overflow ownership save validates")
 
 
@@ -171,10 +174,11 @@ func stack_transactions() -> void:
 	sim.inventory.reconcile(a)
 	var position := BagPacking.stack_key("key", 0)
 	var key_uid := sim.inventory.current_uid(a.id, "key")
-	check(command(a, "bag_move", {"item": "key", "uid": key_uid, "cell": 19, "rotated": false}).get("ok", false)
-		and a.bag().placements()[position] == [19, false], "the host accepts a legal backpack move")
-	check(not command(b, "bag_move", {"item": "key", "uid": key_uid, "cell": 19, "rotated": false}).get("ok", false)
-		and not command(a, "bag_move", {"item": "key", "uid": key_uid, "cell": 20, "rotated": false}).get("ok", false),
+	var last_cell := a.bag().capacity() - 1
+	check(command(a, "bag_move", {"item": "key", "uid": key_uid, "cell": last_cell, "rotated": false}).get("ok", false)
+		and a.bag().placements()[position] == [last_cell, false], "the host accepts a legal backpack move")
+	check(not command(b, "bag_move", {"item": "key", "uid": key_uid, "cell": last_cell, "rotated": false}).get("ok", false)
+		and not command(a, "bag_move", {"item": "key", "uid": key_uid, "cell": last_cell + 1, "rotated": false}).get("ok", false),
 		"the host rejects another player's tile and out-of-range cells")
 
 	var legacy := sim.capture()
@@ -182,6 +186,8 @@ func stack_transactions() -> void:
 		person.session.modules["items.bag"].data.erase("counts")
 		person.session.modules["items.bag"].data.erase("positions")
 		person.session.modules["items.bag"].data.erase("separate")
+		person.session.modules["items.bag"].data.erase("pack")
+		person.session.modules["items.bag"].data.erase("pack_uid")
 	check(CooperativeValidation.validate(legacy).is_empty(), "old cooperative saves without counts retain their single-instance format")
 	sim.restore(legacy)
 	check(a.bag().count("key") == 1 and sim.inventory.current_uid(a.id, "key") == key_uid, "restoring an old save preserves the key and its original UID")

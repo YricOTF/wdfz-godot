@@ -1572,7 +1572,7 @@ func ground_visible(eye: Vector3, at: Vector3) -> bool:
 
 ## Try the floor ahead, then either side and the feet. Work in region coordinates;
 ## the physics query also sees the neighbouring regions of the continuous campus.
-func drop_site(pose: Dictionary, standing_anchor: Dictionary = {}) -> Dictionary:
+func drop_site(pose: Dictionary, standing_anchor: Dictionary = {}, for_pack: bool = false, occupied: Array = []) -> Dictionary:
 	var p: Array = standing_anchor.get("position", pose.position)
 	var feet := Vector3(p[0], p[1], p[2])
 	var forward := Vector3.FORWARD.rotated(Vector3.UP, float(pose.yaw))
@@ -1594,6 +1594,17 @@ func drop_site(pose: Dictionary, standing_anchor: Dictionary = {}) -> Dictionary
 		if support.is_empty() or support.normal.y < .70: continue
 		var at := to_local(support.position)
 		if at.y > feet.y + .25: continue
+		if for_pack:
+			if occupied.any(func(entry: Dictionary) -> bool:
+				return entry["world"] == scene_id and InventoryModule.is_pack(entry["id"]) \
+					and Vector3(entry.x, entry.y, entry.z).distance_to(at) < 0.50): continue
+			var volume := BoxShape3D.new()
+			volume.size = Vector3(.48, .18, .48)
+			var clearance := PhysicsShapeQueryParameters3D.new()
+			clearance.shape = volume
+			clearance.transform.origin = support.position + Vector3.UP * .105
+			clearance.collision_mask = 3
+			if not state.intersect_shape(clearance, 1).is_empty(): continue
 		return {"world": scene_id, "pose": {"position": [at.x, at.y, at.z]}}
 	return {}
 

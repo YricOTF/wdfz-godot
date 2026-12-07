@@ -19,8 +19,8 @@ import terracotta
 BUILD_TOOLS = "36.1.0"
 PACKAGE = "org.wdfz.godot.debug"
 RELEASE_PACKAGE = "org.wdfz.godot"
-RELEASE_VERSION = "0.7.5"
-RELEASE_VERSION_CODE = 22
+RELEASE_VERSION = "0.7.6"
+RELEASE_VERSION_CODE = 23
 
 
 def configure_streamed_assets(gradle):

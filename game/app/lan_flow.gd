@@ -1069,7 +1069,7 @@ func _physics_process(dt: float) -> void:
 		if Input.is_action_just_pressed("bag"): app._open_bag()
 		if Input.is_action_just_pressed("torch"): send("item", {"item": "torch"})
 		for i in 2:
-			if Input.is_action_just_pressed("hot_%d" % (i + 1)) and app.items().hot[i] != null: send("item", {"item": app.items().hot[i], "source": "hot"})
+			if Input.is_action_just_pressed("hot_%d" % (i + 1)): app._touch_hot(i)
 		if Input.is_action_just_pressed("lift_close"): send("lift_close")
 	# Several physics steps can precede one rendered frame. Keep physics queries
 	# here, and update the view once using the elapsed simulation time.
@@ -1133,6 +1133,7 @@ func _present(dt: float) -> void:
 	app.broadcast().set_context(app._broadcast_context())
 	var point := CampusGeometry.to_world(room, float(pose.position[0]), float(pose.position[2]))
 	app.ui.show_status(school.place_name(app.session.world_id, float(pose.position[1]), point), school.period_text(false), school.period_class(false), school.clock_text(app.items().has_clock()))
+	app.ui.show_pressure(school.san, app.patrol().local_chase())
 	app.ui.show_stamina(school.stam, school.stamina_max(), school.tired)
 	app.ui.show_sprint_available(app.player.can_sprint)
 	app.ui.show_runtime(app.session.clock.active_seconds)

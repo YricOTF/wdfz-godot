@@ -49,7 +49,7 @@ func run() -> void:
 	sim.inventory.reconcile(a)
 	check(not b.bag().has("key"), "personal inventory")
 	check(sim.inventory.drop(a, "key"), "drop unique instance")
-	var uid: String = sim.inventory.ground[0]["uid"]
+	var uid: String = sim.inventory.ground.back()["uid"]
 	b.pose = a.pose.duplicate(true)
 	check(sim.inventory.pickup(b, uid, func(_actor: CooperativeActor, _entry: Dictionary) -> bool: return true), "guest picks shared item")
 	check(not sim.inventory.pickup(a, uid, func(_actor: CooperativeActor, _entry: Dictionary) -> bool: return true), "second pickup rejected")

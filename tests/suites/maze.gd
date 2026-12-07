@@ -145,7 +145,7 @@ func test_app_flow() -> void:
 	fade.advance(.002)
 	check(app.maze().geometry.valid_ground_pose(app.player.capture_pose()) and not app.maze().respawning,"the player returns safely at the original 170 ms black transition")
 	fade.advance(.30)
-	app.items().add("elixir")
+	check(app.items().remove("watch") and app.items().add("elixir"), "replace the watch with the rescue pill for the controlled protection case")
 	app.school().san = 2.0
 	app.player.position.y = -14
 	app.maze_flow.step(.01)

@@ -12,7 +12,7 @@ on:
       tag:
         description: Formal version tag; snapshot tag is generated from version and source SHA
         required: true
-        default: v0.7.5
+        default: v0.7.6
         type: string
       draft:
         description: Stop at a verified draft release after uploading all twelve assets
