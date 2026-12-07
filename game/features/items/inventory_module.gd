@@ -100,7 +100,8 @@ func set_seed(value: int) -> void:
 
 
 func capture() -> Dictionary:
-	return {"bag": bag.duplicate(), "counts": counts.duplicate(), "hot": hot.duplicate(), "positions": placements().duplicate(true), "separate": true, "pack": worn_pack, "pack_uid": pack_uid, "torch": torch_on, "brolly": brolly_up, "pill_t": pill_t, "snack_t": snack_t,
+	return {"bag": bag.duplicate(), "counts": counts.duplicate(), "hot": hot.duplicate(), "positions": placements().duplicate(true), "separate": true,
+		"layout": BagPacking.LAYOUT_VERSION, "pack": worn_pack, "pack_uid": pack_uid, "torch": torch_on, "brolly": brolly_up, "pill_t": pill_t, "snack_t": snack_t,
 		"desk_used": desk_used.duplicate(), "pending_loot": pending_loot.duplicate(), "key_miss": key_miss,
 		"hw_taken": hw_taken, "ground": ground.duplicate(true), "rng_seed": str(_rng.seed), "rng_state": str(_rng.state)}
 
@@ -112,7 +113,7 @@ func validate(data: Dictionary) -> String:
 		return "书包状态无效"
 	var old_grid := not data.has("pack")
 	var limit := _snapshot_capacity(data, _kid != null)
-	var error := _validate_contents(data, _items(), limit, old_grid, true)
+	var error := _validate_contents(data, _items(), limit, old_grid, true, _kid != null)
 	if not error.is_empty(): return error
 	var b: Array = data["bag"]
 	var h: Variant = data.get("hot")
@@ -130,14 +131,20 @@ func validate(data: Dictionary) -> String:
 	return _validate_ground(data.get("ground", []), _items())
 
 
-static func _validate_contents(data: Dictionary, items: Dictionary, limit: int, old_grid: bool = false, allow_worn_hands: bool = false) -> String:
+static func _validate_contents(data: Dictionary, items: Dictionary, limit: int, old_grid: bool = false,
+		allow_worn_hands: bool = false, extra_pocket: bool = false) -> String:
 	var separate: Variant = data.get("separate", false)
 	if not separate is bool or (data.has("separate") and (not separate or not data.has("positions"))):
 		return "背包摆放版本无效"
 	if not old_grid and not separate: return "书包格子信息缺失"
+	var legacy_layout := not data.has("layout")
+	if not legacy_layout and (old_grid or not SaveSchema.is_integer(data["layout"], BagPacking.LAYOUT_VERSION, BagPacking.LAYOUT_VERSION)):
+		return "书包摆放版本无效"
 	var kinds_limit := items.size() + BagPacking.LEGACY_STACKS if separate else limit + (BagPacking.LEGACY_STACKS if data.has("positions") else 0)
 	var extra_hands := BagPacking.HANDS if allow_worn_hands and not old_grid and limit != BagPacking.HANDS else 0
-	var units_limit := BagPacking.MAX_RESERVE_ITEMS + limit + extra_hands if separate else LEGACY_STACK_SIZE * limit
+	var pocket_count := int(not legacy_layout and extra_pocket and limit != BagPacking.HANDS)
+	var reserve_limit := BagPacking.LEGACY_RESERVE_ITEMS if legacy_layout else BagPacking.MAX_RESERVE_ITEMS
+	var units_limit := reserve_limit + limit + extra_hands + pocket_count if separate else LEGACY_STACK_SIZE * limit
 	var b: Variant = data.get("bag")
 	if not b is Array or b.size() > kinds_limit:
 		return "背包无效"
@@ -151,7 +158,7 @@ static func _validate_contents(data: Dictionary, items: Dictionary, limit: int, 
 		if not id is String or not allows_copies(id) or b.count(id) != 1 or not SaveSchema.is_integer(quantities[id], 2, units_limit):
 			return "背包数量无效"
 	if data.has("positions"):
-		if not _validate_positions(data, limit, old_grid, allow_worn_hands): return "背包摆放无效"
+		if not _validate_positions(data, limit, old_grid, allow_worn_hands, extra_pocket): return "背包摆放无效"
 	elif _stack_keys(b, quantities, LEGACY_STACK_SIZE).size() > limit:
 		return "背包格数超出容量"
 	return ""
@@ -160,7 +167,8 @@ static func _validate_contents(data: Dictionary, items: Dictionary, limit: int, 
 func _snapshot_capacity(data: Dictionary, extra: bool) -> int:
 	if not data.has("positions"): return _legacy_capacity(extra)
 	if not data.has("pack"): return BagPacking.OLD_CAPACITY + int(extra)
-	return capacity_for(extra, data["pack"])
+	var limit := capacity_for(data["pack"])
+	return limit + int(not data.has("layout") and extra and limit != BagPacking.HANDS)
 
 
 func validate_snapshot(modules: Dictionary) -> String:
@@ -169,17 +177,19 @@ func validate_snapshot(modules: Dictionary) -> String:
 	var holder := bool(modules.get("story.wuda_kid", {}).get("data", {}).get("on", false))
 	var keys := _stack_keys(data["bag"], data.get("counts", {}), LEGACY_STACK_SIZE)
 	if data.has("positions"):
-		if not _validate_positions(data, _snapshot_capacity(data, holder), not data.has("pack"), true): return "背包摆放无效"
+		if not _validate_positions(data, _snapshot_capacity(data, holder), not data.has("pack"), true, holder): return "背包摆放无效"
 	elif keys.size() > _legacy_capacity(holder):
 		return "背包格数超出容量"
 	return ""
 
 
-static func _validate_positions(data: Dictionary, capacity: int, old_grid: bool = false, allow_worn_hands: bool = false) -> bool:
+static func _validate_positions(data: Dictionary, capacity: int, old_grid: bool, allow_worn_hands: bool, extra_pocket: bool) -> bool:
 	var separate: bool = data.get("separate", false)
 	var keys := _stack_keys(data["bag"], data.get("counts", {}), 1 if separate else LEGACY_STACK_SIZE)
-	return BagPacking.validate(data["positions"], keys, capacity, BagPacking.MAX_RESERVE_ITEMS if separate else BagPacking.LEGACY_STACKS,
-		old_grid, allow_worn_hands)
+	var legacy_layout := not data.has("layout")
+	var reserve_limit := BagPacking.LEGACY_RESERVE_ITEMS if legacy_layout else BagPacking.MAX_RESERVE_ITEMS
+	return BagPacking.validate(data["positions"], keys, capacity, reserve_limit if separate else BagPacking.LEGACY_STACKS,
+		old_grid, allow_worn_hands, legacy_layout, extra_pocket)
 
 
 ## Older saves have no ground list; a present one must name known items in finite places.
@@ -193,7 +203,9 @@ static func _validate_ground(list: Variant, items: Dictionary, max_size: int = G
 			var contents: Variant = entry.get("contents", {})
 			if entry.has("quantity") or not contents is Dictionary: return "书包内容无效"
 			if not contents.is_empty():
-				if not contents.get("pocket") is bool or not _validate_contents(contents, items, capacity_for(contents["pocket"], entry["id"])).is_empty():
+				if not contents.get("pocket") is bool: return "书包内容无效"
+				var size := capacity_for(entry["id"]) + int(not contents.has("layout") and contents["pocket"])
+				if not _validate_contents(contents, items, size, false, false, contents["pocket"]).is_empty():
 					return "书包内容无效"
 		elif not items.has(entry["id"]) or entry.has("contents") or entry.has("units"):
 			return "地上的物品无效"
@@ -214,8 +226,18 @@ func restore(data: Dictionary) -> void:
 	for id: String in data["bag"]:
 		if allows_copies(id) and has(id): counts[id] = count(id) + 1
 		else: bag.append(id)
-	# Old saves are packed on first use, after the side-pocket module is restored.
-	_placements = data["positions"].duplicate(true) if data.has("pack") else _migrate_positions(data)
+	if not data.has("pack"):
+		# The remaining units are packed on first use, after the other modules restore.
+		_placements = _migrate_positions(data)
+	elif not data.has("layout"):
+		# Cross-module validation already checked ownership of the legacy extra cell.
+		var limit := capacity()
+		var old_positions: Dictionary = data["positions"]
+		var had_pocket_item := limit != BagPacking.HANDS and old_positions.values().any(func(entry: Array) -> bool:
+			return int(entry[0]) == limit)
+		_placements = BagPacking.reflow(old_positions, limit, had_pocket_item, true)
+	else:
+		_placements = data["positions"].duplicate(true)
 	_sync_hands()
 	if not worn_pack.is_empty() and hot == [null, null]:
 		_restore_hot_slots(data["hot"])
@@ -265,20 +287,20 @@ func _items() -> Dictionary:
 
 
 func capacity() -> int:
-	return capacity_for(_extra_pocket(), worn_pack)
+	return capacity_for(worn_pack)
 
 
-static func capacity_for(extra_slot: bool, kind: String = STANDARD_PACK) -> int:
+static func capacity_for(kind: String = STANDARD_PACK) -> int:
 	if kind.is_empty(): return BagPacking.HANDS
-	return (BagPacking.LARGE_CAPACITY if kind == LARGE_PACK else DEFAULT_CAPACITY) + int(extra_slot)
+	return BagPacking.LARGE_CAPACITY if kind == LARGE_PACK else DEFAULT_CAPACITY
 
 
 static func is_pack(id: String) -> bool:
 	return id == STANDARD_PACK or id == LARGE_PACK
 
 
-func _extra_pocket() -> bool:
-	return _kid != null and _kid.on
+func extra_pocket() -> bool:
+	return not worn_pack.is_empty() and _kid != null and _kid.on
 
 
 func exposed_pack() -> bool:
@@ -344,7 +366,8 @@ func _hand_positions(target_capacity: int) -> Dictionary:
 
 ## Reindex units within one compartment, retaining its placements.
 func _contents(positions: Dictionary) -> Dictionary:
-	var contents := {"bag": [], "counts": {}, "positions": {}, "separate": true, "pocket": _extra_pocket()}
+	var contents := {"bag": [], "counts": {}, "positions": {}, "separate": true,
+		"layout": BagPacking.LAYOUT_VERSION, "pocket": extra_pocket()}
 	var finished := {}
 	for id: String in bag:
 		if finished.has(id): continue
@@ -405,13 +428,16 @@ func put_on_pack(entry: Dictionary) -> bool:
 		return false
 	var kind := String(entry["id"])
 	if not is_pack(kind): return false
-	var capacity_after := capacity_for(_extra_pocket(), kind)
+	var capacity_after := capacity_for(kind)
+	var pocket_after := _kid != null and _kid.on
 	var held := _hand_positions(capacity_after)
 	var contents: Dictionary = entry.get("contents", {}).duplicate(true)
 	if contents.is_empty(): contents = {"bag": [], "counts": {}, "positions": {}}
 	var positions: Dictionary = contents["positions"]
-	if not BagPacking.validate(positions, positions.keys(), capacity_after, BagPacking.MAX_RESERVE_ITEMS):
-		positions = BagPacking.pack(positions.keys(), capacity_after)
+	var legacy_layout := not contents.has("layout")
+	if not positions.is_empty() and (legacy_layout or not BagPacking.validate(
+			positions, positions.keys(), capacity_after, BagPacking.MAX_RESERVE_ITEMS, false, false, false, pocket_after)):
+		positions = BagPacking.reflow(positions, capacity_after, pocket_after, legacy_layout)
 		contents["positions"] = positions
 	var additions := {}
 	for id: String in bag: additions[id] = count(id)
@@ -485,14 +511,14 @@ static func _stack_keys(ids: Array, quantities: Dictionary, units_per_cell: int 
 func placements() -> Dictionary:
 	var keys := _stack_keys(bag, counts)
 	if _placements.size() != keys.size() or not keys.all(func(key: String) -> bool: return _placements.has(key)):
-		_placements = BagPacking.pack(keys, capacity(), _placements)
+		_placements = BagPacking.pack(keys, capacity(), _placements, extra_pocket())
 		_sync_hands()
 	return _placements
 
 
 func move_stack(key: String, cell: int, rotated: bool) -> bool:
 	var positions := placements()
-	if not positions.has(key) or not BagPacking.can_place(positions, key, cell, rotated, capacity()):
+	if not positions.has(key) or not BagPacking.can_place(positions, key, cell, rotated, capacity(), extra_pocket()):
 		return false
 	positions[key] = [cell, rotated]
 	_sync_hands()
@@ -502,9 +528,14 @@ func move_stack(key: String, cell: int, rotated: bool) -> bool:
 func sort_grid() -> void:
 	if worn_pack.is_empty(): return
 	var keys := _stack_keys(bag, counts)
-	var sorted := BagPacking.pack(keys, capacity(), _hand_positions(capacity()))
+	var retained := _hand_positions(capacity())
+	var positions := placements()
+	for key: String in positions:
+		if int(positions[key][0]) == BagPacking.POCKET_CELL: retained[key] = positions[key]
+	var sorted := BagPacking.pack(keys, capacity(), retained, extra_pocket())
 	# Keep a complete existing arrangement if the automatic pass would need extra reserve.
-	if _reserve_cells(sorted) <= _reserve_cells(placements()) and BagPacking.validate(sorted, keys, capacity(), BagPacking.MAX_RESERVE_ITEMS, false, true):
+	if _reserve_cells(sorted) <= _reserve_cells(positions) and BagPacking.validate(
+			sorted, keys, capacity(), BagPacking.MAX_RESERVE_ITEMS, false, true, false, extra_pocket()):
 		_placements = sorted
 
 
@@ -556,7 +587,7 @@ func weight_recovery() -> float:
 
 
 func _space_for(id: String) -> Array:
-	return BagPacking.find_space(placements(), BagPacking.stack_key(id, count(id)), capacity())
+	return BagPacking.find_space(placements(), BagPacking.stack_key(id, count(id)), capacity(), extra_pocket())
 
 
 func can_add(id: String) -> bool:
@@ -573,23 +604,38 @@ func is_bound(id: String) -> bool:
 func restore_bound_phone() -> Dictionary:
 	if not is_bound("phone") or has("phone"): return {}
 	var displaced := {}
+	var phone_key := BagPacking.stack_key("phone", 0)
 	var space := _space_for("phone")
+	var positions := placements()
+	var limit := capacity()
 	if space.is_empty():
-		var positions := placements()
-		var limit := capacity()
+		var candidate := positions.duplicate()
 		for index in range(bag.size() - 1, -1, -1):
 			var id := String(bag[index])
 			for unit in count(id):
-				var cell := int(positions[BagPacking.stack_key(id, unit)][0])
-				if cell >= limit: continue
-				if remove(id, unit):
+				var key := BagPacking.stack_key(id, unit)
+				var previous: Array = positions[key]
+				if int(previous[0]) >= limit: continue
+				candidate.erase(key)
+				var freed := BagPacking.find_space(candidate, phone_key, limit)
+				if not freed.is_empty() and remove(id, unit):
 					displaced = {"id": id, "unit": unit}
-					space = [cell, false]
+					space = freed
 					break
+				candidate[key] = previous
 			if not space.is_empty(): break
-	if not space.is_empty():
-		bag.append("phone")
-		_placements[BagPacking.stack_key("phone", 0)] = space
+	# A full grid of single cells may need two adjacent positions. Use an empty
+	# hand or the save reserve in that case so recovering the phone costs no items.
+	if space.is_empty():
+		for slot in BagPacking.HANDS:
+			if hot[slot] == null:
+				space = [BagPacking.hand_cell(slot, limit), false]
+				break
+	bag.append("phone")
+	if space.is_empty():
+		placements()
+	else:
+		_placements[phone_key] = space
 		_sync_hands()
 	return displaced
 
@@ -728,7 +774,7 @@ func set_hot(index: int, id: Variant, unit: int = 0) -> bool:
 	var held := _hand_key(index)
 	if id == null:
 		if worn_pack.is_empty() or held.is_empty(): return false
-		var free := BagPacking.find_space(positions, held, limit)
+		var free := BagPacking.find_space(positions, held, limit, extra_pocket())
 		if free.is_empty(): return false
 		positions[held] = free
 	else:
@@ -741,7 +787,7 @@ func set_hot(index: int, id: Variant, unit: int = 0) -> bool:
 			if BagPacking.hand_slot(int(previous[0]), limit) < 0:
 				var candidate := positions.duplicate()
 				candidate.erase(key)
-				replacement = BagPacking.find_space(candidate, held, limit)
+				replacement = BagPacking.find_space(candidate, held, limit, extra_pocket())
 				if replacement.is_empty(): return false
 			positions[held] = replacement
 		positions[key] = [target, false]
@@ -954,7 +1000,7 @@ func do_search(room_id: String, c: int, r: int, pack_site: Callable = Callable()
 		return
 	var room: Dictionary = _rooms.get(room_id, {})
 	if _find_large_pack(key, room_id, room, c, r, pack_site): return
-	if BagPacking.find_space(placements(), BagPacking.stack_key("coin", -1), capacity()).is_empty() and not bag.any(can_add):
+	if _space_for("coin").is_empty() and not bag.any(can_add):
 		_say("我：装不下了。先腾出一个空位再翻。")
 		return
 	desk_used[key] = true

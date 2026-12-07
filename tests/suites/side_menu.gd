@@ -32,6 +32,8 @@ func test_side_menu() -> void:
 	await _frames(3)
 	var entry := side.find_child("StartMenu", true, false) as Button
 	check(entry.is_visible_in_tree() and settings.is_visible_in_tree(), "the title page shows Start and Settings")
+	check(is_equal_approx(side.interface_scale, 1.0) and entry.get_theme_font_size("font_size") >= 24
+		and settings.get_theme_font_size("font_size") >= 20, "the title opens at the enlarged default size")
 	check(not start.is_visible_in_tree() and not coop.is_visible_in_tree(), "solo and co-op live in the Start submenu")
 	await _tap(entry)
 	check(start.is_visible_in_tree() and coop.is_visible_in_tree() and not load.is_visible_in_tree(), "the Start submenu has New Game and co-op for a fresh profile")
@@ -240,7 +242,7 @@ func test_app_boot() -> void:
 	check(not shown._menu_fps_capped, "an open settings panel is never throttled")
 	shown.ui.settings_panel.dismiss()
 	# The loading screen blocks input until the staged oil has covered the last third.
-	var screen := shown.ui.show_loading("读取校园")
+	var screen := shown.ui.show_loading()
 	await _frames(1)
 	screen.set_process(false)
 	var cover_layer := screen.get_parent() as CanvasLayer
@@ -264,21 +266,27 @@ func test_app_boot() -> void:
 	check(presses[0] == 0, "a late panel cannot receive touch or keyboard input through the cover")
 	shown.ui._last_input_ms = -100000
 	check(not shown.ui.menu_idle(), "the menu is not throttled while a run loads")
-	screen.set_progress(0.6, "布置教室")
+	screen.set_progress(0.6)
 	screen.set_progress(0.3)
-	check(screen.progress == 0.6 and screen.stage == "布置教室", "progress never runs backwards")
+	check(screen.progress == 0.6, "progress never runs backwards")
 	var before_stall := screen.oil_level
 	screen._process(5.0)
 	check(screen.oil_level >= before_stall and screen.oil_level - before_stall < 0.04, "a long frame does not make the oil jump")
 	_step(screen, 2.0)
-	check(is_equal_approx(screen.oil_level, 0.36), "progress reports within a stage settle at one level")
+	var previous_level := screen.oil_level
+	screen.set_progress(0.63)
+	_step(screen, 0.35)
+	check(screen.oil_level > previous_level and screen.oil_level < LoadingScreen.WAITING_LEVEL,
+		"progress within the former stage moves the oil continuously")
 	screen.set_team(1, 2, 2)
-	screen.set_progress(1.0, "本机准备完毕")
+	screen.set_progress(1.0)
 	_step(screen, 2.0)
-	check(is_equal_approx(screen.oil_level, 0.655) and shown.ui.loading(), "a ready client leaves the last third open while waiting for teammates")
+	check(absf(screen.oil_level - LoadingScreen.WAITING_LEVEL) < 0.002 and shown.ui.loading(),
+		"a ready client leaves the last third open while waiting for teammates")
 	screen.finish()
 	_step(screen, 0.3)
-	check(screen.oil_level > 0.655 and screen.oil_level < 1.0 and shown.ui.loading(), "on completion the final third fills gradually")
+	check(screen.oil_level > LoadingScreen.WAITING_LEVEL and screen.oil_level < 1.0 and shown.ui.loading(),
+		"on completion the final third fills gradually")
 	for i in 120:
 		if screen.closing(): break
 		_step(screen, 1.0 / 60.0)
@@ -353,21 +361,19 @@ func _test_loading_screen() -> void:
 	screen.set_process(false)
 	await _frames(2)
 	var line := screen.find_child("LoadingLine", true, false) as Label
-	var stage := screen.find_child("LoadingStage", true, false) as Label
 	var percent := screen.find_child("LoadingPercent", true, false) as Label
-	var bar := screen.find_child("LoadingBar", true, false) as ProgressBar
-	var has_footer := line != null and stage != null and percent != null and bar != null
-	check(has_footer, "the loading cover has a line, stage, percentage and progress bar")
+	var has_footer := line != null and percent != null
+	check(has_footer and screen.find_children("*", "ProgressBar", true, false).is_empty(),
+		"the loading cover has a line and a plain percentage")
 	if not has_footer:
 		screen.queue_free()
 		await _frames(1)
 		return
 	check(line.horizontal_alignment == HORIZONTAL_ALIGNMENT_RIGHT and line.get_global_rect().position.y > screen.size.y * 0.5 and not line.text.is_empty(),
-		"a single line sits above the progress panel near the lower-right corner")
-	screen.set_progress(0.45, "准备校园碰撞")
+		"a single line sits near the lower-right corner")
+	screen.set_progress(0.45)
 	screen.set_progress(0.26)
-	check(stage.text == "准备校园碰撞" and percent.text == "45%" and bar.value == 45.0,
-		"the stage is shown and displayed progress cannot go backwards")
+	check(percent.text == "45%", "the displayed percentage cannot go backwards")
 	var first := line.text
 	_step(screen, LoadingScreen.LINE_TIME - 0.07)
 	check(line.modulate.a < 0.1, "the previous line fades out gently")
@@ -383,7 +389,7 @@ func _test_loading_screen() -> void:
 	screen.set_progress(1.0)
 	check(percent.text == "99%", "the cover reserves 100% until the world or room is ready")
 	screen.finish()
-	check(percent.text == "100%" and bar.value == 100.0, "finishing shows 100% before revealing the world")
+	check(percent.text == "100%", "finishing shows 100% before revealing the world")
 	screen.close()
 	_step(screen, screen.fade_out + 0.1)
 	check(screen.is_queued_for_deletion(), "a cancelled cover releases its resources")

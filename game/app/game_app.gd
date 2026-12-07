@@ -596,7 +596,7 @@ func _load_then(world_id: String, work: Callable, entry_pose: Variant = null, ho
 	CampusEntryLog.mark("load %s tier=%d" % [world_id, CampusData.tier])
 	_load_generation += 1
 	var generation := _load_generation
-	var curtain := ui.show_loading("读取校园布局")
+	var curtain := ui.show_loading()
 	curtain.normal_campus = normal_campus
 	await get_tree().process_frame
 	await get_tree().process_frame
@@ -606,23 +606,22 @@ func _load_then(world_id: String, work: Callable, entry_pose: Variant = null, ho
 			await _prepare_school_entry(world_id, entry_pose, generation)
 			if generation != _load_generation: return
 		if not router.continuous_campus or not router.resident.space.contains(world_id):
-			ui.set_loading(0.90 if router.continuous_campus else 0.05, "读取场景模型")
+			ui.set_loading(0.90 if router.continuous_campus else 0.05)
 			router.prepare_background(world_id)
 			while router.pending(world_id) and not router.warm(world_id):
 				router.poll_preparation()
 				await get_tree().process_frame
 				if generation != _load_generation: return
-	ui.set_loading(0.95, "载入人物和本局状态")
+	ui.set_loading(0.95)
 	await get_tree().process_frame
 	if generation != _load_generation: return
 	CampusEntryLog.mark("activate " + world_id)
 	work.call()
 	if generation != _load_generation: return
 	if not hold_for_team:
-		ui.set_loading(0.98, "绘制校园的第一帧")
+		ui.set_loading(0.98)
 		if DisplayServer.get_name() != "headless": await RenderingServer.frame_post_draw
 		if generation != _load_generation: return
-		ui.set_loading(1.0, "准备完毕")
 		if DisplayServer.get_name() == "headless":
 			ui.hide_loading()
 		else:
@@ -673,7 +672,7 @@ func _prepare_school_entry(world_id: String, entry_pose: Variant, generation: in
 		if id == world_id or CampusResident.permanent_model(id) or near_spawn:
 			visual_ids.append(id)
 		if Time.get_ticks_usec() - slice_started >= ENTRY_PHYSICS_BUDGET_USEC:
-			ui.set_loading(0.05 + 0.40 * float(i + 1) / ids.size(), "准备校园碰撞  %d/%d" % [i + 1, ids.size()])
+			ui.set_loading(0.05 + 0.40 * float(i + 1) / ids.size())
 			await get_tree().process_frame
 			if generation != _load_generation: return
 			slice_started = Time.get_ticks_usec()
@@ -685,11 +684,11 @@ func _prepare_school_entry(world_id: String, entry_pose: Variant, generation: in
 	while school.entry_models_left() > 0:
 		var complete := visual_ids.size() - school.entry_models_left()
 		if shown != complete:
-			ui.set_loading(0.45 + 0.45 * float(complete) / visual_ids.size(), "预载附近场景  %d/%d" % [complete, visual_ids.size()])
+			ui.set_loading(0.45 + 0.45 * float(complete) / visual_ids.size())
 			shown = complete
 		await get_tree().process_frame
 		if generation != _load_generation: return
-	ui.set_loading(0.90, "场景资源已处理")
+	ui.set_loading(0.90)
 
 
 func cancel_loading() -> void:
@@ -2068,7 +2067,7 @@ func _open_bag() -> void:
 
 func _show_bag_contents() -> void:
 	var bag := items()
-	if bag != null: ui.show_bag(_bag_entries(), bag.capacity(), bag.placements(), bag.worn_pack)
+	if bag != null: ui.show_bag(_bag_entries(), bag.capacity(), bag.placements(), bag.worn_pack, bag.extra_pocket())
 
 
 func _move_bag_stack(key: String, cell: int, rotated: bool) -> void:

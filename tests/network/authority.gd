@@ -186,6 +186,7 @@ func stack_transactions() -> void:
 		person.session.modules["items.bag"].data.erase("counts")
 		person.session.modules["items.bag"].data.erase("positions")
 		person.session.modules["items.bag"].data.erase("separate")
+		person.session.modules["items.bag"].data.erase("layout")
 		person.session.modules["items.bag"].data.erase("pack")
 		person.session.modules["items.bag"].data.erase("pack_uid")
 	check(CooperativeValidation.validate(legacy).is_empty(), "old cooperative saves without counts retain their single-instance format")
@@ -275,14 +276,14 @@ func stack_transactions() -> void:
 	a.talent().pick("tech")
 	sim.room.members[a.id]["talent"] = "tech"
 	sim.inventory.reconcile(a)
-	var displaced: Array = sim.inventory.owners[a.id]["coin"].slice(1, 2)
+	var coins: Array = sim.inventory.owners[a.id]["coin"].duplicate()
 	var before := sim.capture()
 	check(CooperativeValidation.validate(before).is_empty(), "a full grid survives validation before a bound phone is restored")
 	sim.restore(before)
-	check(a.bag().has("phone") and a.bag().count("coin") == full_cells and int(a.bag().placements()["phone:0"][0]) < full_cells
+	check(a.bag().has("phone") and a.bag().count("coin") == full_cells + 1 and a.bag().hot[0] == "phone"
 		and int(a.bag().placements()["coin:0"][0]) == BagPacking.RESERVE_START
-		and sim.inventory.stash.slice(-1).map(func(e: Dictionary): return e.uid) == displaced
-		and CooperativeValidation.validate(sim.capture()).is_empty(), "restoring the bound phone frees a real cell and preserves the reserve coin UID")
+		and sim.inventory.owners[a.id]["coin"] == coins
+		and CooperativeValidation.validate(sim.capture()).is_empty(), "recovering a two-cell phone into a free hand preserves every coin UID")
 
 
 func personal_rest() -> void:

@@ -43,7 +43,7 @@ var _rule_row: HBoxContainer
 var _school: Button
 var _rule_tag: Label
 var _start: Button
-var interface_scale := 0.70
+var interface_scale := GameSettings.DEFAULT_UI_SIZE / 100.0
 var _new_game: Button
 var _load: Button
 var _play_actions: VBoxContainer
@@ -109,6 +109,7 @@ func setup(source: VBoxContainer) -> void:
 	scroll.name = "MenuScroll"
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.follow_focus = true
 	content.add_child(scroll)
 	var pages := VBoxContainer.new()
 	pages.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -118,7 +119,6 @@ func setup(source: VBoxContainer) -> void:
 	pages.add_child(_front)
 	_start = _action(_front, "StartMenu", "开始游戏")
 	UISkin.ember_button(_start)
-	_start.add_theme_font_size_override("font_size", 20)
 	_start.pressed.connect(_show_page.bind("StartMenu"))
 	_group_buttons["StartMenu"] = _start
 	_play_actions = VBoxContainer.new()
@@ -182,14 +182,12 @@ func _build_footer() -> void:
 	version_label.name = "MenuVersion"
 	version_label.text = "v%s" % String(ProjectSettings.get_setting("application/config/version", "0"))
 	version_label.add_theme_color_override("font_color", UISkin.MUTED)
-	version_label.add_theme_font_size_override("font_size", 12)
 	footer.add_child(version_label)
 	hint_label = Label.new()
 	hint_label.name = "MenuKeys"
 	hint_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hint_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hint_label.add_theme_color_override("font_color", UISkin.MUTED)
-	hint_label.add_theme_font_size_override("font_size", 12)
 	footer.add_child(hint_label)
 	var quit := _action(footer, "QuitGame", "退出")
 	quit.size_flags_horizontal = Control.SIZE_SHRINK_END
@@ -283,6 +281,7 @@ func _style_action(button: Button) -> void:
 	button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	button.add_theme_color_override("font_color", UISkin.INK)
 	if not button is CheckButton:
 		button.theme_type_variation = "MenuRow"
 	button.focus_entered.connect(_describe.bind(button))
@@ -294,6 +293,7 @@ func add_coop_action(action: Callable) -> void:
 	var button := _action(_secondary, "LanCoop", "好友联机")
 	button.tooltip_text = "2–4 人合作"
 	button.pressed.connect(action)
+	refit()
 
 
 func panel_rect() -> Rect2:
@@ -310,20 +310,24 @@ func refit() -> void:
 	var dense := text_scale > 1.2 or view.x > view.y * 2.0
 	var margin := clampf(physical.x * 0.055, 22.0, 82.0)
 	var top := 10.0 if dense else clampf(physical.y * 0.065, 16.0, 45.0)
-	var width := minf(420.0 * sqrt(text_scale), view.x * 0.51)
+	var width := minf(480.0 * sqrt(text_scale), view.x * 0.54)
 	if compact: width = view.x - margin * 2.0
 	content.position = Vector2(margin, top)
 	content.size = Vector2(width, view.y - top * 2.0 / interface_scale)
 	content.add_theme_constant_override("separation", 4 if dense else 6)
 	_title.add_theme_font_size_override("font_size", roundi((48.0 if dense else 74.0) * sqrt(text_scale)))
-	_school.add_theme_font_size_override("font_size", roundi(13.0 * text_scale))
-	_rule_tag.add_theme_font_size_override("font_size", roundi(12.0 * sqrt(text_scale)))
-	description.add_theme_font_size_override("font_size", roundi(14.0 * sqrt(text_scale)))
-	_detail_copy.add_theme_font_size_override("font_size", roundi(13.0 * sqrt(text_scale)))
+	_school.add_theme_font_size_override("font_size", roundi(17.0 * text_scale))
+	_rule_tag.add_theme_font_size_override("font_size", roundi(15.0 * text_scale))
+	description.add_theme_font_size_override("font_size", roundi(17.0 * text_scale))
+	_detail_copy.add_theme_font_size_override("font_size", roundi(16.0 * text_scale))
+	version_label.add_theme_font_size_override("font_size", roundi(14.0 * text_scale))
+	hint_label.add_theme_font_size_override("font_size", roundi(14.0 * text_scale))
 	_page_title.add_theme_font_size_override("font_size", roundi(38.0 * sqrt(text_scale)))
-	var action_height := 54 if get_window().size.y < 480 and not compact else 44
-	for button: Button in _front.find_children("*", "Button", true, false):
-		button.custom_minimum_size.y = action_height
+	for button: Button in content.find_children("*", "Button", true, false):
+		if button == _school: continue
+		var primary := button in [_start, _new_game, _load]
+		button.add_theme_font_size_override("font_size", roundi((24.0 if primary else 20.0) * text_scale))
+		button.custom_minimum_size.y = 52.0 if primary else 48.0
 	_utilities.columns = 1 if width < 310 and text_scale > 1.25 else 2
 	_backdrop_button.visible = not compact
 	_detail.visible = not dense and _open_group.is_empty()

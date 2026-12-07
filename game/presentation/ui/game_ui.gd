@@ -283,7 +283,10 @@ func _process(delta: float) -> void:
 			_sound_caption.hide()
 			_sound_seconds = 0.0
 	tick_opening(delta)
-	if _mode=="menu" and is_instance_valid(menu_preview) and menu_preview.orbit and menu_preview.texture!=null:
+	if _mode == "menu":
+		var covered := loading() and loading_screen.modulate.a >= 1.0
+		if menu.visible == covered: menu.visible = not covered
+	if _mode=="menu" and menu.visible and is_instance_valid(menu_preview) and menu_preview.orbit and menu_preview.texture!=null:
 		var preview:=menu_preview
 		var span:=preview.tall*preview.texture.get_height()*preview.size.x/maxf(1.0,preview.size.y*preview.texture.get_width())
 		glass.menu_pan(preview.angle,span/preview.zoom,preview.tall/preview.zoom,preview.centre)
@@ -493,9 +496,8 @@ var _loading_overlay: CanvasLayer
 
 
 ## The loading screen before a run (loading_screen.gd); on top of everything until it fades out.
-func show_loading(what: String = "") -> LoadingScreen:
+func show_loading() -> LoadingScreen:
 	if loading() and not loading_screen.finishing():
-		loading_screen.set_progress(0.0, what)
 		return loading_screen
 	hide_loading()
 	if not is_instance_valid(_loading_overlay):
@@ -505,14 +507,13 @@ func show_loading(what: String = "") -> LoadingScreen:
 	loading_screen = LoadingScreen.new()
 	loading_screen.theme = $Root.theme
 	loading_screen.reduce_motion = reduce_motion
-	loading_screen.stage = what
 	_loading_overlay.add_child(loading_screen)
 	return loading_screen
 
 
-func set_loading(amount: float, what: String = "") -> void:
+func set_loading(amount: float) -> void:
 	if is_instance_valid(loading_screen):
-		loading_screen.set_progress(amount, what)
+		loading_screen.set_progress(amount)
 
 
 func finish_loading() -> void:
@@ -900,6 +901,7 @@ var _bag_positions: Dictionary = {}
 var _bag_selected := ""
 var _bag_selected_stack := 0
 var _bag_capacity := InventoryModule.DEFAULT_CAPACITY
+var _bag_extra_pocket := false
 var _bag_title: Label
 var _bag_hands: HBoxContainer
 var _pack_drop: Button
@@ -1228,7 +1230,8 @@ func _rotate_bag_stack() -> void:
 
 
 ## Entries hold item details. Positions are supplied by the player inventory or packed for previews.
-func show_bag(entries: Array, capacity: int = -1, positions: Dictionary = {}, kind: String = InventoryModule.STANDARD_PACK) -> void:
+func show_bag(entries: Array, capacity: int = -1, positions: Dictionary = {}, kind: String = InventoryModule.STANDARD_PACK,
+		extra_pocket: bool = false) -> void:
 	glass.set_overlay(true)
 	var next_capacity := capacity if capacity > 0 else _bag_capacity
 	var hands := next_capacity == BagPacking.HANDS
@@ -1238,8 +1241,8 @@ func show_bag(entries: Array, capacity: int = -1, positions: Dictionary = {}, ki
 		for entry: Dictionary in entries:
 			for index in int(entry.get("count", 1)):
 				keys.append(BagPacking.stack_key(entry["id"], index))
-		positions = BagPacking.pack(keys, next_capacity)
-	if bag_open() and entries == _bag_entries and next_capacity == _bag_capacity and positions == _bag_positions: return
+		positions = BagPacking.pack(keys, next_capacity, {}, extra_pocket)
+	if bag_open() and entries == _bag_entries and next_capacity == _bag_capacity and positions == _bag_positions and extra_pocket == _bag_extra_pocket: return
 	if hands and _pack_pending_drop: _cancel_drop()
 	if not _bag_pending_drop.is_empty():
 		var previous := _bag_entry(_bag_pending_drop)
@@ -1252,6 +1255,7 @@ func show_bag(entries: Array, capacity: int = -1, positions: Dictionary = {}, ki
 	_bag_entries = entries.duplicate(true)
 	_bag_positions = positions.duplicate(true)
 	_bag_capacity = next_capacity
+	_bag_extra_pocket = extra_pocket
 	_bag_title.text = "双手" if hands else ("大号书包" if kind == InventoryModule.LARGE_PACK else "书包")
 	_bag_sort.visible = not hands
 	_pack_drop.visible = not hands
@@ -1265,6 +1269,7 @@ func show_bag(entries: Array, capacity: int = -1, positions: Dictionary = {}, ki
 	var tiles := {}
 	var grid_positions := {}
 	var held_tiles := {}
+	var pocket_tile: Button
 	var used_cells := 0
 	var reserve := false
 	var held_weight := 0
@@ -1274,6 +1279,7 @@ func show_bag(entries: Array, capacity: int = -1, positions: Dictionary = {}, ki
 		var entry := _bag_entry(id)
 		if entry.is_empty(): continue
 		var slot := BagPacking.hand_slot(int(_bag_positions[key][0]), _bag_capacity)
+		var cell := int(_bag_positions[key][0])
 		var button := _bag_slot(entry, int(key.get_slice(":", 1)))
 		if slot >= 0:
 			held_weight += BagPacking.weight(id)
@@ -1283,13 +1289,18 @@ func show_bag(entries: Array, capacity: int = -1, positions: Dictionary = {}, ki
 				continue
 		else:
 			pack_weight += BagPacking.weight(id)
-		var cell_size := BagPacking.cell_size(key, false, _bag_capacity)
-		used_cells += cell_size.x * cell_size.y
-		reserve = reserve or int(_bag_positions[key][0]) >= BagPacking.RESERVE_START
+		if cell == BagPacking.POCKET_CELL:
+			button.pressed.connect(_pick_bag_stack.bind(key))
+			pocket_tile = button
+			continue
+		if cell < _bag_capacity:
+			var cell_size := BagPacking.cell_size(key, false, _bag_capacity)
+			used_cells += cell_size.x * cell_size.y
+		reserve = reserve or cell >= BagPacking.RESERVE_START
 		tiles[key] = button
 		grid_positions[key] = _bag_positions[key]
 	var was_open := bag_open()
-	_refresh_bag_hands(held_tiles)
+	_refresh_bag_hands(held_tiles, pocket_tile)
 	_bag_list.reduce_motion = reduce_motion
 	_bag_list.configure(tiles, grid_positions, next_capacity, was_open)
 	_bag_count.text = "%d / %d" % [used_cells, _bag_capacity]
@@ -1324,22 +1335,25 @@ func _focus_bag_slot(id: String) -> void:
 	if slot != null: slot.grab_focus()
 
 
-func _refresh_bag_hands(held_tiles: Dictionary) -> void:
+func _refresh_bag_hands(held_tiles: Dictionary, pocket_tile: Button) -> void:
 	for child in _bag_hands.get_children():
 		_bag_hands.remove_child(child)
 		child.queue_free()
 	_bag_hands.visible = _bag_capacity != BagPacking.HANDS
 	if not _bag_hands.visible: return
-	for index in BagPacking.HANDS:
+	var labels := ["左手", "右手"]
+	if _bag_extra_pocket: labels.append("随身格")
+	for index in labels.size():
 		var column := VBoxContainer.new()
+		if index == BagPacking.HANDS: column.name = "BagPocket"
 		column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_bag_hands.add_child(column)
 		var title := Label.new()
-		title.text = "左手" if index == 0 else "右手"
+		title.text = labels[index]
 		title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		title.add_theme_color_override("font_color", UISkin.MUTED)
 		column.add_child(title)
-		var button: Button = held_tiles.get(index)
+		var button: Button = pocket_tile if index == BagPacking.HANDS else held_tiles.get(index)
 		if button == null:
 			button = Button.new()
 			button.theme_type_variation = "QuietButton"
@@ -1415,6 +1429,7 @@ func _show_bag_detail() -> void:
 	var stack := BagPacking.stack_key(id, _bag_selected_stack)
 	var position: Array = _bag_positions.get(stack, [0, false])
 	var hot := BagPacking.hand_slot(int(position[0]), _bag_capacity)
+	var in_pocket := int(position[0]) == BagPacking.POCKET_CELL
 	var tag := Label.new()
 	tag.name = "BagDetailTag"
 	var size_in_cells := BagPacking.cell_size(stack, position[1], _bag_capacity)
@@ -1422,6 +1437,8 @@ func _show_bag_detail() -> void:
 		var side := "左手" if hot == 0 else "右手"
 		tag.text = "%s · %d g" % [side, BagPacking.weight(id)]
 		if not _touch_enabled: tag.text += " · 按 %d 使用" % (hot + 1)
+	elif in_pocket:
+		tag.text = "随身格 · %d g" % BagPacking.weight(id)
 	else:
 		tag.text = "%d×%d 格 · %d g" % [size_in_cells.x, size_in_cells.y, BagPacking.weight(id)]
 	tag.add_theme_font_size_override("font_size", 13)
@@ -1479,6 +1496,20 @@ func _show_bag_detail() -> void:
 				b.tooltip_text = "拿在手里"
 			b.pressed.connect(item_hot_requested.emit.bind(slot_index, id))
 		_bag_actions.add_child(b)
+	if in_pocket or BagPacking.can_place(_bag_positions, stack, BagPacking.POCKET_CELL, false, _bag_capacity, _bag_extra_pocket):
+		var pocket := Button.new()
+		pocket.name = "BagPocketMove"
+		pocket.text = "放回书包" if in_pocket else "放入随身格"
+		pocket.custom_minimum_size = Vector2(84, 48)
+		pocket.theme_type_variation = "QuietButton"
+		pocket.pressed.connect(func() -> void:
+			if not in_pocket:
+				_place_bag_stack(stack, BagPacking.POCKET_CELL, false)
+				return
+			var free := BagPacking.find_space(_bag_positions, stack, _bag_capacity)
+			if free.is_empty(): show_bag_notice("我：书包里没有空格。")
+			else: _place_bag_stack(stack, free[0], free[1]))
+		_bag_actions.add_child(pocket)
 	if hot < 0 and size_in_cells.x != size_in_cells.y:
 		var rotate := Button.new()
 		rotate.name = "BagRotate"

@@ -22,6 +22,7 @@ func test_rules() -> void:
 	var full_drop := bag.take_off_pack("teach1", Vector3.ZERO)
 	check(full_drop.entry.contents.counts.coin == 16 and bag.hot == ["coat", "brolly"], "setting down the full pack preserves its contents and both hands")
 	_test_legacy_reserve_with_hands()
+	_test_previous_pack_layout()
 	var starter := InventoryModule.pack_entry(InventoryModule.STANDARD_PACK, "teach1", Vector3.ZERO)
 	check(bag.put_on_pack(starter) and bag.capacity() == 16 and bag.slot_count() == 0 and bag.hot == ["coat", "brolly"],
 		"wearing the empty standard bag opens a separate 4x4 grid")
@@ -72,6 +73,7 @@ func test_rules() -> void:
 	var old := bag.capture()
 	old.erase("pack")
 	old.erase("pack_uid")
+	old.erase("layout")
 	old["ground"] = []
 	old["bag"] = ["pill"]
 	old["counts"] = {"pill": 20}
@@ -108,7 +110,7 @@ func test_rules() -> void:
 
 func _test_legacy_reserve_with_hands() -> void:
 	var capacity := BagPacking.CAPACITY
-	var quantity := capacity + BagPacking.MAX_RESERVE_ITEMS
+	var quantity := capacity + BagPacking.LEGACY_RESERVE_ITEMS
 	var positions := {}
 	for unit in quantity:
 		var cell := unit if unit < capacity else BagPacking.RESERVE_START + unit - capacity
@@ -134,6 +136,45 @@ func _test_legacy_reserve_with_hands() -> void:
 			"loading restores every reserve and hand unit after the backpack is equipped")
 
 
+func _test_previous_pack_layout() -> void:
+	var session := SessionFactory.create()
+	session.modules.reset()
+	var bag := session.modules.get_module(&"items.bag") as InventoryModule
+	for kind: String in [InventoryModule.STANDARD_PACK, InventoryModule.LARGE_PACK]:
+		var capacity := InventoryModule.capacity_for(kind)
+		var width := BagPacking.columns(capacity)
+		var legacy := session.modules.capture()
+		var data: Dictionary = legacy["items.bag"]["data"]
+		legacy["story.wuda_kid"]["data"]["on"] = true
+		data.erase("layout")
+		data["pack"] = kind
+		data["bag"] = ["phone", "chalk", "coin"]
+		data["positions"] = {"phone:0": [0, false], "chalk:0": [width, false], "coin:0": [capacity, true]}
+		check(session.modules.validate(legacy).is_empty(), "the old phone and extra cell validate at their saved sizes")
+		session.modules.restore(legacy)
+		check(bag.capacity() == capacity and bag.placements()["coin:0"] == [BagPacking.POCKET_CELL, false]
+			and bag.placements()["chalk:0"][0] != width and session.modules.validate(session.modules.capture()).is_empty(),
+			"migration moves the old extra item into its pocket and fixes overlapping enlarged items")
+
+		var entry := InventoryModule.pack_entry(kind, "teach1", Vector3.ZERO)
+		var placements := {"torch:0": [capacity - width, false]}
+		var unit := 0
+		for cell in capacity:
+			if cell == capacity - width: continue
+			placements[BagPacking.stack_key("coin", unit)] = [cell, false]
+			unit += 1
+		entry["contents"] = {"bag": ["coin", "torch"], "counts": {"coin": unit},
+			"positions": placements, "separate": true, "pocket": true}
+		var receiver := InventoryModule.new(CampusData.rooms(), CampusData.campus())
+		receiver.start_hands()
+		receiver.ground.append(entry)
+		check(receiver.validate(receiver.capture()).is_empty(), "a dropped old pack accepts a torch spanning its old extra cell")
+		check(receiver.pick_up(0) == kind and receiver.count("coin") == unit and receiver.has("torch")
+			and int(receiver.placements()["torch:0"][0]) >= BagPacking.RESERVE_START and receiver.validate(receiver.capture()).is_empty(),
+			"an ordinary new wearer keeps the entire torch in reserve when it cannot fit")
+		session.modules.reset()
+
+
 func test_loading() -> void:
 	var old_size := root.size
 	root.size = Vector2i(844, 390)
@@ -142,16 +183,19 @@ func test_loading() -> void:
 	screen.reduce_motion = true
 	root.add_child(screen)
 	await _frames(3)
-	screen.set_progress(0.47, "预载附近场景")
+	screen.set_progress(0.47)
 	screen.set_progress(0.21)
-	check(screen._stage_label.text == "预载附近场景" and screen._percent.text == "47%" and screen._bar.value == 47, "black oil displays a stable, monotonic loading stage and percentage")
-	screen.set_progress(1.0, "本机准备完毕 · 等待队员")
+	check(screen._percent.text == "47%" and screen.find_children("*", "ProgressBar", true, false).is_empty(),
+		"black oil displays progress as a stable percentage")
+	screen.set_progress(1.0)
 	screen.set_team(1, 2, 2)
 	await _frames(3)
 	check(screen._percent.text == "99%" and screen._team.visible, "the lobby displays its wait without claiming the run is ready")
 	if DisplayServer.get_name() != "headless":
 		check(root.get_visible_rect().encloses(screen._footer.get_global_rect()), "the progress and leave action fit the mobile landscape viewport")
-		check(screen._line.get_global_rect().end.y <= screen._progress_panel.get_global_rect().position.y, "flavor text does not cover progress")
+		var percent := screen._percent.get_global_rect()
+		check(percent.position.x < screen.size.x * 0.2 and percent.end.y > screen.size.y * 0.85
+			and percent.end.x < screen._line.get_global_rect().position.x, "the percentage sits clear of the flavor text in the lower left")
 	screen.finish()
 	check(screen._percent.text == "100%" and not screen._team.visible, "the final percentage appears on room release")
 	screen.queue_free()

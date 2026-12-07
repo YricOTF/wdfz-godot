@@ -424,7 +424,7 @@ func command(a: CooperativeActor, data: Dictionary) -> Dictionary:
 		"bag_move":
 			var cell: Variant = data.get("cell")
 			var rotated: Variant = data.get("rotated")
-			if not SaveSchema.is_integer(cell, 0, a.bag().capacity() - 1) or not rotated is bool:
+			if not SaveSchema.is_integer(cell, 0, BagPacking.POCKET_CELL) or not rotated is bool:
 				return {"ok": false, "error": "背包摆放位置无效。"}
 			var stack := BagPacking.stack_key(String(data.get("item", "")), unit)
 			if not a.bag().move_stack(stack, int(cell), rotated):

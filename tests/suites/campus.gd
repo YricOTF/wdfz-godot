@@ -389,10 +389,11 @@ func _test_drop_rules() -> void:
 	tech.pick("tech")
 	var bound := InventoryModule.new(CampusData.rooms(), CampusData.campus(), tech)
 	bound.reset()
+	bound.add("torch")
 	for id: String in bound._items():
 		if id != "phone" and BagPacking.footprint(id) == Vector2i.ONE: bound.add(id)
-	var last := String(bound.bag.back())
-	check(bound.restore_bound_phone().get("id") == last and bound.slot_count() == bound.capacity(), "an older full bag restores the permanent phone in a real inventory cell")
+	check(bound.restore_bound_phone().get("id") == "torch" and bound.slot_count() == bound.capacity()
+		and bound.validate(bound.capture()).is_empty(), "an older full bag can reuse a two-cell slot for the permanent phone")
 	check(bound.is_bound("phone") and not bound.drop("phone") and not bound.remove("phone") and bound.has("phone"), "the tech phone cannot be removed by dropping or directly consuming it")
 	var bag := InventoryModule.new(CampusData.rooms(), CampusData.campus())
 	bag.reset()

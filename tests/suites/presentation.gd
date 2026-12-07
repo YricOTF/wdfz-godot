@@ -25,6 +25,14 @@ func _test_settings_rules() -> void:
 	b.set_value("touch_size", 120)
 	b.reset_comfort()
 	check(b.get_int("text") == 100 and b.get_int("touch_size") == 100 and b.get_int("vol") == 35, "restoring comfort defaults leaves sound and picture alone")
+	for old_size in [70, 85]:
+		var file := FileAccess.open(path, FileAccess.WRITE)
+		file.store_string(JSON.stringify({"version": 7, "values": {"ui_size": old_size, "text": 125}}))
+		file.close()
+		check(b.load_file() and b.get_int("ui_size") == (100 if old_size == 70 else old_size) and b.get_int("text") == 125,
+			"upgrading old settings raises the former default and keeps other size choices")
+	b.set_value("ui_size", 70)
+	check(b.save_file() and b.load_file() and b.get_int("ui_size") == 70, "a newly selected 70 percent size stays selected")
 	check(GameSettings.QUALITY_SCALE.size() == 5 and GameSettings.QUALITY_LABELS[4] == "极清" and GameSettings.SUB_MULT == [0.6, 1.0, 1.6], "five quality tiers, three hint sizes")
 	for p2: String in [path, path + ".touch"]:
 		if FileAccess.file_exists(p2):
