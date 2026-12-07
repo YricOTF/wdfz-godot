@@ -179,7 +179,10 @@ def main():
     parser.add_argument("--jdk", default=os.environ.get("JAVA_HOME"))
     parser.add_argument("--keystore", type=Path)
     parser.add_argument("--release", action="store_true", help="sign with ANDROID_KEY_ALIAS / ANDROID_KEY_PASSWORD and --keystore")
+    parser.add_argument("--build-only", action="store_true", help="Debug export only; skip independent tooling and network tests, retain package verification")
     args = parser.parse_args()
+    if args.build_only and args.release:
+        parser.error("--build-only is forbidden for formal or snapshot release packages")
     if not sys.platform.startswith("linux"):
         raise RuntimeError("This automation runs on Linux; use the Android Debug preset in Godot on other systems")
     if not args.sdk:
@@ -210,8 +213,10 @@ def main():
     summary = {"passed": False, "package": RELEASE_PACKAGE if args.release else PACKAGE, "runtime_verified": False,
                "build_system": "gradle"}
     try:
-        print(quality.check(ROOT), flush=True)
-        run('android-lan-network', [sys.executable, 'tools/test_android_network.py', '--java', str(jdk / 'bin/java')], reports, timeout=120)
+        if not args.build_only:
+            print(quality.check(ROOT), flush=True)
+            run('android-lan-network', [sys.executable, 'tools/test_android_network.py', '--java', str(jdk / 'bin/java')], reports, timeout=120)
+        summary["build_only"] = args.build_only
         summary["engine"] = check_version(reports)
         # An isolated editor configuration avoids replacing a developer's Android settings.
         config = ROOT / "build/android-editor"

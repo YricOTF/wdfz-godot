@@ -1,21 +1,35 @@
 name: LAN cooperation
-run-name: 'PR #${{ github.event.number }}'
+run-name: '${{ github.event_name == ''pull_request'' && format(''PR #{0}'', github.event.number) || format(''{0} / {1}'', github.ref_name, inputs.tier) }}'
 
 on:
   pull_request:
-    types: [opened, reopened, ready_for_review, synchronize, converted_to_draft]
+    types: [opened, reopened, ready_for_review, synchronize, converted_to_draft, labeled, unlabeled]
+    paths-ignore:
+      - 'docs/**'
+      - 'review/**'
+      - 'pictures/**'
+      - 'README.md'
+      - 'AGENTS.md'
+      - 'CLAUDE.md'
+      - 'CONTRIBUTING.md'
+  workflow_call:
+    inputs:
+      tier:
+        description: full or snapshot
+        required: true
+        type: string
 
 permissions:
   contents: read
 
 concurrency:
-  group: lan-${{ github.event.pull_request.number || github.ref }}
+  group: lan-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
 
 jobs:
   authority:
     name: LAN authority and ENet
-    if: github.event.pull_request.draft == false
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     outputs:
       tree: ${{ steps.source.outputs.tree }}
     runs-on: ubuntu-24.04
@@ -30,14 +44,20 @@ jobs:
       - run: godot --headless --path . --editor --import
       - run: python tools/test_remote.py --unit
       - name: Official Terracotta, EasyTier and ENet integration
+        if: (inputs.tier == 'full' || contains(github.event.pull_request.labels.*.name, 'ci-full') || contains(github.event.pull_request.labels.*.name, 'lan-soak'))
         run: python tools/test_remote.py --players 4
       - run: python tools/test_lan.py --rules
       - run: python tools/test_lan.py --players 2
-      - run: python tools/test_lan.py --players 2 --walk --faults
-      - run: python tools/test_lan.py --players 2 --slow-load
-      - run: python tools/test_lan.py --players 4 --faults
-      - run: python tools/test_lan.py --players 2 --restore --faults
-      - run: python tools/test_lan.py --players 2 --ending --faults
+      - if: (inputs.tier == 'full' || contains(github.event.pull_request.labels.*.name, 'ci-full') || contains(github.event.pull_request.labels.*.name, 'lan-soak'))
+        run: python tools/test_lan.py --players 2 --walk --faults
+      - if: (inputs.tier == 'full' || contains(github.event.pull_request.labels.*.name, 'ci-full') || contains(github.event.pull_request.labels.*.name, 'lan-soak'))
+        run: python tools/test_lan.py --players 2 --slow-load
+      - if: (inputs.tier == 'full' || contains(github.event.pull_request.labels.*.name, 'ci-full') || contains(github.event.pull_request.labels.*.name, 'lan-soak'))
+        run: python tools/test_lan.py --players 4 --faults
+      - if: (inputs.tier == 'full' || contains(github.event.pull_request.labels.*.name, 'ci-full') || contains(github.event.pull_request.labels.*.name, 'lan-soak'))
+        run: python tools/test_lan.py --players 2 --restore --faults
+      - if: (inputs.tier == 'full' || contains(github.event.pull_request.labels.*.name, 'ci-full') || contains(github.event.pull_request.labels.*.name, 'lan-soak'))
+        run: python tools/test_lan.py --players 2 --ending --faults
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -55,7 +75,7 @@ jobs:
 
   interface:
     name: LAN interface (${{ matrix.renderer }}, ${{ matrix.display }})
-    if: github.event.pull_request.draft == false
+    if: (github.event_name != 'pull_request' || github.event.pull_request.draft == false) && (inputs.tier == 'full' || contains(github.event.pull_request.labels.*.name, 'ci-full') || contains(github.event.pull_request.labels.*.name, 'lan-soak'))
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
@@ -97,6 +117,7 @@ jobs:
   desktop-build:
     name: LAN desktop packages
     needs: authority
+    if: (inputs.tier == 'full' || contains(github.event.pull_request.labels.*.name, 'ci-full') || contains(github.event.pull_request.labels.*.name, 'lan-soak'))
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
@@ -134,7 +155,7 @@ jobs:
 
   soak:
     name: LAN 30-minute diagnostic soak
-    if: contains(github.event.pull_request.labels.*.name, 'lan-soak')
+    if: inputs.tier == 'full' || contains(github.event.pull_request.labels.*.name, 'lan-soak')
     needs: authority
     runs-on: ubuntu-24.04
     timeout-minutes: 45
