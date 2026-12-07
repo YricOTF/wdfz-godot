@@ -117,7 +117,7 @@ func setup(source: VBoxContainer) -> void:
 	_front.add_theme_constant_override("separation", 7)
 	pages.add_child(_front)
 	_start = _action(_front, "StartMenu", "开始游戏")
-	_start.theme_type_variation = "PrimaryButton"
+	UISkin.ember_button(_start)
 	_start.add_theme_font_size_override("font_size", 20)
 	_start.pressed.connect(_show_page.bind("StartMenu"))
 	_group_buttons["StartMenu"] = _start
@@ -128,7 +128,7 @@ func setup(source: VBoxContainer) -> void:
 	_play_actions.hide()
 	_load = _move_action(source, _play_actions, "LoadGame")
 	_new_game = _move_action(source, _play_actions, "NewGame")
-	_new_game.theme_type_variation = "PrimaryButton"
+	UISkin.ember_button(_new_game)
 	_new_game.text = "新游戏"
 	_new_game.tooltip_text = "普通难度 · 预知梦"
 	_secondary = HBoxContainer.new()

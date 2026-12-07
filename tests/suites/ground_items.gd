@@ -448,11 +448,11 @@ func test_bag_ui() -> void:
 		{"id": "torch", "name": "手电筒 · 开着", "short": "手电筒", "text": "光很弱。", "hot": 0},
 		{"id": "phone", "name": "手机", "short": "手机", "text": "可以查看网络工具。", "hot": -1},
 		{"id": "chalk", "name": "粉笔", "short": "粉笔", "text": "白的。", "hot": 1}]
-	ui.show_bag(entries, 20)
+	ui.show_bag(entries, BagPacking.CAPACITY)
 	await _frames(3)
 	var grid := ui.bag_panel.find_child("BagSlots", true, false) as BackpackGrid
 	check(ui.bag_open() and grid.get_child_count() == 3, "three items draw three independent tiles")
-	check((ui.bag_panel.find_child("BagCount", true, false) as Label).text == "4 / 20", "the bag reports covered cells")
+	check((ui.bag_panel.find_child("BagCount", true, false) as Label).text == "4 / 16", "the bag reports covered cells")
 	var torch_tile := grid.get_node("Slot_torch") as Button
 	var phone_tile := grid.get_node("Slot_phone") as Button
 	check(torch_tile.size.y > phone_tile.size.y * 1.9 and is_equal_approx(torch_tile.size.x, phone_tile.size.x), "the flashlight visibly spans two rows")
@@ -464,20 +464,20 @@ func test_bag_ui() -> void:
 	var start := torch_tile.get_global_rect().position + Vector2(14, 14)
 	var destination := start + Vector2(grid._step * 3, grid._step * 2)
 	await _drag_bag(start, destination, true)
-	check(moves == [["torch:0", 13, false]], "a real finger drag snaps a tall tile to its upper-left destination")
+	check(moves == [["torch:0", 11, false]], "a real finger drag snaps a tall tile to its upper-left destination")
 	await _drag_bag(start, start + Vector2(grid._step, 0), false)
 	check(moves.size() == 1, "a mouse drop over an occupied cell returns the tile and makes no move")
 	await _drag_bag(start, destination, false)
-	check(moves.size() == 2 and moves.back() == ["torch:0", 13, false], "the same destination works with the mouse")
+	check(moves.size() == 2 and moves.back() == ["torch:0", 11, false], "the same destination works with the mouse")
 	ui.select_bag_item("phone")
 	await _frames(2)
-	var rotated_positions := {"torch:0": [10, false], "phone:0": [1, false], "chalk:0": [2, false]}
-	ui.show_bag(entries, 20, rotated_positions)
+	var rotated_positions := {"torch:0": [8, false], "phone:0": [1, false], "chalk:0": [2, false]}
+	ui.show_bag(entries, BagPacking.CAPACITY, rotated_positions)
 	await _frames(10)
 	ui.select_bag_item("torch")
 	await _tap(ui.bag_panel.find_child("BagRotate", true, false))
-	check(moves.size() == 3 and moves.back() == ["torch:0", 10, true], "the on-screen rotate action requests the exact new footprint")
-	ui.show_bag(entries, 20)
+	check(moves.size() == 3 and moves.back() == ["torch:0", 8, true], "the on-screen rotate action requests the exact new footprint")
+	ui.show_bag(entries, BagPacking.CAPACITY)
 	await _frames(10)
 	var picked := [""]
 	ui.item_drop_requested.connect(func(id: String) -> void: picked[0] = "drop:" + id)
@@ -500,7 +500,7 @@ func test_bag_ui() -> void:
 	await _tap(grid.get_node("Slot_torch"))
 	check(not ui._bag_drop_row.visible, "selecting another item cancels a pending drop")
 	await _tap(grid.get_node("Slot_phone"))
-	ui.show_bag(entries.slice(1), 20)
+	ui.show_bag(entries.slice(1), BagPacking.CAPACITY)
 	await _frames(2)
 	check(ui.bag_selected() == "phone", "the selection survives a refresh while the item is still there")
 	var coins := {"id":"coin", "name":"硬币", "text":"", "count":2, "uid":"item-1", "unit_uids":["item-1", "item-2"]}

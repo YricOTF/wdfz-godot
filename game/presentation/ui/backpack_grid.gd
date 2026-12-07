@@ -105,14 +105,14 @@ func _draw() -> void:
 		if index >= _capacity and index < BagPacking.RESERVE_START: continue
 		var cell := BagPacking.rect(index, Vector2i.ONE, _columns)
 		var area := Rect2(Vector2(cell.position) * _step, Vector2.ONE * (_step - GAP))
-		var edge := UISkin.CARD_EDGE if index < _capacity else UISkin.WARM.darkened(0.52)
-		draw_rect(area, Color(UISkin.CARD, 0.66))
+		var edge := UISkin.BAG_EDGE if index < _capacity else UISkin.BRASS.darkened(0.52)
+		draw_rect(area, Color(UISkin.BAG_CELL, 0.66))
 		draw_rect(area, edge, false, 1.0)
 	if _target >= 0 and is_instance_valid(_ghost):
 		var size_in_cells := BagPacking.cell_size(_key, _rotated, _capacity)
 		var area := BagPacking.rect(_target, size_in_cells, _columns)
 		var box := Rect2(Vector2(area.position) * _step, Vector2(area.size) * _step - Vector2.ONE * GAP)
-		var color := Color("87b7a0") if _fits else UISkin.DANGER
+		var color := Color("87b7a0") if _fits else UISkin.EMBER
 		draw_rect(box, Color(color, 0.38))
 		draw_rect(box, color, false, 2.0)
 

@@ -27,5 +27,5 @@ void fragment() {
 	float interior_fade = 1.0 - smoothstep(0.66, 0.99, max(p.x, p.y));
 	float tone = mix(0.045, 0.135, grain(p * 12.0 + seed));
 	float opacity = max(blot * 0.76, max(satellite * 0.34, corner_contact * 0.60));
-	COLOR = vec4(vec3(tone * 1.27, tone * 0.46, tone * 0.48), opacity * interior_fade * COLOR.a);
+	COLOR = vec4(vec3(tone), opacity * interior_fade * COLOR.a);
 }

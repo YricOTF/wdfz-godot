@@ -626,7 +626,6 @@ func _build_choice() -> void:
 
 var _guidance: Label
 var _tasks_panel: PanelContainer
-var _status_skin: StyleBoxFlat
 var _pursuit_label: Label
 var _status_pressure := -1
 var _tracked_goal := ""
@@ -699,12 +698,7 @@ func _style_hud() -> void:
 	_status_card.name = "CampusStatus"
 	_status_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_status_card.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	_status_skin = UISkin.panel(9)
-	_status_skin.bg_color = Color("150f13dd")
-	_status_skin.border_width_top = 0
-	_status_skin.border_width_bottom = 0
-	_status_skin.border_width_left = 2
-	_status_card.add_theme_stylebox_override("panel", _status_skin)
+	_status_card.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	top.add_child(_status_card)
 	top.move_child(_status_card, 0)
 	_status_card.hide()
@@ -722,7 +716,7 @@ func _style_hud() -> void:
 	_pursuit_label.text = "巡查者正在追赶"
 	_pursuit_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_style_hud_text(_pursuit_label)
-	_pursuit_label.add_theme_color_override("font_color", UISkin.DANGER)
+	_pursuit_label.add_theme_color_override("font_color", UISkin.EMBER)
 	_pursuit_label.hide()
 	status.add_child(_pursuit_label)
 	status.add_child(_build_task_row())
@@ -861,13 +855,12 @@ func show_status(place: String, period: String, state: String, clock: String) ->
 
 func show_pressure(san: float, pursued: bool) -> void:
 	var pressure := 2 if pursued else (1 if san <= 30.0 else 0)
-	if _status_skin == null or pressure == _status_pressure: return
+	if _pursuit_label == null or pressure == _status_pressure: return
 	_status_pressure = pressure
 	_pursuit_label.visible = pursued
-	_status_skin.bg_color = Color("2b1116ed") if pressure > 0 else Color("150f13dd")
-	_status_skin.border_color = UISkin.DANGER if pursued else (UISkin.WARM.darkened(0.46) if pressure == 1 else UISkin.CARD_EDGE)
 	var cross := hud.get_node("Crosshair") as Label
-	cross.add_theme_color_override("font_color", UISkin.DANGER if pursued else Color(UISkin.INK, 0.75))
+	var color := UISkin.EMBER if pursued else (UISkin.BRASS if pressure == 1 else UISkin.INK)
+	cross.add_theme_color_override("font_color", Color(color, 0.75))
 
 
 func reset_status() -> void:
@@ -932,7 +925,7 @@ func _build_bag() -> void:
 	bag_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	bag_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
 	bag_panel.custom_minimum_size = Vector2(440, 0)
-	bag_panel.add_theme_stylebox_override("panel", UISkin.panel(16))
+	bag_panel.add_theme_stylebox_override("panel", UISkin.bag_panel(16))
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 10)
 	var head := HBoxContainer.new()
@@ -1010,7 +1003,7 @@ func _build_bag() -> void:
 	_bag_confirm.name = "BagConfirmDrop"
 	_bag_confirm.custom_minimum_size.y = 48
 	_bag_confirm.theme_type_variation = "DangerButton"
-	_bag_confirm.add_theme_color_override("font_color", UISkin.DANGER)
+	_bag_confirm.add_theme_color_override("font_color", UISkin.EMBER)
 	_bag_confirm.pressed.connect(func() -> void:
 		var id := _bag_pending_drop
 		var pack := _pack_pending_drop
@@ -1033,7 +1026,7 @@ func _build_bag() -> void:
 	_pack_drop.text = "放下书包"
 	_pack_drop.custom_minimum_size.y = 44
 	_pack_drop.theme_type_variation = "DangerButton"
-	_pack_drop.add_theme_color_override("font_color", UISkin.DANGER)
+	_pack_drop.add_theme_color_override("font_color", UISkin.EMBER)
 	_pack_drop.pressed.connect(func() -> void:
 		_bag_pending_drop = ""
 		_pack_pending_drop = true
@@ -1123,12 +1116,12 @@ func _bag_slot(e: Dictionary, stack_index: int) -> Button:
 	slot.tooltip_text = String(e["name"])
 	var key := BagPacking.stack_key(id, stack_index)
 	var important := id in ["key", "roomkey", "archivekey", "broadcastkey", "broadcastfuse", "coil", "lens", "vial"] or bool(e.get("bound", false))
-	var border := Color(UISkin.WARM, 0.78) if important else UISkin.CARD_EDGE
-	if int(_bag_positions[key][0]) >= BagPacking.RESERVE_START: border = UISkin.WARM.darkened(0.28)
-	slot.add_theme_stylebox_override("normal", _slot_style(UISkin.CARD, border, 1))
-	slot.add_theme_stylebox_override("hover", _slot_style(UISkin.CARD.lightened(0.05), Color(UISkin.ACCENT, 0.55), 1))
-	slot.add_theme_stylebox_override("pressed", _slot_style(UISkin.CARD.lightened(0.08), UISkin.ACCENT, 2))
-	slot.add_theme_stylebox_override("hover_pressed", _slot_style(UISkin.CARD.lightened(0.1), UISkin.ACCENT, 2))
+	var border := Color(UISkin.BRASS, 0.78) if important else UISkin.BAG_EDGE
+	if int(_bag_positions[key][0]) >= BagPacking.RESERVE_START: border = UISkin.BRASS.darkened(0.28)
+	slot.add_theme_stylebox_override("normal", _slot_style(UISkin.BAG_CELL, border, 1))
+	slot.add_theme_stylebox_override("hover", _slot_style(UISkin.BAG_CELL.lightened(0.05), Color(UISkin.PAPER, 0.55), 1))
+	slot.add_theme_stylebox_override("pressed", _slot_style(UISkin.BAG_CELL.lightened(0.08), UISkin.PAPER, 2))
+	slot.add_theme_stylebox_override("hover_pressed", _slot_style(UISkin.BAG_CELL.lightened(0.1), UISkin.PAPER, 2))
 	slot.button_pressed = id == _bag_selected and stack_index == _bag_selected_stack
 	var art := UIArt.view(UIArt.item(id), Vector2.ZERO)
 	art.name = "ItemArt_" + id
@@ -1402,14 +1395,14 @@ func _show_bag_detail() -> void:
 	for spec: Array in [["使用", -1, "interact"], ["快捷栏 1", 0, ""], ["快捷栏 2", 1, ""], ["丢弃", -2, "close"]]:
 		if spec[1] == -2 and bool(entry.get("bound", false)): continue
 		var b := Button.new()
-		if spec[1]==-2: b.add_theme_color_override("font_color",UISkin.DANGER)
+		if spec[1]==-2: b.add_theme_color_override("font_color", UISkin.EMBER)
 		b.text = spec[0]
 		if in_hands and spec[1] in [0, 1]: b.text = "左手" if spec[1] == 0 else "右手"
 		b.custom_minimum_size = Vector2(84, 48)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.name = "Drop_" + id if spec[1] == -2 else "Item_%s_%d" % [id, int(spec[1])]
 		if spec[1] == -1:
-			b.theme_type_variation = "PrimaryButton"
+			UISkin.ember_button(b)
 			b.custom_minimum_size.x = 100
 			b.pressed.connect(item_use_requested.emit.bind(id))
 		elif spec[1] == -2:

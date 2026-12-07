@@ -90,7 +90,7 @@ func _ready() -> void:
 	_progress_panel.name = "LoadingProgress"
 	var style := UISkin.panel(14)
 	style.bg_color = Color("171014")
-	style.border_color = UISkin.DANGER.darkened(0.45)
+	style.border_color = UISkin.EMBER.darkened(0.45)
 	style.border_width_top = 1
 	style.border_width_bottom = 1
 	_progress_panel.add_theme_stylebox_override("panel", style)
@@ -107,7 +107,7 @@ func _ready() -> void:
 	row.add_child(_stage_label)
 	_percent = Label.new()
 	_percent.name = "LoadingPercent"
-	_percent.add_theme_color_override("font_color", UISkin.DANGER)
+	_percent.add_theme_color_override("font_color", UISkin.EMBER)
 	_percent.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	row.add_child(_percent)
 	_bar = ProgressBar.new()
@@ -116,7 +116,7 @@ func _ready() -> void:
 	_bar.show_percentage = false
 	_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var fill := StyleBoxFlat.new()
-	fill.bg_color = UISkin.DANGER
+	fill.bg_color = UISkin.EMBER
 	_bar.add_theme_stylebox_override("fill", fill)
 	stack.add_child(_bar)
 	_team = BoxContainer.new()
