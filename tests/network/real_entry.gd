@@ -67,13 +67,13 @@ func car_entry() -> void:
 	var b := sim.actor("b")
 	command(b, "interact")
 	check(b.vehicle and not sim.actor("c").vehicle, "car: nearby passenger boards using a normal interaction")
-	for i in 2400:
+	for i in 2800:
 		if garage.chase == null: break
 		var d: Dictionary = garage.chase
-		var target := 2.0 if d["distance"] < 65 else (-1.5 if d["distance"] < 95 else (2.0 if d["distance"] < 220 else -2.0))
-		sim.input(a.id, {"epoch": sim.room.epoch, "scene": a.scene_version, "seq": i, "x": clampf((target - float(d["x"])) * 2, -1, 1), "y": -1.0, "yaw": 0, "pitch": 0, "run": false})
+		var axis: Vector2 = preload("res://tests/support/chase_driver.gd").axis(d)
+		sim.input(a.id, {"epoch": sim.room.epoch, "scene": a.scene_version, "seq": i, "x": axis.x, "y": axis.y, "yaw": 0, "pitch": 0, "run": false})
 		sim.tick(1.0 / 60.0)
-	check(a.fate().ended == "car" and b.fate().ended == "car", "car: driving past both forks settles the occupants")
+	check(a.fate().ended == "car" and b.fate().ended == "car", "car: driving through all three forks settles the occupants")
 	check(sim.room.phase == "playing" and not sim.actor("c").fate().over(), "car: a teammate outside the car keeps playing")
 
 func whitelist_entry() -> void:

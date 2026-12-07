@@ -536,12 +536,12 @@ func car() -> void:
 	check(a.vehicle and not b.vehicle and garage.driving(), "a driver can leave while the other player stays on foot")
 	sim.gameplay.apply_result(b, {"car": [int(spot[0]), int(spot[1])]})
 	check(b.vehicle and sim.gameplay.passengers == ["a", "b"], "interacting with the stationary car lets a teammate opt in")
-	for i in 2400:
+	for i in 2800:
 		if garage.chase == null: break
 		var d: Dictionary = garage.chase
-		var target := 2.0 if d["distance"] < 65 else (-1.5 if d["distance"] < 95 else (2.0 if d["distance"] < 220 else -2.0))
-		a.input["y"] = -1.0
-		a.input["x"] = clampf((target - float(d["x"])) * 2, -1, 1)
+		var axis: Vector2 = preload("res://tests/support/chase_driver.gd").axis(d)
+		a.input["x"] = axis.x
+		a.input["y"] = axis.y
 		sim.gameplay._garage_tick(1.0 / 60.0)
 	check(sim.room.phase == "ended" and a.fate().ended == "car" and b.fate().ended == "car", "the chase settles its occupants directly")
 	check(not a.vehicle and not b.vehicle and sim.gameplay.driver.is_empty(), "successful chase releases its vehicle state")
