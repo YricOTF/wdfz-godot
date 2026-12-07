@@ -372,19 +372,19 @@ func _room_changed(state: Dictionary) -> void:
 	if phase == "loading" and not _lost:
 		var members := LanRoomView.active_members(state)
 		var ready := members.filter(func(m: Dictionary) -> bool: return m["connected"] and m["state"] == "alive").size()
-		var cover := _loading_cover("准备合作校园")
+		var cover := _loading_cover()
 		cover.set_team(ready, members.size(), network.room.minimum_loaded)
-		if network.is_ready(): cover.set_progress(1.0, "本机准备完毕 · 等待队员")
+		if network.is_ready(): cover.set_progress(1.0)
 	if phase == "playing" and _installed and not _paused and not _lost:
 		_enter_ready_room()
 	if _ended_seen and is_instance_valid(app.ui.ending_panel) and (app.ui.ending_panel.visible or _spectating):
 		_watch.visible = not network.room.alive_ids().is_empty()
 
 
-func _loading_cover(stage: String) -> LoadingScreen:
+func _loading_cover() -> LoadingScreen:
 	if app.ui.loading(): return app.ui.loading_screen
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	var cover := app.ui.show_loading(stage)
+	var cover := app.ui.show_loading()
 	cover.leave_requested.connect(app.return_to_menu)
 	return cover
 
@@ -396,7 +396,6 @@ func _enter_ready_room() -> void:
 		if curtain.finishing(): return
 		var room := network.room
 		if DisplayServer.get_name() != "headless": network.begin_play_presentation()
-		app.ui.set_loading(1.0, "队伍就绪")
 		app.ui.finish_loading()
 		if DisplayServer.get_name() != "headless":
 			await curtain.tree_exited
@@ -535,11 +534,11 @@ func _snapshot(data: Dictionary) -> void:
 			if not _preparing_epoch.is_empty(): app.cancel_loading()
 			_preparing_epoch = network.room.epoch
 			# Yield between regions so ENet keeps polling throughout initial load.
-			_loading_cover("准备合作校园")
+			_loading_cover()
 			app._load_then(String(source["world_id"]), _finish_preparation.bind(_preparing_epoch), source.get("player"), true, EntranceExam.pending_in(source))
 		return
 	if first:
-		_loading_cover("载入原角色")
+		_loading_cover()
 		var candidate := SessionFactory.create()
 		for c in range(49, 52): (candidate.modules.get_module(&"school.day") as SchoolModule).assign_own_seat("teach1:%d:11" % c)
 		(candidate.modules.get_module(&"school.day") as SchoolModule).assign_own_seat(String(view["seat"]))
@@ -769,7 +768,7 @@ func loaded() -> void:
 	var epoch := _epoch
 	# Pipeline work submitted by the first campus frame can block the next draw.
 	# Keep the shared loading barrier over both frames before exposing gameplay.
-	app.ui.set_loading(0.98, "绘制校园的第一帧")
+	app.ui.set_loading(0.98)
 	if DisplayServer.get_name() != "headless":
 		await RenderingServer.frame_post_draw
 		await RenderingServer.frame_post_draw
@@ -777,7 +776,7 @@ func loaded() -> void:
 	_measure_render_time = OS.is_debug_build() and DisplayServer.get_name() != "headless"
 	if _measure_render_time:
 		RenderingServer.viewport_set_measure_render_time(app.get_viewport().get_viewport_rid(), true)
-	app.ui.set_loading(1.0, "本机准备完毕")
+	app.ui.set_loading(1.0)
 	network.loaded()
 	if network.room != null and network.room.phase == "playing": _enter_ready_room()
 	elif network.room != null and network.room.phase == "ended": app.ui.hide_loading()

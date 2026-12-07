@@ -143,8 +143,8 @@ func test_interface() -> void:
 			and mark.mouse_filter == Control.MOUSE_FILTER_IGNORE, "double-sized stains stay pinned to their corners and accept no input")
 	ui.settings_panel.set_values(GameSettings.normalize({"ui_size": 100}))
 	await process_frame
-	check(is_equal_approx(pane.scale.x, 1.0) and GameSettings.normalize({"ui_size": 91}).ui_size == 70,
-		"interface size changes independently and invalid presets fall back to 70%")
+	check(is_equal_approx(pane.scale.x, 1.0) and GameSettings.normalize({"ui_size": 91}).ui_size == 100,
+		"interface size changes independently and invalid presets fall back to 100%")
 	var original_size:=root.size
 	for dimensions: Vector2i in [Vector2i(960,540),Vector2i(960,600),Vector2i(1170,540),Vector2i(1200,540)]:
 		root.size=dimensions

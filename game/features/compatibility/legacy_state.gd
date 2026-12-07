@@ -46,6 +46,7 @@ func convert(plan: Dictionary, defaults: Dictionary, rooms: Dictionary, campus: 
 	var inv := _module(data, "items.bag")
 	inv.erase("positions")
 	inv.erase("separate")
+	inv.erase("layout")
 	inv.erase("counts")
 	inv.erase("pack")
 	inv.erase("pack_uid")

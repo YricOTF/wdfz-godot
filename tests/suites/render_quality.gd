@@ -2,6 +2,15 @@ extends "res://tests/support/test_suite.gd"
 ## Pixel, geometry and light budgets follow the active renderer.
 
 func test_lighting_tiers() -> void:
+	var original := "res://assets/characters/lin.glb"
+	var sample := "res://assets/characters/classmates.glb"
+	var approved := {original: sample}
+	check(CampusData.extended_model_path(original, 0, approved).is_empty() and CampusData.extended_model_path(original, 1, approved).is_empty(),
+		"lower model settings do not select expansion assets")
+	check(CampusData.extended_model_path(original, 2, approved) == sample and CampusData.extended_model_path(original, 3, approved) == sample,
+		"the default detail and higher can select a registered expansion")
+	check(CampusData.extended_model_path(original, 3).is_empty() and CampusData.actor_scene(sample) != null,
+		"the incomplete expansion catalog leaves the shipped model available")
 	var light := CampusLighting.new()
 	root.add_child(light)
 	light.setup("teach1", CampusData.layout("teach1"), null, 0)

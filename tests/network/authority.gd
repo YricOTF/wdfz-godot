@@ -186,6 +186,7 @@ func stack_transactions() -> void:
 		person.session.modules["items.bag"].data.erase("counts")
 		person.session.modules["items.bag"].data.erase("positions")
 		person.session.modules["items.bag"].data.erase("separate")
+		person.session.modules["items.bag"].data.erase("layout")
 		person.session.modules["items.bag"].data.erase("pack")
 		person.session.modules["items.bag"].data.erase("pack_uid")
 	check(CooperativeValidation.validate(legacy).is_empty(), "old cooperative saves without counts retain their single-instance format")
@@ -220,9 +221,13 @@ func stack_transactions() -> void:
 	sim.restore(data)
 	check(sim.inventory.current_uid(a.id, "pill") == initial[1] and a.bag().count("pill") == 2, "restoring a stack preserves the next usable UID")
 	a.bag().set_hot(0,"pill")
-	check(command(a, "item", {"item": "pill", "uid": initial[1]}).get("ok", false) and a.bag().hot[0] == "pill", "using one unit preserves a nonempty quick slot")
+	check(not command(a, "hot", {"index": 0, "item": "pill", "uid": initial[2], "stow": true}).get("ok", false)
+		and a.bag().hot[0] == "pill", "a stale stow request cannot move a different pill")
+	check(not command(a, "item", {"item": "pill", "uid": initial[2], "source": "hot"}).get("ok", false), "a stored copy cannot be used by a stale hand command")
+	check(command(a, "item", {"item": "pill", "uid": initial[1], "source": "hot"}).get("ok", false) and a.bag().hot[0] == null,
+		"using the held dose frees the hand and leaves the other unit in the pack")
 	check(not command(a, "item", {"item": "pill", "uid": initial[1]}).get("ok", false) and a.bag().count("pill") == 1, "consumed UID cannot use a second unit")
-	check(sim.inventory.drop(a, "pill") and a.bag().hot[0] == null and sim.inventory.ground.back()["uid"] == initial[2], "dropping the last unit clears its quick slot and keeps its ground UID")
+	check(sim.inventory.drop(a, "pill") and a.bag().hot[0] == null and sim.inventory.ground.back()["uid"] == initial[2], "dropping the stored dose keeps its ground UID")
 	check(sim.inventory.pickup(b, initial[2], func(_a, _entry): return true) and sim.inventory.owners[b.id]["pill"] == [other, initial[0], initial[2]], "pickup places the exact dropped unit into a teammate's separate cell")
 	var first_cell: Array = b.bag().placements()["pill:0"].duplicate()
 	check(command(b, "item", {"item": "pill", "uid": initial[0]}).get("ok", false)
@@ -271,14 +276,14 @@ func stack_transactions() -> void:
 	a.talent().pick("tech")
 	sim.room.members[a.id]["talent"] = "tech"
 	sim.inventory.reconcile(a)
-	var displaced: Array = sim.inventory.owners[a.id]["coin"].slice(1, 2)
+	var coins: Array = sim.inventory.owners[a.id]["coin"].duplicate()
 	var before := sim.capture()
 	check(CooperativeValidation.validate(before).is_empty(), "a full grid survives validation before a bound phone is restored")
 	sim.restore(before)
-	check(a.bag().has("phone") and a.bag().count("coin") == full_cells and int(a.bag().placements()["phone:0"][0]) < full_cells
+	check(a.bag().has("phone") and a.bag().count("coin") == full_cells + 1 and a.bag().hot[0] == "phone"
 		and int(a.bag().placements()["coin:0"][0]) == BagPacking.RESERVE_START
-		and sim.inventory.stash.slice(-1).map(func(e: Dictionary): return e.uid) == displaced
-		and CooperativeValidation.validate(sim.capture()).is_empty(), "restoring the bound phone frees a real cell and preserves the reserve coin UID")
+		and sim.inventory.owners[a.id]["coin"] == coins
+		and CooperativeValidation.validate(sim.capture()).is_empty(), "recovering a two-cell phone into a free hand preserves every coin UID")
 
 
 func personal_rest() -> void:

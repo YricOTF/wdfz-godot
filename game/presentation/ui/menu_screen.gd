@@ -2,7 +2,7 @@ class_name MenuScreen
 extends Control
 ## Pause screen, with the current run on the left and fixed resume and exit actions.
 
-var interface_scale := 0.70
+var interface_scale := GameSettings.DEFAULT_UI_SIZE / 100.0
 var description: Label
 var scroll: TouchScroll
 var _layout: BoxContainer
@@ -103,6 +103,7 @@ func _move(source: Control, target: Control, id: String, _icon: String) -> Butto
 	button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	button.add_theme_color_override("font_color", UISkin.INK)
 	button.theme_type_variation = "MenuRow"
 	return button
 
@@ -149,6 +150,12 @@ func refit() -> void:
 	_card.custom_minimum_size.x = 0 if compact else minf(344, width * 0.42)
 	_card.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_title.add_theme_font_size_override("font_size", roundi((32.0 if compact else 54.0) * sqrt(text_scale)))
+	_run_status.add_theme_font_size_override("font_size", roundi(20.0 * text_scale))
+	description.add_theme_font_size_override("font_size", roundi(18.0 * text_scale))
+	for button: Button in _card.find_children("*", "Button", true, false):
+		var primary := button.name == "Resume"
+		button.add_theme_font_size_override("font_size", roundi((24.0 if primary else 20.0) * text_scale))
+		button.custom_minimum_size.y = 52.0 if primary else 48.0
 	for grid: GridContainer in _grids:
 		grid.columns = 1 if width < 420 and text_scale > 1.25 else 2
 	var fixed_height := _card.get_combined_minimum_size().y

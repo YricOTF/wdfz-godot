@@ -596,7 +596,7 @@ func _load_then(world_id: String, work: Callable, entry_pose: Variant = null, ho
 	CampusEntryLog.mark("load %s tier=%d" % [world_id, CampusData.tier])
 	_load_generation += 1
 	var generation := _load_generation
-	var curtain := ui.show_loading("读取校园布局")
+	var curtain := ui.show_loading()
 	curtain.normal_campus = normal_campus
 	await get_tree().process_frame
 	await get_tree().process_frame
@@ -606,23 +606,22 @@ func _load_then(world_id: String, work: Callable, entry_pose: Variant = null, ho
 			await _prepare_school_entry(world_id, entry_pose, generation)
 			if generation != _load_generation: return
 		if not router.continuous_campus or not router.resident.space.contains(world_id):
-			ui.set_loading(0.90 if router.continuous_campus else 0.05, "读取场景模型")
+			ui.set_loading(0.90 if router.continuous_campus else 0.05)
 			router.prepare_background(world_id)
 			while router.pending(world_id) and not router.warm(world_id):
 				router.poll_preparation()
 				await get_tree().process_frame
 				if generation != _load_generation: return
-	ui.set_loading(0.95, "载入人物和本局状态")
+	ui.set_loading(0.95)
 	await get_tree().process_frame
 	if generation != _load_generation: return
 	CampusEntryLog.mark("activate " + world_id)
 	work.call()
 	if generation != _load_generation: return
 	if not hold_for_team:
-		ui.set_loading(0.98, "绘制校园的第一帧")
+		ui.set_loading(0.98)
 		if DisplayServer.get_name() != "headless": await RenderingServer.frame_post_draw
 		if generation != _load_generation: return
-		ui.set_loading(1.0, "准备完毕")
 		if DisplayServer.get_name() == "headless":
 			ui.hide_loading()
 		else:
@@ -673,7 +672,7 @@ func _prepare_school_entry(world_id: String, entry_pose: Variant, generation: in
 		if id == world_id or CampusResident.permanent_model(id) or near_spawn:
 			visual_ids.append(id)
 		if Time.get_ticks_usec() - slice_started >= ENTRY_PHYSICS_BUDGET_USEC:
-			ui.set_loading(0.05 + 0.40 * float(i + 1) / ids.size(), "准备校园碰撞  %d/%d" % [i + 1, ids.size()])
+			ui.set_loading(0.05 + 0.40 * float(i + 1) / ids.size())
 			await get_tree().process_frame
 			if generation != _load_generation: return
 			slice_started = Time.get_ticks_usec()
@@ -685,11 +684,11 @@ func _prepare_school_entry(world_id: String, entry_pose: Variant, generation: in
 	while school.entry_models_left() > 0:
 		var complete := visual_ids.size() - school.entry_models_left()
 		if shown != complete:
-			ui.set_loading(0.45 + 0.45 * float(complete) / visual_ids.size(), "预载附近场景  %d/%d" % [complete, visual_ids.size()])
+			ui.set_loading(0.45 + 0.45 * float(complete) / visual_ids.size())
 			shown = complete
 		await get_tree().process_frame
 		if generation != _load_generation: return
-	ui.set_loading(0.90, "场景资源已处理")
+	ui.set_loading(0.90)
 
 
 func cancel_loading() -> void:
@@ -1948,7 +1947,8 @@ func _item_keys(bag: InventoryModule) -> void:
 			if bag.hot[i]!=null and knife_flow.use(String(bag.hot[i]),"hot"): continue
 			if bag.hot[i]!=null and inception_flow.use(String(bag.hot[i])): continue
 			if bag.hot[i] == null or not maze_flow.intercept_item(String(bag.hot[i])):
-				_apply_result(bag.use_hot(i, tsec))
+				var unit := bag.hot_unit(i)
+				_apply_result(bag.use_hot(i, tsec), unit)
 
 
 func _bag_entries() -> Array:
@@ -1990,7 +1990,8 @@ func _touch_hot(index: int) -> void:
 		return
 	if index in [0,1] and items().hot[index]!=null and inception_flow.use(String(items().hot[index])): return
 	if session != null and player.enabled and not story().over():
-		_apply_result(items().use_hot(index,school().tsec))
+		var unit := items().hot_unit(index)
+		_apply_result(items().use_hot(index,school().tsec), unit)
 
 
 func _read_seat_card() -> void:
@@ -2066,7 +2067,7 @@ func _open_bag() -> void:
 
 func _show_bag_contents() -> void:
 	var bag := items()
-	if bag != null: ui.show_bag(_bag_entries(), bag.capacity(), bag.placements(), bag.worn_pack)
+	if bag != null: ui.show_bag(_bag_entries(), bag.capacity(), bag.placements(), bag.worn_pack, bag.extra_pocket())
 
 
 func _move_bag_stack(key: String, cell: int, rotated: bool) -> void:
@@ -2185,7 +2186,9 @@ func _put_down_pack() -> void:
 		return
 	var at: Array = site.pose.position
 	var change := bag.take_off_pack(session.world_id, Vector3(at[0], at[1], at[2]))
-	if change.is_empty(): return
+	if change.is_empty():
+		for text: String in bag.take_notices(): ui.show_bag_notice(text)
+		return
 	bag.ground.append(change.entry)
 	_ground_step(bag)
 	_show_bag_contents()
@@ -2290,15 +2293,22 @@ func _pick_up_ground(index: int) -> void:
 
 func _set_hot(index: int, id: String) -> void:
 	var bag := items()
-	if bag == null: return
+	if bag == null or index < 0 or index >= BagPacking.HANDS: return
 	var unit := ui.bag_selected_unit() if ui.bag_open() and ui.bag_selected() == id else 0
 	if is_instance_valid(lan) and lan.playing():
-		lan.send("hot", {"index": index, "item": id, "uid": _bag_unit_uid(id, unit)})
+		if id.is_empty():
+			if bag.hot[index] == null: return
+			var item := String(bag.hot[index])
+			lan.send("hot", {"index": index, "item": item, "uid": _bag_unit_uid(item, bag.hot_unit(index)), "stow": true})
+		else:
+			lan.send("hot", {"index": index, "item": id, "uid": _bag_unit_uid(id, unit)})
 		return
-	if bag.set_hot(index, id, unit):
-		var slot := ("左手" if index == 0 else "右手") if bag.worn_pack.is_empty() else ("快捷栏 %d" % (index + 1))
-		ui.show_notice("「%s」放到%s" % [bag.item_name(id), slot])
+	if bag.set_hot(index, null if id.is_empty() else id, unit):
+		var slot := "左手" if index == 0 else "右手"
+		ui.show_notice("已放回书包。" if id.is_empty() else "「%s」放到%s" % [bag.item_name(id), slot])
 		_show_bag_contents()
+	else:
+		ui.show_bag_notice("这里放不下该物品。")
 
 
 # ---- locker hiding (patrol.js hideIn / hideOut) ----
@@ -2622,7 +2632,7 @@ func _patrol_context(room: Variant, pose: Dictionary) -> Dictionary:
 		"running": player.enabled and player.moving and player.sprinting,
 		"playing": true, "inspection_room": String(cur.get("room", "")) if not cur.is_empty() else "",
 		"calm": float(day_rules.inspection.get("calm", 0.0)) if day_rules != null else 0.0, "calm_room": String(day_rules.inspection.get("calm_room", "")) if day_rules != null else "",
-		"has_seal": bag != null and bag.has("seal"), "exposed_pack": bag != null and bag.exposed_pack() and not day_rules.on_leave(),
+		"has_seal": bag != null and bag.has("seal"), "exposed_pack": day_rules != null and day_rules.pack_exposed(),
 		"active_seconds": day_rules.active_seconds if day_rules != null else 0.0, "car_chase": false}
 
 
@@ -3388,6 +3398,7 @@ func _apply_graphics() -> void:
 	router.stream.clear()
 	var model:=int(options.model_detail)
 	var q:=int(options.lighting_detail)
+	CampusData.selected_model_detail = model
 	CampusData.tier=model if CampusData.tiers_available().has(model) else CampusData.DEFAULT_TIER
 	CampusLighting.quality=q
 	CampusLighting.shadows_on=options.sun_shadows==1
@@ -6055,6 +6066,7 @@ func _anomaly_context(room: Variant, pose: Dictionary) -> Dictionary:
 		"seated": day_rules.seated, "night": SchoolClock.is_night(day_rules.tsec), "need_where": SchoolClock.need_where(day_rules.tsec), "tile": tile,
 		"on_field": day_rules.on_field(session.world_id, w), "in_classroom": day_rules.in_classroom_here(session.world_id, w),
 		"game_clock": day_rules.game_clock(), "pressure_anomaly": float(day_rules.pressure()["anomaly"]), "bag": bag.bag if bag != null else [],
+		"exposed_pack": day_rules.pack_exposed(),
 		"reaction_window_mul": wuda_kid().reaction_window_mul(), "item_names": item_names, "dead": story() != null and story().dead, "hiding": watcher != null and bool(watcher.hide["on"]),
 		"patrol_chase": watcher != null and watcher.local_chase(), "choice_open": ui.choice_open(), "brolly": items() != null and items().brolly_up,
 		"inspection_quiet": day_rules.inspection_pending() or day_rules.inspection_upcoming() or float(day_rules.inspection.get("calm", 0.0)) > 0.0,

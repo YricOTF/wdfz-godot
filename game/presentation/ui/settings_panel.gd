@@ -28,7 +28,7 @@ const PAGES := [
 	]],
 	["键位", []],
 	["舒适", [
-		["ui_size", "界面大小", "缩放菜单、暂停和设置界面，默认 70%。", [["60%",60],["70%",70],["85%",85],["100%",100],["125%",125]]],
+		["ui_size", "界面大小", "缩放菜单、暂停和设置界面，默认 100%。", [["60%",60],["70%",70],["85%",85],["100%",100],["125%",125]]],
 		["text", "界面文字大小", "", [85,150,5]],
 		["shake", "镜头晃动", "控制走路和环视时的镜头起伏。", []],
 		["distortion", "视野扭曲", "控制异象及感官变化时的画面扭曲。", [["关闭",0],["减弱",1],["完整",2]]],
@@ -296,6 +296,11 @@ func _add_graphics(column: VBoxContainer) -> void:
 		_graphics_boxes[id]=box
 		if id=="细节": _add_setting(box,PRESET_ROW)
 		for row: Array in section[1]: _add_setting(box,row)
+		if id == "细节":
+			var extended := _label("拓展模型 · 功能尚未完成\n精细及以上模型细节可载入后续接入的模型。", 13, MUTED)
+			extended.name = "ExtendedModelsStatus"
+			extended.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			box.add_child(extended)
 	select_graphics_section(graphics_section)
 
 

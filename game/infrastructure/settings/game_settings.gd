@@ -14,12 +14,13 @@ extends RefCounted
 ## The Web "graphics mode" (WebGL / WebGPU) is replaced by Godot's renderer. Touch layout is
 ## stored separately from numeric settings and from gameplay saves.
 
-const VERSION := 7
+const VERSION := 8
 enum SprintMode { HOLD, TOGGLE, MIXED }
 
 const UI_SIZES := [60, 70, 85, 100, 125]
+const DEFAULT_UI_SIZE := 100
 
-const DEFAULTS := {"ui_size": 70, "glass": 0, "vol": 70, "amb": 1, "sub": 1, "distortion": 2, "reduce_flash": 0, "bright": 100, "grain": 1,
+const DEFAULTS := {"ui_size": DEFAULT_UI_SIZE, "glass": 0, "vol": 70, "amb": 1, "sub": 1, "distortion": 2, "reduce_flash": 0, "bright": 100, "grain": 1,
 	"mouse": 100, "touch": 100, "text": 100, "touch_size": 100, "quality": 2, "auto_land": 1, "full_screen": 0, "shake": 1,
 	"touch_sprint_mode": SprintMode.TOGGLE, "keyboard_sprint_mode": SprintMode.HOLD,
 	"fps_limit":60, "vsync":1, "render_scale":100, "render_budget":2, "model_detail":2, "lighting_detail":2,
@@ -133,6 +134,9 @@ func load_file(touch_device: bool = false) -> bool:
 		# Version 3 defaulted to unlimited, which drives 120/144 Hz phones continuously.
 		# Apply the new 60 FPS default once; version 4 still accepts an explicit unlimited choice.
 		if raw.get("fps_limit", 0) == 0: raw["fps_limit"] = 60
+	if int(version) < 8 and raw.get("ui_size") == 70:
+		raw = raw.duplicate()
+		raw["ui_size"] = DEFAULT_UI_SIZE
 	values = normalize(raw, platform)
 	_enforce_platform()
 	touch_layout = TouchLayout.normalize(parsed.get("touch_layout", {}) if parsed is Dictionary else {})

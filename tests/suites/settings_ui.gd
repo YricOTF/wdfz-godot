@@ -71,6 +71,8 @@ func test_editor() -> void:
 	check(not app.audio.ambience and app.settings.get_int("amb") == 0, "the ambience switch uses the existing audio setting")
 	await _tap(panel._nav_buttons["画面"])
 	await _tap(panel._graphics_buttons["细节"])
+	var extended := panel.find_child("ExtendedModelsStatus", true, false) as Label
+	check(extended != null and extended.visible and extended.text.contains("功能尚未完成"), "the model expansion entry reports its development status")
 	await _tap(panel.controls["quality"][1])
 	check(app.settings.get_int("quality") == 1 and panel._quality_note.text.contains("600p") and panel._quality_note.text.contains("三盏"), "quality selection shows the active tier and its tradeoff")
 	for size: Vector2i in [Vector2i(960,540),Vector2i(1280,800),Vector2i(2340,1080)]:
