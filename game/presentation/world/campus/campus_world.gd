@@ -21,8 +21,9 @@ var banner: DayBanner
 var chalk: ChalkNotes
 var phantoms: Phantoms
 var traces: Traces
-## Dropped items on this scene's floor (InventoryModule.ground_in); the app syncs them every frame.
+## Items on desks and the floor; the app syncs them every frame.
 var ground_items: GroundItems
+var loot_fixtures: LootFixtures
 var _traces_seen := -1
 var _trace_data: Array=[]
 var broadcast_props: BroadcastProps
@@ -163,6 +164,7 @@ func set_fixed_props_visible(value: bool) -> void:
 				_fixed_props.add_child(broadcast_props)
 				broadcast_props.build(layout)
 			if scene_id == BodyModule.CLINIC["room"]: _build_clinic()
+			if loot_fixtures != null: loot_fixtures.add_signs(_fixed_props)
 	if _fixed_props != null: _fixed_props.visible = value
 
 
@@ -812,6 +814,7 @@ func _install_model(model: Node3D, tier: int) -> void:
 	if fallback != null: fallback.free()
 	add_child(model)
 	shells = model.get_meta("facades", {})
+	if loot_fixtures != null: loot_fixtures.bind_model(model)
 	for holder: Node in model.get_children():
 		var extras: Variant = holder.get_meta("extras") if holder.has_meta("extras") else null
 		if extras is Dictionary and extras.get("liftLeaf", false):
@@ -1453,7 +1456,7 @@ func _build_collision() -> void:
 		for b: Dictionary in layout["walls"] + layout["boxes"]:
 			var rect := _rect_of(b)
 			var kind := String(b.k)
-			if kind == "office":
+			if kind == "furniture":
 				_add_box(body, rect, float(b.y0), float(b.y1), kind)
 				continue
 			if kind == "foot" and layout.get("host") == "teach" and _classroom_furniture(body, rect):
@@ -1484,6 +1487,11 @@ func _build_collision() -> void:
 		doors.collision_layer = 1
 		doors.collision_mask = 0
 		add_child(doors)
+		if layout.has("loot_sites"):
+			loot_fixtures = LootFixtures.new(layout)
+			loot_fixtures.build_collision(doors)
+			var model := get_node_or_null("Model") as Node3D
+			if model != null: loot_fixtures.bind_model(model)
 		for d: Dictionary in layout["doors"]:
 			var key := String(d.key)
 			if not d.has("leaf"):
@@ -1572,7 +1580,7 @@ func ground_visible(eye: Vector3, at: Vector3) -> bool:
 
 ## Try the floor ahead, then either side and the feet. Work in region coordinates;
 ## the physics query also sees the neighbouring regions of the continuous campus.
-func drop_site(pose: Dictionary, standing_anchor: Dictionary = {}) -> Dictionary:
+func drop_site(pose: Dictionary, standing_anchor: Dictionary = {}, for_pack: bool = false, occupied: Array = []) -> Dictionary:
 	var p: Array = standing_anchor.get("position", pose.position)
 	var feet := Vector3(p[0], p[1], p[2])
 	var forward := Vector3.FORWARD.rotated(Vector3.UP, float(pose.yaw))
@@ -1594,6 +1602,17 @@ func drop_site(pose: Dictionary, standing_anchor: Dictionary = {}) -> Dictionary
 		if support.is_empty() or support.normal.y < .70: continue
 		var at := to_local(support.position)
 		if at.y > feet.y + .25: continue
+		if for_pack:
+			if occupied.any(func(entry: Dictionary) -> bool:
+				return entry["world"] == scene_id and InventoryModule.is_pack(entry["id"]) \
+					and Vector3(entry.x, entry.y, entry.z).distance_to(at) < 0.50): continue
+			var volume := BoxShape3D.new()
+			volume.size = Vector3(.48, .18, .48)
+			var clearance := PhysicsShapeQueryParameters3D.new()
+			clearance.shape = volume
+			clearance.transform.origin = support.position + Vector3.UP * .105
+			clearance.collision_mask = 3
+			if not state.intersect_shape(clearance, 1).is_empty(): continue
 		return {"world": scene_id, "pose": {"position": [at.x, at.y, at.z]}}
 	return {}
 
@@ -1619,7 +1638,7 @@ func _add_rect(parent: Node3D, b: Dictionary) -> CollisionShape3D:
 ## 2D footprints also include each tube of the chair they replaced.
 func _classroom_furniture(body: StaticBody3D, rect: Rect2) -> bool:
 	var center := rect.get_center()
-	var grid_cell := Vector2i((center + Vector2(layout.cols, layout.rows) * .5 - Vector2(.14, 0)).floor())
+	var grid_cell := CampusGeometry.classroom_cell(layout, center)
 	if grid_cell.y < 0 or grid_cell.y >= int(layout.rows) or grid_cell.x < 0 or grid_cell.x >= int(layout.cols): return false
 	if String(layout.grid[grid_cell.y]).substr(grid_cell.x, 1) not in ["d", "P"]: return false
 	# One tabletop footprint per pair. Rebuild the seat and back from the
@@ -1627,7 +1646,7 @@ func _classroom_furniture(body: StaticBody3D, rect: Rect2) -> bool:
 	if rect.size.y > .7:
 		var top := Rect2(Vector2.ZERO, Vector2(CampusArchitecture.DESK_DEPTH, .78))
 		top.position = center - Vector2(CampusArchitecture.DESK_SETBACK, 0) - top.size * .5
-		_add_box(body, top, 0, .761, "desk")
+		_add_box(body, top, 0, CampusGeometry.CLASSROOM_DESK_TOP, "desk")
 		var chair := center + Vector2(.40, 0)
 		_add_box(body, Rect2(chair - Vector2(.185, .1925), Vector2(.37, .385)), 0, .445, "chair")
 		_add_box(body, Rect2(chair + Vector2(.145, -.19), Vector2(.09, .38)), .445, .81, "chair")

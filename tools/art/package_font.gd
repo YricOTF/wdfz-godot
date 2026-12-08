@@ -1,5 +1,5 @@
 extends SceneTree
-## Called by subset_campus_font.py with the WOFF2 source and native resource destination.
+## Called by subset_campus_font.py with the OpenType source and native resource destination.
 
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
@@ -9,4 +9,4 @@ func _initialize() -> void:
 		push_error("The supplied font has no glyph for 巡.")
 		quit(1)
 		return
-	quit(ResourceSaver.save(font, args[1]))
+	quit(ResourceSaver.save(font, args[1], ResourceSaver.FLAG_COMPRESS))

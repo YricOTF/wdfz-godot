@@ -225,6 +225,16 @@
       "secret": 1,
       "ext": 1,
       "no": 27
+    },
+    {
+      "id": "exam_caught",
+      "fx": "exam_caught",
+      "n": "交出来",
+      "d": "答题的人还在写。那只手把手机从桌沿收走，停了一下，又伸回来。",
+      "stage": "teach1",
+      "secret": 1,
+      "ext": 1,
+      "no": 28
     }
   ],
   "cuts": [

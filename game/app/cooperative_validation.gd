@@ -83,32 +83,30 @@ static func validate(data: Dictionary) -> String:
 	if not SaveSchema.is_integer(inventory.get("serial"), 0, 2147483647) or not SaveSchema.is_integer(inventory.get("revision"), 0, 2147483647): return "合作物品版本无效。"
 	var item_types: Dictionary = CampusData.campus()["items"]
 	if not InventoryModule._validate_ground(inventory["ground"], item_types).is_empty(): return "合作地面物品无效。"
-	var bag_slots := (candidate.modules.get_module(&"items.bag") as InventoryModule).capacity_for(true)
-	var reserve_capacity := CooperativeRoom.MAX_MEMBERS * bag_slots * InventoryModule.MAX_STACK
+	var reserve_capacity := CooperativeRoom.MAX_MEMBERS * (BagPacking.MAX_RESERVE_ITEMS + BagPacking.LARGE_CAPACITY + BagPacking.HANDS + 1)
 	if not InventoryModule._validate_ground(inventory["stash"], item_types, reserve_capacity).is_empty(): return "合作保管物品无效。"
 	for entry: Dictionary in inventory["ground"] + inventory["stash"]:
 		if entry.has("quantity"): return "合作地面与保管物品必须逐件编号。"
 		if not entry.get("uid") is String or item_ids.has(entry["uid"]): return "合作物品编号重复。"
 		item_ids[entry["uid"]] = true
+		if InventoryModule.is_pack(entry["id"]) and not _record_items(entry.get("contents", {}), entry.get("units", {}), item_ids):
+			return "地上书包的物品归属无效。"
 	if inventory["owners"].size() != actors.size(): return "个人物品归属表不完整。"
 	for id: String in actors:
 		var ownership: Variant = inventory["owners"].get(id)
-		if not ownership is Dictionary: return "缺少个人物品归属。"
 		var bag: Dictionary = actors[id]["session"]["modules"]["items.bag"]["data"]
 		if bag.get("ground", []).any(func(entry: Dictionary): return entry.has("quantity")): return "个人地面记录包含未编号的物品。"
-		if ownership.size() != bag["bag"].size(): return "背包与物品归属不一致。"
-		for item: String in bag["bag"]:
-			var held: Variant = ownership.get(item)
-			var amount := int(bag.get("counts", {}).get(item, 1))
-			if amount == 1 and not held is String: return "物品缺少唯一编号。"
-			if amount > 1 and (not held is Array or held.size() != amount): return "堆叠数量与物品编号不符。"
-			for uid: Variant in (held if held is Array else [held]):
-				if not uid is String or item_ids.has(uid): return "同一物品存在多个所有者。"
-				item_ids[uid] = true
+		if not _record_items(bag, ownership, item_ids): return "背包与物品归属不一致。"
+		var pack_uid := String(bag.get("pack_uid", ""))
+		if not pack_uid.is_empty():
+			if item_ids.has(pack_uid): return "书包编号重复。"
+			item_ids[pack_uid] = true
 	for uid: String in item_ids:
 		if not uid.begins_with("item-") or not uid.trim_prefix("item-").is_valid_int() or int(uid.trim_prefix("item-")) < 1 or int(uid.trim_prefix("item-")) > int(inventory["serial"]): return "合作物品序列无效。"
 	for key: String in ["desk_used", "pending_loot"]:
 		if not inventory["containers"].get(key) is Dictionary: return "合作容器无效。"
+	if not InventoryModule.valid_stocked_rooms(inventory["containers"].get("stocked_rooms", {}), CampusData.rooms()): return "合作物资地点无效。"
+	if not CampusLoot.valid_open_sites(inventory["containers"].get("open_loot_sites", {}), CampusData.rooms()): return "合作容器状态无效。"
 	if not SaveSchema.is_integer(inventory["containers"].get("key_miss"), 0, 1000000) or not inventory["containers"].get("hw_taken") is bool: return "合作容器抽取无效。"
 	for key: String in ["rng_seed", "rng_state"]:
 		if not inventory["containers"].get(key) is String or not String(inventory["containers"][key]).is_valid_int(): return "合作随机序列无效。"
@@ -142,6 +140,23 @@ static func validate(data: Dictionary) -> String:
 	return _gameplay(data["gameplay"], actors)
 
 
+static func _record_items(contents: Dictionary, ownership: Variant, seen: Dictionary) -> bool:
+	var items: Array = contents.get("bag", [])
+	var distinct := {}
+	for item: String in items: distinct[item] = int(distinct.get(item, 0)) + 1
+	if not ownership is Dictionary or ownership.size() != distinct.size(): return false
+	var counts: Dictionary = contents.get("counts", {})
+	for item: String in distinct:
+		var held: Variant = ownership.get(item)
+		var amount := int(counts.get(item, distinct[item]))
+		if amount == 1 and not held is String: return false
+		if amount > 1 and (not held is Array or held.size() != amount): return false
+		for uid: Variant in (held if held is Array else [held]):
+			if not uid is String or seen.has(uid): return false
+			seen[uid] = true
+	return true
+
+
 static func _runtime(a: Dictionary) -> String:
 	for key: String in a["runtime"]:
 		if not CooperativeActor.RUNTIME_FIELDS.has(key) or not a["runtime"][key] is Dictionary: return "合作附加状态模块无效。"
@@ -166,9 +181,6 @@ static func _runtime(a: Dictionary) -> String:
 			if not SaveSchema.number_in(fall["from"].get(key), -100000, 100000): return "翻越起点无效。"
 	var lesson := String(a["runtime"].get("school.days", {}).get("lesson_key", ""))
 	if not lesson.is_empty() and not a["session"]["modules"]["school.days"]["data"]["lessons"].has(lesson): return "课堂任务不存在。"
-	var job: Dictionary = a["search"]
-	if not job.is_empty():
-		if not CampusData.rooms().has(job.get("room")) or not SaveSchema.is_integer(job.get("c"), 0, 1000) or not SaveSchema.is_integer(job.get("r"), 0, 1000) or not SaveSchema.number_in(job.get("t"), 0, InventoryModule.SEARCH_SECONDS) or not SaveSchema.number_in(job.get("x"), -100000, 100000) or not SaveSchema.number_in(job.get("y"), -100000, 100000): return "搜索进度无效。"
 	var choice: Dictionary = a["choice"]
 	if not choice.is_empty():
 		if choice.get("source") not in ["lift", "seat_card", "paper_gate"] and not CooperativeGameplay.SOURCES.has(choice.get("source")): return "选择来源无效。"

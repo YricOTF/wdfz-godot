@@ -33,6 +33,9 @@ func fresh() -> void:
 	sim.setup(room, 421)
 	await physics_frame
 	await physics_frame
+	for id: String in ["a", "b"]:
+		check(sim.inventory.pickup(sim.actor(id), sim.inventory.ground.front()["uid"], sim.reachable),
+			"equip the seat backpack for the inventory scenarios")
 
 
 func command(a: CooperativeActor, action: String, fields: Dictionary = {}) -> Dictionary:
@@ -55,6 +58,8 @@ func run() -> void:
 	transactions()
 	transport_ordering()
 	lobby_reconnect()
+	await fresh()
+	await world_loot()
 	await fresh()
 	personal_rest()
 	await fresh()
@@ -156,11 +161,60 @@ func transactions() -> void:
 		sim.inventory.ground.append({"uid": "item-%d" % sim.inventory.serial, "id": "coin", "world": "teach1", "x": 0.0, "y": 0.05, "z": 0.0})
 	var held := b.bag().bag.duplicate()
 	sim.inventory.recover(b)
-	check(b.bag().bag.is_empty() and sim.inventory.stash.size() == held.size(), "departure preserves all items when ground is full")
+	check(b.bag().bag.is_empty() and sim.inventory.stash.size() == held.size() + 1, "departure preserves the items and the backpack when ground is full")
 	sim.inventory.ground.pop_back()
 	sim.inventory.reconcile(a)
-	check(sim.inventory.ground.size() == InventoryModule.GROUND_MAX and sim.inventory.stash.size() == held.size() - 1, "protected overflow returns when a slot opens")
+	check(sim.inventory.ground.size() == InventoryModule.GROUND_MAX and sim.inventory.stash.size() == held.size(), "protected overflow returns when a slot opens")
 	check(CooperativeValidation.validate(sim.capture()).is_empty(), "overflow ownership save validates")
+
+
+func world_loot() -> void:
+	var a := sim.actor("a")
+	var b := sim.actor("b")
+	var stock := a.bag().pickup_entries("teach1")
+	var index := stock.find_custom(func(e: Dictionary) -> bool: return e["id"] == "hw")
+	check(index >= 0 and b.bag().pickup_entries("teach1") == stock, "authority exposes one shared campus stock before either player interacts")
+	if index < 0: return
+	var homework: Dictionary = stock[index]
+	var look := Vector3(1.0, homework.y + .04 - .05 - CameraMotion.EYE, 0)
+	var pose := {"position": [homework.x - 1.0, .05, homework.z], "yaw": -PI * .5, "pitch": atan2(look.y, look.x)}
+	for actor: CooperativeActor in [a, b]:
+		sim.travel(actor, "teach1", pose)
+	await physics_frame
+	var before := sim.capture()
+	sim.restore(before)
+	await physics_frame
+	check(a.bag().pickup_entries("teach1") == stock and b.bag().pickup_entries("teach1") == stock, "unclaimed loot is unchanged across a cooperative checkpoint")
+	command(a, "interact")
+	command(b, "interact")
+	check(a.bag().has("hw") and not b.bag().has("hw") and not b.bag().pending_loot.has(homework.site), "the real interaction awards a shared site to only one player")
+	var after := sim.capture()
+	check(CooperativeValidation.validate(after).is_empty(), "a collected world item gets a valid inventory instance ID")
+	sim.restore(after)
+	check(a.bag().has("hw") and not b.bag().pending_loot.has(homework.site), "a claimed site does not return on cooperative restore")
+	var sites: Array = CampusData.layout("admin5").loot_sites
+	var drawer: Dictionary = sites[sites.find_custom(func(site: Dictionary) -> bool: return site.get("fixed") == "key")]
+	var feet := CampusLoot.point(drawer.stand)
+	var delta := CampusLoot.point(drawer.handle) - (feet + Vector3.UP * CameraMotion.EYE)
+	pose = {"position": drawer.stand.duplicate(), "yaw": atan2(-delta.x, -delta.z), "pitch": atan2(delta.y, Vector2(delta.x, delta.z).length())}
+	for actor: CooperativeActor in [a, b]:
+		sim.travel(actor, "admin5", pose)
+	await physics_frame
+	command(a, "interact")
+	check(b.bag().open_loot_sites.has(drawer.id) and not a.bag().has("key") and not b.bag().has("key"),
+		"opening the principal drawer exposes its key to the team")
+	var opened := sim.capture()
+	check(CooperativeValidation.validate(opened).is_empty(), "a room checkpoint accepts the shared opened drawer")
+	sim.restore(opened)
+	delta = CampusLoot.point(drawer.point) + Vector3.UP * .04 - (feet + Vector3.UP * CameraMotion.EYE)
+	for actor: CooperativeActor in [a, b]:
+		actor.pose["yaw"] = atan2(-delta.x, -delta.z)
+		actor.pose["pitch"] = atan2(delta.y, Vector2(delta.x, delta.z).length())
+	await physics_frame
+	command(a, "interact")
+	command(b, "interact")
+	check(a.bag().has("key") and not b.bag().has("key") and not sim.inventory.current_uid(a.id, "key").is_empty(),
+		"two teammates aiming at the same restored key claim one persistent instance")
 
 
 func stack_transactions() -> void:
@@ -169,10 +223,23 @@ func stack_transactions() -> void:
 	b.pose = a.pose.duplicate(true)
 	a.bag().add("key")
 	sim.inventory.reconcile(a)
+	var position := BagPacking.stack_key("key", 0)
+	var key_uid := sim.inventory.current_uid(a.id, "key")
+	var last_cell := a.bag().capacity() - 1
+	check(command(a, "bag_move", {"item": "key", "uid": key_uid, "cell": last_cell, "rotated": false}).get("ok", false)
+		and a.bag().placements()[position] == [last_cell, false], "the host accepts a legal backpack move")
+	check(not command(b, "bag_move", {"item": "key", "uid": key_uid, "cell": last_cell, "rotated": false}).get("ok", false)
+		and not command(a, "bag_move", {"item": "key", "uid": key_uid, "cell": last_cell + 1, "rotated": false}).get("ok", false),
+		"the host rejects another player's tile and out-of-range cells")
+
 	var legacy := sim.capture()
 	for person: Dictionary in legacy.actors.values():
 		person.session.modules["items.bag"].data.erase("counts")
-	var key_uid: String = sim.inventory.owners[a.id]["key"]
+		person.session.modules["items.bag"].data.erase("positions")
+		person.session.modules["items.bag"].data.erase("separate")
+		person.session.modules["items.bag"].data.erase("layout")
+		person.session.modules["items.bag"].data.erase("pack")
+		person.session.modules["items.bag"].data.erase("pack_uid")
 	check(CooperativeValidation.validate(legacy).is_empty(), "old cooperative saves without counts retain their single-instance format")
 	sim.restore(legacy)
 	check(a.bag().count("key") == 1 and sim.inventory.current_uid(a.id, "key") == key_uid, "restoring an old save preserves the key and its original UID")
@@ -182,11 +249,18 @@ func stack_transactions() -> void:
 	sim.inventory.reconcile(b)
 	var initial: Array = sim.inventory.owners[a.id]["pill"].duplicate()
 	var other := sim.inventory.current_uid(b.id, "pill")
-	check(initial.size() == 3 and sim.state_for(a.id)["items"]["pill"] == initial[0], "a stack exposes one selectable UID while retaining three distinct units")
+	check(initial.size() == 3 and sim.state_for(a.id)["item_units"]["pill"] == initial, "the three tiles expose three distinct UIDs")
 	var packet := {"epoch": sim.room.epoch, "scene": a.scene_version, "seq": 20, "action": "give", "item": "pill", "uid": initial[0], "to": b.id}
 	check(sim.command(a.id, packet).get("ok", false) and sim.command(a.id, packet).get("ok", false), "repeating an acknowledged stacked transfer returns its receipt")
 	check(a.bag().count("pill") == 2 and b.bag().count("pill") == 2 and sim.inventory.owners[b.id]["pill"] == [other, initial[0]], "giving into an existing stack moves exactly the advertised unit")
 	check(not command(a, "give", {"item": "pill", "uid": initial[0], "to": b.id}).get("ok", false) and not command(a, "drop", {"item": "pill", "uid": initial[0]}).get("ok", false), "a new command with an already moved UID cannot give or drop the next unit")
+	var free_cell := int(BagPacking.find_space(a.bag().placements(), "pill:new", a.bag().capacity())[0])
+	check(not command(a, "bag_move", {"item": "pill", "uid": initial[0], "cell": free_cell, "rotated": false}).get("ok", false),
+		"dragging an item after it leaves the bag cannot move its replacement")
+	var first_tile: Array = a.bag().placements()["pill:0"].duplicate()
+	check(command(a, "bag_move", {"item": "pill", "uid": initial[2], "cell": free_cell, "rotated": false}).get("ok", false)
+		and a.bag().placements()["pill:1"] == [free_cell, false] and a.bag().placements()["pill:0"] == first_tile,
+		"the host moves the same surviving item after its tile index shifts")
 	var data := sim.capture()
 	check(CooperativeValidation.validate(data).is_empty(), "a checkpoint with stacked UID arrays passes validation")
 	var corrupt := data.duplicate(true)
@@ -198,20 +272,28 @@ func stack_transactions() -> void:
 	sim.restore(data)
 	check(sim.inventory.current_uid(a.id, "pill") == initial[1] and a.bag().count("pill") == 2, "restoring a stack preserves the next usable UID")
 	a.bag().set_hot(0,"pill")
-	check(command(a, "item", {"item": "pill", "uid": initial[1]}).get("ok", false) and a.bag().hot[0] == "pill", "using one unit preserves a nonempty quick slot")
+	check(not command(a, "hot", {"index": 0, "item": "pill", "uid": initial[2], "stow": true}).get("ok", false)
+		and a.bag().hot[0] == "pill", "a stale stow request cannot move a different pill")
+	check(not command(a, "item", {"item": "pill", "uid": initial[2], "source": "hot"}).get("ok", false), "a stored copy cannot be used by a stale hand command")
+	check(command(a, "item", {"item": "pill", "uid": initial[1], "source": "hot"}).get("ok", false) and a.bag().hot[0] == null,
+		"using the held dose frees the hand and leaves the other unit in the pack")
 	check(not command(a, "item", {"item": "pill", "uid": initial[1]}).get("ok", false) and a.bag().count("pill") == 1, "consumed UID cannot use a second unit")
-	check(sim.inventory.drop(a, "pill") and a.bag().hot[0] == null and sim.inventory.ground.back()["uid"] == initial[2], "dropping the last unit clears its quick slot and keeps its ground UID")
-	check(sim.inventory.pickup(b, initial[2], func(_a, _entry): return true) and sim.inventory.owners[b.id]["pill"] == [other, initial[0], initial[2]], "pickup merges the exact dropped unit into a teammate's stack")
-	for i in InventoryModule.MAX_STACK: b.bag().add("coin")
+	check(sim.inventory.drop(a, "pill") and a.bag().hot[0] == null and sim.inventory.ground.back()["uid"] == initial[2], "dropping the stored dose keeps its ground UID")
+	check(sim.inventory.pickup(b, initial[2], func(_a, _entry): return true) and sim.inventory.owners[b.id]["pill"] == [other, initial[0], initial[2]], "pickup places the exact dropped unit into a teammate's separate cell")
+	var first_cell: Array = b.bag().placements()["pill:0"].duplicate()
+	check(command(b, "item", {"item": "pill", "uid": initial[0]}).get("ok", false)
+		and sim.inventory.owners[b.id]["pill"] == [other, initial[2]]
+		and b.bag().placements()["pill:0"] == first_cell, "using the middle tile consumes only its UID and position")
+	for i in 3: b.bag().add("coin")
 	a.bag().add("coin")
 	sim.inventory.reconcile(a)
 	sim.inventory.reconcile(b)
-	check(sim.inventory.transfer(a, b, "coin") and b.bag().count("coin") == InventoryModule.MAX_STACK + 1, "a gift starts the next stack when the first is full")
-	while b.bag().count("coin") < InventoryModule.MAX_STACK * 2:
+	check(sim.inventory.transfer(a, b, "coin") and b.bag().count("coin") == 4, "a gift adds one coin in a separate cell")
+	while b.bag().slot_count() < b.bag().capacity():
 		if not b.bag().add("coin"): break
-	for item: String in ["card", "watch", "hw", "pen", "torch", "compass", "map", "usb"]:
+	for item: String in b.bag()._items():
 		if b.bag().slot_count() == b.bag().capacity(): break
-		b.bag().add(item)
+		if not b.bag().has(item) and BagPacking.footprint(item) == Vector2i.ONE: b.bag().add(item)
 	a.bag().add("coin")
 	sim.inventory.reconcile(a)
 	sim.inventory.reconcile(b)
@@ -234,21 +316,25 @@ func stack_transactions() -> void:
 		check(not CooperativeValidation.validate(corrupt).is_empty(), "a single %s UID cannot represent multiple items" % where)
 	sim.restore(data)
 	check(sim.inventory.stash.size() == data["items"]["stash"].size(), "pending stacked recovery survives host restart")
-	# A pre-binding checkpoint can contain eight occupied slots and no single unit to displace.
-	var seven_stacks := InventoryModule.MAX_STACK * 7
+	# The oldest coin is in legacy reserve while all usable cells are occupied.
+	var full_cells := a.bag().capacity()
 	a.bag().bag = ["coin"]
-	a.bag().counts = {"coin": seven_stacks + 2}
+	a.bag().counts = {"coin": full_cells + 1}
+	a.bag()._placements = {"coin:0": [BagPacking.RESERVE_START, false]}
+	for cell in full_cells:
+		a.bag()._placements[BagPacking.stack_key("coin", cell + 1)] = [cell, false]
 	a.bag().hot = [null, null]
 	a.talent().pick("tech")
 	sim.room.members[a.id]["talent"] = "tech"
 	sim.inventory.reconcile(a)
-	var displaced: Array = sim.inventory.owners[a.id]["coin"].slice(0, 2)
+	var coins: Array = sim.inventory.owners[a.id]["coin"].duplicate()
 	var before := sim.capture()
-	check(CooperativeValidation.validate(before).is_empty(), "eight occupied stacks survive validation before a bound phone is restored")
+	check(CooperativeValidation.validate(before).is_empty(), "a full grid survives validation before a bound phone is restored")
 	sim.restore(before)
-	check(a.bag().has("phone") and a.bag().count("coin") == seven_stacks and a.bag().slot_count() == 8
-		and sim.inventory.stash.slice(-2).map(func(e: Dictionary): return e.uid) == displaced
-		and CooperativeValidation.validate(sim.capture()).is_empty(), "restoring the bound phone displaces both exact coin UIDs from the eighth slot")
+	check(a.bag().has("phone") and a.bag().count("coin") == full_cells + 1 and a.bag().hot[0] == "phone"
+		and int(a.bag().placements()["coin:0"][0]) == BagPacking.RESERVE_START
+		and sim.inventory.owners[a.id]["coin"] == coins
+		and CooperativeValidation.validate(sim.capture()).is_empty(), "recovering a two-cell phone into a free hand preserves every coin UID")
 
 
 func personal_rest() -> void:
@@ -501,12 +587,12 @@ func car() -> void:
 	check(a.vehicle and not b.vehicle and garage.driving(), "a driver can leave while the other player stays on foot")
 	sim.gameplay.apply_result(b, {"car": [int(spot[0]), int(spot[1])]})
 	check(b.vehicle and sim.gameplay.passengers == ["a", "b"], "interacting with the stationary car lets a teammate opt in")
-	for i in 2400:
+	for i in 2800:
 		if garage.chase == null: break
 		var d: Dictionary = garage.chase
-		var target := 2.0 if d["distance"] < 65 else (-1.5 if d["distance"] < 95 else (2.0 if d["distance"] < 220 else -2.0))
-		a.input["y"] = -1.0
-		a.input["x"] = clampf((target - float(d["x"])) * 2, -1, 1)
+		var axis: Vector2 = preload("res://tests/support/chase_driver.gd").axis(d)
+		a.input["x"] = axis.x
+		a.input["y"] = axis.y
 		sim.gameplay._garage_tick(1.0 / 60.0)
 	check(sim.room.phase == "ended" and a.fate().ended == "car" and b.fate().ended == "car", "the chase settles its occupants directly")
 	check(not a.vehicle and not b.vehicle and sim.gameplay.driver.is_empty(), "successful chase releases its vehicle state")

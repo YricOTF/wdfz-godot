@@ -42,10 +42,13 @@ func _run() -> void:
 	await _shot("1-garage-driveway-shadow", 6)
 	cars.start_chase()
 	app._apply_garage_events()
+	if is_instance_valid(app._ending_cut) and app._ending_cut.on:
+		app._ending_cut.end(true)
 	var d: Dictionary = cars.chase
-	d["distance"] = 98.0
+	d["distance"] = 119.0
 	d["speed"] = 15.0
 	d["nextObstacle"] = 2
-	d["x"] = 1.6
+	d["x"] = 1.15
+	app._present_drive(d)
 	await _shot("2-drive-fork-signs", 4)
 	quit()

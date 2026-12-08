@@ -148,7 +148,7 @@ func _init(index: Dictionary = {}) -> void:
 	tools.add_child(mark)
 	box.add_child(tools)
 	_msg = Label.new()
-	_msg.modulate = Color(0.85, 0.8, 0.55)
+	_msg.modulate = UISkin.INK
 	_msg.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	_msg.max_lines_visible=2
 	_msg.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -329,7 +329,7 @@ func _make_pages(parent: VBoxContainer) -> VBoxContainer:
 	var status: VBoxContainer=_pages["状态"]
 	_live=_label(status,"没有进行中的一局")
 	var switches:=_row(status)
-	for pair: Array in [["freeze","冻结模拟"],["fast","快跑 ×2.6"],["god","无敌"],["search","立即翻找"]]:
+	for pair: Array in [["freeze","冻结模拟"],["fast","快跑 ×2.6"],["god","无敌"]]:
 		var key:=String(pair[0])
 		var b:=_button(switches,pair[1],"Dev"+key,_send.bind(key,{}))
 		b.toggle_mode=true

@@ -10,7 +10,7 @@ const ACTIONS := [
 	["move_back", "后退", "移动", [KEY_S, KEY_DOWN]],
 	["move_left", "左移", "移动", [KEY_A, KEY_LEFT]],
 	["move_right", "右移", "移动", [KEY_D, KEY_RIGHT]],
-	["sprint", "奔跑（按住）", "移动", [KEY_SHIFT, 0]],
+	["sprint", "疾跑", "移动", [KEY_SHIFT, 0]],
 	["interact", "交互", "动作", [KEY_E, 0]],
 	["torch", "手电", "动作", [KEY_F, 0]],
 	["bag", "背包", "动作", [KEY_TAB, 0]],
@@ -22,6 +22,8 @@ const ACTIONS := [
 	["map", "地图", "校园", [KEY_G, 0]],
 	["think", "想一想", "校园", [KEY_H, 0]],
 	["mute", "静音", "其他", [KEY_M, 0]],
+	["tasks", "任务与计划", "校园", [KEY_J, 0]],
+	["toggle_hud", "显示／隐藏游戏界面", "其他", [KEY_F8, 0]],
 ]
 ## Keys that can never be bound: menus, system and pointer-capture keys.
 const RESERVED := [KEY_ESCAPE, KEY_F2, KEY_F9, KEY_ENTER, KEY_KP_ENTER, KEY_META]
@@ -68,8 +70,10 @@ static func normalize(raw: Variant) -> Dictionary:
 		var id := String(a[0])
 		var keys: Variant = (raw as Dictionary).get(id)
 		if not keys is Array:
-			for k: int in out[id]:
-				if k != 0: used[k] = true
+			for i in 2:
+				var k := int(out[id][i])
+				if used.has(k): out[id][i] = 0
+				elif k != 0: used[k] = true
 			continue
 		var slots: Array = [0, 0]
 		for i in mini(2, (keys as Array).size()):

@@ -148,9 +148,10 @@ func _ready() -> void:
 		else:
 			panel.show_room({}, "", "")
 			panel.show_connection_error(reason))
-	_team = Button.new()
+	_team = TouchActionButton.new()
 	_team.text = "队伍"
-	_team.custom_minimum_size = Vector2(90, 48)
+	(_team as TouchActionButton).style_symbol("team")
+	_team.custom_minimum_size = Vector2(48, 48)
 	_team.visible = false
 	_team.pressed.connect(open)
 	app.ui.add_hud_action(_team)
@@ -371,19 +372,19 @@ func _room_changed(state: Dictionary) -> void:
 	if phase == "loading" and not _lost:
 		var members := LanRoomView.active_members(state)
 		var ready := members.filter(func(m: Dictionary) -> bool: return m["connected"] and m["state"] == "alive").size()
-		var cover := _loading_cover("准备合作校园")
+		var cover := _loading_cover()
 		cover.set_team(ready, members.size(), network.room.minimum_loaded)
-		if network.is_ready(): cover.set_progress(1.0, "本机准备完毕 · 等待队员")
+		if network.is_ready(): cover.set_progress(1.0)
 	if phase == "playing" and _installed and not _paused and not _lost:
 		_enter_ready_room()
 	if _ended_seen and is_instance_valid(app.ui.ending_panel) and (app.ui.ending_panel.visible or _spectating):
 		_watch.visible = not network.room.alive_ids().is_empty()
 
 
-func _loading_cover(stage: String) -> LoadingScreen:
+func _loading_cover() -> LoadingScreen:
 	if app.ui.loading(): return app.ui.loading_screen
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	var cover := app.ui.show_loading(stage)
+	var cover := app.ui.show_loading()
 	cover.leave_requested.connect(app.return_to_menu)
 	return cover
 
@@ -391,9 +392,14 @@ func _loading_cover(stage: String) -> LoadingScreen:
 func _enter_ready_room() -> void:
 	if not network.is_ready(): return
 	if app.ui.loading():
+		var curtain := app.ui.loading_screen
+		if curtain.finishing(): return
+		var room := network.room
 		if DisplayServer.get_name() != "headless": network.begin_play_presentation()
-		app.ui.set_loading(1.0, "队伍就绪")
-		app.ui.hide_loading()
+		app.ui.finish_loading()
+		if DisplayServer.get_name() != "headless":
+			await curtain.tree_exited
+			if network.room != room or room.phase != "playing" or not network.is_ready() or _lost or _paused or app.ui.loading(): return
 		resume()
 	else:
 		panel.hide()
@@ -451,7 +457,6 @@ func resume() -> void:
 func stop() -> void:
 	if _installed and app.campus() != null:
 		app.campus().seat_query = Callable()
-		app.campus().desk_taken = Callable()
 	app.player.network_driven = false
 	_clear_maze_fx()
 	_cancel_preparation()
@@ -528,11 +533,11 @@ func _snapshot(data: Dictionary) -> void:
 			if not _preparing_epoch.is_empty(): app.cancel_loading()
 			_preparing_epoch = network.room.epoch
 			# Yield between regions so ENet keeps polling throughout initial load.
-			_loading_cover("准备合作校园")
+			_loading_cover()
 			app._load_then(String(source["world_id"]), _finish_preparation.bind(_preparing_epoch), source.get("player"), true, EntranceExam.pending_in(source))
 		return
 	if first:
-		_loading_cover("载入原角色")
+		_loading_cover()
 		var candidate := SessionFactory.create()
 		for c in range(49, 52): (candidate.modules.get_module(&"school.day") as SchoolModule).assign_own_seat("teach1:%d:11" % c)
 		(candidate.modules.get_module(&"school.day") as SchoolModule).assign_own_seat(String(view["seat"]))
@@ -588,7 +593,7 @@ func _snapshot(data: Dictionary) -> void:
 		app.session.character_id = StudentCast.resolve(source.get("character"))
 	var boarded: bool = data.get("vehicle", false) and not current.get("vehicle", false)
 	current = data
-	if network.room.phase == "playing" and not _lost and not _spectating and network.is_ready():
+	if network.room.phase == "playing" and not _lost and not _spectating and network.is_ready() and not data["life"]["dead"]:
 		app.exam_flow.team_state(bool(data.get("exam_pending", false)), float(data.get("exam_left", -1.0)))
 	if app.ui.notes_open() and app.investigation().current_focus() != prior_focus:
 		app._show_notes(app.ui.notes_panel.search.text)
@@ -615,11 +620,6 @@ func _snapshot(data: Dictionary) -> void:
 				occupied = occupied or (id != network.local_id and person.get("seated", false) and person.get("seat_id") == key)
 			return {"own": app.school()._campus["own_seat"]["seatId"] == key, "occupied": occupied}
 		return {}
-	app.campus().desk_taken = func(world: String, c: int, r: int) -> bool:
-		var seat := "%s:%d:%d" % [world, c, r]
-		for member: Dictionary in network.room.members.values():
-			if member.get("seat") == seat: return false
-		return app.classmates().occupied(world, c, r)
 	var life: Dictionary = data["life"]
 	app.story().dead = bool(life["dead"])
 	app.story().ended = String(life["ended"])
@@ -634,7 +634,7 @@ func _snapshot(data: Dictionary) -> void:
 		app.player.seated = app.school().seated
 		app.player.hiding = bool(app.patrol().hide["on"])
 		app.player.can_sprint = app.school().can_run(app.items().snack_active()) and app.body().can_run()
-		app.player.speed_multiplier = (1.5 if app.items().snack_active() else 1.0) * app.body().speed_mul()
+		app.player.speed_multiplier = app.items().weight_speed() * (1.5 if app.items().snack_active() else 1.0) * app.body().speed_mul()
 	_scene = int(data["scene"])
 	var next_scene := int(view["scene"])
 	var member := _observing if _spectating else network.local_id
@@ -655,6 +655,8 @@ func _snapshot(data: Dictionary) -> void:
 		panel.hide()
 		app.ui.set_mode("play")
 		var identity := DeathCG.resolve(app.story().death_source,app.story().death_fx)
+		if app.story().death_source == EntranceExam.CAUGHT_SOURCE:
+			app.exam_flow.record_caught_in_coop()
 		var record := app._record_death(String(life.get("id", "")))
 		var count := int(record.get("sources",{}).get(app.story().death_source,0))
 		_first_local_death = count == 1
@@ -701,7 +703,7 @@ func _snapshot(data: Dictionary) -> void:
 	# Network snapshots update world state. Local view culling runs through prefetch,
 	# so packets cannot alternate between eye-height and body-height region lists.
 	if not view_changed: app._sync_world(false)
-	if app.ui.bag_open(): app.ui.show_bag(app._bag_entries(), app.items().capacity())
+	if app.ui.bag_open(): app._show_bag_contents()
 	if panel.visible:
 		panel.inventory(app._bag_entries())
 		panel.show_team(data.get("team", {}))
@@ -737,7 +739,7 @@ func _place_view(member: String, scene: int, destination: String, pose: Dictiona
 	if continuous: app.player.place(pose)
 	else: app.player.restore_pose(pose)
 	app._hint_cooldown = 0.0
-	app._ground_target = -1
+	app._ground_focus.clear()
 	app.ui.show_prompt("")
 	app.inception_flow.changed_world()
 	app._sync_world(true, not _spectating)
@@ -762,7 +764,7 @@ func loaded() -> void:
 	var epoch := _epoch
 	# Pipeline work submitted by the first campus frame can block the next draw.
 	# Keep the shared loading barrier over both frames before exposing gameplay.
-	app.ui.set_loading(0.98, "绘制校园的第一帧")
+	app.ui.set_loading(0.98)
 	if DisplayServer.get_name() != "headless":
 		await RenderingServer.frame_post_draw
 		await RenderingServer.frame_post_draw
@@ -770,7 +772,7 @@ func loaded() -> void:
 	_measure_render_time = OS.is_debug_build() and DisplayServer.get_name() != "headless"
 	if _measure_render_time:
 		RenderingServer.viewport_set_measure_render_time(app.get_viewport().get_viewport_rid(), true)
-	app.ui.set_loading(1.0, "本机准备完毕")
+	app.ui.set_loading(1.0)
 	network.loaded()
 	if network.room != null and network.room.phase == "playing": _enter_ready_room()
 	elif network.room != null and network.room.phase == "ended": app.ui.hide_loading()
@@ -1062,7 +1064,7 @@ func _physics_process(dt: float) -> void:
 		if Input.is_action_just_pressed("bag"): app._open_bag()
 		if Input.is_action_just_pressed("torch"): send("item", {"item": "torch"})
 		for i in 2:
-			if Input.is_action_just_pressed("hot_%d" % (i + 1)) and app.items().hot[i] != null: send("item", {"item": app.items().hot[i], "source": "hot"})
+			if Input.is_action_just_pressed("hot_%d" % (i + 1)): app._touch_hot(i)
 		if Input.is_action_just_pressed("lift_close"): send("lift_close")
 	# Several physics steps can precede one rendered frame. Keep physics queries
 	# here, and update the view once using the elapsed simulation time.
@@ -1126,12 +1128,13 @@ func _present(dt: float) -> void:
 	app.broadcast().set_context(app._broadcast_context())
 	var point := CampusGeometry.to_world(room, float(pose.position[0]), float(pose.position[2]))
 	app.ui.show_status(school.place_name(app.session.world_id, float(pose.position[1]), point), school.period_text(false), school.period_class(false), school.clock_text(app.items().has_clock()))
+	app.ui.show_pressure(school.san, app.patrol().local_chase())
 	app.ui.show_stamina(school.stam, school.stamina_max(), school.tired)
 	app.ui.show_sprint_available(app.player.can_sprint)
 	app.ui.show_runtime(app.session.clock.active_seconds)
 	var subject: Dictionary = current.get("observed", current) if _spectating else current
 	var work: Dictionary = subject.get("car_job", {})
-	app.ui.show_search(float(work.get("t", 0)) / maxf(.001, float(work.get("dur", 1))) if not work.is_empty() else float(subject.get("search", {}).get("t", 0)) / app.items().search_seconds())
+	app.ui.show_search(float(work.get("t", 0)) / maxf(.001, float(work.get("dur", 1))))
 	app.ui.show_hiding(app.player.hiding)
 	app.player.camera.get_node("Torch").visible = app.items().torch_on
 	var hot_names := app.items().hot_names()
@@ -1226,16 +1229,6 @@ func open_mic() -> void:
 	app.player.clear_input()
 	app.player.enabled = false
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-
-
-func ground_entries() -> Array:
-	var space: CampusSpace = app.router.resident.space if is_instance_valid(app.router.resident) else null
-	return CooperativeGround.local_entries(app.items().ground, app.session.world_id, space)
-
-func ground_target() -> int:
-	var eye := app.player.scene_camera_transform()
-	var world := app._campus_world()
-	return CooperativeGround.target(ground_entries(), app.player.position, eye.origin, -eye.basis.z, world.ground_visible) if world != null else -1
 
 
 func patrol_view() -> Dictionary:

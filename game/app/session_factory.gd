@@ -22,7 +22,7 @@ static func create() -> GameSession:
 		ElevatorModule.new(rooms),
 		LiftCrowdModule.new(),
 		MazeModule.new(CampusData.maze_geometry(), CampusData.maze_data()),
-		SchoolModule.new(rooms, outdoor, campus, kid),
+		SchoolModule.new(rooms, outdoor, campus, kid, inventory),
 		inventory,
 		story,
 		KnifeModule.new(),

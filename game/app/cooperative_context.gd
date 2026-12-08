@@ -70,6 +70,7 @@ static func patrol(a: CooperativeActor, common: Dictionary = {}) -> Dictionary:
 	c.merge({"fy": height, "at_seat": s.at_my_seat(a.location(), c["w"]), "excused": s.permit(), "on_leave": s.on_leave(), "playing": not a.fate().over(),
 		"inspection_room": String(cur.get("room", "")), "calm": float(s.inspection.get("calm", 0)), "calm_room": String(s.inspection.get("calm_room", "")),
 		"has_seal": a.bag().has("seal"), "active_seconds": s.active_seconds, "car_chase": false,
+		"exposed_pack": s.pack_exposed(),
 		"chase_speed_mul": a.wuda_kid().factor(-0.08)}, true)
 	return c
 

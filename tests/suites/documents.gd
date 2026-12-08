@@ -129,6 +129,7 @@ func test_microphone_boundaries() -> void:
 	app.items().add("notice1")
 	app.save_game()
 	for boundary: String in ["load","new","menu"]:
+		if app.items().worn_pack.is_empty(): app._pick_up_ground(0)
 		for id: String in ["notice1","notice2","notice3","notice4"]: app.items().add(id)
 		app.school().day = 2
 		app.school().tsec = 1100

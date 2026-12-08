@@ -252,41 +252,63 @@ func _test_garage_rules() -> void:
 	check(back.driving() and back.car_tried.has(wrong) and back.car_right_cell() == drive.car_right_cell(), "and restores")
 	saved["car_right"] = "1:1"
 	check(not back.validate(saved).is_empty(), "a right car that is not a car is refused")
-	# The drive itself (domain/car-chase.js).
 	var d := CarChaseRules.new_state()
-	var r := CarChaseRules.step(d, {"throttle": false}, 1.0)
-	check(float(d["pursuit"]) == 3.0 and not r.has("failure"), "standing still lets the pursuit close in")
-	d = CarChaseRules.new_state()
-	d["distance"] = 44.0
-	d["speed"] = 10.0
+	var gap := CarChaseRules.shadow_gap(d)
+	var r := CarChaseRules.step(d, {}, 1.0)
+	check(CarChaseRules.shadow_gap(d) < gap and not r.has("failure"), "standing still closes the gap")
+	for i in 5:
+		r = CarChaseRules.step(d, {}, 1.0)
+		if r.has("failure"): break
+	check(r.has("failure"), "the group catches a car that stays stopped")
+
+	var obstacle: Array = CarChaseRules.OBSTACLES[0]
+	CarChaseRules.reset_to(d, float(obstacle[0]) - 3.0)
+	d["x"] = float(obstacle[1])
+	d["speed"] = 16.0
 	r = CarChaseRules.step(d, {"throttle": true}, 0.2)
-	check(int(d["hp"]) == 2 and r["events"][0]["type"] == "hit", "a barrier in the lane costs a life")
-	d = CarChaseRules.new_state()
-	d["distance"] = 149.0
-	d["speed"] = 10.0
-	d["nextObstacle"] = 3
-	r = CarChaseRules.step(d, {"throttle": true}, 0.2)
-	check(r.has("failure") and float(r["failure"]["checkpoint"]) == 120.0, "the wrong side at a fork leads back to school")
-	CarChaseRules.reset_to(d, 120.0)
-	check(int(d["hp"]) == 3 and int(d["nextObstacle"]) == 3 and int(d["nextFork"]) == 0, "a failure goes back to the checkpoint")
-	d = CarChaseRules.new_state()
-	d["distance"] = 319.0
-	d["speed"] = 10.0
-	d["x"] = -2.0
-	d["nextObstacle"] = 6
-	d["nextFork"] = 2
-	check(CarChaseRules.step(d, {"throttle": true}, 0.2).get("won", false), "past 320 m with both forks right is out")
-	d = CarChaseRules.new_state()
+	check(int(d["hp"]) == 2 and r["events"][0]["type"] == "hit" and d["speed"] < 10.0, "contact with the front of the car hits the barrier and slows the vehicle")
+	CarChaseRules.step(d, {"throttle": true}, 0.1)
+	check(int(d["hp"]) == 2, "continuing into an already hit obstacle does not count twice")
+
+	var fork: Array = CarChaseRules.FORKS[0]
+	var nose := float(fork[0])
+	CarChaseRules.reset_to(d, nose - .25)
+	d["speed"] = 27.0
+	r = CarChaseRules.step(d, {"throttle": true}, .04)
+	check(r.has("failure") and int(d["branch"]) == 0, "driving straight into the painted gore fails")
+	CarChaseRules.reset_to(d, nose - .25)
+	d["x"] = -3.0 * int(fork[1])
+	d["speed"] = 27.0
+	var before := CarChaseRules.world_x(d, float(d["distance"]))
+	r = CarChaseRules.step(d, {"throttle": true}, .04)
+	check(not r.has("failure") and int(d["branch"]) == -int(fork[1]) and absf(CarChaseRules.world_x(d, float(d["distance"])) - before) < .3, "the car enters the wrong ramp without jumping sideways")
+	var saved_ramp: Dictionary = JSON.parse_string(JSON.stringify(d))
+	check(CarChaseRules.valid_state(saved_ramp) and int(CarChaseRules.restore_state(saved_ramp)["branch"]) == -int(fork[1]), "saving on a ramp preserves which branch is committed")
+	for i in 180:
+		r = CarChaseRules.step(d, {"throttle": true}, 1.0 / 60.0)
+		if r.has("failure"): break
+	check(r.has("failure") and float(r["failure"]["checkpoint"]) == 0.0, "the wrong ramp leads back to school and resets before the choice")
+
+	var legacy := CarChaseRules.restore_state({"distance": 260.0, "hp": 2, "nextFork": 2})
+	check(int(legacy["hp"]) == 2 and int(legacy["nextFork"]) == 2 and CarChaseRules.valid_state(legacy), "an old save resumes at the corresponding completed fork")
+	CarChaseRules.reset_to(d, 0.0)
 	d["speed"] = CarChaseRules.MAX_SPEED
 	CarChaseRules.step(d, {"throttle": true, "steering": 1.0}, .1)
 	var turned := float(d["x"])
 	CarChaseRules.step(d, {"throttle": true}, .1)
 	check(turned > 0 and turned < .2 and float(d["x"]) > turned, "high-speed steering responds gradually and carries lateral momentum after release")
-	d["x"] = CarChaseRules.EDGE - .01
+	d["x"] = CarChaseRules.HALF_WIDTH - CarChaseRules.CAR_HALF_WIDTH - .01
 	r = CarChaseRules.step(d, {"throttle": true, "steering": 1.0}, .12)
 	check(d["hp"] == 2 and r["events"].any(func(hit: Dictionary) -> bool: return hit["type"] == "scrape"), "overshooting and scraping the railing costs car health")
 	CarChaseRules.step(d, {"throttle": true, "steering": 1.0}, .12)
 	check(d["hp"] == 2, "continuous railing contact charges only one hit")
+
+	CarChaseRules.reset_to(d, 0.0)
+	for i in 2800:
+		var axis: Vector2 = preload("res://tests/support/chase_driver.gd").axis(d)
+		r = CarChaseRules.step(d, CarChaseRules.controls(axis), 1.0 / 60.0)
+		if r.get("won", false) or r.has("failure"): break
+	check(r.get("won", false) and int(d["hp"]) == 3, "normal controls can complete the highway without hitting anything: %s" % str(d))
 
 
 func _test_anomaly_rules() -> void:

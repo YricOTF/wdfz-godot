@@ -29,7 +29,7 @@ func test_theme_and_clock() -> void:
 		ui.apply_text_scale(scale)
 		var applied: Theme = ui.get_node("Root").theme
 		check(applied != base and applied.default_font == base.default_font and applied.get_stylebox("normal","Button") == base.get_stylebox("normal","Button"),"text scaling preserves theme font and button styles")
-		check(applied.get_stylebox("panel","PanelContainer") == base.get_stylebox("panel","PanelContainer") and applied.default_font_size == roundi(16*scale/100.0),"text scaling preserves opaque choice panels and scales text only")
+		check(applied.get_stylebox("panel","PanelContainer") == base.get_stylebox("panel","PanelContainer") and applied.default_font_size == roundi(16*scale/100.0),"text scaling preserves the shared panel style")
 	check(base.default_font_size == 16,"scaling does not mutate the shared theme")
 	ui.set_mode("play")
 	ui.show_status("教学楼 1F","第四节 · 上课","","??:??")

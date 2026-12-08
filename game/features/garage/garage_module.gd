@@ -83,8 +83,10 @@ func validate(data: Dictionary) -> String:
 	if ch != null:
 		if not (ch is Dictionary) or not SaveSchema.number_in(ch.get("distance"), 0, CarChaseRules.DISTANCE + 50.0) or not SaveSchema.is_integer(ch.get("hp"), 0, 3):
 			return "驾驶状态无效"
-		if not SaveSchema.number_in(ch.get("lateralSpeed", 0.0), -5.0, 5.0) or not ch.get("scraping", false) is bool:
+		if not SaveSchema.number_in(ch.get("lateralSpeed", 0.0), -7.0, 7.0) or not ch.get("scraping", false) is bool:
 			return "转向状态无效"
+		if ch.has("roadVersion") and not CarChaseRules.valid_state(ch):
+			return "高速驾驶状态无效"
 	return ""
 
 
@@ -99,7 +101,7 @@ func restore(data: Dictionary) -> void:
 	car_right = String(data["car_right"])
 	car_tried = (data["car_tried"] as Dictionary).duplicate()
 	car_used = bool(data["car_used"])
-	chase = (data["chase"] as Dictionary).duplicate() if data.get("chase") is Dictionary else null
+	chase = CarChaseRules.restore_state(data["chase"]) if data.get("chase") is Dictionary else null
 
 
 func set_context(ctx: Dictionary) -> void:
@@ -467,7 +469,7 @@ func start_chase(keep_shadow: bool = false) -> void:
 	chase = CarChaseRules.new_state()
 	if not keep_shadow: roam["on"] = false
 	_emit("drive")
-	_say("我：按住前进，避开障碍。看清路牌，再选路。")
+	_say("我：踩油门上高速。沿 G42 的里程牌走。那些多出来的字……别信。")
 
 
 func driving() -> bool:

@@ -143,6 +143,15 @@ func available() -> bool:
 	return bool(_c.get("held", false)) and bool(device["initialized"]) and bool(device["powered"]) and float(device["battery"]) > 0.0
 
 
+func spend_charge(amount: float) -> bool:
+	if not available() or amount <= 0.0 or float(device["battery"]) < amount: return false
+	device["battery"] = float(device["battery"]) - amount
+	var changes: Array = []
+	PhoneEnergy.update_power(device, changes)
+	_energy_feedback(changes)
+	return true
+
+
 func connected_computer() -> bool:
 	if connection is Dictionary:
 		var here := Vector2(float(_c.get("x", 0.0)), float(_c.get("y", 0.0)))
@@ -218,7 +227,14 @@ func tick(dt: float, advance_shared: bool = true) -> void:
 	var energy := {"held": held, "tech": bool(_c.get("tech", false)), "classroom": held and bool(_c.get("classroom", false)), "computer": computer,
 		"wireless_speed": 1.0 / _factor(-.25), "download_speed": 1.0 / _factor(-.15),
 		"drain_factor": _factor(-.15), "charge_factor": _factor(.15)}
-	for e: String in PhoneEnergy.advance(device, dt, energy):
+	_energy_feedback(PhoneEnergy.advance(device, dt, energy))
+	if advance_shared: tick_termination(dt)
+	if terminal_open and (not available() or not connected_computer()):
+		terminal_open = false
+
+
+func _energy_feedback(changes: Array) -> void:
+	for e: String in changes:
 		match e:
 			"wirelessSignal":
 				_emit("reveal")
@@ -236,9 +252,6 @@ func tick(dt: float, advance_shared: bool = true) -> void:
 				_toast("手机电量耗尽")
 			"on":
 				_toast("手机已恢复开机")
-	if advance_shared: tick_termination(dt)
-	if terminal_open and (not available() or not connected_computer()):
-		terminal_open = false
 
 
 ## Shared countdown can progress independently of the operator's life and phone battery.
@@ -358,9 +371,12 @@ func _submit() -> bool:
 
 
 ## Mechanics.dream: a dream wake is a new attempt; the device and the puzzle start over.
-func dream() -> void:
+func dream(keep_charge: bool = false) -> void:
 	attempt_id += 1
+	var prior := device
 	device = PhoneEnergy.fresh()
+	if keep_charge:
+		for key: String in ["battery", "powered", "warn20", "warn5"]: device[key] = prior[key]
 	connection = null
 	terminal_open = false
 	acquire()

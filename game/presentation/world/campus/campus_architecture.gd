@@ -12,7 +12,7 @@ const ORANGE_WALK := preload("res://assets/campus/architecture/orange_walk.glb")
 const FURNITURE := preload("res://assets/campus/architecture/furnishings.glb")
 const COURTYARD_COLLISION := preload("res://assets/campus/architecture/courtyard_collision.tscn")
 # The desk moves towards the board so a seated student's sleeves clear the near edge.
-const DESK_SETBACK := .14
+const DESK_SETBACK := CampusGeometry.CLASSROOM_DESK_SETBACK
 const DESK_DEPTH := .44
 const SURFACE_SLOTS := preload("res://game/presentation/world/campus/campus_surface_slots.gd")
 
@@ -39,7 +39,7 @@ static func refit(model: Node3D, id: String) -> Node3D:
 			bridge.add_child(old)
 		model.free()
 		return bridge
-	if id.begins_with("teach") or id.begins_with("dorm") or id in ["lab1", "lab2", "lab3", "canteen1", "trash1"]:
+	if id.begins_with("teach") or id.begins_with("dorm") or id in ["lab3", "canteen1", "trash1"]:
 		_fit_furniture(model, id)
 	if id in ["lab3","admin3"]:
 		for frame: Transform3D in _grid_frames(CampusData.layout(id),"D").values():
@@ -93,13 +93,6 @@ static func _fit_furniture(model: Node3D, id: String) -> void:
 			computer.name = "TeacherComputer"
 			computer.transform = frame.translated_local(TEACHER_TABLETOP)
 			fittings.add_child(computer)
-	if groups.has("ChemistryBench"):
-		var hoods := {}
-		for at: Vector3 in groups["ChemistryBench"]:
-			# Each pair of bench rows shares the overhead installation.
-			var row := floori(at.z + float(room.rows)*.5)
-			if row % 4 == 2: hoods[at] = groups["ChemistryBench"][at]
-		groups["Extractor"] = hoods
 	for kind: String in groups:
 		var template := library.find_child(kind, true, false) as MeshInstance3D
 		var places: Dictionary = groups[kind]
@@ -217,11 +210,8 @@ static func _furniture_at(room: Dictionary, p: Vector3) -> String:
 			if absf(offset.x-.8) < .025: return "LanguageChair" if room.floor == 3 else "BlueChair"
 		"b":
 			if absf(offset.x-.5) < .025 and absf(absf(offset.y-.5)-.39) < .025: return "Bunk"
-		"q", "l", "t":
-			if offset.distance_to(Vector2(.5,.5)) > .025: return ""
-			if tile == "q": return "PhysicsBench"
-			if tile == "l": return "ChemistryBench"
-			return "CanteenTable"
+		"t":
+			if offset.distance_to(Vector2(.5,.5)) < .025: return "CanteenTable"
 	return ""
 
 

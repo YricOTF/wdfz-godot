@@ -19,6 +19,7 @@ const EXPLORE_ANY := [["dorm1", "dorm2", "dorm3"], ["dorm4", "dorm5", "dorm6"]]
 ## id -> [tier, name, memory]
 const LIST := {
 	"h.perfect_paper": ["h", "满分答卷", "老师收走了试卷。三十道题，一道也没错。"],
+	"h.exam_caught": ["h", "交出来", "手伸过来时，屏幕还亮着。"],
 	"h.inception":["h","《盗梦空间》","桌上的陀螺还在转。"],
 	"h.beast":["h","《先辈》","穿旧校服的人回头看了我一眼。"],
 	"h.knife":["h","《管制刀具》","东西被收走了。我还在这里。"],
@@ -77,7 +78,7 @@ const LIST := {
 	"p.oneshot": ["p", "一命", "从头到尾，没有人替我挡过一下。"],
 	"p.anomalies": ["p", "异象图鉴", "这所学校能拿出来的东西，我都见过了。"],
 }
-const SCORELESS := ["n.wake", "n.saved", "e.campus_fall","h.knife"]
+const SCORELESS := ["n.wake", "n.saved", "e.campus_fall", "h.knife", "h.exam_caught"]
 ## Cross-run goals (cross-run sets).
 const LETHAL_GOAL := 4
 
@@ -283,6 +284,8 @@ func _test(id: String, f: Dictionary) -> bool:
 	match id:
 		"h.perfect_paper":
 			return kind == "entrance_exam" and f.get("score") == EntranceExam.COUNT
+		"h.exam_caught":
+			return kind == "death" and f.get("source") == EntranceExam.CAUGHT_SOURCE
 		"n.day2":
 			return kind == "day" and int(f["day"]) == 2
 		"n.snake":

@@ -112,16 +112,16 @@ func run() -> void:
 	a.bag().add("medkit")
 	sim.inventory.reconcile(a)
 	var units: Array = sim.inventory.owners[a.id]["medkit"].duplicate()
-	var start := {"epoch": sim.room.epoch, "scene": a.scene_version, "seq": a.command_sequence + 1, "action": "item", "item": "medkit", "uid": units[0]}
-	check(sim.command(a.id, start).get("ok", false) and body.treat != null and body.treat["uid"] == units[0], "C07 treatment starts against the first medkit UID of the stack")
+	var start := {"epoch": sim.room.epoch, "scene": a.scene_version, "seq": a.command_sequence + 1, "action": "item", "item": "medkit", "uid": units[1]}
+	check(sim.command(a.id, start).get("ok", false) and body.treat != null and body.treat["uid"] == units[1], "C07 treatment starts against the selected second medkit UID")
 	for i in 230: sim.tick(1.0 / 60.0)
 	check(a.bag().count("medkit") == 2 and sim.inventory.current_uid(a.id, "medkit") == units[0] and body.injury == 85, "C07 unfinished treatment leaves both medkits and injury intact")
 	for i in 20: sim.tick(1.0 / 60.0)
-	check(body.treat == null and body.injury == 85 - BodyModule.MEDKIT and a.bag().count("medkit") == 1 and sim.state_for(a.id)["items"]["medkit"] == units[1],
-		"C07 one completed treatment consumes the bound UID and exposes the untouched second medkit")
-	check(sim.command(a.id, start).get("ok", false) and not command(a, "item", {"item": "medkit", "uid": units[0]}).get("ok", false), "C07 replaying the acknowledgement or requesting the spent UID cannot start treatment with the second medkit")
+	check(body.treat == null and body.injury == 85 - BodyModule.MEDKIT and a.bag().count("medkit") == 1 and sim.state_for(a.id)["items"]["medkit"] == units[0],
+		"C07 one completed treatment consumes the selected kit and keeps the first medkit")
+	check(sim.command(a.id, start).get("ok", false) and not command(a, "item", {"item": "medkit", "uid": units[1]}).get("ok", false), "C07 replaying the acknowledgement or requesting the spent UID cannot start treatment with the remaining medkit")
 	for i in 250: sim.tick(1.0 / 60.0)
-	check(body.treat == null and body.injury == 85 - BodyModule.MEDKIT and a.bag().count("medkit") == 1 and sim.inventory.current_uid(a.id, "medkit") == units[1],
+	check(body.treat == null and body.injury == 85 - BodyModule.MEDKIT and a.bag().count("medkit") == 1 and sim.inventory.current_uid(a.id, "medkit") == units[0],
 		"C07 subsequent simulation ticks cannot settle the completed treatment a second time")
 	await fresh()
 	a = sim.actor("a")
@@ -185,7 +185,10 @@ func extensions() -> void:
 	sim.inventory.recover(a)
 	check(a.phone_uid == uid and a.bag().has("phone") and not sim.inventory.ground.any(func(item: Dictionary) -> bool: return item["uid"] == uid), "death recovery never exposes the bound phone as team loot")
 	data = saved("tech phone")
-	data["actors"][a.id]["session"]["modules"]["items.bag"]["data"]["bag"].erase("phone")
+	var pack: Dictionary = data["actors"][a.id]["session"]["modules"]["items.bag"]["data"]
+	pack["bag"].erase("phone")
+	pack["positions"].erase(BagPacking.stack_key("phone", 0))
+	pack["hot"] = [null, null]
 	data["actors"][a.id]["phone_uid"] = ""
 	data["items"]["owners"][a.id].erase("phone")
 	check(CooperativeValidation.validate(data).is_empty(), "a checkpoint predating binding may have dropped the tech phone")
@@ -211,7 +214,13 @@ func extensions() -> void:
 	var podium: Array = CampusData.campus()["own_podium"]
 	check(aim(a, "teach1", int(podium[0]), int(podium[1])), "C10 actual transfer-note podium reachable")
 	command(a, "interact")
-	check(aim(b,"teach1",34,10),"C10 second member can face a different lectern")
+	var chalk: Array = b.bag().pickup_entries("teach1").filter(func(e: Dictionary) -> bool: return e.get("site") == "teach1:34:10")
+	check(not chalk.is_empty(), "C10 the other lectern has a visible piece of chalk")
+	var marker: Dictionary = chalk.front()
+	var feet := Vector3(marker.x, .05, marker.z + 1.0)
+	var look := Vector3(marker.x, marker.y + .04, marker.z) - (feet + Vector3.UP * CameraMotion.EYE)
+	sim.travel(b, "teach1", {"position": [feet.x, feet.y, feet.z], "yaw": 0.0, "pitch": atan2(look.y, -look.z)})
+	await physics_frame
 	command(b,"interact")
 	check(b.bag().has("chalk") and not a.choice.is_empty(),"C10 chalk pickup leaves the other player's handover note open")
 	command(a, "choice", {"index": -1})
@@ -233,14 +242,14 @@ func extensions() -> void:
 	await fresh()
 	a = sim.actor("a")
 	b = sim.actor("b")
-	check(aim(a, "teach1", 49, 11), "C11 teammate seat can be aimed at")
 	sim.gameplay.prepare(a)
+	check(aim(a, "teach1", 49, 11), "C11 teammate seat can be aimed at")
 	check(sim.campus().hint(a.location(), a.pose) == "座位有人", "C11 occupied teammate seat hint matches authority")
 	command(a, "interact")
-	check(not a.bag().searching() and not a.school().seated, "C11 cannot search an occupied player desk")
+	check(not a.school().seated, "C11 cannot use an occupied player seat")
 	command(b, "interact")
 	command(a, "interact")
-	check(a.school().seated and a.school().seat_id == b.own_seat, "C11 empty player seat uses sitting rather than searching")
+	check(a.school().seated and a.school().seat_id == b.own_seat, "C11 the empty player seat can still be used")
 	await fresh()
 	a = sim.actor("a")
 	b = sim.actor("b")

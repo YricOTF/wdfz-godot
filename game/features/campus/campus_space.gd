@@ -9,6 +9,7 @@ const DORM_HOSTS := ["dormN", "dormS", "dormSpine"]
 const BRIDGE_SLAB_MARGIN := .15
 const DORM_PASSAGES := ["dorm_link1", "dorm_link2", "dorm_link3"]
 const SEPARATE := ["dream_top", "lift_dream", "portal_tunnel"]
+const RESTORE_CLEARANCE := CampusGeometry.PRAD * CampusGeometry.U2M + .02
 var frames: Dictionary = {"out": Transform3D.IDENTITY}
 var rooms: Dictionary
 var outside: Dictionary
@@ -169,6 +170,8 @@ func resume_pose(id: String, pose: Dictionary) -> Dictionary:
 			restored = restored.duplicate()
 			restored["position"] = [clampf(float(position[0]), -limit, limit), position[1], position[2]]
 	var room: Dictionary = rooms.get(id, {})
+	if room.get("host") in ["admin", "lab"]:
+		restored = _resume_clear_of_furniture(room, restored)
 	var retired: Dictionary = room.get("retired_door", {})
 	# v0.6.3 opened an approach through the back of teaching floors 1 and 2.
 	# Its local coordinates can now fall inside the restored classroom walls.
@@ -203,6 +206,75 @@ func resume_pose(id: String, pose: Dictionary) -> Dictionary:
 	var safe := restored.duplicate(true)
 	safe["position"] = [at.x, 0.05, at.y]
 	return safe
+
+
+## A saved position can sit inside a desk installed since that run was saved.
+static func _resume_clear_of_furniture(room: Dictionary, pose: Dictionary) -> Dictionary:
+	var position: Array = pose["position"]
+	var at := Vector2(position[0], position[2])
+	var feet := float(position[1])
+	var blocked: Array[Rect2] = []
+	var embedded := false
+	for box: Dictionary in room.walls + room.boxes:
+		var fitted: bool = box.k == "furniture"
+		if fitted and (float(box.y1) <= feet + .02 or float(box.y0) >= feet + CampusGeometry.STANDING_EYE): continue
+		var rect := _box_rect(box).grow(RESTORE_CLEARANCE)
+		blocked.append(rect)
+		embedded = embedded or (fitted and rect.has_point(at))
+	if not embedded: return pose
+	var nearest := _nearest_clear_floor(room, at, blocked)
+	if nearest == at: return pose
+	var restored := pose.duplicate()
+	restored["position"] = [nearest.x, feet, nearest.y]
+	return restored
+
+
+## A floor item embedded in a newly fitted cabinet cannot be targeted by the
+## pickup ray. Restore its location in place so its identity and contents stay paired.
+static func resume_ground_items(items: Array, layouts: Dictionary) -> void:
+	for item: Dictionary in items:
+		var room: Dictionary = layouts.get(item["world"], {})
+		if room.get("host") not in ["admin", "lab"]: continue
+		var at := Vector2(item.x, item.z)
+		var pickup_height := float(item.y) + .04
+		var embedded: bool = room.boxes.any(func(box: Dictionary) -> bool:
+			return box.k == "furniture" and pickup_height >= float(box.y0) and pickup_height < float(box.y1) \
+				and _box_rect(box).has_point(at))
+		if not embedded: continue
+		var blocked: Array[Rect2] = []
+		for box: Dictionary in room.walls + room.boxes:
+			blocked.append(_box_rect(box).grow(RESTORE_CLEARANCE))
+		var nearest := _nearest_clear_floor(room, at, blocked)
+		if nearest != at:
+			item["x"] = nearest.x
+			item["y"] = 0.0
+			item["z"] = nearest.y
+
+
+static func _box_rect(box: Dictionary) -> Rect2:
+	return Rect2(box.x0, box.z0, box.x1 - box.x0, box.z1 - box.z0)
+
+
+static func _nearest_clear_floor(room: Dictionary, at: Vector2, blocked: Array[Rect2]) -> Vector2:
+	# Search at 25 cm intervals for the shortest step back onto the same side of
+	# the walls. Door states from the save are restored separately.
+	var start := CampusGeometry.to_world(room, at.x, at.y)
+	var nearest := at
+	var distance := INF
+	for dz in range(-12, 13):
+		for dx in range(-12, 13):
+			var offset := Vector2(dx, dz) * .25
+			if offset.length_squared() >= distance: continue
+			var candidate := at + offset
+			if blocked.any(func(rect: Rect2) -> bool: return rect.has_point(candidate)): continue
+			var target := CampusGeometry.to_world(room, candidate.x, candidate.y)
+			var col := floori((target.x - float(room.ox)) / float(room.tw))
+			var row := floori((target.y - float(room.oy)) / float(room.th))
+			if CampusGeometry.tile_at(room, target) in ["#", "=", "S"]: continue
+			if not CampusGeometry.tile_los(room, start, target, col, row, {}): continue
+			nearest = candidate
+			distance = offset.length_squared()
+	return nearest
 
 
 ## Old outdoor coordinates may now lie inside a relocated ground-floor room.

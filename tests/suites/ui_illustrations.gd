@@ -103,13 +103,14 @@ func test_interface() -> void:
 	app.items().set_hot(0, "torch")
 	app.items().set_hot(1, "phone")
 	await _frames(3)
-	check(app.ui._hot_art[0].texture == UIArt.item("torch") and (app.ui.touch_control("hot2") as Button).icon == UIArt.item("phone"), "desktop and touch hot slots use the same item art")
+	var hot2 := app.ui.touch_control("hot2") as TouchActionButton
+	check(app.ui._hot_art[0].texture == UIArt.item("torch") and hot2.slot_item == UIArt.item("phone"), "desktop and touch shortcuts show the assigned items")
 	app.ui.show_hot("1 · 空    2 · 空", [null, null])
-	check(app.ui._hot_art[0].texture == null and (app.ui.touch_control("hot2") as Button).icon == null, "cleared hot slots cannot keep a discarded item's art")
+	check(app.ui._hot_art[0].texture == null and hot2.slot_item == null, "cleared hot slots cannot keep a discarded item's art")
 	app._open_phone()
 	await _frames(4)
 	var panel := app._phone_panel
-	check(panel.visible and panel.find_child("PhoneWallpaper", true, false) != null and root.get_visible_rect().encloses(panel.get_global_rect()), "the illustrated phone fits landscape with its wallpaper")
+	check(panel.visible and panel.get_theme_stylebox("panel") is StyleBoxEmpty and root.get_visible_rect().encloses(panel.get_global_rect()), "the frameless phone fits landscape")
 	for spec: Array in PhonePanel.APPS:
 		var button := panel.app_buttons[spec[0]] as Button
 		check(button.icon == UIArt.phone(spec[0]), "phone app has its own art: " + String(spec[0]))
@@ -144,7 +145,7 @@ func test_expanded_interface() -> void:
 		menu.reveal(menu.find_child("NewGame", true, false))
 		await _frames(3)
 		var panel := menu.panel_rect()
-		check(bounds.encloses(menu.content.get_global_rect()) and menu.content.get_rect().end.y <= panel.end.y + 0.5 and menu.find_child("NewGame", true, false).is_visible_in_tree(), "the side menu keeps its content inside the glass panel and the window: " + str(extent))
+		check(bounds.encloses(menu.content.get_global_rect()) and menu.content.get_global_rect().end.y <= panel.end.y + 0.5 and menu.find_child("NewGame", true, false).is_visible_in_tree(), "the side menu stays within the window: " + str(extent))
 		app.archive_flow.open("死亡")
 		await _frames(5)
 		check(bounds.encloses(app.ui.ach_panel.get_global_rect()), "archive art stays scrollable in landscape: " + str(extent))
@@ -156,8 +157,8 @@ func test_expanded_interface() -> void:
 		app.ui.show_settings(app.settings.values)
 		await _frames(5)
 		var settings := app.ui.settings_panel
-		check(bounds.encloses(settings.shell.get_global_rect()) and settings._nav_buttons["画面"].icon == UIArt.nav("picture"), "illustrated settings stay reachable: " + str(extent))
-		check(settings.controls["quality"][4].icon == UIArt.surface("quality_real"), "each quality option displays the matching level")
+		check(bounds.encloses(settings.shell.get_global_rect()) and settings._nav_buttons["画面"].icon == null, "plain settings tabs stay reachable: " + str(extent))
+		check(settings.controls["quality"][4].text == GameSettings.QUALITY_LABELS[4] and settings.controls["quality"][4].icon == null, "the quality preset shows its name without a thumbnail")
 		settings.dismiss()
 		var meta := ScoreRules.sample_meta("S", "car")
 		app.ui.show_results(meta, {"silent": true, "reduce": true})
@@ -184,11 +185,13 @@ func test_expanded_interface() -> void:
 	app._show_map("teach1")
 	await _frames(5)
 	var selector := app.ui._map_select
-	check(selector.get_item_icon(selector.selected) == UIArt.landmark("teach") and selector.get_popup().get_item_icon_max_width(selector.selected) == 28, "map selector uses a bounded landmark icon in both button and popup")
+	check(selector.get_item_metadata(selector.selected) == "teach1" and selector.get_item_icon(selector.selected) == null, "the map selector labels the current floor with text")
 	check(not app.ui.map_view.room.is_empty() and app.ui.map_view.seen == app.exploration().seen("teach1"), "illustrated map keeps the actual floor and exploration mask")
 	app.ui._close_map()
 	app.ui.show_prompt("站起身")
-	check(app.ui._prompt_art == "stand", "touch action art follows the real stand-up prompt")
+	var prompt := app.ui.get_node("%Prompt") as Label
+	check(prompt.text.ends_with("站起身") and (app.ui.touch_control("interact") as TouchActionButton)._symbol == "interact",
+		"the stand-up prompt keeps its text and the touch control keeps its interaction glyph")
 	for id: String in ["sprint", "interact", "manual", "torch"]:
 		var target := app.ui.touch_control(id) as Button
 		check(target.get_combined_minimum_size().x <= target.size.x + 1, "compact touch icon cannot enlarge its movement target: " + id)

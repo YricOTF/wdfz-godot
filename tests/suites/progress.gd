@@ -288,6 +288,7 @@ func _test_run_records() -> void:
 		with_replay += int(x.get("replay", 0))
 	check(with_replay <= RunRecords.REPLAYS_MAX + 3 and with_replay >= RunRecords.REPLAYS_MAX, "only the recent ten and the bests keep a replay (%d)" % with_replay)
 	check(many.remove(first) and many.get_record(first).is_empty() and not many.remove("nope"), "a record can be deleted")
+	_test_record_collisions(pack)
 	# The log.
 	var log := RunLog.new(CampusData.rooms())
 	log.begin("r1")
@@ -316,6 +317,31 @@ func _test_run_records() -> void:
 	check(other.run == "r2" and other.samples.is_empty() and other.partial == 1, "when it does not match it starts again, marked partial")
 	var done := log.finish()
 	check(done["track"] != "" and RunTrack.decode(String(done["track"])).size() == log.samples.size(), "a clear hands over the encoded track")
+
+
+func _test_record_collisions(pack: Dictionary) -> void:
+	var dir := _test_path.get_base_dir() + "/legacy-id-collision"
+	var store := RunRecords.new(dir)
+	var earliest := store.add(_rec("car", "easy", "B", 870, 950.0, 1000), pack)
+	var latest_pack := pack.duplicate(true)
+	latest_pack["run"] = "latest"
+	var latest := store.add(_rec("car", "easy", "A", 1000, 900.0, 2000), latest_pack)
+	store.get_record(earliest)["id"] = latest
+	DirAccess.remove_absolute(dir.path_join("clear_%s.json" % earliest))
+	check(store.write(), "the colliding legacy record IDs can be loaded from disk")
+	store.reset_cache()
+	var repaired := String(store.list()[0]["id"])
+	check(repaired != latest and store.get_record(repaired).get("grade") == "B" and store.grades()["B"]["best"] == repaired,
+		"a legacy collision retains both results and re-links the earlier grade")
+	check(store.replay(repaired).is_empty() and store.replay(latest).get("run") == "latest",
+		"only the record that wrote the surviving replay can open it")
+	check(store.remove(repaired) and store.get_record(repaired).is_empty() and store.replay(latest).get("run") == "latest",
+		"deleting the repaired record leaves the other result and replay in place")
+	store.reset_cache()
+	check(store.list().size() == 1 and store.get_record(latest).get("grade") == "A", "the deletion persists across reloads")
+	for name: String in DirAccess.get_files_at(dir):
+		DirAccess.remove_absolute(dir.path_join(name))
+	DirAccess.remove_absolute(dir)
 
 
 func _test_results_page() -> void:

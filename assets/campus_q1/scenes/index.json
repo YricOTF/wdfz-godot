@@ -2,6 +2,36 @@
  "admin1": {
   "named": [
    {
+    "name": "admin1_clinic-cabinet_left",
+    "userData": {
+     "loot_part": "admin1_clinic-cabinet_left"
+    }
+   },
+   {
+    "name": "admin1_clinic-cabinet_right",
+    "userData": {
+     "loot_part": "admin1_clinic-cabinet_right"
+    }
+   },
+   {
+    "name": "admin1_reception-drawer_tray",
+    "userData": {
+     "loot_part": "admin1_reception-drawer_tray"
+    }
+   },
+   {
+    "name": "admin1_paperwork-drawer_tray",
+    "userData": {
+     "loot_part": "admin1_paperwork-drawer_tray"
+    }
+   },
+   {
+    "name": "admin1_clinic-drawer_tray",
+    "userData": {
+     "loot_part": "admin1_clinic-drawer_tray"
+    }
+   },
+   {
     "name": "door_closed__5_16",
     "userData": {
      "c": 5,
@@ -113,6 +143,36 @@
  },
  "admin2": {
   "named": [
+   {
+    "name": "admin2_staff-drawer-a_tray",
+    "userData": {
+     "loot_part": "admin2_staff-drawer-a_tray"
+    }
+   },
+   {
+    "name": "admin2_staff-drawer-b_tray",
+    "userData": {
+     "loot_part": "admin2_staff-drawer-b_tray"
+    }
+   },
+   {
+    "name": "admin2_paperwork-drawer_tray",
+    "userData": {
+     "loot_part": "admin2_paperwork-drawer_tray"
+    }
+   },
+   {
+    "name": "admin2_meeting-cabinet_left",
+    "userData": {
+     "loot_part": "admin2_meeting-cabinet_left"
+    }
+   },
+   {
+    "name": "admin2_meeting-cabinet_right",
+    "userData": {
+     "loot_part": "admin2_meeting-cabinet_right"
+    }
+   },
    {
     "name": "door_closed__5_16",
     "userData": {
@@ -244,6 +304,36 @@
  "admin3": {
   "named": [
    {
+    "name": "admin3_paperwork-drawer_tray",
+    "userData": {
+     "loot_part": "admin3_paperwork-drawer_tray"
+    }
+   },
+   {
+    "name": "admin3_staff-drawer_tray",
+    "userData": {
+     "loot_part": "admin3_staff-drawer_tray"
+    }
+   },
+   {
+    "name": "admin3_records-drawer_tray",
+    "userData": {
+     "loot_part": "admin3_records-drawer_tray"
+    }
+   },
+   {
+    "name": "admin3_meeting-cabinet_left",
+    "userData": {
+     "loot_part": "admin3_meeting-cabinet_left"
+    }
+   },
+   {
+    "name": "admin3_meeting-cabinet_right",
+    "userData": {
+     "loot_part": "admin3_meeting-cabinet_right"
+    }
+   },
+   {
     "name": "door_closed__5_16",
     "userData": {
      "c": 5,
@@ -356,6 +446,30 @@
  "admin4": {
   "named": [
    {
+    "name": "admin4_staff-drawer_tray",
+    "userData": {
+     "loot_part": "admin4_staff-drawer_tray"
+    }
+   },
+   {
+    "name": "admin4_paperwork-drawer_tray",
+    "userData": {
+     "loot_part": "admin4_paperwork-drawer_tray"
+    }
+   },
+   {
+    "name": "admin4_meeting-cabinet_left",
+    "userData": {
+     "loot_part": "admin4_meeting-cabinet_left"
+    }
+   },
+   {
+    "name": "admin4_meeting-cabinet_right",
+    "userData": {
+     "loot_part": "admin4_meeting-cabinet_right"
+    }
+   },
+   {
     "name": "door_closed__5_16",
     "userData": {
      "c": 5,
@@ -467,6 +581,60 @@
  },
  "admin5": {
   "named": [
+   {
+    "name": "admin5_principal-files_left",
+    "userData": {
+     "loot_part": "admin5_principal-files_left"
+    }
+   },
+   {
+    "name": "admin5_principal-files_right",
+    "userData": {
+     "loot_part": "admin5_principal-files_right"
+    }
+   },
+   {
+    "name": "admin5_principal-drawer_tray",
+    "userData": {
+     "loot_part": "admin5_principal-drawer_tray"
+    }
+   },
+   {
+    "name": "admin5_reception-drawer_tray",
+    "userData": {
+     "loot_part": "admin5_reception-drawer_tray"
+    }
+   },
+   {
+    "name": "admin5_principal-side-cabinet_left",
+    "userData": {
+     "loot_part": "admin5_principal-side-cabinet_left"
+    }
+   },
+   {
+    "name": "admin5_principal-side-cabinet_right",
+    "userData": {
+     "loot_part": "admin5_principal-side-cabinet_right"
+    }
+   },
+   {
+    "name": "admin5_staff-drawer_tray",
+    "userData": {
+     "loot_part": "admin5_staff-drawer_tray"
+    }
+   },
+   {
+    "name": "admin5_meeting-cabinet_left",
+    "userData": {
+     "loot_part": "admin5_meeting-cabinet_left"
+    }
+   },
+   {
+    "name": "admin5_meeting-cabinet_right",
+    "userData": {
+     "loot_part": "admin5_meeting-cabinet_right"
+    }
+   },
    {
     "name": "door_closed__5_16",
     "userData": {
@@ -1982,6 +2150,30 @@
  "lab1": {
   "named": [
    {
+    "name": "lab1_prep-glass-north_left",
+    "userData": {
+     "loot_part": "lab1_prep-glass-north_left"
+    }
+   },
+   {
+    "name": "lab1_prep-glass-north_right",
+    "userData": {
+     "loot_part": "lab1_prep-glass-north_right"
+    }
+   },
+   {
+    "name": "lab1_prep-glass-south_left",
+    "userData": {
+     "loot_part": "lab1_prep-glass-south_left"
+    }
+   },
+   {
+    "name": "lab1_prep-glass-south_right",
+    "userData": {
+     "loot_part": "lab1_prep-glass-south_right"
+    }
+   },
+   {
     "name": "lift-leaf",
     "userData": {
      "floor": 1,
@@ -2122,6 +2314,30 @@
  },
  "lab2": {
   "named": [
+   {
+    "name": "lab2_prep-glass-west_left",
+    "userData": {
+     "loot_part": "lab2_prep-glass-west_left"
+    }
+   },
+   {
+    "name": "lab2_prep-glass-west_right",
+    "userData": {
+     "loot_part": "lab2_prep-glass-west_right"
+    }
+   },
+   {
+    "name": "lab2_prep-glass-east_left",
+    "userData": {
+     "loot_part": "lab2_prep-glass-east_left"
+    }
+   },
+   {
+    "name": "lab2_prep-glass-east_right",
+    "userData": {
+     "loot_part": "lab2_prep-glass-east_right"
+    }
+   },
    {
     "name": "lift-leaf",
     "userData": {
@@ -2264,6 +2480,42 @@
  "lab3": {
   "named": [
    {
+    "name": "lab3_computer-glass-a_left",
+    "userData": {
+     "loot_part": "lab3_computer-glass-a_left"
+    }
+   },
+   {
+    "name": "lab3_computer-glass-a_right",
+    "userData": {
+     "loot_part": "lab3_computer-glass-a_right"
+    }
+   },
+   {
+    "name": "lab3_computer-glass-b_left",
+    "userData": {
+     "loot_part": "lab3_computer-glass-b_left"
+    }
+   },
+   {
+    "name": "lab3_computer-glass-b_right",
+    "userData": {
+     "loot_part": "lab3_computer-glass-b_right"
+    }
+   },
+   {
+    "name": "lab3_computer-glass-east_left",
+    "userData": {
+     "loot_part": "lab3_computer-glass-east_left"
+    }
+   },
+   {
+    "name": "lab3_computer-glass-east_right",
+    "userData": {
+     "loot_part": "lab3_computer-glass-east_right"
+    }
+   },
+   {
     "name": "lift-leaf",
     "userData": {
      "floor": 3,
@@ -2368,6 +2620,30 @@
  },
  "lab4": {
   "named": [
+   {
+    "name": "lab4_biology-glass_left",
+    "userData": {
+     "loot_part": "lab4_biology-glass_left"
+    }
+   },
+   {
+    "name": "lab4_biology-glass_right",
+    "userData": {
+     "loot_part": "lab4_biology-glass_right"
+    }
+   },
+   {
+    "name": "lab4_geography-glass_left",
+    "userData": {
+     "loot_part": "lab4_geography-glass_left"
+    }
+   },
+   {
+    "name": "lab4_geography-glass_right",
+    "userData": {
+     "loot_part": "lab4_geography-glass_right"
+    }
+   },
    {
     "name": "lift-leaf",
     "userData": {
@@ -2509,6 +2785,30 @@
  },
  "lab5": {
   "named": [
+   {
+    "name": "lab5_prep-bank_left",
+    "userData": {
+     "loot_part": "lab5_prep-bank_left"
+    }
+   },
+   {
+    "name": "lab5_prep-bank_right",
+    "userData": {
+     "loot_part": "lab5_prep-bank_right"
+    }
+   },
+   {
+    "name": "lab5_music-glass_left",
+    "userData": {
+     "loot_part": "lab5_music-glass_left"
+    }
+   },
+   {
+    "name": "lab5_music-glass_right",
+    "userData": {
+     "loot_part": "lab5_music-glass_right"
+    }
+   },
    {
     "name": "lift-leaf",
     "userData": {

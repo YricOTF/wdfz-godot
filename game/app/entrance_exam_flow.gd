@@ -68,7 +68,11 @@ func _present(seconds_left: float) -> void:
 			app._show_classmates(app.classmates(), room, CampusGeometry.to_world(room, app.player.position.x, app.player.position.z), 0)
 			_lighting(true)
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	panel.present(paper(), OpeningStory.student_name(app.session.character_id), seconds_left)
+	var assistance := {}
+	if app.talent().id == "tech" and app.items().has("phone"):
+		var device := app.phone().device
+		assistance = {"battery": device["battery"], "powered": device["powered"], "cost": EntranceExam.peek_cost(app.story().diff)}
+	panel.present(paper(), OpeningStory.student_name(app.session.character_id), seconds_left, assistance)
 
 
 func _action(operation: String, index: int, option: int) -> void:
@@ -91,9 +95,26 @@ func _action(operation: String, index: int, option: int) -> void:
 	if exam.phase != "writing": return
 	if operation == "exam_submit" or now >= exam.deadline:
 		_submit()
-	elif exam.answer(index, option, now):
+	elif operation == "exam_peek":
+		if _peek(index, now): return
+	elif operation == "exam_answer" and exam.answer(index, option, now):
 		app.save_game(true)
 	_present(exam.deadline - now if exam.phase == "writing" else -1.0)
+
+
+func _peek(index: int, now: float) -> bool:
+	if app.talent().id != "tech" or not app.items().has("phone"): return false
+	var phone := app.phone()
+	phone.set_context(app._phone_context())
+	var result := paper().peek(index, now, phone, app.story().diff)
+	if result == EntranceExam.PeekResult.REVEALED:
+		app.save_game(true)
+	if result != EntranceExam.PeekResult.CAUGHT: return false
+	cancel()
+	app.resume_game()
+	app.kill(EntranceExam.CAUGHT_LINE, EntranceExam.CAUGHT_SOURCE, EntranceExam.CAUGHT_SOURCE)
+	if not app.story().over(): app.save_game(true)
+	return true
 
 
 func _expired() -> void:
@@ -113,10 +134,17 @@ func _submit() -> void:
 
 func _record_perfect() -> void:
 	if paper().score != EntranceExam.COUNT: return
-	var ach := app.achievements()
-	if ach.unlocked.has("h.perfect_paper"): return
+	_record_fact({"kind": "entrance_exam", "score": paper().score})
+
+
+func record_caught_in_coop() -> void:
+	_record_fact({"kind": "death", "source": EntranceExam.CAUGHT_SOURCE})
+
+
+func _record_fact(fact: Dictionary) -> void:
 	var trusted := not app.lan.network.room.debug_run if app.lan.playing() else app.runscore().trusted
-	if not ach.fact({"kind": "entrance_exam", "score": paper().score}, trusted).is_empty():
+	var ach := app.achievements()
+	if not ach.fact(fact, trusted).is_empty():
 		ach.take_events()
 		app._save_profile(ach)
 

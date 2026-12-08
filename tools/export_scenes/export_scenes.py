@@ -174,7 +174,9 @@ def export(a, overlay):
         ctx.add_init_script('\n'.join([f'window.NATIVE_CAMPUS_LAYOUT = {placement};',
                                       (HERE / 'architecture.js').read_text(),
                                       (HERE / 'campus_grounds.js').read_text(),
-                                      (HERE / 'admin_offices.js').read_text()]))
+                                      (HERE / 'interior_furniture.js').read_text(),
+                                      (HERE / 'admin_offices.js').read_text(),
+                                      (HERE / 'laboratory_rooms.js').read_text()]))
         ctx.add_init_script("localStorage.setItem('wdfz_pro','1');localStorage.setItem('zw3d_set',JSON.stringify({q:%d,amb:0,vol:0,renderer:'webgl',rv:1}));" % a.quality)
         pg = ctx.new_page()
         errs = []

@@ -22,7 +22,8 @@ func test_sheets() -> void:
 			var here := DeathSceneCatalog.sample_time(id,at,"short")
 			var phase := String(DeathSceneCatalog.beat(id,here).name)
 			check(phase==("omen" if at<.6 else ("loss" if at<1.2 else "coda")),"short selects exact authored segment "+id)
-	check(identities.size()==28 and budget=={"strong":9,"soft":10,"quiet":9},"28 causes share the authored impact budget")
+	check(identities.size() == 29 and budget == {"strong": 9, "soft": 11, "quiet": 9},
+		"29 causes share the authored impact budget")
 	check(DeathSceneCatalog.SHORT_SECONDS<=2.4 and DeathSceneCatalog.PREVIEW_FAMILIES.size()==20,"short timing and legacy catalogue")
 	for id: String in DeathCG.CAUSES:
 		var end := 0.

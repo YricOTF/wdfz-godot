@@ -450,7 +450,7 @@ func _facility(room: Dictionary, ch: String) -> void:
 				if floor_n == 5:
 					_say("我：讲台上摊着谱子。第三乐章那一页被折了角。")
 				elif floor_n == 3:
-					_say("我：教师台上摊着一本「机房钥匙借用登记」。最后一页是空的。")
+					_say("我：教师台上摊着一本「机房钥匙借用登记」。归还栏写着「行政楼五楼，校长室侧柜」。")
 				else:
 					_say("我：教师台上还留着上一节课的东西。烧杯里的水是温的。")
 				if floor_n == 2 and not bool(flags.get("goggles", false)):
@@ -550,7 +550,7 @@ func _guard() -> void:
 	if _has("key") or _c.get("hotwire", false):
 		line += " 车记在车库西侧第 %d 排。" % int(_c.get("car_row", 1))
 	else:
-		line += " 找车的话，钥匙在行政楼五楼校长室。"
+		line += " 找车的话，钥匙在行政楼五楼校长室的主桌抽屉里。"
 	if not _has("torch"):
 		line += " 抽屉里的手电带上了，用手电键开关。" if _add("torch") else " 手电还在抽屉里，腾出一格再来拿。"
 	if first:
@@ -595,7 +595,7 @@ func _vending() -> void:
 		if roll < 0:
 			got = v[0]
 			break
-	if got != null and _has(String(got)) and not InventoryModule.stackable(String(got)):
+	if got != null and _has(String(got)) and not InventoryModule.allows_copies(String(got)):
 		got = null
 	if got == null:
 		_say("我：硬币吞进去了。机器里咔哒响了一声，什么也没掉下来。玻璃后面，有一排东西转过来对着我。")
@@ -629,7 +629,7 @@ func use_item(id: String) -> bool:
 		"memo":
 			spots["data"] = true
 			spots["comp"] = true
-			_say("我：纸条上是一行潦草的字：「实验楼 3F 网络中心 → 行政楼 3F 门禁机 → 西小门。钥匙收到校长室去了。」最后一个字被划得很深。")
+			_say("我：纸条上写着「机房钥匙收在校长室侧柜。实验楼三楼网络中心的门禁资料托盘里有 U 盘，拿到行政楼三楼门禁机，再走西小门。」")
 			_toast("记下了：机房 · 数据终端")
 			return true
 		"compass":

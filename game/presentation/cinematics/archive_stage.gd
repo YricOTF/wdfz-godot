@@ -138,6 +138,9 @@ func begin(entry: Dictionary, worlds: Array[WorldDefinition], view: GameUI, opti
 			var p := CampusGeometry.to_scene(room,position)
 			pose = {"position":[p.x,0,p.y],"yaw":0.0 if window.nz==1 else PI,"pitch":0.0}
 			break
+	elif source == EntranceExam.CAUGHT_SOURCE:
+		pose = CampusData.rules().start_pose()
+		player.seated = true
 	elif kind.is_empty() and ROOM_SITES.has(source):
 		var cell: Vector3 = ROOM_SITES[source]
 		var room: Dictionary = CampusData.rules().room(stage)

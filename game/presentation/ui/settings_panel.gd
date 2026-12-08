@@ -10,9 +10,9 @@ signal binding_changed(action: String, slot: int, key: int)
 signal binding_cleared(action: String, slot: int)
 signal bindings_reset(action: String)
 
-const INK := NightMenuTheme.CHALK
-const MUTED := NightMenuTheme.MUTED
-const ACCENT := Color("e1b69a")
+const INK := UISkin.INK
+const MUTED := UISkin.MUTED
+const ACCENT := UISkin.ACCENT
 const PAGES := [
 	["画面", []],
 	["声音", [
@@ -20,17 +20,20 @@ const PAGES := [
 		["amb", "环境声", "保留校园底噪、风声等环境声层。", []],
 	]],
 	["操作", [
+		["touch_sprint_mode", "疾跑方式", "按住时疾跑。混合模式下，轻点切换，长按只在按住时疾跑。", [["长按",0],["切换",1],["混合",2]]],
 		["touch", "触屏视角灵敏度", "数值越高，滑动时转动视角越快。", [25,250,5]],
-		["touch_size", "触屏按钮大小", "一起调整摇杆、动作按钮和工具栏。", [85,125,5]],
+		["touch_size", "触屏控件总大小", "一起调整按钮和浮动摇杆。", [85,125,5]],
+		["keyboard_sprint_mode", "疾跑方式", "默认按键是 Shift，可在键位页修改。", [["长按",0],["切换",1]]],
 		["mouse", "鼠标视角灵敏度", "影响桌面端鼠标环视的速度。", [25,250,5]],
 	]],
 	["键位", []],
 	["舒适", [
-		["shake", "镜头晃动", "关闭镜头起伏和界面玻璃的延迟位移。", []],
-		["distortion", "视野扭曲", "完整保留玻璃折射呼吸，减弱关闭呼吸，关闭取消折射。", [["关闭",0],["减弱",1],["完整",2]]],
-		["reduce_flash", "减少闪光", "减弱强光，关闭擦雾、手印和裂纹亮边，并让终端扫描线静止。", []],
-		["sub", "提示文字与字幕", "小档关闭声音字幕，中档为描边字幕，大档为玻璃底字幕，同时调整提示字号。", [["小",0],["中",1],["大",2]]],
-		["text", "界面文字大小", "调整菜单与界面文字，下面可直接预览。", [85,150,5]],
+		["ui_size", "界面大小", "缩放菜单、暂停和设置界面，默认 100%。", [["60%",60],["70%",70],["85%",85],["100%",100],["125%",125]]],
+		["text", "界面文字大小", "", [85,150,5]],
+		["shake", "镜头晃动", "控制走路和环视时的镜头起伏。", []],
+		["distortion", "视野扭曲", "控制异象及感官变化时的画面扭曲。", [["关闭",0],["减弱",1],["完整",2]]],
+		["reduce_flash", "减少闪光", "减弱强光、界面动效和手印。", []],
+		["sub", "提示文字与字幕", "调整提示和字幕字号。小档关闭环境声字幕。", [["小",0],["中",1],["大",2]]],
 	]],
 	["数据", []],
 ]
@@ -38,7 +41,7 @@ const QUALITY_NOTES := ["桌面 360p，移动端 480p。双线性放大，最多
 const PRESET_ROW := ["quality","画质预设","可从预设开始，再逐项调整。保留帧率上限、垂直同步与舒适设置。",[["流畅",0],["均衡",1],["精细",2],["高清",3],["极清",4],["自定义",5]]]
 const GRAPHICS_SECTIONS := [
 	["显示",[
-		["glass","界面玻璃","完整仅在精细及以上共享背景模糊；简化保留静态磨砂，功耗较低；不透明使用实色。",[["完整",0],["简化",1],["不透明",2]]],
+		["glass","暂停背景","完整保留少量环境痕迹，简化静态压暗，不透明为纯黑。",[["完整",0],["简化",1],["不透明",2]]],
 		["fps_limit","帧率上限","默认 60 FPS。较低上限有助于控制发热；0 表示不限，也可输入 20–360。",[0,360,1]],
 		["vsync","垂直同步","减少画面撕裂；开启后实际帧率也受屏幕刷新率限制。",[]],
 		["bright","亮度","调整游戏画面的整体明暗。",[50,150,5]],
@@ -82,7 +85,6 @@ var controls := {}
 var _page_boxes := {}
 var _nav_buttons := {}
 var _value_labels := {}
-var _body: BoxContainer
 var _nav: GridContainer
 var _page_heading: Label
 var _graphics_tabs: HFlowContainer
@@ -104,6 +106,12 @@ var _graphics_boxes := {}
 var _graphics_buttons := {}
 var _graphics_summary: Label
 var _fps_buttons: Dictionary = {}
+var _device_slider: HSlider
+var _desktop_label: Label
+var _phone_label: Label
+var _desktop_options: Array[Control] = []
+var _phone_options: Array[Control] = []
+var _phone_settings := false
 
 
 func _ready() -> void:
@@ -111,45 +119,40 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	theme = NightMenuTheme.shared().duplicate()
-	UISkin.shade(self, 0.70, NightMenuTheme.SHADE)
+	theme = UISkin.THEME.duplicate()
+	UISkin.shade(self, 0.76)
 	shell = PanelContainer.new()
 	shell.name = "SettingsCard"
-	shell.add_theme_stylebox_override("panel", NightMenuTheme.board(16))
+	shell.add_theme_stylebox_override("panel", UISkin.frameless(12))
 	shell.minimum_size_changed.connect(func() -> void: fit.call_deferred())
 	add_child(shell)
 	var outer := VBoxContainer.new()
-	outer.add_theme_constant_override("separation", 12)
+	outer.add_theme_constant_override("separation", 8)
 	shell.add_child(outer)
 	var heading := HBoxContainer.new()
 	outer.add_child(heading)
-	GlassSurface.attach(heading)
-	var title := _label("设置", 27, INK)
+	var title := _label("设置", 23, INK)
 	title.theme_type_variation = "HeadingLabel"
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	heading.add_child(title)
 	_close = _button("完成", "CloseSettings")
-	_close.custom_minimum_size.x = 100
-	_close.theme_type_variation = "PrimaryButton"
+	_close.custom_minimum_size = Vector2(84, 40)
+	_close.theme_type_variation = "MenuRow"
 	_close.pressed.connect(dismiss)
 	heading.add_child(_close)
-	outer.add_child(HSeparator.new())
-	_body = BoxContainer.new()
-	_body.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_body.add_theme_constant_override("separation", 16)
-	outer.add_child(_body)
 	_nav = GridContainer.new()
 	_nav.add_theme_constant_override("v_separation", 4)
-	_nav.add_theme_constant_override("h_separation", 4)
-	_body.add_child(_nav)
+	_nav.add_theme_constant_override("h_separation", 12)
+	outer.add_child(_nav)
 	var detail := VBoxContainer.new()
 	detail.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	detail.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	detail.add_theme_constant_override("separation", 8)
-	_body.add_child(detail)
+	outer.add_child(detail)
 	var page_header := HBoxContainer.new()
 	detail.add_child(page_header)
-	_page_heading = _label("", 21, INK)
+	_page_heading = _label("", 19, INK)
 	_page_heading.theme_type_variation = "HeadingLabel"
 	page_header.add_child(_page_heading)
 	_graphics_summary = _label("", 13, ACCENT)
@@ -159,7 +162,6 @@ func _ready() -> void:
 	_graphics_tabs.add_theme_constant_override("h_separation", 6)
 	_graphics_tabs.add_theme_constant_override("v_separation", 6)
 	detail.add_child(_graphics_tabs)
-	GlassSurface.attach(_graphics_tabs)
 	scroll = TouchScroll.new()
 	scroll.name = "SettingsScroll"
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -174,27 +176,32 @@ func _ready() -> void:
 	for page: Array in PAGES:
 		var id := String(page[0])
 		var nav := _button(id, "Page_" + id)
-		nav.theme_type_variation = "RailButton"
-		UIArt.button(nav, UIArt.nav(String({"画面": "picture", "声音": "sound", "操作": "controls", "键位": "keyboard", "舒适": "comfort", "数据": "data"}[id])), 22)
+		nav.theme_type_variation = "MenuRow"
+		nav.custom_minimum_size.y = 40
 		nav.toggle_mode = true
 		nav.button_group = nav_group
-		nav.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		nav.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		nav.pressed.connect(select_page.bind(id))
 		_nav.add_child(nav)
 		_nav_buttons[id] = nav
 		var column := VBoxContainer.new()
 		column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		column.add_theme_constant_override("separation", 12)
+		column.add_theme_constant_override("separation", 10)
 		pages.add_child(column)
 		_page_boxes[id] = column
+		if id == "操作":
+			var layout := _button("编辑触屏布局", "EditTouchLayout")
+			layout.alignment = HORIZONTAL_ALIGNMENT_LEFT
+			layout.pressed.connect(func() -> void: layout_requested.emit())
+			column.add_child(layout)
+			_phone_options.append(layout)
 		for row: Array in page[1]:
 			_add_setting(column, row)
 		if id == "画面": _add_graphics(column)
 		elif id == "操作":
-			var layout := _button("调整触屏布局 →", "EditTouchLayout")
-			layout.pressed.connect(func() -> void: layout_requested.emit())
-			column.add_child(layout)
-			column.add_child(_label("摇杆控制移动；点按奔跑按钮切换走 / 跑。\n键盘按键在「键位」页修改。", 14, MUTED))
+			var tip := _label("左侧拖动唤起浮动摇杆，右侧空白滑动转向。", 14, MUTED)
+			column.add_child(tip)
+			_phone_options.append(tip)
 		elif id == "键位":
 			_add_bindings(column)
 		elif id == "舒适":
@@ -204,12 +211,48 @@ func _ready() -> void:
 			preview_card.add_child(_preview)
 		elif id == "数据":
 			_add_data(column)
+	var footer := HBoxContainer.new()
+	footer.add_theme_constant_override("separation", 8)
+	outer.add_child(footer)
 	_status = _label("更改即时生效并自动保存", 13, MUTED)
-	outer.add_child(_status)
+	footer.add_child(_status)
+	_desktop_label = _device_label("电脑", footer)
+	_device_slider = HSlider.new()
+	_device_slider.name = "DeviceSettingsView"
+	_device_slider.accessibility_name = "切换电脑或手机设置"
+	_device_slider.tooltip_text = "只切换设置页显示的选项"
+	_device_slider.custom_minimum_size = Vector2(60, 36)
+	_device_slider.max_value = 1
+	_device_slider.step = 1
+	_device_slider.scrollable = false
+	_device_slider.value_changed.connect(func(v: float) -> void: _set_device_view(v == 1))
+	footer.add_child(_device_slider)
+	_phone_label = _device_label("手机", footer)
 	visibility_changed.connect(_visibility_changed)
 	get_viewport().size_changed.connect(fit)
+	_set_device_view(not fullscreen_toggle_allowed)
 	select_page(selected)
 	fit()
+
+
+func _device_label(text: String, parent: Control) -> Label:
+	var label := _label(text, 14, MUTED)
+	label.size_flags_horizontal = Control.SIZE_SHRINK_END
+	label.autowrap_mode = TextServer.AUTOWRAP_OFF
+	parent.add_child(label)
+	return label
+
+
+func _set_device_view(phone: bool) -> void:
+	_phone_settings = phone
+	_device_slider.set_value_no_signal(float(phone))
+	_desktop_label.add_theme_color_override("font_color", MUTED if phone else INK)
+	_phone_label.add_theme_color_override("font_color", INK if phone else MUTED)
+	for row: Control in _desktop_options: row.visible = not phone
+	for row: Control in _phone_options: row.visible = phone
+	_nav_buttons["键位"].visible = not phone
+	fit()
+	select_page("操作" if phone and selected == "键位" else selected)
 
 
 
@@ -253,6 +296,11 @@ func _add_graphics(column: VBoxContainer) -> void:
 		_graphics_boxes[id]=box
 		if id=="细节": _add_setting(box,PRESET_ROW)
 		for row: Array in section[1]: _add_setting(box,row)
+		if id == "细节":
+			var extended := _label("拓展模型 · 功能尚未完成\n精细及以上模型细节可载入后续接入的模型。", 13, MUTED)
+			extended.name = "ExtendedModelsStatus"
+			extended.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			box.add_child(extended)
 	select_graphics_section(graphics_section)
 
 
@@ -319,17 +367,28 @@ func _add_setting(parent: Control, row: Array) -> void:
 	var spec: Array = row[3]
 	var column := UISkin.card(parent)
 	column.name = "Setting_" + key
+	var card := column.get_parent() as PanelContainer
+	card.add_theme_stylebox_override("panel", UISkin.frameless(8))
+	column.add_theme_constant_override("separation", 5)
+	if key in ["touch", "touch_size", "touch_sprint_mode", "auto_land"]:
+		_phone_options.append(card)
+	elif key in ["keyboard_sprint_mode", "mouse", "full_screen"]:
+		_desktop_options.append(card)
 	var head := HBoxContainer.new()
 	column.add_child(head)
-	head.add_child(_label(row[1], 16, INK))
+	var label := _label(row[1], 15, INK)
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	head.add_child(label)
 	if spec.is_empty():
 		var toggle := _button("关闭", "O_" + key)
 		toggle.toggle_mode = true
 		toggle.custom_minimum_size.x = 94
+		toggle.alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		toggle.theme_type_variation = "MenuRow"
 		toggle.toggled.connect(func(on: bool) -> void: _changed(key, int(on)))
 		head.add_child(toggle)
 		controls[key] = toggle
-	column.add_child(_label(row[2], 13, MUTED))
+	if not String(row[2]).is_empty(): column.add_child(_label(row[2], 13, MUTED))
 	if mobile_renderer and key in ["fxaa","upscaler"]:
 		column.add_child(_label("当前移动渲染模式不提供此效果；已有选择会保留。" if key!="upscaler" else "当前移动渲染模式使用双线性放大。",13,MUTED))
 	if key=="fps_limit":
@@ -347,8 +406,7 @@ func _add_setting(parent: Control, row: Array) -> void:
 			var value := int(opt[1])
 			var button := _button(opt[0], "O_%s_%d" % [key,value])
 			button.custom_minimum_size.x = 76
-			if key == "quality" and value<5:
-				UIArt.button(button, UIArt.surface(["quality_low", "quality_balanced", "quality_detail", "quality_ultra", "quality_real"][value]), 32)
+			button.theme_type_variation = "MenuRow"
 			button.toggle_mode = true
 			button.button_group = group
 			button.pressed.connect(func() -> void: _changed(key,value))
@@ -373,6 +431,7 @@ func _add_setting(parent: Control, row: Array) -> void:
 		slider.min_value = spec[0]
 		slider.max_value = spec[1]
 		slider.step = spec[2]
+		slider.scrollable = false
 		slider.custom_minimum_size = Vector2(60,46)
 		slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		slider.value_changed.connect(func(value: float) -> void: _changed(key,int(value)))
@@ -390,7 +449,7 @@ func _add_setting(parent: Control, row: Array) -> void:
 func _add_data(column: VBoxContainer) -> void:
 	var comfort := UISkin.card(column)
 	comfort.add_child(_label("恢复操作与文字默认", 16, INK))
-	comfort.add_child(_label("重置鼠标与触屏灵敏度、文字大小、按钮大小和触屏布局。保留画质、声音与游戏进度。", 13, MUTED))
+	comfort.add_child(_label("重置灵敏度、疾跑方式、文字大小和触屏布局。保留画质、声音与游戏进度。", 13, MUTED))
 	var reset := _button("恢复默认", "ResetComfort")
 	reset.pressed.connect(func() -> void: setting_changed.emit("reset_comfort",0))
 	comfort.add_child(reset)
@@ -398,7 +457,7 @@ func _add_data(column: VBoxContainer) -> void:
 	traces.add_child(_label("上一局的痕迹", 16, INK))
 	traces.add_child(_label("清除上一局留在校园里的痕迹，不删除当前存档。此操作无法撤销。", 13, MUTED))
 	_clear = _button("清除痕迹", "ClearLastLife")
-	_clear.add_theme_color_override("font_color", Color("efb8a5"))
+	_clear.theme_type_variation = "DangerButton"
 	_clear.pressed.connect(func() -> void:
 		if _confirm_clear:
 			setting_changed.emit("clear_last_life",0)
@@ -533,7 +592,9 @@ func set_reduce_motion(value: bool) -> void:
 
 
 func set_values(current: Dictionary) -> void:
+	var resized := not is_equal_approx(shell.scale.x, float(current.get("ui_size", GameSettings.DEFAULTS.ui_size)) / 100.0)
 	values = current.duplicate()
+	if resized: fit.call_deferred()
 	for key: String in controls:
 		var value := int(values.get(key, GameSettings.DEFAULTS[key]))
 		if key == "msaa" and mobile_renderer: value = mini(value, 1)
@@ -557,7 +618,7 @@ func set_values(current: Dictionary) -> void:
 			for option: int in control:
 				control[option].set_pressed_no_signal(option == value)
 				control[option].disabled=unavailable or (key=="upscaler" and option==1 and mobile_renderer) or (key=="msaa" and option==2 and mobile_renderer)
-	_quality_note.text = QUALITY_NOTES[clampi(int(values.get("quality",2)),0,5)] + ("\n界面玻璃当前生效 · " + actual_glass if not actual_glass.is_empty() else "")
+	_quality_note.text = QUALITY_NOTES[clampi(int(values.get("quality",2)),0,5)] + ("\n暂停背景 · " + actual_glass if not actual_glass.is_empty() else "")
 	_graphics_summary.text = "画质 · %s" % GameSettings.QUALITY_LABELS[clampi(int(values.get("quality", 2)), 0, 5)]
 	var scale := float(values.get("text",100)) / 100.0
 	if not is_equal_approx(scale,_font_scale):
@@ -572,7 +633,7 @@ func set_values(current: Dictionary) -> void:
 func saved(current: Dictionary, success: bool) -> void:
 	set_values(current)
 	_status.text = "已保存 · 更改即时生效" if success else "已生效，但保存失败；下次启动可能无法保留"
-	_status.add_theme_color_override("font_color", ACCENT if success else Color("efb8a5"))
+	_status.add_theme_color_override("font_color", MUTED if success else INK)
 
 
 func _changed(key: String, value: int) -> void:
@@ -583,7 +644,7 @@ func _changed(key: String, value: int) -> void:
 
 
 func select_page(id: String) -> void:
-	if not _page_boxes.has(id): return
+	if not _page_boxes.has(id) or (_phone_settings and id == "键位"): return
 	var changed := selected != id
 	scroll.stop_motion()
 	selected = id
@@ -601,16 +662,13 @@ func select_page(id: String) -> void:
 
 func fit() -> void:
 	if not is_instance_valid(shell): return
-	var view := get_viewport_rect().size
-	var compact := view.x < 700
-	_body.vertical = compact
-	_nav.columns = 3 if compact else 1
-	_nav.custom_minimum_size.x = 0 if compact else 136 * sqrt(_font_scale)
-	for button: Button in _nav_buttons.values():
-		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		button.alignment = HORIZONTAL_ALIGNMENT_CENTER if compact else HORIZONTAL_ALIGNMENT_LEFT
-	shell.size = Vector2(minf(1120,view.x-32),minf(760,view.y-24))
-	shell.position = (view-shell.size)*0.5
+	var physical := get_viewport_rect().size
+	var interface_scale := float(values.get("ui_size", GameSettings.DEFAULTS.ui_size)) / 100.0
+	var view := physical / interface_scale
+	shell.scale = Vector2.ONE * interface_scale
+	_nav.columns = 3 if view.x < 620.0 * sqrt(_font_scale) else PAGES.size() - int(_phone_settings)
+	shell.size = Vector2(minf(1080, view.x * 0.86), minf(760, view.y - 28))
+	shell.position = (physical - shell.size * interface_scale) * 0.5
 
 
 func dismiss() -> void:

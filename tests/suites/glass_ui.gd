@@ -13,8 +13,8 @@ func test_materials_and_migration() -> void:
 		var backing:=canvas.lerp(UISkin.GLASS,0.85 if bright else 0.78)
 		for ink: Color in [UISkin.INK,UISkin.MUTED,UISkin.ACCENT,UISkin.WARM,UISkin.DANGER]:
 			check(contrast(ink,backing)>=4.5 and contrast(ink,UISkin.SHADE)>=4.5,"T-U1 text stays legible on classroom, wall and sky")
-	for ink: Color in [PaperSurface.INK,PaperSurface.PEN,PaperSurface.RED]:
-		check(contrast(ink,PaperSurface.PAPER)>=4.5,"T-U1 paper stock retains readable ink")
+	for ink: Color in [UISkin.INK, UISkin.MUTED, UISkin.ACCENT]:
+		check(is_equal_approx(ink.r, ink.g) and is_equal_approx(ink.g, ink.b), "text colors stay neutral across UI screens")
 	check(GameSettings.normalize({},"Android").glass==1 and GameSettings.normalize({},"Linux").glass==0,"platform defaults on new and migrated configurations")
 	check(GameSettings.normalize({"glass":30},"Android").glass==1 and GameSettings.normalize({"glass":-3},"Linux").glass==0,"malformed glass values recover")
 	var path:=_test_path.get_base_dir()+"/glass-v5.json"
@@ -92,10 +92,16 @@ func test_interface() -> void:
 		ui.apply_glass_settings(GameSettings.normalize({"glass":0,"quality":tier}))
 		await process_frame
 		check(ui.glass._copy==null,"U1 smooth and balanced remain free of live copies")
-	ui.glass.state.patrol(3,true)
-	var pane:=ui._status_card.get_meta(&"glass_surface") as GlassSurface
-	pane.refresh_mask()
-	check(not pane.wiped_rects.is_empty() and int(pane.params[&"wipe_count"])>0,"T-U3 visible HUD labels generate clean regions")
+	check(not ui._status_card.has_meta(&"glass_surface") and not ui.get_node("%Prompt").has_meta(&"glass_surface"), "status and prompt use unbacked text")
+	ui.show_stamina(50, 100, false)
+	ui.show_guidance("去北门核对底联。")
+	await process_frame
+	await process_frame
+	var clock := ui.get_node("%Runtime") as Label
+	check(clock.get_global_rect().end.y <= ui._status_line.get_global_rect().position.y
+		and ui._status_line.get_global_rect().end.y <= ui._guidance.get_global_rect().position.y
+		and ui._guidance.get_global_rect().end.y <= ui._stamina.get_global_rect().position.y,
+		"clock, place and period, guidance, then stamina share a single top-left stack")
 	var source:=FileAccess.get_file_as_string("res://content/ui/glass/window.gdshaderinc")
 	check(source.contains("text_mask(p)") and source.contains("permitted*(fog+") and source.contains("wiped_rects[i]"),"T-U3 shader masks weather inside all text rectangles")
 	ui.apply_touch_scale(85)
@@ -105,20 +111,48 @@ func test_interface() -> void:
 		var minimum:=48.0 if id in ["stick","sprint","interact"] else 40.0
 		check(minf(button.size.x,button.size.y)>=minimum,"T-U7 touch target "+id)
 	var action:=ui.touch_control("interact") as TouchActionButton
-	ui.glass.state.reduced=true
-	action.button_down.emit()
-	check(action._glass.params.get(&"pressure",0)==1.0,"T-U7 real button press updates its visible rim")
-	action.button_up.emit()
+	check(action._symbol == "interact" and not action.has_meta(&"glass_surface"), "T-U7 interaction draws a plain glyph")
 	ui.apply_text_scale(150)
 	ui.set_mode("pause")
 	ui.show_settings(GameSettings.normalize({"glass":2,"text":150}))
 	for i in 4: await process_frame
+	check(ui.settings_panel.shell.get_theme_stylebox("panel") is StyleBoxEmpty
+		and not ui.settings_panel._nav.has_meta(&"glass_surface"),
+		"settings inherit the monochrome theme over a full-screen shade without card backgrounds")
+	var pane := ui.settings_panel.shell
+	check(not ui._screen_stains.is_visible_in_tree(), "pause settings show no corner stains")
+	ui.set_mode("menu")
+	ui.show_settings(GameSettings.normalize({"glass":2,"text":150}))
+	await process_frame
+	var marks := ui._screen_stains
+	check(marks.is_visible_in_tree() and marks.get_child_count() == 4, "menu settings show one stain per screen corner")
+	var scrim := ui.menu.get_node("MenuScrim")
+	check(marks.get_parent() == ui.menu and marks.z_index == ui.menu_screen.z_index
+		and scrim.get_index() < marks.get_index() and marks.get_index() < ui.menu_screen.get_index(),
+		"stains render above the corridor and its scrim, below the menu text")
+	var stain_extent := 2.0 * minf(124.0, minf(marks.size.x, marks.size.y) * 0.24)
+	var setting := pane.find_child("Setting_ui_size", true, false)
+	check(setting.get_parent().get_theme_stylebox("panel") is StyleBoxEmpty, "setting rows are transparent")
+	for i in marks.get_child_count():
+		var mark := marks.get_child(i) as ColorRect
+		var rect := mark.get_rect()
+		var x := rect.position.x if i % 2 == 0 else marks.size.x - rect.end.x
+		var y := rect.position.y if i < 2 else marks.size.y - rect.end.y
+		check(is_zero_approx(x) and is_zero_approx(y)
+			and rect.size.is_equal_approx(Vector2.ONE * stain_extent)
+			and mark.mouse_filter == Control.MOUSE_FILTER_IGNORE, "double-sized stains stay pinned to their corners and accept no input")
+	ui.settings_panel.set_values(GameSettings.normalize({"ui_size": 100}))
+	await process_frame
+	check(is_equal_approx(pane.scale.x, 1.0) and GameSettings.normalize({"ui_size": 91}).ui_size == 100,
+		"interface size changes independently and invalid presets fall back to 100%")
 	var original_size:=root.size
 	for dimensions: Vector2i in [Vector2i(960,540),Vector2i(960,600),Vector2i(1170,540),Vector2i(1200,540)]:
 		root.size=dimensions
 		for i in 3: await process_frame
 		check(ui.settings_panel.controls.has("glass") and ui.settings_panel._close.is_visible_in_tree() and root.get_visible_rect().grow(1.0).encloses(ui.settings_panel._close.get_global_rect()),"T-U8 large text keeps the close button reachable "+str(dimensions))
 	root.size=original_size
+	ui.set_mode("play")
+	check(not marks.is_visible_in_tree(), "gameplay hides screen stains")
 	check(not ui._status_line.text.to_lower().contains("san") and not ui._status_card.find_child("*San*",true,false),"T-U9 status contains no numerical sanity display")
 	ui.queue_free()
 	await process_frame

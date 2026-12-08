@@ -51,6 +51,7 @@ const SCENES := {
 	"slit":["纸缝 · 另一面的眼睛","paper",4.6],
 	"wall":["墙面 · 被抹掉的门","corridor",4.6],
 	"rules_knock":["寝室 · 门外第三声","door",7.0],
+	"exam_caught":["交出来","classroom",4.4],
 }
 
 const SOURCE_SCENES := {
@@ -89,6 +90,7 @@ const DIRECTION := {
 	"crowd": [Vector4(0.97, 2.43, 3.89, 4.86), "strong", 8, "card"],
 	"abyss": [Vector4(0.9, 2.25, 3.6, 4.5), "quiet", 10, ""],
 	"rules_knock": [Vector4(1.26, 3.15, 5.04, 6.3), "soft", 8, ""],
+	"exam_caught": [Vector4(.78, 1.8, 3.0, 3.72), "soft", 0, ""],
 }
 const PREVIEW_FAMILIES := {
 	"grip": "patrol",
@@ -141,6 +143,7 @@ const PRECUE := {
 	"crowd": "楼层数字跳动的时候，蜂鸣声已经响了。",
 	"void_fall": "脚下的白线在边缘断开了。",
 	"x.rules.knock": "熄灯后，门外响了三声。",
+	"exam_caught": "鞋底停在了你的椅子旁。",
 	"rules_knock": "熄灯后，门外响了三声。",
 }
 # Fraction of the original shot at which the single impact occurs.

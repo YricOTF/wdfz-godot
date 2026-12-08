@@ -5,7 +5,6 @@ const POI := [["北门","northgate"],["西小门","westgate"],["栖园门","sout
 var app: GameApp
 var fast := false
 var god := false
-var instant_search := false
 var frozen := false
 var preview: DeathCG
 var preview_camera: Camera3D
@@ -58,8 +57,6 @@ func dirty() -> void:
 func clear_modifiers() -> void:
 	fast=false
 	god=false
-	instant_search=false
-	if app.items()!=null: app.items().cancel_search()
 
 func session_started() -> void:
 	_death_view={}
@@ -70,7 +67,7 @@ func session_started() -> void:
 	_session_sequence+=1
 	trace.add("fact","游戏会话开始／载入",{},_context())
 	if app.speedrun.active(): clear_modifiers()
-	if fast or god or instant_search or (is_instance_valid(app.debug_panel) and app.debug_panel.visible): dirty()
+	if fast or god or (is_instance_valid(app.debug_panel) and app.debug_panel.visible): dirty()
 	refresh()
 
 func set_frozen(value: bool) -> void:
@@ -158,7 +155,7 @@ func _process(dt: float) -> void:
 		refresh()
 
 func snapshot() -> Dictionary:
-	var state:={"playing":alive(),"dead":app.session!=null and app.story().dead,"freeze":frozen,"fast":fast,"god":god,"search":instant_search,
+	var state:={"playing":alive(),"dead":app.session!=null and app.story().dead,"freeze":frozen,"fast":fast,"god":god,
 		"renderer":RenderingServer.get_current_rendering_method(),"rendering_driver":RenderingServer.get_current_rendering_driver_name(),
 		"quality":app.settings.get_int("quality"),"quality_label":GameSettings.QUALITY_LABELS[app.settings.get_int("quality")],
 		"model_detail":CampusData.tier,"lighting_detail":app.settings.get_int("lighting_detail"),
@@ -219,7 +216,6 @@ func prepare_teleport() -> void:
 	app.ui.hide_terminal()
 	app.ui.hide_bag()
 	end_anomaly()
-	app.items().cancel_search()
 	app.patrol().hide_out()
 	app.player.hiding=false
 	app.ui.show_hiding(false)
@@ -303,14 +299,11 @@ func _command(id: String, args: Dictionary = {}) -> String:
 	if id=="clear_preview":
 		clear_preview()
 		return report("预览已清理。")
-	if id in ["fast","god","search"]:
+	if id in ["fast","god"]:
 		dirty()
 		match id:
 			"fast": fast=not fast
 			"god": god=not god
-			"search":
-				instant_search=not instant_search
-				if app.items()!=null: app.items().cancel_search()
 		return report("调试开关已更新。")
 	if id=="revive": return revive()
 	if not alive(): return report("请先开始游戏或复活；过场中不能修改。")

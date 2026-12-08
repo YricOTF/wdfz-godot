@@ -146,8 +146,8 @@ func test_action_targets() -> void:
 	room.cols = 5
 	var near := CampusModule.new({"gear1": room})
 	var pose := _campus_pose(room, CampusGeometry.tile_center(room, 1, 1), 0)
-	check(near.hint("gear1", pose) == "翻找" and near.interact_at("gear1", pose).get("search") == [3,1],
-		"the decorative bin in front cannot steal a reachable shelf's prompt or action")
+	check(near.hint("gear1", pose).is_empty() and near.interact_at("gear1", pose) == {"notice": ""},
+		"ordinary shelves no longer offer a tile action")
 	for obj: Dictionary in CampusData.layout("out").objects:
 		if obj.get("id") == "shed":
 			var at_shed := _campus_pose(null, Vector2(obj.door_world.x,obj.door_world.y), 0)
@@ -239,11 +239,13 @@ func _test_inventory_rules() -> void:
 	var inv := InventoryModule.new(rooms, CampusData.campus())
 	inv.reset()
 	inv.set_seed(3)
-	check(inv.capacity() == 8, "the bag holds eight things")
+	check(inv.capacity() == BagPacking.CAPACITY, "the standard bag has sixteen cells")
 	check(inv.add("torch") and not inv.add("torch"), "an item is held once")
 	for id: String in ["chalk", "pen", "coin", "battery", "card", "notebook", "watch"]:
 		inv.add(id)
-	check(inv.bag.size() == 8 and not inv.add("pill") and inv.take_notices().has("我：装不下了。"), "a full bag refuses more")
+	for id: String in inv._items():
+		if not inv.has(id) and id not in ["pill", "snack"] and BagPacking.footprint(id) == Vector2i.ONE: inv.add(id)
+	check(inv.slot_count() == inv.capacity() and not inv.add("pill") and inv.take_notices().has("我：装不下了。"), "a full bag refuses more")
 	check(inv.set_hot(0, "torch") and not inv.set_hot(1, "pill"), "hot slots only take held items")
 	inv.use_hot(0, 700.0)
 	check(inv.torch_on, "the torch toggles from its hot slot")
@@ -260,31 +262,6 @@ func _test_inventory_rules() -> void:
 	inv.add("snack")
 	inv.use("snack", 700.0)
 	check(inv.snack_active(), "the snack starts its 30 s")
-	# Searching: hold still 0.8 s; walking away cancels; the same drawer is only searched once.
-	var fresh := InventoryModule.new(rooms, CampusData.campus())
-	fresh.reset()
-	fresh.set_seed(11)
-	var t1: Dictionary = rooms["teach1"]
-	var desk := CampusGeometry.tile_center(t1, 47, 7)
-	fresh.start_search("teach1", 47, 7, desk)
-	fresh.search_tick(0.5, "teach1", desk + Vector2(9, 0))
-	check(not fresh.searching() and fresh.take_notices().has("我：手一松，没翻完。"), "moving away interrupts the search")
-	fresh.start_search("teach1", 47, 7, desk)
-	fresh.search_tick(0.5, "teach1", desk)
-	check(fresh.searching(), "still searching after 0.5 s")
-	fresh.search_tick(0.4, "teach1", desk)
-	check(not fresh.searching() and fresh.hw_taken and fresh.has("hw"), "the first teach1 drawer holds the homework")
-	fresh.start_search("teach1", 47, 7, desk)
-	check(fresh.take_notices().has("我：翻过了。"), "a searched drawer stays searched")
-	# The principal's office keeps its 45 % key chance with the pity on the fourth miss.
-	var keys := InventoryModule.new(rooms, CampusData.campus())
-	keys.reset()
-	var found := false
-	for i in 4:
-		keys.desk_used.clear()
-		keys.do_search("admin5", 10 + i, 3)
-		found = found or keys.has("key") or keys.has("roomkey")
-	check(found, "four principal drawers always give a key (pity)")
 	var campus := CampusData.make_module()
 	campus.reset()
 	var l3: Dictionary = rooms["lab3"]
@@ -387,9 +364,11 @@ func _test_drop_rules() -> void:
 	tech.pick("tech")
 	var bound := InventoryModule.new(CampusData.rooms(), CampusData.campus(), tech)
 	bound.reset()
-	for id: String in ["torch", "coin", "pill", "card", "notebook", "hw", "key", "usb"]:
-		bound.add(id)
-	check(bound.restore_bound_phone() == "usb" and bound.bag.size() == bound.capacity(), "an older full bag restores the permanent phone in a real inventory slot")
+	bound.add("torch")
+	for id: String in bound._items():
+		if id != "phone" and BagPacking.footprint(id) == Vector2i.ONE: bound.add(id)
+	check(bound.restore_bound_phone().get("id") == "torch" and bound.slot_count() == bound.capacity()
+		and bound.validate(bound.capture()).is_empty(), "an older full bag can reuse a two-cell slot for the permanent phone")
 	check(bound.is_bound("phone") and not bound.drop("phone") and not bound.remove("phone") and bound.has("phone"), "the tech phone cannot be removed by dropping or directly consuming it")
 	var bag := InventoryModule.new(CampusData.rooms(), CampusData.campus())
 	bag.reset()

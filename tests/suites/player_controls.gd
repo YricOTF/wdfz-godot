@@ -11,11 +11,11 @@ func test_seated_prompt() -> void:
 	app.ui.set_touch_enabled(true)
 	app.start_new_game("hard", "none", "xu")
 	await _frames(3)
-	app._update_minimap()
-	check(app.ui.minimap.visible and app.ui.minimap._room.id == "teach1", "the HUD map opens on the current floor")
-	check(app.ui.minimap._floor_turn == 2 and app._floor_map_turn(app.campus().room("lift_teach")) == 2 and app._floor_map_turn(app.campus().room("lift_lab")) == 0, "the floor maps show physical north inside each building and its elevator")
-	await _tap(app.ui.minimap)
-	check(is_instance_valid(app.ui.map_panel) and app.ui.map_panel.visible and not app.player.enabled, "tapping the HUD map opens its floor and suspends movement")
+	check(app.ui.touch_control("map").visible and app.ui.hud.find_child("CampusMinimap") == null,
+		"the full map is available on demand without a permanent minimap")
+	check(app._floor_map_turn(app.campus().room("teach1")) == 2 and app._floor_map_turn(app.campus().room("lift_teach")) == 2 and app._floor_map_turn(app.campus().room("lift_lab")) == 0, "the floor maps show physical north inside each building and its elevator")
+	await _tap(app.ui.touch_control("map"))
+	check(is_instance_valid(app.ui.map_panel) and app.ui.map_panel.visible and not app.player.enabled, "tapping the map symbol opens its floor and suspends movement")
 	app.ui._close_map()
 	app._show_notes()
 	app.ui.notes_panel.set_page("rules")
@@ -104,8 +104,9 @@ func test_touch_sprint() -> void:
 	ui.set_touch_enabled(true)
 	await _frames(3)
 	var sprint := ui.get_node("%TouchSprint") as Button
-	var stick_point := ui.stick.get_global_rect().get_center() + Vector2(0, -ui.stick.size.y * 0.4)
+	var stick_point := ui.stick.activation_area.get_center()
 	await _finger(0, stick_point, true)
+	await _drag(0, stick_point - Vector2(0, 106), Vector2(0, -106))
 	await _frames(4)
 	var walk_velocity := Vector2(player.velocity.x, player.velocity.z).length()
 	check(player.moving and not player.sprinting and absf(walk_velocity-player.walk_speed) < 0.01,
@@ -131,8 +132,10 @@ func test_touch_sprint() -> void:
 	await _tap(sprint)
 	check(not sprint.button_pressed and not player._touch_sprint, "a primary-finger second tap turns sprint off")
 	# The view, stick and run button each retain their own finger.
-	var look_point := Vector2(540,240)
+	var look := ui.look_pad.get_global_rect()
+	var look_point := look.position + Vector2(look.size.x * 0.28, look.size.y * 0.22)
 	await _finger(0, stick_point, true)
+	await _drag(0, stick_point - Vector2(0, 106), Vector2(0, -106))
 	await _finger(2, look_point, true)
 	await _drag(2, look_point+Vector2(20,0), Vector2(20,0))
 	var yaw := player.rotation.y
@@ -168,6 +171,29 @@ func test_touch_sprint() -> void:
 	await _tap(sprint)
 	check(not sprint.button_pressed and not player._touch_sprint, "a rejected tap while gameplay is disabled cannot light the run toggle")
 	player.enabled = true
+	ui.set_touch_sprint_mode(GameSettings.SprintMode.HOLD)
+	await _finger(1, button_point, true)
+	check(player._touch_sprint, "hold begins sprinting as soon as the finger goes down")
+	await _finger(1, button_point, false)
+	check(not player._touch_sprint, "hold releases without locking sprint on")
+	ui.set_touch_sprint_mode(GameSettings.SprintMode.MIXED)
+	await _finger(1, button_point, true)
+	# Mixed sprint measures real press duration, including in fixed-FPS runs.
+	var release_at := Time.get_ticks_msec() + GameUI.MIXED_SPRINT_TAP_MS
+	while Time.get_ticks_msec() < release_at:
+		await process_frame
+	check(player._touch_sprint, "long mixed press stays active while held")
+	await _finger(1, button_point, false)
+	check(not player._touch_sprint, "long mixed press stops on release")
+	await _tap(sprint)
+	check(player._touch_sprint, "short mixed press latches sprint")
+	await _tap(sprint)
+	check(not player._touch_sprint, "a second short mixed press releases the latch")
+	await _finger(1, button_point, true)
+	ui.set_mode("pause")
+	await _finger(1, button_point, false)
+	check(not sprint.button_pressed and not player._touch_sprint, "pausing during a mixed press clears the gesture without relatching")
+	ui.set_mode("play")
 	Input.action_press("move_forward")
 	Input.action_press("sprint")
 	await _frames(3)
@@ -175,6 +201,21 @@ func test_touch_sprint() -> void:
 	Input.action_release("sprint")
 	await _frames(3)
 	check(not player.sprinting and player.moving, "releasing Shift restores walking")
+	player.set_keyboard_sprint_mode(GameSettings.SprintMode.TOGGLE)
+	var shift := InputEventKey.new()
+	shift.physical_keycode = KEY_SHIFT
+	shift.pressed = true
+	Input.parse_input_event(shift)
+	await _frames(3)
+	var release := shift.duplicate() as InputEventKey
+	release.pressed = false
+	Input.parse_input_event(release)
+	await _frames(3)
+	check(player.sprinting, "keyboard toggle stays on after Shift is released")
+	Input.parse_input_event(shift)
+	await _frames(3)
+	check(not player.sprinting, "pressing Shift again clears the keyboard toggle")
+	Input.parse_input_event(release)
 	Input.action_release("move_forward")
 	ui.queue_free()
 	player.queue_free()
@@ -227,7 +268,8 @@ func test_west_gate_walk(attendance: String = "ink") -> void:
 		check(app.ui._map_route_select.visible and app.ui._map_route_select.get_item_metadata(2) == "car" and app.ui.map_view.plan.get("target") == app.routes().west_gate_center() / 2.0, "the beginner task has a map marker and the vehicle remains selectable")
 		app.ui._map_route_select.item_selected.emit(2)
 		var target: Vector2 = app.ui.map_view.plan.get("target", Vector2.INF)
-		check(target.is_finite() and target != app.routes().west_gate_center() / 2.0 and app.ui._map_note.text.contains("行政楼五楼校长室"), "selecting the vehicle lead marks the key's building and names the floor")
+		check(target.is_finite() and target != app.routes().west_gate_center() / 2.0 and app.ui._map_note.text.contains("行政楼五楼校长室的主桌抽屉"),
+			"selecting the vehicle lead marks the key's building and names the key's drawer")
 		app.ui._close_map()
 		app._show_map("campus")
 		check(app.ui.map_view.plan.get("target") == target, "reopening the map remembers an explicit choice")
@@ -275,7 +317,8 @@ func test_west_gate_walk(attendance: String = "ink") -> void:
 	var snapshot: Dictionary = app.saves.read().get("data", {})
 	check(snapshot.get("modules", {}).get("school.day", {}).get("data", {}).get("seat_card", {}).get("trial_punch") == attendance, "the save preserves personal proof and the original run")
 	check(app.investigation().visible("westTrial") and app.investigation().entries["westTrial"].kind == "验证", "the completed trial records the gate observation")
-	check(app.investigation_brief().contains("校长室") and app.investigation().routes().any(func(r: Array) -> bool: return r[0] == "face"), "the journal hands off to the vehicle and electronic whitelist leads")
+	check(app.investigation_brief().contains("校长室的主桌抽屉") and app.investigation().routes().any(func(r: Array) -> bool: return r[0] == "face"),
+		"the journal hands off to the principal's drawer and electronic whitelist leads")
 	var archive := ArchiveRules.new(CampusData.archive())
 	check(app._read_side("ends.json") == null and not archive.locked().has("end:facePaper"), "this exercise does not unlock a new ending replay")
 	if attendance == "ink":

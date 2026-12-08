@@ -104,11 +104,10 @@ var _help_button: Button
 
 
 func _ready() -> void:
-	theme = NightMenuTheme.shared()
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	UISkin.shade(self, 0.76, NightMenuTheme.SHADE)
+	UISkin.shade(self, 0.76, UISkin.SHADE)
 	_panel = PanelContainer.new()
-	_panel.add_theme_stylebox_override("panel", NightMenuTheme.board(16))
+	_panel.add_theme_stylebox_override("panel", UISkin.frameless(16))
 	add_child(_panel)
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 10)
@@ -131,7 +130,7 @@ func _ready() -> void:
 	# Long failure reports belong to the scrollable body; they must not squeeze
 	# its viewport into the fixed tabs/footer on a short landscape screen.
 	status = _label(content, "2–4 人合作 · 一人建房，好友加入")
-	status.add_theme_color_override("font_color", NightMenuTheme.MUTED)
+	status.add_theme_color_override("font_color", UISkin.MUTED)
 	_retry = _button(content, "重连原角色", func() -> void: reconnect_requested.emit(), "RetryConnection")
 	_retry.hide()
 	_confirm_box = VBoxContainer.new()
@@ -151,7 +150,6 @@ func _ready() -> void:
 	var home_actions := HBoxContainer.new()
 	home_actions.add_theme_constant_override("separation", 12)
 	home.add_child(home_actions)
-	GlassSurface.attach(home_actions)
 	var create_page := _button(home_actions, "创建房间", func() -> void: select_page("create"), "CreatePage")
 	var join_page := _button(home_actions, "加入房间", func() -> void: select_page("join"), "JoinPage")
 	for action: Button in [create_page, join_page]:
@@ -314,7 +312,6 @@ func _ready() -> void:
 	_label(_details, "休息、上车和逃离由各自决定。队友可继续探索；小游戏独立进行，照片只留本机。规则怪谈由房主建房时选择。")
 	_actions = HBoxContainer.new()
 	column.add_child(_actions)
-	GlassSurface.attach(_actions)
 	ready_button = CheckButton.new()
 	ready_button.text = "准备好了"
 	ready_button.custom_minimum_size.y = 50
@@ -324,7 +321,6 @@ func _ready() -> void:
 	start_button = _button(_actions, "开始合作", func() -> void: start_requested.emit(), "StartCoop")
 	var footer := HBoxContainer.new()
 	column.add_child(footer)
-	GlassSurface.attach(footer)
 	_back = _button(footer, "返回", _go_back, "Back")
 	_confirm_button = _button(footer, "确认", _confirm_action, "ConfirmRoomAction")
 	_leave = _button(footer, "离开房间", _ask_leave, "LeaveRoom")
@@ -540,7 +536,7 @@ func show_room(state: Dictionary, local_id: String, addresses: String) -> void:
 		_debug_target.clear()
 		for id: String in ids:
 			_member_labels[id] = _label(UISkin.card(members), "")
-			_member_labels[id].add_theme_color_override("font_color", LanRoomView.color(id))
+			_member_labels[id].add_theme_color_override("font_color", UISkin.INK if id == local_id else UISkin.MUTED)
 			var m: Dictionary = state["members"][id]
 			if id == local_id or m["state"] == "departed": continue
 			_debug_target.add_item(String(m["name"]))
