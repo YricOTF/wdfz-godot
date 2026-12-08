@@ -27,7 +27,10 @@ func test_reference() -> void:
 	rules.migrate({})
 	check(same_json(ids(rules.visible("deaths")),original["before"]["deaths"]) and same_json(ids(rules.visible("cuts")),original["before"]["cuts"]),"original unopened archive list")
 	check(not rules.mark_seen("cut:void_in",true) and rules.mark_seen("cut:void_in") and not rules.mark_seen("cut:void_in"),"maze cut marks once only outside replay")
-	check(same_json(rules.state,original["seen"]) and same_json(rules.locked(original["ends"],original["opening"]),original["locked"] + ["end:false_normal"]),"the assimilation ending extends the archive and the retired paper ending stays out of the unlock list")
+	var locked := rules.locked(original["ends"], original["opening"])
+	check(same_json(rules.state, original["seen"]) and locked.has(EntranceExam.CAUGHT_SOURCE)
+		and same_json(locked.filter(func(id: String) -> bool: return id != EntranceExam.CAUGHT_SOURCE), original["locked"] + ["end:false_normal"]),
+		"new archive entries extend the legacy unlock list while the retired paper ending stays out")
 	check(ids(rules.visible("cuts", {"face": 1, "facePaper": 1})).has("end:facePaper") and not rules.real(rules.entries["end:face"], {"face": 1, "facePaper": 1}, false), "historic paper replays still open without unlocking the electronic ending")
 	rules.grant(rules.locked())
 	check(rules.state["unlocked"].is_empty() and rules.state["count"].is_empty() and rules.locked().is_empty(),"direct unlock never fabricates a death, first timestamp or ending")

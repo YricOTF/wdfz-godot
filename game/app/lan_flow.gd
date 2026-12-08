@@ -594,7 +594,7 @@ func _snapshot(data: Dictionary) -> void:
 		app.session.character_id = StudentCast.resolve(source.get("character"))
 	var boarded: bool = data.get("vehicle", false) and not current.get("vehicle", false)
 	current = data
-	if network.room.phase == "playing" and not _lost and not _spectating and network.is_ready():
+	if network.room.phase == "playing" and not _lost and not _spectating and network.is_ready() and not data["life"]["dead"]:
 		app.exam_flow.team_state(bool(data.get("exam_pending", false)), float(data.get("exam_left", -1.0)))
 	if app.ui.notes_open() and app.investigation().current_focus() != prior_focus:
 		app._show_notes(app.ui.notes_panel.search.text)
@@ -661,6 +661,8 @@ func _snapshot(data: Dictionary) -> void:
 		panel.hide()
 		app.ui.set_mode("play")
 		var identity := DeathCG.resolve(app.story().death_source,app.story().death_fx)
+		if app.story().death_source == EntranceExam.CAUGHT_SOURCE:
+			app.exam_flow.record_caught_in_coop()
 		var record := app._record_death(String(life.get("id", "")))
 		var count := int(record.get("sources",{}).get(app.story().death_source,0))
 		_first_local_death = count == 1

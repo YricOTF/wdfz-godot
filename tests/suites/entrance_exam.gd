@@ -81,6 +81,54 @@ func test_paper() -> void:
 	check(not exam.validate(invalid).is_empty(), "duplicate saved draws rejected")
 
 
+func _paper_with_consecutive_detection(now: float) -> EntranceExam:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 3
+	var exam := EntranceExam.new()
+	exam.prepare()
+	exam.start(now, rng)
+	return exam
+
+
+func test_phone_assistance() -> void:
+	var exam := _paper_with_consecutive_detection(1000.0)
+	var phone := PhoneModule.new()
+	phone.reset()
+	phone.set_context({"held": true})
+	check(exam.peek(0, 1001, phone, "easy") == EntranceExam.PeekResult.REVEALED
+		and phone.device.battery == 95.0 and exam.attention() == 12, "a deliberate peek costs five battery points and raises exam attention")
+	check(exam.peeked_option(0) == exam.option_order(0).find(0) and exam.answers[0] == -1
+		and exam.peeked_option(1) == -1, "only the requested hint appears without answering the question")
+	check(exam.peek(0, 1002, phone, "easy") == EntranceExam.PeekResult.ALREADY_SHOWN
+		and phone.device.battery == 95.0 and exam.attention() == 12, "an already opened hint costs nothing a second time")
+	exam.answer(0, 0, 1003)
+	check(exam.consecutive_peek(1), "answering from a phone hint cannot break a streak")
+	var saved: Dictionary = JSON.parse_string(JSON.stringify(exam.capture()))
+	var copied := EntranceExam.new()
+	copied.restore(saved)
+	check(copied.peeked_option(0) == exam.peeked_option(0) and copied.consecutive_peek(1)
+		and exam.validate(saved).is_empty(), "continuing a paper restores its hints and risk")
+	check(copied.peek(1, 1004, phone, "easy") == EntranceExam.PeekResult.CAUGHT
+		and copied.phase == "done" and phone.device.battery == 90.0, "reopening an unsafe paper keeps the same consequence for a second peek")
+	var invalid := saved.duplicate(true)
+	invalid["peeked"] = [0, 0]
+	check(not exam.validate(invalid).is_empty(), "duplicate peeks in a save are rejected")
+
+	phone.reset()
+	check(exam.answer(2, 1, 1005) and not exam.consecutive_peek(1) and exam.consecutive_peek(2),
+		"a fresh independent answer breaks the streak for another question without letting it clear its own peek")
+	check(exam.peek(1, 1006, phone, "hard") == EntranceExam.PeekResult.REVEALED
+		and phone.device.battery == 92.0 and exam.attention() == 24, "a separated nightmare hint costs eight points")
+	exam.answer(3, 0, 1007)
+	phone.device["battery"] = 7.0
+	check(exam.peek(4, 1008, phone, "hard") == EntranceExam.PeekResult.NO_POWER
+		and exam.peeked_option(4) == -1 and exam.attention() == 24 and not exam.consecutive_peek(4), "insufficient power leaves no hint, charge or risk")
+	phone.device["battery"] = 8.0
+	check(exam.peek(4, 1009, phone, "hard") == EntranceExam.PeekResult.REVEALED
+		and phone.device.battery == 0.0 and not phone.device.powered, "a hint using the last charge shuts the phone down")
+	check(exam.peek(5, exam.deadline, phone, "easy") == EntranceExam.PeekResult.INVALID, "closed papers reject hints")
+
+
 func test_live() -> void:
 	var app: GameApp = APP.instantiate()
 	app.saves = SaveStore.new(_test_path.get_base_dir() + "/exam/slot.json")
@@ -101,6 +149,7 @@ func test_live() -> void:
 			if uniform != null: staff_cloth = uniform.get_active_material(0) as BaseMaterial3D
 	check(staff_cloth != null and staff_cloth.vertex_color_use_as_albedo, "the invigilator uses the authored clothing and skin colours")
 	panel._submit.pressed.emit()
+	check(not panel._peek_row.visible, "only the tech talent can use phone hints in the exam")
 	panel._pick(2)
 	panel._go(1)
 	panel._pick(0)
@@ -136,6 +185,56 @@ func test_live() -> void:
 	app.return_to_menu()
 	app.queue_free()
 	await _frames(2)
+
+
+func test_cheating_live() -> void:
+	var previous_size := root.size
+	root.size = Vector2i(844, 390)
+	var app: GameApp = APP.instantiate()
+	app.saves = SaveStore.new(_test_path.get_base_dir() + "/exam-phone/slot.json")
+	app.settings = GameSettings.new(app.saves.side_path("settings.json"))
+	app.wuda_roll = func() -> float: return 1.0
+	root.add_child(app)
+	await _frames(2)
+	app.ui.set_touch_enabled(true)
+	app.ui.apply_text_scale(125)
+	app._start_at_desk("easy", "tech", StudentCast.DEFAULT, false)
+	await _until_started(app)
+	var now := Time.get_unix_time_from_system()
+	var exam := app.exam_flow.paper()
+	exam.restore(_paper_with_consecutive_detection(now).capture())
+	app.exam_flow._present(exam.deadline - now)
+	var panel := app.exam_flow.panel
+	await _frames(2)
+	var viewport := root.get_visible_rect()
+	check(viewport.encloses(panel._peek_button.get_global_rect()) and viewport.encloses(panel._submit.get_global_rect()),
+		"phone assistance and hand-in remain on screen in scaled compact landscape")
+	check(panel._peek_row.visible and not panel._peek_button.disabled and panel._peek_button.text.contains("5%"), "the tech paper shows an optional hint with the exact easy-mode charge")
+	panel._peek_button.pressed.emit()
+	var revealed := exam.peeked_option(0)
+	check(revealed >= 0 and panel._options[revealed].text.contains("手机提示")
+		and exam.answers[0] < 0 and app.phone().device.battery == 95.0 and panel._peek_button.disabled, "the real panel reveals only the selected hint and updates the battery")
+	app.return_to_menu()
+	app.load_game()
+	exam = app.exam_flow.paper()
+	panel = app.exam_flow.panel
+	check(app.phone().device.battery == 95.0 and exam.peeked_option(0) == revealed
+		and exam.consecutive_peek(1) and panel.visible, "the saved exam restores its hint, battery and attention")
+	panel._go(1)
+	check(panel._peek_button.text.begins_with("冒险") and not panel._peek_button.disabled, "a second peek warns the player before committing")
+	panel._peek_button.pressed.emit()
+	check(app.story().dead and app.story().death_source == EntranceExam.CAUGHT_SOURCE and not app.exam_flow.active()
+		and app.archive_flow.rules.state["unlocked"].has(EntranceExam.CAUGHT_SOURCE), "the new death closes the paper and records its own scene")
+	check(app.achievements().unlocked.has("h.exam_caught") and app.phone().device.battery == 90.0, "the real death grants its achievement and charges the attempt")
+	app._finish_death()
+	if is_instance_valid(app._dream_wake): app._dream_wake.finish()
+	check(not app.story().dead and app.player.enabled and exam.phase == "done" and app.phone().device.battery == 90.0,
+		"the normal dream wake consumes no additional charge and cannot reopen the confiscated paper")
+	app.return_to_menu()
+	app.queue_free()
+	await _frames(2)
+	root.size = previous_size
+
 
 func test_cooperation() -> void:
 	var room := CooperativeRoom.new()
@@ -202,5 +301,45 @@ func test_cooperation() -> void:
 	a.school().tt = 100
 	sim.gameplay.kill(a, "同化", "names", "assimilation")
 	check(a.fate().ended == "false_normal" and room.alive_ids() == ["b"] and room.phase == "playing", "assimilation only ends the affected participant's run")
+	sim.queue_free()
+	await _frames(2)
+
+
+func test_cheating_cooperation() -> void:
+	var room := CooperativeRoom.new()
+	room.add_member("a", "房主", true)
+	room.add_member("b", "队友")
+	room.ready("a", true, "tech")
+	room.ready("b", true, "code")
+	room.begin("exam-phone-test")
+	room.loaded("a")
+	room.loaded("b")
+	var sim := CooperativeSimulation.new()
+	root.add_child(sim)
+	sim.setup(room, 71)
+	var host := sim.actor("a")
+	var guest := sim.actor("b")
+	check(guest.bag().add("phone"), "the non-tech player holds a phone for the authorization check")
+	var now := Time.get_unix_time_from_system()
+	for member: CooperativeActor in [host, guest]:
+		member.entrance_exam().restore(_paper_with_consecutive_detection(now).capture())
+	var command := func(member: CooperativeActor, seq: int, index: Variant) -> Dictionary:
+		return sim.command(member.id, {"epoch": room.epoch, "seq": seq, "scene": member.scene_version,
+			"action": "exam_peek", "index": index})
+	check(not command.call(guest, 1, 0).ok and not command.call(host, 1, 99).ok, "the host rejects unauthorized and invalid hint requests")
+	check(command.call(host, 2, 0).ok and command.call(host, 2, 0).ok, "duplicate network requests return the first receipt")
+	var phone := host.feature(&"phone.network") as PhoneModule
+	check(phone.device.battery == 95.0 and host.entrance_exam().attention() == 12 and guest.entrance_exam().attention() == 0,
+		"the charge, attention and hint are personal and use the host's rules")
+	var checkpoint := sim.capture()
+	check(CooperativeValidation.validate(checkpoint).is_empty(), "a cooperative checkpoint accepts saved exam assistance")
+	sim.restore(checkpoint)
+	check(phone.device.battery == 95.0 and host.entrance_exam().peeked_option(0) >= 0
+		and guest.entrance_exam().peeked_option(0) == -1, "host restore preserves the charged device and only its owner's hint")
+	check(command.call(host, host.command_sequence + 1, 1).ok and host.fate().death_source == EntranceExam.CAUGHT_SOURCE
+		and not guest.fate().dead and guest.entrance_exam().phase == "writing", "a risky peek affects only the student caught")
+	sim.tick(5.0)
+	check(not host.fate().dead and host.entrance_exam().phase == "done" and sim.exam_pending()
+		and guest.entrance_exam().phase == "writing", "a caught student's dream can end while the teammate continues writing")
 	sim.queue_free()
 	await _frames(2)

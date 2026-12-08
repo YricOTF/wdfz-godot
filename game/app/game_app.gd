@@ -2588,10 +2588,11 @@ func _finish_death() -> void:
 	_stop_death_cg()
 	var fate := story()
 	if fate.wake_pending:
+		var keep_exam_charge := fate.death_source == EntranceExam.CAUGHT_SOURCE
 		var left := fate.finish_wake()
 		fact({"kind": "wake"})
 		if phone() != null:
-			phone().dream()
+			phone().dream(keep_exam_charge)
 		ui.hide_terminal()
 		if garage() != null:
 			garage().cancel_chase()

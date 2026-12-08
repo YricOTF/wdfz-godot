@@ -432,6 +432,9 @@ func _show_backseat_here(t: float) -> void:
 
 
 func _build_classroom_here() -> void:
+	if c.fx == EntranceExam.CAUGHT_SOURCE:
+		_build_exam_caught_here()
+		return
 	for child in c._world.get_children():
 		if child is ClassmatesView:
 			for entry: Dictionary in child.figures:
@@ -464,6 +467,9 @@ func _build_classroom_here() -> void:
 
 
 func _show_classroom_here(t: float) -> void:
+	if c.fx == EntranceExam.CAUGHT_SOURCE:
+		_show_exam_caught_here(t)
+		return
 	var close := c.ss(t,.2,.78)
 	var erase := c.fx in ["san","vignette","chalk"]
 	for i in _classmates.size():
@@ -491,6 +497,49 @@ func _show_classroom_here(t: float) -> void:
 	p["writing"].text = "已归队" if c.fx=="assimilation" and t>.63 else ("你是谁" if erase else "请回到座位")
 	p["writing"].modulate.a = close*.85
 	_pose(t,0,0,0,.012*sin(t*9)*close,(-7 if c.fx=="assimilation" else 6)*close)
+
+
+func _build_exam_caught_here() -> void:
+	var examiner := _silhouette("person", -.48, 1.85, false, {"eyes": "hollow", "mouth": "closed"})
+	examiner.position.y = -1.10
+	p["examiner"] = examiner
+	var paper := _anchor(Vector3(-.10, -.36, .73))
+	_box(Vector3(.23, .004, .29), Vector3.ZERO, PAGE, paper)
+	_flat(_ink("综合测验", Vector3(0, .005, -.09), .026, INK_DARK, paper))
+	for row in 4:
+		_box(Vector3(.155, .001, .002), Vector3(0, .003, -.035 + row * .043), INK_DARK, paper)
+	var phone := _anchor(Vector3(.16, -.30, .68))
+	_box(Vector3(.084, .016, .14), Vector3.ZERO, Color("171b1c"), phone)
+	var screen := _box(Vector3(.074, .001, .125), Vector3(0, .009, 0), Color("6b8880"), phone)
+	RenderMaterials.set_override(screen, c._mat(Color("6b8880"), -1, false, false, true))
+	p["exam_phone"] = phone
+	p["exam_screen"] = screen
+	var hand := HorrorKit.hand({"tone": "shadow", "long": 1.25, "thin": .4, "arm": .36})
+	root.add_child(hand)
+	p["exam_grip"] = hand
+	focus = phone
+
+
+func _show_exam_caught_here(t: float) -> void:
+	var approach := c.ss(t, .19, .58)
+	var reach := c.ss(t, .32, .61)
+	var take := c.ss(t, .59, .76)
+	var return_reach := c.ss(t, .77, .94)
+	var examiner: Node3D = p["examiner"]
+	examiner.position = Vector3(lerpf(-.48, -.18, approach), -1.10, lerpf(1.85, 1.06, approach))
+	_turn_head(examiner, approach, -.24 * approach)
+	var phone: Node3D = p["exam_phone"]
+	phone.position = Vector3(.16, -.30, .68).lerp(Vector3(.45, -.05, 1.07), take)
+	phone.rotation.x = -.31 * take
+	phone.visible = t < .84
+	p["exam_screen"].visible = t < .62
+	var hand: Node3D = p["exam_grip"]
+	hand.position = Vector3(.51, .16, 1.24).lerp(Vector3(.17, -.22, .77), reach)
+	hand.position = hand.position.lerp(Vector3(.46, .03, 1.17), take).lerp(Vector3(.02, -.01, .17), return_reach)
+	hand.rotation = Vector3(.51 * reach, -.14, -.21)
+	hand.visible = t > .29
+	HorrorKit.pose_hand(hand, .15 + .64 * take - .53 * return_reach, .16)
+	_pose(t, -.14 * (1.0 - approach) + .07 * approach, 0, 0, .035 * return_reach)
 
 
 func _build_assembly_here() -> void:

@@ -12,6 +12,10 @@ var _clock := Label.new()
 var _pages := OptionButton.new()
 var _prompt := Label.new()
 var _options: Array[Button] = []
+var _peek_row := HBoxContainer.new()
+var _peek_status := Label.new()
+var _peek_button := Button.new()
+var _assistance: Dictionary = {}
 var _prev := Button.new()
 var _next := Button.new()
 var _submit := Button.new()
@@ -47,6 +51,15 @@ func _ready() -> void:
 	_pages.fit_to_longest_item = false
 	layout.add_child(_pages)
 	_pages.item_selected.connect(_go)
+	layout.add_child(_peek_row)
+	_peek_status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_peek_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_peek_row.add_child(_peek_status)
+	_peek_button.custom_minimum_size.y = 44
+	_peek_row.add_child(_peek_button)
+	_peek_button.pressed.connect(func() -> void:
+		if not _peek_button.disabled: action.emit("exam_peek", index, -1))
+	_peek_row.hide()
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	layout.add_child(_scroll)
@@ -90,8 +103,9 @@ func _fit() -> void:
 	_sheet.offset_bottom = -_sheet.offset_top if _phase == "writing" else -6
 
 
-func present(exam: EntranceExam, student: String, seconds_left: float) -> void:
+func present(exam: EntranceExam, student: String, seconds_left: float, assistance: Dictionary = {}) -> void:
 	_exam = exam
+	_assistance = assistance
 	_title.text = "武大附中　·　高二综合测验　　　姓名　" + student
 	_until_ms = Time.get_ticks_msec() + roundi(seconds_left * 1000) if seconds_left >= 0.0 else -1
 	if _phase != exam.phase:
@@ -139,6 +153,7 @@ func _commit() -> void:
 func _paint() -> void:
 	var writing := _phase == "writing"
 	var reading := writing and not _confirming
+	_peek_row.visible = reading and not _assistance.is_empty()
 	_clock.visible = _until_ms >= 0 and _phase in ["waiting", "writing", "graded"]
 	_pages.visible = reading
 	_prev.visible = writing
@@ -165,9 +180,12 @@ func _paint() -> void:
 			var label := "%s　%02d / 30　·　%s" % [subject, n + 1, "已答" if int(_exam.answers[n]) >= 0 else "待答"]
 			if _pages.get_item_text(n) != label: _pages.set_item_text(n, label)
 		_pages.select(index)
+		var peeked := _exam.peeked_option(index)
 		for i in 4:
 			_options[i].text = "%s　%s" % [char(65 + i), q.choices[i]]
+			if i == peeked: _options[i].text += "　〔手机提示〕"
 			_options[i].set_pressed_no_signal(i == selected)
+		if _peek_row.visible: _paint_peek(peeked)
 	elif _confirming:
 		_prompt.text = "还有 %d 道题未答。交卷后只公布总分，无法再改答案。" % _exam.answers.count(-1)
 	elif _phase == "waiting":
@@ -178,6 +196,24 @@ func _paint() -> void:
 		_prompt.text = "我的试卷已经交了。等待队友收卷并醒来……"
 
 
+func _paint_peek(peeked: int) -> void:
+	var battery := float(_assistance["battery"])
+	var cost := int(_assistance["cost"])
+	var has_charge := bool(_assistance["powered"]) and battery >= cost
+	var risky := peeked < 0 and _exam.consecutive_peek(index)
+	_peek_status.text = "电量 %d%%　监考注意 %d/100" % [floori(battery), _exam.attention()]
+	if risky:
+		_peek_status.text += "\n先独立答另一道新题，连续偷看可能被发现。"
+	_peek_button.disabled = _submitted or _expired or peeked >= 0 or not has_charge
+	if peeked >= 0:
+		_peek_button.text = "已偷看"
+	elif not has_charge:
+		_peek_button.text = "电量不足"
+	else:
+		var label := "冒险偷看" if risky else "偷看本题"
+		_peek_button.text = "%s · %d%% 电量" % [label, cost]
+
+
 func _process(_dt: float) -> void:
 	if not visible or not _clock.visible: return
 	var left := maxi(0, ceili((_until_ms - Time.get_ticks_msec()) / 1000.0))
@@ -186,4 +222,5 @@ func _process(_dt: float) -> void:
 		_last_second = left
 	if left == 0 and _phase == "writing" and not _expired:
 		_expired = true
+		_peek_button.disabled = true
 		expired.emit()

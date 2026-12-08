@@ -11,7 +11,7 @@ const DIFFICULTIES := ["easy", "hard"]
 const DURATIONS := {"vignette": 2.0, "floor": 3.0, "grip": 3.2, "neck": 3.4, "shadow": 3.2, "swarm": 3.2, "drown": 3.4,
 	"water": 3.4, "freeze": 3.4, "gaze": 3.4, "stare": 3.2, "voice": 3.2, "bell": 3.4, "follow": 3.4, "shatter": 3.2,
 	"deep": 3.4, "ring": 3.4, "names": 2.0, "chalk": 2.0, "loop": 3.4, "twin": 3.2, "lamps": 3.4, "slit": 3.6,
-	"squeeze": 3.6, "face": 3.0, "wall": 2.0, "laugh": 3.2, "mirror": 2.0, "hand": 2.0, "trash": 3.6, "liftdoor": 4.4, "crowd": 4.2, "void": 3.6, "abyss": 3.6}
+	"squeeze": 3.6, "face": 3.0, "wall": 2.0, "laugh": 3.2, "mirror": 2.0, "hand": 2.0, "trash": 3.6, "liftdoor": 4.4, "crowd": 4.2, "void": 3.6, "abyss": 3.6, "exam_caught": 4.4}
 const EPITAPH := {"misread": "你念的那份通知，是给你的。", "laugh": "你自己也觉得好笑。", "gaze": "你终于看清了。",
 	"swarm": "它们很轻。", "water": "你没有挣扎。", "shadow": "它等了你一整天。", "hand": "那只手是温的。",
 	"face": "它一直在等你先动。", "ring": "圈合上了。正中那个位置，从此有人了。", "shatter": "你碎成了很多个自己。每一个都在找回去的路。",
@@ -21,6 +21,7 @@ const EPITAPH := {"misread": "你念的那份通知，是给你的。", "laugh":
 	"chalk": "这一次写的是你的名字。", "loop": "走廊没有尽头 —— 因为你一直在同一段里。", "twin": "他转过来的时候，你正在转过去。",
 	"lamps": "灯停在你站的那一格上。", "neck": "他根本没打算绕路。", "mirror": "镜子里那个，先动的手。",
 	"floor": "下面很宽敞。还有很多张课桌。", "wall": "你比墙软。", "vignette": "有人替你应了一声\"到\"。",
+	"exam_caught": "它拿走手机，另一只手还没有放下。",
 	"trash": "外面又敲了两下。这次更近了。", "liftdoor": "门缝很窄。它的手指更窄。", "crowd":"最后进来的，是我。", "void": "你从那扇门前走过了很多次。", "abyss": "下面站着的，是刚进来的你。"}
 const SOURCES := {
 	"crowd": {"cause":"电梯超载的时候，最后进来的人留在了里面。轿厢里明明只有自己。","hint":"满员的时候，最后进来的人要出去。"},
@@ -39,6 +40,7 @@ const SOURCES := {
 	"car_entry": {"cause": "试车门时，车库黑影仍守在车辆附近。", "hint": "拉车门需要原地停留。先照退或引开车道上的黑影，确认车旁安全再拧钥匙。"},
 	"car_chase": {"cause": "驾驶中的路障、岔路或追兵使这次逃离中断。", "hint": "路口前看路牌并提前转向。可以向后拉摇杆或按 S 刹车；长时间停下会让追兵靠近。"},
 	"liftdoor": {"cause": "它看着你进了电梯，门没在它碰到之前合上。", "hint": "被它看着进电梯时，进门就按关门。"},
+	"exam_caught": {"cause": "你接着偷看了另一题。监考老师已经站在桌边。", "hint": "拿开手机，先独立答一道还没见过的新题。"},
 }
 const FX_HINTS := {"names": "坐久了，椅子会留人。该站起来的时候，就站起来。",
 	"vignette": "撑不住的时候，吃药、吃饭、玩一会儿手机，都能缓过来一点。"}
