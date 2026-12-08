@@ -200,10 +200,12 @@ func _paint_peek(peeked: int) -> void:
 	var battery := float(_assistance["battery"])
 	var cost := int(_assistance["cost"])
 	var has_charge := bool(_assistance["powered"]) and battery >= cost
-	var risky := peeked < 0 and _exam.consecutive_peek(index)
-	_peek_status.text = "电量 %d%%　监考注意 %d/100" % [floori(battery), _exam.attention()]
+	# The deadline and remaining time share the host's clock in co-op.
+	var now := _exam.deadline - (_until_ms - Time.get_ticks_msec()) / 1000.0
+	var risky := peeked < 0 and _exam.consecutive_peek(index, now)
+	_peek_status.text = "电量 %d%%　监考注意 %d/100" % [floori(battery), ceili(_exam.attention(now))]
 	if risky:
-		_peek_status.text += "\n先独立答另一道新题，连续偷看可能被发现。"
+		_peek_status.text += "\n连看有风险。先独立答新题或等注意归零。"
 	_peek_button.disabled = _submitted or _expired or peeked >= 0 or not has_charge
 	if peeked >= 0:
 		_peek_button.text = "已偷看"
@@ -220,6 +222,7 @@ func _process(_dt: float) -> void:
 	if left != _last_second:
 		_clock.text = "%02d:%02d" % [floori(left / 60.0), left % 60]
 		_last_second = left
+		if _peek_row.visible: _paint_peek(_exam.peeked_option(index))
 	if left == 0 and _phase == "writing" and not _expired:
 		_expired = true
 		_peek_button.disabled = true

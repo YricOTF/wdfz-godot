@@ -96,33 +96,53 @@ func test_phone_assistance() -> void:
 	phone.reset()
 	phone.set_context({"held": true})
 	check(exam.peek(0, 1001, phone, "easy") == EntranceExam.PeekResult.REVEALED
-		and phone.device.battery == 95.0 and exam.attention() == 12, "a deliberate peek costs five battery points and raises exam attention")
+		and phone.device.battery == 95.0 and exam.attention(1001) == 14, "a deliberate peek costs five battery points and raises exam attention")
 	check(exam.peeked_option(0) == exam.option_order(0).find(0) and exam.answers[0] == -1
 		and exam.peeked_option(1) == -1, "only the requested hint appears without answering the question")
 	check(exam.peek(0, 1002, phone, "easy") == EntranceExam.PeekResult.ALREADY_SHOWN
-		and phone.device.battery == 95.0 and exam.attention() == 12, "an already opened hint costs nothing a second time")
+		and phone.device.battery == 95.0 and exam.attention(1002) == 13, "an already opened hint costs nothing and leaves cooldown running")
 	exam.answer(0, 0, 1003)
-	check(exam.consecutive_peek(1), "answering from a phone hint cannot break a streak")
+	check(exam.consecutive_peek(1, 1003) and exam.attention(1003) == 12,
+		"answering from a phone hint only cools down by elapsed time")
 	var saved: Dictionary = JSON.parse_string(JSON.stringify(exam.capture()))
 	var copied := EntranceExam.new()
 	copied.restore(saved)
-	check(copied.peeked_option(0) == exam.peeked_option(0) and copied.consecutive_peek(1)
-		and exam.validate(saved).is_empty(), "continuing a paper restores its hints and risk")
+	check(copied.peeked_option(0) == exam.peeked_option(0) and copied.consecutive_peek(1, 1004)
+		and copied.attention(1004) == 11 and exam.validate(saved).is_empty(),
+		"continuing a paper restores its hints and actual remaining attention")
 	check(copied.peek(1, 1004, phone, "easy") == EntranceExam.PeekResult.CAUGHT
 		and copied.phase == "done" and phone.device.battery == 90.0, "reopening an unsafe paper keeps the same consequence for a second peek")
 	var invalid := saved.duplicate(true)
 	invalid["peeked"] = [0, 0]
 	check(not exam.validate(invalid).is_empty(), "duplicate peeks in a save are rejected")
+	invalid = saved.duplicate()
+	invalid["attention_at"] = exam.deadline + 1
+	check(not exam.validate(invalid).is_empty(), "a checkpoint cannot put attention after the deadline")
+	var legacy := saved.duplicate()
+	legacy.erase("attention")
+	legacy.erase("attention_at")
+	copied.restore(legacy)
+	check(exam.validate(legacy).is_empty() and copied.peeked_option(0) >= 0 and copied.attention(1004) == 0,
+		"legacy hints remain available without converting hint history into attention")
 
 	phone.reset()
-	check(exam.answer(2, 1, 1005) and not exam.consecutive_peek(1) and exam.consecutive_peek(2),
-		"a fresh independent answer breaks the streak for another question without letting it clear its own peek")
+	copied.restore(saved)
+	check(copied.attention(1014) == 1 and copied.attention(1015) == 0
+		and not copied.consecutive_peek(1, 1015), "waiting clears attention and ends the streak while the paper is idle")
+	check(copied.peek(1, 1015, phone, "easy") == EntranceExam.PeekResult.REVEALED
+		and copied.peeked_option(0) >= 0 and copied.attention(1015) == 14, "a cooled-down peek starts fresh without losing earlier hints")
+
+	phone.reset()
+	check(exam.answer(2, 1, 1005) and exam.attention(1005) == 6 and not exam.consecutive_peek(1, 1005)
+		and exam.consecutive_peek(2, 1005), "a fresh independent answer lowers attention and breaks the streak for another question")
+	check(exam.answer(2, 0, 1005) and exam.attention(1005) == 6, "revising an answer cannot lower attention again")
 	check(exam.peek(1, 1006, phone, "hard") == EntranceExam.PeekResult.REVEALED
-		and phone.device.battery == 92.0 and exam.attention() == 24, "a separated nightmare hint costs eight points")
+		and phone.device.battery == 92.0 and exam.attention(1006) == 25, "a separated nightmare hint adds twenty attention and costs eight battery points")
 	exam.answer(3, 0, 1007)
 	phone.device["battery"] = 7.0
 	check(exam.peek(4, 1008, phone, "hard") == EntranceExam.PeekResult.NO_POWER
-		and exam.peeked_option(4) == -1 and exam.attention() == 24 and not exam.consecutive_peek(4), "insufficient power leaves no hint, charge or risk")
+		and exam.peeked_option(4) == -1 and exam.attention(1008) == 19 and not exam.consecutive_peek(4, 1008),
+		"insufficient power leaves no hint, charge or additional attention")
 	phone.device["battery"] = 8.0
 	check(exam.peek(4, 1009, phone, "hard") == EntranceExam.PeekResult.REVEALED
 		and phone.device.battery == 0.0 and not phone.device.powered, "a hint using the last charge shuts the phone down")
@@ -214,13 +234,22 @@ func test_cheating_live() -> void:
 	var revealed := exam.peeked_option(0)
 	check(revealed >= 0 and panel._options[revealed].text.contains("手机提示")
 		and exam.answers[0] < 0 and app.phone().device.battery == 95.0 and panel._peek_button.disabled, "the real panel reveals only the selected hint and updates the battery")
+	var first_peek := exam.capture()
 	app.return_to_menu()
 	app.load_game()
 	exam = app.exam_flow.paper()
 	panel = app.exam_flow.panel
 	check(app.phone().device.battery == 95.0 and exam.peeked_option(0) == revealed
-		and exam.consecutive_peek(1) and panel.visible, "the saved exam restores its hint, battery and attention")
+		and absf(exam.attention(float(first_peek.attention_at) + 5.0) - 9.0) < 0.001 and panel.visible,
+		"the saved exam restores its hint, battery and running cooldown")
 	panel._go(1)
+	var deadline_ms := panel._until_ms
+	panel._until_ms -= 15000
+	panel._process(0.0)
+	check(panel._peek_status.text.contains("监考注意 0/100") and panel._peek_button.text.begins_with("偷看本题"),
+		"the idle panel refreshes attention and drops the warning without an answer or page change")
+	panel._until_ms = deadline_ms
+	panel._process(0.0)
 	check(panel._peek_button.text.begins_with("冒险") and not panel._peek_button.disabled, "a second peek warns the player before committing")
 	panel._peek_button.pressed.emit()
 	check(app.story().dead and app.story().death_source == EntranceExam.CAUGHT_SOURCE and not app.exam_flow.active()
@@ -337,13 +366,15 @@ func test_cheating_cooperation() -> void:
 	check(not command.call(guest, 1, 0).ok and not command.call(host, 1, 99).ok, "the host rejects unauthorized and invalid hint requests")
 	check(command.call(host, 2, 0).ok and command.call(host, 2, 0).ok, "duplicate network requests return the first receipt")
 	var phone := host.feature(&"phone.network") as PhoneModule
-	check(phone.device.battery == 95.0 and host.entrance_exam().attention() == 12 and guest.entrance_exam().attention() == 0,
+	var peek_time := float(host.entrance_exam().capture().attention_at)
+	check(phone.device.battery == 95.0 and host.entrance_exam().attention(peek_time) == 14 and guest.entrance_exam().attention(peek_time) == 0,
 		"the charge, attention and hint are personal and use the host's rules")
 	var checkpoint := sim.capture()
 	check(CooperativeValidation.validate(checkpoint).is_empty(), "a cooperative checkpoint accepts saved exam assistance")
 	sim.restore(checkpoint)
 	check(phone.device.battery == 95.0 and host.entrance_exam().peeked_option(0) >= 0
-		and guest.entrance_exam().peeked_option(0) == -1, "host restore preserves the charged device and only its owner's hint")
+		and host.entrance_exam().attention(peek_time + 5) == 9 and guest.entrance_exam().peeked_option(0) == -1,
+		"host restore preserves the charged device, its owner's hint and ongoing cooldown")
 	check(command.call(host, host.command_sequence + 1, 1).ok and host.fate().death_source == EntranceExam.CAUGHT_SOURCE
 		and not guest.fate().dead and guest.entrance_exam().phase == "writing", "a risky peek affects only the student caught")
 	var caught_checkpoint := sim.capture()

@@ -8,7 +8,10 @@ const SECONDS := 600
 const PERMUTATIONS := 24
 const CAUGHT_SOURCE := "exam_caught"
 const CAUGHT_LINE := "交出来"
-const PEEK_ATTENTION := 12
+const PEEK_ATTENTION := 14.0
+const HARD_PEEK_ATTENTION := 20.0
+const ATTENTION_PER_SECOND := 1.0
+const INDEPENDENT_ATTENTION_RELIEF := 4.0
 const MAX_CONSECUTIVE_RISK := 0.70
 enum PeekResult { INVALID, ALREADY_SHOWN, NO_POWER, REVEALED, CAUGHT }
 static var _subjects: Array = []
@@ -22,6 +25,8 @@ var answers: Array = []
 var deadline := 0.0
 var _peeked: Array[int] = []
 var _independent_index := -1
+var _attention := 0.0
+var _attention_at := 0.0
 var _kid: WudaKidModule
 
 
@@ -48,8 +53,14 @@ func reset() -> void:
 	paper = []
 	answers = []
 	deadline = 0
+	_clear_assistance()
+
+
+func _clear_assistance() -> void:
 	_peeked.clear()
 	_independent_index = -1
+	_attention = 0.0
+	_attention_at = 0.0
 
 
 static func rows(subject: int) -> PackedStringArray:
@@ -112,6 +123,8 @@ func answer(index: int, option: int, now: float) -> bool:
 	if phase != "writing" or now >= deadline or index < 0 or index >= COUNT or option < 0 or option > 3: return false
 	if not _peeked.is_empty() and answers[index] == -1 and not _peeked.has(index):
 		_independent_index = index
+		_attention = maxf(0.0, attention(now) - INDEPENDENT_ATTENTION_RELIEF)
+		_attention_at = now
 	answers[index] = option
 	return true
 
@@ -120,26 +133,30 @@ static func peek_cost(difficulty: String) -> int:
 	return 8 if difficulty == "hard" else 5
 
 
-func attention() -> int:
-	return mini(100, _peeked.size() * PEEK_ATTENTION)
+func attention(now: float) -> float:
+	var elapsed := maxf(0.0, now - _attention_at)
+	return maxf(0.0, _attention - elapsed * ATTENTION_PER_SECOND)
 
 
 func peeked_option(index: int) -> int:
 	return option_order(index).find(0) if _peeked.has(index) else -1
 
 
-func consecutive_peek(index: int) -> bool:
-	return not _peeked.is_empty() and (_independent_index < 0 or _independent_index == index)
+func consecutive_peek(index: int, now: float) -> bool:
+	return attention(now) > 0.0 and (_independent_index < 0 or _independent_index == index)
 
 
 func peek(index: int, now: float, phone: PhoneModule, difficulty: String) -> PeekResult:
 	if phase != "writing" or now >= deadline or index < 0 or index >= COUNT or phone == null: return PeekResult.INVALID
 	if _peeked.has(index): return PeekResult.ALREADY_SHOWN
 	if not phone.spend_charge(peek_cost(difficulty)): return PeekResult.NO_POWER
-	var consecutive := consecutive_peek(index)
+	var consecutive := consecutive_peek(index, now)
 	_peeked.append(index)
 	_independent_index = -1
-	if consecutive and _detection_roll() < minf(attention() / 100.0, MAX_CONSECUTIVE_RISK):
+	var increase := HARD_PEEK_ATTENTION if difficulty == "hard" else PEEK_ATTENTION
+	_attention = minf(100.0, attention(now) + increase)
+	_attention_at = now
+	if consecutive and _detection_roll() < minf(_attention / 100.0, MAX_CONSECUTIVE_RISK):
 		reset()
 		return PeekResult.CAUGHT
 	return PeekResult.REVEALED
@@ -163,8 +180,7 @@ func submit() -> bool:
 	phase = "graded"
 	paper.clear()
 	answers.clear()
-	_peeked.clear()
-	_independent_index = -1
+	_clear_assistance()
 	deadline = 0
 	return true
 
@@ -185,6 +201,9 @@ func capture() -> Dictionary:
 	if not _peeked.is_empty():
 		state["peeked"] = _peeked.duplicate()
 		state["independent_index"] = _independent_index
+		if _attention_at > 0.0:
+			state["attention"] = _attention
+			state["attention_at"] = _attention_at
 	return state
 
 
@@ -197,8 +216,9 @@ func validate(data: Dictionary) -> String:
 		if not data.talents_awarded is bool or int(data.score) < 0: return "考试奖励状态无效"
 		if (data.talents_awarded and int(data.score) < LEGACY_KID_PASS) or (not data.talents_awarded and int(data.score) == COUNT):
 			return "考试奖励与成绩不符"
+	var has_attention := data.has("attention") or data.has("attention_at")
 	if data.phase != "writing":
-		if data.has("peeked") or data.has("independent_index"): return "交卷后无法偷看"
+		if data.has("peeked") or data.has("independent_index") or has_attention: return "交卷后无法偷看"
 		return "" if SaveSchema.number_in(data.get("deadline", 0), 0, 1e12) else "考试截止时间无效"
 	if not SaveSchema.number_in(data.get("deadline"), 1, 1e12): return "考试截止时间无效"
 	for key: String in ["paper", "answers"]:
@@ -221,6 +241,9 @@ func validate(data: Dictionary) -> String:
 		seen[int(index)] = true
 	if int(independent) >= 0 and (seen.is_empty() or seen.has(int(independent)) or int(data.answers[int(independent)]) < 0):
 		return "答卷独立作答记录无效"
+	if has_attention and (seen.is_empty() or not SaveSchema.number_in(data.get("attention"), 0, 100)
+		or not SaveSchema.number_in(data.get("attention_at"), 1, float(data.deadline))):
+		return "答卷监考注意记录无效"
 	return ""
 
 
@@ -249,3 +272,6 @@ func restore(data: Dictionary) -> void:
 	_peeked.clear()
 	for index: Variant in data.get("peeked", []): _peeked.append(int(index))
 	_independent_index = int(data.get("independent_index", -1))
+	# Earlier papers recorded hint history without a timestamp for their attention.
+	_attention = float(data.get("attention", 0))
+	_attention_at = float(data.get("attention_at", 0))
