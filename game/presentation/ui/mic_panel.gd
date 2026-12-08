@@ -68,10 +68,8 @@ func _init() -> void:
 	box.add_child(_scroll)
 	page = Label.new()
 	page.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	page.modulate = Color(0.85, 0.9, 0.88)
+	page.modulate = UISkin.INK
 	body.add_child(page)
-	PaperSurface.attach(body,PaperSurface.NOTEBOOK)
-	PaperSurface.ink_text.call_deferred(body)
 	bar = ProgressBar.new()
 	bar.show_percentage = false
 	bar.custom_minimum_size = Vector2(0, 8)
@@ -90,7 +88,6 @@ func _init() -> void:
 	small.add_theme_font_size_override("font_size", 12)
 	body.add_child(small)
 	add_child(box)
-	UIArt.decorate(self)
 
 
 func _ready() -> void:

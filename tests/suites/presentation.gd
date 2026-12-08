@@ -25,6 +25,14 @@ func _test_settings_rules() -> void:
 	b.set_value("touch_size", 120)
 	b.reset_comfort()
 	check(b.get_int("text") == 100 and b.get_int("touch_size") == 100 and b.get_int("vol") == 35, "restoring comfort defaults leaves sound and picture alone")
+	for old_size in [70, 85]:
+		var file := FileAccess.open(path, FileAccess.WRITE)
+		file.store_string(JSON.stringify({"version": 7, "values": {"ui_size": old_size, "text": 125}}))
+		file.close()
+		check(b.load_file() and b.get_int("ui_size") == (100 if old_size == 70 else old_size) and b.get_int("text") == 125,
+			"upgrading old settings raises the former default and keeps other size choices")
+	b.set_value("ui_size", 70)
+	check(b.save_file() and b.load_file() and b.get_int("ui_size") == 70, "a newly selected 70 percent size stays selected")
 	check(GameSettings.QUALITY_SCALE.size() == 5 and GameSettings.QUALITY_LABELS[4] == "极清" and GameSettings.SUB_MULT == [0.6, 1.0, 1.6], "five quality tiers, three hint sizes")
 	for p2: String in [path, path + ".touch"]:
 		if FileAccess.file_exists(p2):
@@ -191,8 +199,42 @@ func _test_canteen_view() -> void:
 
 
 func _test_chase_dash() -> void:
-	check(not CarChaseView.shade_state(0.0, 0, 0.0)["visible"] and CarChaseView.shade_state(0.1, 0, 0.0)["visible"] and not CarChaseView.shade_state(0.1, 1, 0.0)["visible"] and CarChaseView.shade_state(0.9, 4, 0.0)["visible"], "the shadows in the mirror come one by one as the pursuit closes")
-	check(CarChaseView.shade_state(1.0, 0, 0.0)["scale"].x > CarChaseView.shade_state(0.1, 0, 0.0)["scale"].x, "and grow")
+	var view := CarChaseView.new()
+	root.add_child(view)
+	var d := CarChaseRules.new_state()
+	d["distance"] = 84.0
+	d["pursuit"] = 17.0
+	view.update(d)
+	view._process(1.0 / 60.0)
+	var first: OtherworldFigure = view._shades[0]
+	var far := view._rear.global_position.distance_to(first.global_position)
+	var idle_needle := view._speed_needle.rotation.z
+	d["speed"] = 25.0
+	d["pursuit"] = 72.0
+	view.update(d)
+	view._process(1.0 / 60.0)
+	var near := view._rear.global_position.distance_to(first.global_position)
+	check(view._mirror.get_camera_3d() == view._rear and view._mirror.world_3d == view.get_world_3d(), "the left door mirror renders the actual highway")
+	check(far > 55.0 and near < 10.0, "pursuers close the physical gap behind the mirror camera")
+	check(view._speed_needle.rotation.z < idle_needle, "speed moves the dashboard needle")
+	check(view._rear.get_cull_mask_value(CarChaseView.PURSUIT_LAYER) and not view.camera.get_cull_mask_value(CarChaseView.PURSUIT_LAYER), "the rear camera sees the pursuers and does not render the cabin recursively")
+
+	var gestures := preload("res://game/presentation/actors/hand_gestures.gd")
+	var neutral_wheel := view.camera.global_transform.affine_inverse() * view._wheel.global_transform
+	for steering: float in [-1.0, 1.0]:
+		d["steering"] = steering
+		view.update(d)
+		view._process(1.0 / 60.0)
+		var turned_wheel := view.camera.global_transform.affine_inverse() * view._wheel.global_transform
+		for left: bool in [true, false]:
+			var pad := gestures.finger(1.0, left, gestures.WHEEL_PAD.lin)
+			var neutral := gestures.wheel(left, 0.0, 1.0)
+			var turned := gestures.wheel(left, steering, 1.0)
+			var grip: Vector3 = neutral.position + neutral.basis * pad
+			var actual: Vector3 = turned.position + turned.basis * pad
+			var expected := turned_wheel * neutral_wheel.affine_inverse() * grip
+			check(actual.distance_to(expected) < .001, "the driving hand stays on its grip at full steering")
+	view.free()
 
 
 func _test_anomaly_traces() -> void:

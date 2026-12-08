@@ -182,13 +182,13 @@ func open_desk() -> bool:
 ## The own classroom's podium.
 func notice() -> void:
 	_emit("spots", {"names": ["guard", "garage"]})
-	record("notice", "钥匙移交：行政楼五楼校长办公室。保安岗留有停车记录和备用手电；车库位于校园西侧。", "事实", "教学楼一楼 · 讲台移交单")
+	record("notice", "车钥匙收在行政楼五楼校长主桌抽屉。保安岗留有停车记录和备用手电。车库位于校园西侧。", "事实", "教学楼一楼 · 讲台移交单")
 	record("carTheory", "如果找到钥匙、核对停车记录，也许能开车离开。车库黑影怕持续照射，开门前先看清车道。", "推测", "移交单背面的手写字")
 	record("timePressure", "最好当天找到出口。首日晚间起异象越来越密，常驻巡察持续巡逻；第二天起危险区更耗精神，休息也更难恢复。睡觉不会让校园恢复安全；已拿到的通关物品还在。", "事实", "移交单 · 留校提醒")
 	var s := supply_site()
 	record("supply", "临时补给箱移至%s。可领取一份药片；封条能慢慢拆，也可投一枚硬币解锁。" % ("保安岗柜台" if s["site"] == "guard1" else "食堂售货机旁"), "事实", "讲台移交单 · 补给附注")
 	_pending = {"kind": "notice"}
-	_emit("choice", {"text": "钥匙移交给了行政楼五楼校长室。底联在保安岗柜台，柜台下有备用手电。两处地点和留校规定已记进笔记。",
+	_emit("choice", {"text": "车钥匙收在行政楼五楼校长主桌抽屉。底联在保安岗柜台，柜台下有备用手电。两处地点和留校规定已记进笔记。",
 		"labels": ["阅读登记规定（次日起开放）" if int(_c.get("day", 1)) == 1 else "登记外出，记下移交事项", "拿讲台上的粉笔"]})
 
 
@@ -339,8 +339,8 @@ func goal(route: String = "") -> String:
 		return OpeningStory.FIRST_LEAD + ("起身前可以低头看名牌，决定怎么应到。" if _c.get("desk_ok", false) else "")
 	var car: Dictionary = _c.get("car", {})
 	if not bool(car.get("ok", false)):
-		if visible("parking"): return "底联拿到了。去行政楼五楼校长室取车钥匙。"
-		return "钥匙被收到行政楼五楼校长办公室；出发前可以去保安岗取手电、查看停车记录。"
+		if visible("parking"): return "底联拿到了。去行政楼五楼打开校长主桌抽屉取车钥匙。"
+		return "车钥匙在行政楼五楼校长主桌抽屉。出发前可以去保安岗取手电并查看停车记录。"
 	if car.get("via") == "hotwire":
 		if not visible("parking"):
 			return "我会搭线，不用钥匙。保安岗的停车登记能缩小范围；搭线要在车门边蹲一阵，先处理车道上的黑影。"

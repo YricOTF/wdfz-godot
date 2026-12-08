@@ -103,7 +103,7 @@ func advance(a: CooperativeActor, dt: float) -> void:
 	a.running = bool(a.input["run"]) and axis.length() > 0.08 and a.school().can_run(a.bag().snack_active())
 	var limbs := a.feature(&"body.injury") as BodyModule
 	if limbs != null: a.running = a.running and limbs.can_run()
-	var multiplier := (1.5 if a.bag().snack_active() else 1.0) * (limbs.speed_mul() if limbs != null else 1.0)
+	var multiplier := a.bag().weight_speed() * (1.5 if a.bag().snack_active() else 1.0) * (limbs.speed_mul() if limbs != null else 1.0)
 	var before := body.position
 	var maze: MazeModule = a.feature(&"campus.maze") if a.location() == MazeModule.ROOM else null
 	body.floor_snap_length = float(maze.geometry.cfg["snap"]) if maze != null else 0.25
@@ -118,7 +118,7 @@ func advance(a: CooperativeActor, dt: float) -> void:
 func patrol_eyes(a: CooperativeActor, angles: Vector2, margin: float, drive: Variant = null) -> Array:
 	if a.vehicle:
 		if not drive is Dictionary: return []
-		var driver_eye := Transform3D(Basis(Vector3.RIGHT, -0.04), CarChaseView.STAGE_ORIGIN + CarChaseView.eye(drive))
+		var driver_eye := Transform3D(Basis(Vector3.UP, CarChaseView.heading(drive)) * Basis(Vector3.RIGHT, -0.04), CarChaseView.STAGE_ORIGIN + CarChaseView.eye(drive))
 		return [PatrolObservation.view(driver_eye, angles, margin),
 			PatrolObservation.view(Transform3D(driver_eye.basis.rotated(Vector3.UP, PI), driver_eye.origin), angles, margin)]
 	var body := bodies.get(a.id) as CharacterBody3D

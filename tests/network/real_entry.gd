@@ -22,6 +22,13 @@ func run() -> void:
 func gather(world: String, at: Vector2) -> void:
 	for a: CooperativeActor in sim.active_actors(): point(a, world, at)
 
+
+func equip_route_backpack(a: CooperativeActor) -> void:
+	var pack: Dictionary = sim.inventory.ground.front()
+	check(command(a, "pickup", {"uid": pack["uid"]}).get("ok", false)
+		and a.bag().worn_pack == InventoryModule.STANDARD_PACK, "take the seat backpack through the normal co-op command")
+
+
 func garage_gate_walk() -> void:
 	var guest := sim.actor("c")
 	var lane := sim.campus()._garage_lane
@@ -60,13 +67,13 @@ func car_entry() -> void:
 	var b := sim.actor("b")
 	command(b, "interact")
 	check(b.vehicle and not sim.actor("c").vehicle, "car: nearby passenger boards using a normal interaction")
-	for i in 2400:
+	for i in 2800:
 		if garage.chase == null: break
 		var d: Dictionary = garage.chase
-		var target := 2.0 if d["distance"] < 65 else (-1.5 if d["distance"] < 95 else (2.0 if d["distance"] < 220 else -2.0))
-		sim.input(a.id, {"epoch": sim.room.epoch, "scene": a.scene_version, "seq": i, "x": clampf((target - float(d["x"])) * 2, -1, 1), "y": -1.0, "yaw": 0, "pitch": 0, "run": false})
+		var axis: Vector2 = preload("res://tests/support/chase_driver.gd").axis(d)
+		sim.input(a.id, {"epoch": sim.room.epoch, "scene": a.scene_version, "seq": i, "x": axis.x, "y": axis.y, "yaw": 0, "pitch": 0, "run": false})
 		sim.tick(1.0 / 60.0)
-	check(a.fate().ended == "car" and b.fate().ended == "car", "car: driving past both forks settles the occupants")
+	check(a.fate().ended == "car" and b.fate().ended == "car", "car: driving through all three forks settles the occupants")
 	check(sim.room.phase == "playing" and not sim.actor("c").fate().over(), "car: a teammate outside the car keeps playing")
 
 func whitelist_entry() -> void:
@@ -93,6 +100,7 @@ func whitelist_entry() -> void:
 
 func portal_entry() -> void:
 	var a := sim.actor("a")
+	equip_route_backpack(a)
 	check(tile(a, "lab1", "K"), "portal: actual bench reachable")
 	command(a, "interact")
 	command(a, "choice", {"index": 0})
@@ -107,7 +115,8 @@ func portal_entry() -> void:
 			command(a, "interact")
 			command(a, "choice", {"index": answer})
 	check(facility.portal["sketch"], "portal: physical benches complete all three blueprints")
-	for item: String in FacilitiesModule.PORTAL_PARTS: a.bag().add(item) # Material acquisition is covered by inventory/uniqueness fixtures.
+	for item: String in FacilitiesModule.PORTAL_PARTS:
+		check(a.bag().add(item), "portal: equipped backpack holds " + item)
 	tile(a, "lab1", "K")
 	for id: String in ["b", "c"]: sim.travel(sim.actor(id), a.location(), a.pose)
 	command(a, "interact")
@@ -147,8 +156,10 @@ func cyber_entry() -> void:
 
 func dismissal_entry() -> void:
 	var a := sim.actor("a")
+	equip_route_backpack(a)
 	var radio := sim.shared[&"story.broadcast"] as BroadcastModule
-	for id: String in ["notice1", "notice2", "notice3", "notice4"]: a.bag().add(id)
+	for id: String in ["notice1", "notice2", "notice3", "notice4"]:
+		check(a.bag().add(id), "dismissal: equipped backpack holds " + id)
 	radio.b["book"] = true # Precollected pages/fuse; actual station interaction and reading remain mandatory.
 	radio.b["fuse"] = true
 	for person: CooperativeActor in sim.active_actors():

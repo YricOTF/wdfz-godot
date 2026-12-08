@@ -70,7 +70,7 @@ func start(armed: bool, roll: float, speedrun: bool, bag: InventoryModule = null
 	told=false
 	t=0
 	if on and bag != null:
-		if bag.add("torch") and bag.hot[0] == null: bag.set_hot(0, "torch")
+		if bag.add("torch") and (bag.worn_pack.is_empty() or bag.hot[0] == null): bag.set_hot(0, "torch")
 		bag.take_notices()
 	return on
 

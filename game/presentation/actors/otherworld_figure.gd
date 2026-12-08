@@ -14,14 +14,17 @@ var _patrol_time := 0.0
 
 static func make(kind: String, packed: PackedScene = null, variant: int = 0, apparent: bool = true) -> OtherworldFigure:
 	var actor := OtherworldFigure.new()
-	var scene := _models.get(kind, packed) as PackedScene
-	if scene == null or not scene.can_instantiate(): scene = CampusData.actor_scene(DIRECTORY % kind)
+	var path := DIRECTORY % kind
+	var scene := CampusData.extended_actor_scene(path)
+	if scene == null:
+		scene = _models.get(kind, packed) as PackedScene
+		if scene == null or not scene.can_instantiate(): scene = CampusData.actor_scene(path, false)
+		if scene != null: _models[kind] = scene
 	var model := scene.instantiate() as Node3D if scene != null else null
 	if model == null:
 		actor.face = MeshInstance3D.new()
 		actor.add_child(actor.face)
 		return actor
-	_models[kind] = scene
 	model.scale = Vector3.ONE * (float(APPARITION_SCALE.get(kind, 1.0)) if apparent else 1.0)
 	actor.add_child(model)
 	for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):

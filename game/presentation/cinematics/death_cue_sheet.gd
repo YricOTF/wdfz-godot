@@ -31,12 +31,14 @@ const SOUNDS := {
 	"crowd": ["event.liftOverload","threat.breath","death.crowd","threat.heartLow","void.ping"],
 	"abyss": ["void.gust","void.fall","death.abyss","threat.breath","void.thud"],
 	"rules_knock": ["dread.knock","threat.breath","world.chalkScratch","dread.whisper","dread.call"],
+	"exam_caught": ["scene.hum", "dread.steps", "dread.whisper", "dread.chair", "ui.click"],
 	"freeze": ["world.creak","anomaly.cold","death.freeze","threat.breath","world.creak"],
 	"deep": ["dread.chair","anomaly.feast","death.deep","dread.hum","foley.cupHit"],
 	"bell": ["distant.ball","event.bigBell","death.bell","distant.tinnitus","event.bell"],
 }
 const CAPTIONS := {
 	"misread":["［话筒里有电流声］","［广播声变成了你的声音］","［扬声器失真］"],
+	"exam_caught":["［鞋底停在椅子旁］", "交出来。", "［屏幕熄了］"],
 	"patrol":["［灯闪了三下，走廊里有脚步］","［有人点到你的名字］","到。"],
 	"garage":["［车库里只剩下灯管的嗡鸣］","［脚步又近了一步］","［车灯熄灭］"],
 	"car_entry":["［车顶灯亮了］","［后座响了一声］","［车门关上］"],

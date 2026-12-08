@@ -111,17 +111,25 @@ def validate_bundle(folder, revision):
     return files
 
 
+def expected_release_tag(revision, snapshot=False):
+    if not re.fullmatch(r"[0-9a-f]{40}", revision):
+        raise ValueError("Expected a full source commit")
+    base = "v" + RELEASE_VERSION
+    return base + "-snapshot-" + revision[:12] if snapshot else base
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--assets", type=Path, required=True)
     parser.add_argument("--tag", required=True)
     parser.add_argument("--notes", type=Path, required=True)
+    parser.add_argument("--snapshot", action="store_true", help="publish as a prerelease, never mark latest")
     parser.add_argument("--draft-only", action="store_true",
                         help="upload and verify the assets on a draft release, then stop without publishing")
     args = parser.parse_args()
-    if args.tag != "v" + RELEASE_VERSION:
-        raise ValueError("Tag must match the release version")
     revision = os.environ["GITHUB_SHA"]
+    if args.tag != expected_release_tag(revision, args.snapshot):
+        raise ValueError("Tag must match the release channel, version and source")
     files = validate_bundle(args.assets, revision)
     ipa = next(file for file in files if file.suffix == ".ipa")
     ios_bundle.verify_packed_renderer(ipa, Path("build/reports/release-ios").resolve())
@@ -158,10 +166,11 @@ def main():
     release = release_by_tag()
     if release is None:
         subprocess.run(["gh", "release", "create", args.tag, "--repo", repo, "--draft", "--target", revision,
-                        "--title", f"{args.tag} · Android / iOS / Windows / Linux", "--notes-file", str(args.notes)], check=True)
+                        "--title", f"{args.tag} · Android / iOS / Windows / Linux", "--notes-file", str(args.notes),
+                        *(["--prerelease", "--latest=false"] if args.snapshot else [])], check=True)
         release = release_by_tag()
-    if not release["draft"] or release["target_commitish"] != revision:
-        raise ValueError("Refusing to modify a public release or a draft for different source")
+    if not release["draft"] or release["target_commitish"] != revision or release["prerelease"] != args.snapshot:
+        raise ValueError("Refusing to modify a public release or a draft for different source or channel")
     existing = {asset["name"]: asset for asset in release["assets"]}
     if set(existing) - {file.name for file in files}:
         raise ValueError("Draft contains assets outside this verified release")
@@ -182,15 +191,16 @@ def main():
         if (remote.get("state") != "uploaded" or remote.get("size") != file.stat().st_size
                 or remote.get("digest") != "sha256:" + file_digest(file)):
             raise ValueError(f"Uploaded asset did not verify: {file.name}")
-    if not release["draft"]:
+    if not release["draft"] or release["prerelease"] != args.snapshot or release["target_commitish"] != revision:
         raise ValueError("Release unexpectedly changed during upload")
     if args.draft_only:
         print("Draft ready (not published) " + release["html_url"])
         return
-    subprocess.run(["gh", "release", "edit", args.tag, "--repo", repo, "--draft=false", "--latest"], check=True)
+    flags = ["--prerelease", "--latest=false"] if args.snapshot else ["--prerelease=false", "--latest"]
+    subprocess.run(["gh", "release", "edit", args.tag, "--repo", repo, "--draft=false", *flags], check=True)
     release = api(f"releases/{release['id']}")
-    if release["draft"] or release["prerelease"]:
-        raise RuntimeError("Release was not publicly published")
+    if release["draft"] or release["prerelease"] != args.snapshot:
+        raise RuntimeError("Release was not publicly published with the expected channel")
     print("Published " + release["html_url"])
 
 

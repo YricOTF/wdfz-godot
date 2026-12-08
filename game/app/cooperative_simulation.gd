@@ -32,8 +32,10 @@ func setup(state: CooperativeRoom, seed_value: int, new_game: bool = true) -> vo
 	gift_rng.seed = seed_value
 	var slot := 0
 	for id: String in room.members:
-		var a := CooperativeFactory.actor(id, slot, room.difficulty, String(room.members[id]["talent"]), seed_value, shared)
+		var a := CooperativeFactory.actor(id, slot, room.difficulty, String(room.members[id]["talent"]), seed_value, shared, new_game)
 		if new_game:
+			inventory.ground.append(a.bag().seat_pack(a.location(), a.pose, a.own_seat))
+			inventory.identify_pack(inventory.ground.back())
 			var kid := a.feature(&"story.wuda_kid") as WudaKidModule
 			kid.start(room.members[id].get("wuda_armed", false), gift_rng.randf(), false, a.bag())
 		a.session.character_id = String(room.members[id]["character"])
@@ -200,6 +202,8 @@ func _exam_command(a: CooperativeActor, data: Dictionary) -> Dictionary:
 			if not SaveSchema.is_integer(data.get("index"), 0, EntranceExam.COUNT - 1) or not SaveSchema.is_integer(data.get("option"), 0, 3):
 				return {"ok": false, "error": "无效的选项。"}
 			if exam.answer(int(data.index), int(data.option), now): checkpoint_requested.emit()
+		"exam_peek":
+			return _exam_peek(a, data.get("index"), now)
 		"exam_submit":
 			if exam.phase == "writing": _grade_exam(a, now)
 		"exam_wake":
@@ -210,13 +214,37 @@ func _exam_command(a: CooperativeActor, data: Dictionary) -> Dictionary:
 	return {"ok": true}
 
 
+func _exam_peek(a: CooperativeActor, index: Variant, now: float) -> Dictionary:
+	if a.talent().id != "tech" or not a.bag().has("phone") or not SaveSchema.is_integer(index, 0, EntranceExam.COUNT - 1):
+		return {"ok": false, "error": "当前无法偷看试题。"}
+	var phone := a.feature(&"phone.network") as PhoneModule
+	phone.set_context(CooperativeContext.base(a))
+	match a.entrance_exam().peek(int(index), now, phone, a.fate().diff):
+		EntranceExam.PeekResult.CAUGHT:
+			gameplay.kill(a, EntranceExam.CAUGHT_LINE, EntranceExam.CAUGHT_SOURCE, EntranceExam.CAUGHT_SOURCE)
+			checkpoint_requested.emit()
+		EntranceExam.PeekResult.REVEALED:
+			checkpoint_requested.emit()
+		EntranceExam.PeekResult.ALREADY_SHOWN:
+			pass
+		EntranceExam.PeekResult.NO_POWER:
+			return {"ok": false, "error": "手机电量不足。"}
+		_:
+			return {"ok": false, "error": "试卷已经收走。"}
+	return {"ok": true}
+
+
 func tick(dt: float) -> void:
 	normalize_members()
 	if room == null or room.phase != "playing" or room.paused_left > 0.0: return
 	var exam_window := _seconds == 0.0
 	if exam_pending():
 		_advance_exams(Time.get_unix_time_from_system())
-		if exam_pending(): return
+		if exam_pending():
+			for a: CooperativeActor in active_actors():
+				if a.fate().wake_pending and a.fate().death_source == EntranceExam.CAUGHT_SOURCE:
+					gameplay.personal(a, dt)
+			return
 	if exam_window: _finish_offline_exams(Time.get_unix_time_from_system())
 	_step(dt)
 
@@ -433,7 +461,7 @@ func motion(for_id: String) -> Dictionary:
 		if id == viewer.id:
 			var snack := a.bag().snack_active()
 			state["sprint"] = a.school().can_run(snack) and body.can_run()
-			state["speed"] = roundi(1000.0 * (1.5 if snack else 1.0) * body.speed_mul())
+			state["speed"] = roundi(1000.0 * a.bag().weight_speed() * (1.5 if snack else 1.0) * body.speed_mul())
 		var act := ""
 		if a.vehicle: act = "drive" if gameplay.driver == id else "ride"
 		elif body.fall != null: act = "fall" if body.fall["kind"] == "roof" else "vault"
@@ -476,8 +504,11 @@ func state_for(id: String) -> Dictionary:
 	data["room"] = room.public_state()
 	data["item_revision"] = inventory.revision
 	data["items"] = {}
+	data["item_units"] = {}
 	for item: String in inventory.owners.get(id, {}):
 		data["items"][item] = inventory.current_uid(id, item)
+		var held: Variant = inventory.owners[id][item]
+		data["item_units"][item] = held.duplicate() if held is Array else [held]
 	data["patrol_target"] = patrol.target if room.debug_run else ""
 	data["cyber_unlocked"] = gameplay.cyber_unlocked
 	data["driver"] = gameplay.driver
@@ -544,6 +575,10 @@ func restore(data: Dictionary) -> void:
 		if is_participating(id) and member.fate().ended not in CooperativeRoom.ENDINGS: physics.place(member)
 		else: physics.remove_actor(id)
 	inventory.restore(data["items"])
+	for world: CampusWorld in physics.geometry.values():
+		if world.loot_fixtures != null: world.loot_fixtures.apply(inventory.containers.open_loot_sites, false)
+	CampusSpace.resume_ground_items(inventory.ground, physics.space.rooms)
+	CampusSpace.resume_ground_items(inventory.stash, physics.space.rooms)
 	for a: CooperativeActor in actors.values(): inventory.restore_phone(a)
 	patrol.restore(data["patrol"])
 	patrol.synchronize(actors)

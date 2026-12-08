@@ -148,7 +148,7 @@ func _init(index: Dictionary = {}) -> void:
 	tools.add_child(mark)
 	box.add_child(tools)
 	_msg = Label.new()
-	_msg.modulate = Color(0.85, 0.8, 0.55)
+	_msg.modulate = UISkin.INK
 	_msg.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	_msg.max_lines_visible=2
 	_msg.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS

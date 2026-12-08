@@ -7,6 +7,29 @@ const FLOOR_OFFSETS := [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]
 
 
 static func sites(room: Dictionary, campus: Dictionary) -> Dictionary:
+	var authored: Array = room.get("loot_sites", [])
+	if authored.is_empty(): return legacy_sites(room, campus)
+	var points := {}
+	for entry: Dictionary in authored:
+		points[entry.id] = point(entry.point)
+	return points
+
+
+static func point(coords: Array) -> Vector3:
+	return Vector3(float(coords[0]), float(coords[1]), float(coords[2]))
+
+
+static func valid_open_sites(opened: Variant, rooms: Dictionary) -> bool:
+	if not opened is Dictionary: return false
+	for key: Variant in opened:
+		if not key is String or opened[key] != true: return false
+		var sites_here: Array = rooms.get(key.get_slice(":", 0), {}).get("loot_sites", [])
+		if not sites_here.any(func(site: Dictionary) -> bool: return site.id == key and site.has("handle")):
+			return false
+	return true
+
+
+static func legacy_sites(room: Dictionary, campus: Dictionary) -> Dictionary:
 	var grid: Array = room.get("grid", [])
 	var boxes: Array = room.get("boxes", []) + room.get("walls", [])
 	var desktops := _classroom_desktops(room, boxes) if room.get("host") == "teach" else {}
@@ -28,6 +51,25 @@ static func sites(room: Dictionary, campus: Dictionary) -> Dictionary:
 			occupied[point] = true
 			sites[CampusGeometry.door_key(room, col, row)] = point
 	return sites
+
+
+## A drawer recorded before the layout changed can now be a different cell.
+## Recover an unclaimed item at the closest usable floor spot for that cell.
+static func legacy_position(room: Dictionary, key: String) -> Vector3:
+	var parts := key.split(":")
+	if parts.size() != 3 or not parts[1].is_valid_int() or not parts[2].is_valid_int(): return Vector3.INF
+	var col := int(parts[1])
+	var row := int(parts[2])
+	if col < 0 or col >= int(room.cols) or row < 0 or row >= int(room.rows): return Vector3.INF
+	var at := CampusGeometry.to_scene(room, CampusGeometry.tile_center(room, col, row))
+	var boxes: Array = room.get("boxes", []) + room.get("walls", [])
+	for distance: int in range(1, 6):
+		for direction: Vector2 in FLOOR_OFFSETS:
+			var candidate := at + direction * distance
+			if CampusGeometry.tile_at(room, CampusGeometry.to_world(room, candidate.x, candidate.y)) != ".": continue
+			if not boxes.any(func(box: Dictionary) -> bool: return _footprint(box).grow(.22).has_point(candidate)):
+				return Vector3(candidate.x, 0, candidate.y)
+	return Vector3.INF
 
 
 static func _classroom_desktops(room: Dictionary, boxes: Array) -> Dictionary:

@@ -1,16 +1,25 @@
 class_name UISkin
 extends RefCounted
-## Shared visual vocabulary for every menu, document and tool window.
+## Shared grayscale controls with warm accents for selected horror screens.
 const THEME: Theme = preload("res://content/ui/theme.tres")
-const INK := Color("ece6da")
-const MUTED := Color("a9b3b8")
-const ACCENT := Color("8fd6c0")
-const WARM := Color("e6c492")
-const DANGER := Color("f0a0a0")
-const CARD := Color("1b2734")
-const CARD_EDGE := Color("2f4152")
-const SHADE := Color("0b1016")
-const GLASS := Color("10161c")
+const TITLE: Font = preload("res://content/fonts/menu-title.otf")
+const INK := Color("f5f5f5")
+const MUTED := Color("bbbbbb")
+const ACCENT := Color.WHITE
+const WARM := Color("dddddd")
+const DANGER := Color.WHITE
+const CARD := Color(0, 0, 0, 0.24)
+const CARD_EDGE := Color(1, 1, 1, 0.24)
+const SHADE := Color.BLACK
+const GLASS := Color.BLACK
+const EMBER := Color("ef8d81")
+const PAPER := Color("f3e9d9")
+const BRASS := Color("edba83")
+const BAG_CELL := Color("21191bf2")
+const BAG_EDGE := Color("69534b")
+static var _monochrome: ShaderMaterial
+static var _stain_materials: Array[ShaderMaterial] = []
+static var _ember_button_styles: Dictionary = {}
 
 static func panel(margin: int = 16) -> StyleBoxFlat:
 	var style := THEME.get_stylebox("panel","PanelContainer").duplicate() as StyleBoxFlat
@@ -18,12 +27,48 @@ static func panel(margin: int = 16) -> StyleBoxFlat:
 	return style
 
 
-static func cinematic_panel(margin: int = 16) -> StyleBoxFlat:
-	var style := panel(margin)
-	style.bg_color = Color("101922f7")
-	style.border_color = Color("4a6071")
-	style.set_corner_radius_all(3)
+static func frameless(margin: int = 0) -> StyleBoxEmpty:
+	var style := StyleBoxEmpty.new()
+	style.set_content_margin_all(margin)
 	return style
+
+
+static func printed_title(label: Label) -> void:
+	label.add_theme_font_override("font", TITLE)
+	label.add_theme_color_override("font_color", PAPER)
+	label.add_theme_color_override("font_shadow_color", Color("6b2927"))
+	label.add_theme_constant_override("shadow_offset_x", 2)
+	label.add_theme_constant_override("shadow_offset_y", 3)
+
+
+static func ember_button(button: Button) -> void:
+	button.theme_type_variation = "PrimaryButton"
+	if _ember_button_styles.is_empty():
+		for state: String in ["normal", "hover"]:
+			var style := THEME.get_stylebox(state, "PrimaryButton").duplicate() as StyleBoxFlat
+			style.bg_color = Color("4a1816dc") if state == "normal" else Color("6e211ef0")
+			style.border_color = EMBER
+			style.border_width_left = 3
+			_ember_button_styles[state] = style
+	button.add_theme_stylebox_override("normal", _ember_button_styles["normal"])
+	for state: String in ["hover", "pressed", "hover_pressed"]:
+		button.add_theme_stylebox_override(state, _ember_button_styles["hover"])
+
+
+static func bag_panel(margin: int) -> StyleBoxFlat:
+	var style := panel(margin)
+	style.bg_color = Color("110c0ef5")
+	style.border_color = BAG_EDGE
+	style.border_width_top = 1
+	style.border_width_bottom = 1
+	return style
+
+
+static func monochrome() -> ShaderMaterial:
+	if _monochrome == null:
+		_monochrome = ShaderMaterial.new()
+		_monochrome.shader = preload("res://content/ui/monochrome.gdshader")
+	return _monochrome
 
 
 ## Fade the surface in place. Its focus, scroll position and input bounds stay live.
@@ -52,9 +97,49 @@ static func card(parent: Control) -> VBoxContainer:
 	return column
 
 
-static func shade(parent: Control, opacity: float, tint: Color = SHADE) -> void:
+static func shade(parent: Control, opacity: float, tint: Color = SHADE) -> ColorRect:
 	var backdrop := ColorRect.new()
 	backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	backdrop.color = Color(tint, opacity)
 	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	parent.add_child(backdrop)
+	return backdrop
+
+
+static func touch_safe_area(viewport: Viewport) -> Rect2:
+	var view := viewport.get_visible_rect()
+	if not OS.has_feature("mobile"): return view
+	var transform := viewport.get_screen_transform()
+	if is_zero_approx(transform.determinant()): return view
+	return TouchLayout.safe_area(view.size, Rect2(DisplayServer.get_display_safe_area()), transform)
+
+
+## Screen-space decoration, independent of menu panels and their scale.
+static func screen_stains() -> Control:
+	if _stain_materials.is_empty():
+		for corner in 4:
+			var material := ShaderMaterial.new()
+			material.shader = preload("res://content/ui/edge_stains.gdshader")
+			material.set_shader_parameter(&"corner", corner)
+			_stain_materials.append(material)
+	var layer := Control.new()
+	layer.name = "ScreenWaterStains"
+	layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var marks: Array[ColorRect] = []
+	for material: ShaderMaterial in _stain_materials:
+		var mark := ColorRect.new()
+		mark.material = material
+		mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		layer.add_child(mark)
+		marks.append(mark)
+	var fit := func() -> void:
+		var extent := 2.0 * minf(124.0, minf(layer.size.x, layer.size.y) * 0.24)
+		for i in 4:
+			var x := 0.0 if i % 2 == 0 else layer.size.x - extent
+			var y := 0.0 if i < 2 else layer.size.y - extent
+			marks[i].position = Vector2(x, y)
+			marks[i].size = Vector2.ONE * extent
+	layer.resized.connect(fit)
+	fit.call()
+	return layer

@@ -23,6 +23,7 @@ var phantoms: Phantoms
 var traces: Traces
 ## Items on desks and the floor; the app syncs them every frame.
 var ground_items: GroundItems
+var loot_fixtures: LootFixtures
 var _traces_seen := -1
 var _trace_data: Array=[]
 var broadcast_props: BroadcastProps
@@ -163,6 +164,7 @@ func set_fixed_props_visible(value: bool) -> void:
 				_fixed_props.add_child(broadcast_props)
 				broadcast_props.build(layout)
 			if scene_id == BodyModule.CLINIC["room"]: _build_clinic()
+			if loot_fixtures != null: loot_fixtures.add_signs(_fixed_props)
 	if _fixed_props != null: _fixed_props.visible = value
 
 
@@ -812,6 +814,7 @@ func _install_model(model: Node3D, tier: int) -> void:
 	if fallback != null: fallback.free()
 	add_child(model)
 	shells = model.get_meta("facades", {})
+	if loot_fixtures != null: loot_fixtures.bind_model(model)
 	for holder: Node in model.get_children():
 		var extras: Variant = holder.get_meta("extras") if holder.has_meta("extras") else null
 		if extras is Dictionary and extras.get("liftLeaf", false):
@@ -1453,7 +1456,7 @@ func _build_collision() -> void:
 		for b: Dictionary in layout["walls"] + layout["boxes"]:
 			var rect := _rect_of(b)
 			var kind := String(b.k)
-			if kind == "office":
+			if kind == "furniture":
 				_add_box(body, rect, float(b.y0), float(b.y1), kind)
 				continue
 			if kind == "foot" and layout.get("host") == "teach" and _classroom_furniture(body, rect):
@@ -1484,6 +1487,11 @@ func _build_collision() -> void:
 		doors.collision_layer = 1
 		doors.collision_mask = 0
 		add_child(doors)
+		if layout.has("loot_sites"):
+			loot_fixtures = LootFixtures.new(layout)
+			loot_fixtures.build_collision(doors)
+			var model := get_node_or_null("Model") as Node3D
+			if model != null: loot_fixtures.bind_model(model)
 		for d: Dictionary in layout["doors"]:
 			var key := String(d.key)
 			if not d.has("leaf"):
@@ -1572,7 +1580,7 @@ func ground_visible(eye: Vector3, at: Vector3) -> bool:
 
 ## Try the floor ahead, then either side and the feet. Work in region coordinates;
 ## the physics query also sees the neighbouring regions of the continuous campus.
-func drop_site(pose: Dictionary, standing_anchor: Dictionary = {}) -> Dictionary:
+func drop_site(pose: Dictionary, standing_anchor: Dictionary = {}, for_pack: bool = false, occupied: Array = []) -> Dictionary:
 	var p: Array = standing_anchor.get("position", pose.position)
 	var feet := Vector3(p[0], p[1], p[2])
 	var forward := Vector3.FORWARD.rotated(Vector3.UP, float(pose.yaw))
@@ -1594,6 +1602,17 @@ func drop_site(pose: Dictionary, standing_anchor: Dictionary = {}) -> Dictionary
 		if support.is_empty() or support.normal.y < .70: continue
 		var at := to_local(support.position)
 		if at.y > feet.y + .25: continue
+		if for_pack:
+			if occupied.any(func(entry: Dictionary) -> bool:
+				return entry["world"] == scene_id and InventoryModule.is_pack(entry["id"]) \
+					and Vector3(entry.x, entry.y, entry.z).distance_to(at) < 0.50): continue
+			var volume := BoxShape3D.new()
+			volume.size = Vector3(.48, .18, .48)
+			var clearance := PhysicsShapeQueryParameters3D.new()
+			clearance.shape = volume
+			clearance.transform.origin = support.position + Vector3.UP * .105
+			clearance.collision_mask = 3
+			if not state.intersect_shape(clearance, 1).is_empty(): continue
 		return {"world": scene_id, "pose": {"position": [at.x, at.y, at.z]}}
 	return {}
 

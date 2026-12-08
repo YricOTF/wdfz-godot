@@ -19,8 +19,7 @@ var _page := "tasks"
 
 func _ready() -> void:
 	name = "NotesPanel"
-	add_theme_stylebox_override("panel", UISkin.panel(14))
-	PaperSurface.attach(self,PaperSurface.NOTEBOOK)
+	add_theme_stylebox_override("panel", UISkin.frameless(14))
 	var layout := VBoxContainer.new()
 	layout.add_theme_constant_override("separation", 7)
 	add_child(layout)
@@ -30,7 +29,7 @@ func _ready() -> void:
 	title.text = "手册"
 	title.theme_type_variation = "HeadingLabel"
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	title.add_theme_color_override("font_color",PaperSurface.INK)
+	title.add_theme_color_override("font_color",UISkin.INK)
 	header.add_child(title)
 	var close := Button.new()
 	close.name = "NotesClose"
@@ -38,7 +37,6 @@ func _ready() -> void:
 	close.theme_type_variation = "QuietButton"
 	close.custom_minimum_size = Vector2(68, 44)
 	close.pressed.connect(dismiss)
-	PaperSurface.paper_button(close)
 	header.add_child(close)
 	var tabs := HBoxContainer.new()
 	tabs.add_theme_constant_override("separation", 6)
@@ -54,7 +52,6 @@ func _ready() -> void:
 		tab.custom_minimum_size.y = 44
 		tab.pressed.connect(set_page.bind(id))
 		_tabs[id] = tab
-		PaperSurface.paper_button(tab)
 		tabs.add_child(tab)
 	search = LineEdit.new()
 	search.name = "NotesSearch"
@@ -122,7 +119,7 @@ func _tasks() -> void:
 	var route := String(_data.get("focus", ""))
 	var routes: Array = _data.get("routes", [])
 	var goal := _paper_block()
-	UIArt.heading(goal, "当前目标", UIArt.route_hint(route), PaperSurface.RED)
+	UIArt.heading(goal, "当前目标", UIArt.route_hint(route), UISkin.ACCENT)
 	_line(goal, String(_data.get("goal", "")), UISkin.INK, 18)
 	if not String(_data.get("landmark", "")).is_empty():
 		var pin := Button.new()
@@ -214,6 +211,6 @@ func _line(parent: Control, words: String, tint: Color, size: int = 0) -> void:
 	var label := Label.new()
 	label.text = words
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	label.add_theme_color_override("font_color", PaperSurface.RED if tint in [UISkin.WARM,UISkin.ACCENT] else PaperSurface.INK)
+	label.add_theme_color_override("font_color", tint)
 	if size > 0: label.add_theme_font_size_override("font_size", size)
 	parent.add_child(label)

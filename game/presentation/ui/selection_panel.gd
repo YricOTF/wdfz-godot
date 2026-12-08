@@ -38,22 +38,21 @@ var _return_focus: WeakRef
 
 func _ready() -> void:
 	name = "SelectionPanel"
-	theme = NightMenuTheme.shared()
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	UISkin.shade(self, 0.64, NightMenuTheme.SHADE)
+	UISkin.shade(self, 0.64, UISkin.SHADE)
 	shell = PanelContainer.new()
-	shell.add_theme_stylebox_override("panel", NightMenuTheme.board(18))
+	shell.add_theme_stylebox_override("panel", UISkin.frameless(18))
 	add_child(shell)
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 12)
 	shell.add_child(box)
 	var header := HBoxContainer.new()
 	box.add_child(header)
-	_title = _label("选择天赋", NightMenuTheme.CHALK)
+	_title = _label("选择天赋", UISkin.INK)
 	_title.theme_type_variation = "HeadingLabel"
 	_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(_title)
-	_mode = _label("", Color("efb8a3"))
+	_mode = _label("", UISkin.MUTED)
 	_mode.autowrap_mode = TextServer.AUTOWRAP_OFF
 	_mode.theme_type_variation = "HudPill"
 	_mode.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -75,11 +74,7 @@ func _ready() -> void:
 	_list.add_theme_constant_override("separation", 3)
 	list_scroll.add_child(_list)
 	var detail := PanelContainer.new()
-	var sheet := NightMenuTheme.paper(14)
-	sheet.content_margin_left = 24
-	detail.add_theme_stylebox_override("panel", sheet)
-	PaperSurface.attach(detail,PaperSurface.ARCHIVE)
-	detail.draw.connect(_rule_sheet.bind(detail))
+	detail.add_theme_stylebox_override("panel", UISkin.frameless(14))
 	detail.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_layout.add_child(detail)
 	detail_scroll = TouchScroll.new()
@@ -99,25 +94,24 @@ func _ready() -> void:
 	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	words.alignment = BoxContainer.ALIGNMENT_CENTER
 	_portrait.add_child(words)
-	_name = _label("选择天赋以查看详情", NightMenuTheme.INK)
+	_name = _label("选择天赋以查看详情", UISkin.INK)
 	_name.theme_type_variation = "HeadingLabel"
 	words.add_child(_name)
-	_role = _label("", NightMenuTheme.PENCIL)
+	_role = _label("", UISkin.MUTED)
 	words.add_child(_role)
 	content.add_child(HSeparator.new())
 	_effects = VBoxContainer.new()
 	_effects.add_theme_constant_override("separation", 6)
 	content.add_child(_effects)
-	_effects.add_child(_label("天赋效果", NightMenuTheme.RED_INK))
-	_effect = _label("", NightMenuTheme.INK)
+	_effects.add_child(_label("天赋效果", UISkin.ACCENT))
+	_effect = _label("", UISkin.INK)
 	_effects.add_child(_effect)
 	_effects.add_child(HSeparator.new())
-	_effects.add_child(_label("使用限制", NightMenuTheme.RED_INK))
-	_limit = _label("", NightMenuTheme.PENCIL)
+	_effects.add_child(_label("使用限制", UISkin.ACCENT))
+	_limit = _label("", UISkin.MUTED)
 	_effects.add_child(_limit)
 	box.add_child(HSeparator.new())
 	var footer := HBoxContainer.new()
-	GlassSurface.attach(footer)
 	footer.add_theme_constant_override("separation", 12)
 	box.add_child(footer)
 	back_button = Button.new()
@@ -138,7 +132,7 @@ func _ready() -> void:
 		character_confirmed = true
 		cast_button.text = "角色 · " + String(StudentCast.PEOPLE[id]["name"])
 		_update_confirm())
-	_summary = _label("", NightMenuTheme.MUTED)
+	_summary = _label("", UISkin.MUTED)
 	_summary.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_summary.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	footer.add_child(_summary)
@@ -314,15 +308,6 @@ func _fit() -> void:
 	_name.add_theme_font_size_override("font_size", roundi(25.0 * sqrt(font_scale)))
 	shell.position = Vector2((view.x-width)*.5, 12)
 	shell.size = Vector2(width, view.y-24)
-
-
-func _rule_sheet(page: PanelContainer) -> void:
-	var edge := page.size
-	for y in range(22, floori(edge.y), 24):
-		page.draw_line(Vector2(0, y), Vector2(edge.x, y), Color("5a614015"), 1)
-	page.draw_line(Vector2(16, 3), Vector2(16, edge.y), Color("913d3540"), 1)
-	for height: float in [0.26, 0.74]:
-		page.draw_circle(Vector2(8, edge.y * height), 3, NightMenuTheme.BOARD, true, -1, true)
 
 
 func _label(text: String, color: Color) -> Label:

@@ -12,15 +12,35 @@ const MOBILE_SCENE_DIR := "res://assets/campus_q0/scenes/"
 const DEFAULT_TIER := 2
 const MODEL_TIERS := [0, 1, 2, 3]
 static var tier := DEFAULT_TIER
+## Register only reviewed alternatives here, with shipped asset paths as keys.
+const EXTENDED_MODELS := {}
+const EXTENDED_MIN_DETAIL := DEFAULT_TIER
+static var selected_model_detail := 0
 
 
 static func scene_path(id: String, model_tier: int = -1) -> String:
 	var selected := clampi(tier if model_tier < 0 else model_tier, 0, 3)
+	var base := SCENE_DIR + id + ".glb"
+	var extension := extended_model_path(base, mini(selected, selected_model_detail))
+	if not extension.is_empty(): return extension
 	if selected != DEFAULT_TIER:
 		var alt := "res://assets/campus_q%d/scenes/%s.glb" % [selected, id]
 		if ResourceLoader.exists(alt):
 			return alt
-	return SCENE_DIR + id + ".glb"
+	return base
+
+
+static func extended_model_path(base: String, detail: int, models: Dictionary = EXTENDED_MODELS) -> String:
+	if detail < EXTENDED_MIN_DETAIL: return ""
+	var path := String(models.get(base, ""))
+	return path if not path.is_empty() and ResourceLoader.exists(path, "PackedScene") else ""
+
+
+static func extended_actor_scene(base: String) -> PackedScene:
+	var path := extended_model_path(base, selected_model_detail)
+	if path.is_empty(): return null
+	var scene := ResourceLoader.load(path, "PackedScene") as PackedScene
+	return scene if _has_mesh(scene) else null
 
 
 static func _has_mesh(scene: PackedScene) -> bool:
@@ -75,7 +95,10 @@ static var _recovered_actors: Dictionary = {}
 static var _recovery_lock := Mutex.new()
 
 
-static func actor_scene(path: String) -> PackedScene:
+static func actor_scene(path: String, allow_extended: bool = true) -> PackedScene:
+	if allow_extended:
+		var extension := extended_actor_scene(path)
+		if extension != null: return extension
 	_recovery_lock.lock()
 	var cached := _recovered_actors.get(path) as PackedScene
 	_recovery_lock.unlock()

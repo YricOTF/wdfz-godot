@@ -15,6 +15,7 @@ const CUP_H := 10.6
 const CUP_R := 0.95
 const CUP_WOB := {"easy": 0.85, "normal": 0.60, "hard": 0.40}
 const FORECAST_LEAD := 8.0
+const PACK_COUNTDOWN_SPEED := 1.10
 const COLA_H := 14.0
 const COLA_R := 0.85
 const COLA_WARN := 1.6
@@ -41,7 +42,7 @@ const DEFS := {
 	"chalk": {"w": 0.42, "small": true, "exam": true, "dfx": "chalk", "cn": "黑板上的「下一次」", "msg": "我：黑板上，有人在写字。粉笔自己在动。"},
 	"loop": {"w": 1.0, "small": true, "dfx": "loop", "cn": "无尽的走廊", "msg": "我：走廊尽头那扇门……我已经第三次走到它面前了。"},
 	"roster": {"w": 0.42, "small": true, "exam": true, "dfx": "names", "cn": "被划掉的名字", "msg": "我：墙上多了一张名单。纸是新的。上面有我的名字——被一道红线划掉了。"},
-	"leak": {"w": 0.55, "small": true, "dfx": "water", "cn": "天花板渗水", "msg": "我：天花板在往下滴水。今天没有下雨。水是温的。"},
+	"leak": {"w": 0.55, "small": true, "dfx": "water", "cn": "天花板渗水", "msg": "我：天花板在滴水。"},
 	"rite": {"w": 0.85, "lethal": true, "late": true, "dfx": "ring", "cn": "实验楼仪式现场",
 		"msg": "我：地上有一个粉笔画的圈，线还很新。圈里摆着四根白蜡烛。圈的正中，空着一个人的位置。"},
 	"cold": {"w": 0.9, "small": true, "dfx": "freeze", "cn": "冷库", "msg": "我：食堂最东边那扇门后面冷得像冰柜。门缝里，有什么东西在轻轻地敲。"},
@@ -551,13 +552,14 @@ func _start() -> void:
 		_cola_owe()
 	hist.append(id)
 	hist = hist.slice(maxi(0, hist.size() - 6))
+	var returning_leak := id == "leak" and seen.has(id)
 	seen[id] = true
 	an["lastBig"] = not DEFS[id].get("small", false)
 	if DEFS[id].has("cool") or DEFS[id].get("rained", false):
 		an["cool"][id] = float(_c.get("game_clock", 0.0))
 	if DEFS[id].get("rained", false):
 		an["rained"] = true
-	_say(String(DEFS[id]["msg"]))
+	_say("我：又听见滴水了……" if returning_leak else String(DEFS[id]["msg"]))
 	_on(id)
 	if onsite_warning:
 		# A narrow window-side trigger cannot require staying there for another
@@ -1330,12 +1332,19 @@ func tick(dt: float) -> void:
 			return
 		if bool(_c.get("inspection_quiet", false)) or bool(_c.get("reading_counterfoil", false)):
 			return
-		an["next"] = float(an["next"]) - dt
+		var remaining := float(an["next"])
+		var chase := bool(_c.get("patrol_chase", false))
+		# Keep the warned part of the countdown and the post-chase grace in real time.
+		var warned := bool(an["locked"]) or bool(DEFS.get(an["pre"], {}).get("warn", false))
+		var speed := PACK_COUNTDOWN_SPEED if _c.get("exposed_pack", false) and not warned and not chase else 1.0
+		var grace_time := maxf(FORECAST_LEAD, CHASE_GRACE)
+		var accelerated := minf(dt, maxf(0.0, remaining - grace_time) / speed)
+		an["next"] = remaining - dt - accelerated * (speed - 1.0)
 		# 2026-11-14 scare-overlap audit (docs/plan/中式与西式恐怖及吓人手法.md, item 1): while the patroller
 		# chases the player, a new anomaly does not start on top of it; the countdown holds at CHASE_GRACE and
 		# runs out at least that long after the chase ends. A foretold anomaly (chalk / pendulum, an["locked"])
 		# keeps its told time.
-		if bool(_c.get("patrol_chase", false)) and not bool(an["locked"]):
+		if chase and not bool(an["locked"]):
 			an["next"] = maxf(float(an["next"]), CHASE_GRACE)
 		if float(an["next"]) <= 0.0:
 			_start()

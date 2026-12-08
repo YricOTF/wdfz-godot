@@ -93,6 +93,13 @@ func run() -> void:
 			var stand_deadline := Time.get_ticks_msec() + 8000
 			while not ready_to_leave.call() and Time.get_ticks_msec() < stand_deadline: await physics_frame
 			for actor: CooperativeActor in network.simulation.actors.values():
+				var inventory := network.simulation.inventory
+				if actor.bag().worn_pack.is_empty():
+					var pack := actor.bag().seat_pack("teach1", actor.pose, actor.own_seat)
+					var index := inventory.ground.find_custom(func(entry: Dictionary) -> bool:
+						return entry["id"] == pack["id"] and entry["world"] == pack["world"] and entry["x"] == pack["x"])
+					check(index >= 0 and inventory.pickup(actor, inventory.ground[index]["uid"], func(_actor, _entry): return true),
+						"equip the seat backpack for the outdoor inventory scenario")
 				actor.bag().add("phone")
 				actor.bag().add("pen")
 				actor.bag().add("pill")
@@ -273,15 +280,17 @@ func _check_local_windows() -> void:
 
 	var has_inventory := func() -> bool:
 		var items: Dictionary = app.lan.current["items"]
-		return app.lan.current["session"]["world_id"] == "out" and items.has_all(["pen", "phone", "pill"]) and app.items().count("pill") == 2
+		return app.lan.current["session"]["world_id"] == "out" and items.has_all(["pen", "phone", "pill"]) \
+			and app.items().count("pill") == 2 and app.lan.current.get("item_units", {}).get("pill", []).size() == 2
 	if not await _wait_for_guest(has_inventory, "the guest receives the outdoor items with their individual UIDs"):
 		app._close_bag()
 		return
 	var pill_slot := app.ui.bag_panel.find_child("Slot_pill", true, false) as Button
-	var amount := pill_slot.get_node_or_null("SlotQuantity") as Label if pill_slot != null else null
-	check(app.ui.bag_open() and amount != null and amount.is_visible_in_tree() and amount.text == "×2"
-		and app.ui.bag_panel.find_child("Slot_pill_1", true, false) == null,
-		"the already open bag refreshes with one visible two-pill stack")
+	var second_pill_slot := app.ui.bag_panel.find_child("Slot_pill_1", true, false) as Button
+	check(app.ui.bag_open() and is_instance_valid(pill_slot) and is_instance_valid(second_pill_slot)
+		and pill_slot.is_visible_in_tree() and second_pill_slot.is_visible_in_tree()
+		and not pill_slot.get_global_rect().intersects(second_pill_slot.get_global_rect()),
+		"the already open bag refreshes with two pills in separate visible cells")
 	if not _press_bag_button("Slot_pen") or not _press_bag_button("Drop_pen"):
 		app._close_bag()
 		return
@@ -298,20 +307,23 @@ func _check_local_windows() -> void:
 	await _wait_for_guest(func() -> bool: return not app.items().has("pen"), "confirming the discard removes that item through the host")
 	check(app.ui.bag_open(), "confirming the discard keeps the bag open")
 
-	var first_pill: String = app.lan.current["items"].get("pill", "")
-	if not _press_bag_button("Slot_pill") or not _press_bag_button("Drop_pill") or not _press_bag_button("BagConfirmDrop"):
+	var pill_uids: Array = app.lan.current["item_units"]["pill"]
+	var first_pill := String(pill_uids[0])
+	var second_pill := String(pill_uids[1])
+	if not _press_bag_button("Slot_pill_1") or not _press_bag_button("Drop_pill") or not _press_bag_button("BagConfirmDrop"):
 		app._close_bag()
 		return
 	var dropped_one := func() -> bool:
 		var next_pill: String = app.lan.current["items"].get("pill", "")
 		var ground: Array = app.lan.current["session"]["modules"]["items.bag"]["data"]["ground"]
 		var pills := ground.filter(func(e: Dictionary) -> bool: return e.get("id") == "pill")
-		return not first_pill.is_empty() and not next_pill.is_empty() and next_pill != first_pill and app.items().count("pill") == 1 \
-			and pills.size() == 1 and pills[0].get("uid") == first_pill
-	await _wait_for_guest(dropped_one, "confirming a stacked discard over ENet drops one UID and exposes the next pill")
+		return not first_pill.is_empty() and not second_pill.is_empty() and next_pill == first_pill and app.items().count("pill") == 1 \
+			and pills.size() == 1 and pills[0].get("uid") == second_pill
+	await _wait_for_guest(dropped_one, "confirming discard on the second cell drops its UID and preserves the first pill")
 	pill_slot = app.ui.bag_panel.find_child("Slot_pill", true, false) as Button
-	check(app.ui.bag_selected() == "pill" and pill_slot != null and pill_slot.button_pressed and not pill_slot.has_node("SlotQuantity"),
-		"the selected stack stays visible and shows one remaining pill")
+	check(app.ui.bag_selected() == "pill" and pill_slot != null and pill_slot.button_pressed
+		and app.ui.bag_panel.find_child("Slot_pill_1", true, false) == null,
+		"the backpack keeps the remaining pill selected after the refresh")
 	if not _press_bag_button("Slot_phone") or not _press_bag_button("Item_phone_-1"):
 		app._close_bag()
 		return
@@ -338,10 +350,12 @@ func _drive_with_touch() -> void:
 	var gas := app.ui._drive_pedals.get_node("Accelerate") as Control
 	var brake := app.ui._drive_pedals.get_node("Brake") as Control
 	var stick := app.ui.stick
-	var centre := stick.get_global_rect().get_center()
-	var wheel := centre + Vector2.RIGHT * stick.size.x * .12
-	_touch(5, wheel, true)
+	var centre := stick.activation_area.get_center()
+	var wheel := centre + Vector2.RIGHT * stick.size.x * 0.25
+	_touch(5, centre, true)
 	_touch(6, gas.get_global_rect().get_center(), true)
+	await physics_frame
+	_drag_touch(5, centre, wheel)
 	var drive_until := network.room.tick + 110
 	deadline = Time.get_ticks_msec() + 6000
 	while network.room.tick < drive_until and Time.get_ticks_msec() < deadline: await physics_frame
@@ -367,6 +381,14 @@ func _touch(index: int, point: Vector2, pressed: bool) -> void:
 	event.index = index
 	event.position = root.get_final_transform() * point
 	event.pressed = pressed
+	Input.parse_input_event(event)
+
+
+func _drag_touch(index: int, origin: Vector2, point: Vector2) -> void:
+	var event := InputEventScreenDrag.new()
+	event.index = index
+	event.position = root.get_final_transform() * point
+	event.relative = root.get_final_transform().basis_xform(point - origin)
 	Input.parse_input_event(event)
 
 
@@ -442,29 +464,20 @@ func _walk_with_touch() -> void:
 	await process_frame
 	var stick := app.ui.stick
 	var axis := Vector2(-0.478357374668121, -0.0964137315750122)
-	var centre := stick.get_global_rect().get_center()
+	var centre := stick.activation_area.get_center()
 	var point := centre + axis * stick.size.x * 0.35
 	app.player.rotation.y = -0.529185771942139
 	app.player.set_pitch(0.185979843139648)
 	var start := last_authority
-	var press := InputEventScreenTouch.new()
-	press.index = 1
-	press.pressed = true
-	press.position = root.get_final_transform() * centre
-	Input.parse_input_event(press)
+	_touch(1, centre, true)
 	await physics_frame
-	var drag := InputEventScreenDrag.new()
-	drag.index = press.index
-	drag.position = root.get_final_transform() * point
-	drag.relative = root.get_final_transform().basis_xform(point - centre)
-	Input.parse_input_event(drag)
+	_drag_touch(1, centre, point)
 	for i in 105: await physics_frame
-	check(app.ui.movement_touch().distance_to(axis) < 0.01, "the guest's real touchscreen drag drives an analog stick")
+	var motion := app.ui.movement_touch()
+	check(motion.length() > 0.15 and motion.length() < 0.85 and motion.normalized().dot(axis.normalized()) > 0.99,
+		"the guest's real touchscreen drag produces fractional movement in its direction")
 	check(start.distance_to(last_authority) > 0.8, "the host keeps moving the guest with fractional touch movement and look")
-	var release := InputEventScreenTouch.new()
-	release.index = press.index
-	release.position = drag.position
-	Input.parse_input_event(release)
+	_touch(1, point, false)
 	for i in 60: await physics_frame
 	var stopped := last_authority
 	for i in 30: await physics_frame

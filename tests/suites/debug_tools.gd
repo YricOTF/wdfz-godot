@@ -65,7 +65,7 @@ func test_commands() -> void:
 	app.items().bag=[]
 	for id: String in app.items()._items():
 		dev.command("item_add",{"id":id})
-	check(app.items().bag.size()==8,"developer item grants respect eight-slot capacity")
+	check(app.items().slot_count()==app.items().capacity(),"developer item grants respect grid capacity")
 	var item:=String(app.items().bag[0])
 	dev.command("hot2",{"id":item})
 	check(app.items().hot[1]==item,"developer hotbar uses inventory rules")

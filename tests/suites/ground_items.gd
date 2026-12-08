@@ -9,6 +9,12 @@ func _bag() -> InventoryModule:
 	return bag
 
 
+func _fill_single_cells(bag: InventoryModule, except: Array = []) -> void:
+	for id: String in bag._items():
+		if not bag.has(id) and id not in except and BagPacking.footprint(id) == Vector2i.ONE:
+			bag.add(id)
+
+
 func test_rules() -> void:
 	var bag := _bag()
 	bag.add("torch")
@@ -51,8 +57,8 @@ func test_rules() -> void:
 	check(bag.pick_up(0) == "" and bag.ground.size() == 1 and bag.take_notices()[0].contains("已经带着一份"), "a second copy stays on the ground")
 	bag.ground.clear()
 	var full := _bag()
-	for id: String in ["torch", "chalk", "pen", "watch", "pill", "snack", "card", "notebook"]:
-		full.add(id)
+	full.add("torch")
+	_fill_single_cells(full, ["coin"])
 	full.take_notices()
 	full.place_on_ground("coin", "teach1", Vector3.ZERO)
 	check(full.pick_up(0) == "" and full.ground.size() == 1 and full.take_notices().has("我：装不下了。"), "a full bag leaves the item where it lies")
@@ -61,15 +67,18 @@ func test_rules() -> void:
 	check(full.ground.size() == InventoryModule.GROUND_MAX and is_equal_approx(float(full.ground[-1]["x"]), InventoryModule.GROUND_MAX + 2), "the ground list is bounded and keeps the newest")
 	full.reset()
 	check(full.ground.is_empty(), "a new run starts with nothing on the ground")
-	_test_stacks()
+	_test_weight_and_copies()
 	_test_personal_bag()
+	_test_grid_rules()
 	_test_loot_rules()
+	_test_authored_stock()
 
 
 func _test_loot_rules() -> void:
 	var bag := _bag()
-	for id: String in ["torch", "chalk", "pen", "watch", "pill", "snack", "card", "notebook"]:
-		bag.add(id)
+	bag.start_hands()
+	bag.add("torch")
+	bag.add("pen")
 	bag.stock_room("teach1")
 	var entries := bag.pickup_entries("teach1")
 	var hw: Dictionary = entries[entries.find_custom(func(e: Dictionary) -> bool: return e.id == "hw")]
@@ -87,11 +96,6 @@ func _test_loot_rules() -> void:
 	var repeat := _bag()
 	repeat.stock_room("teach1")
 	check(repeat.pickup_entries("teach1") == entries, "the same run seed and room give the same initial stock")
-	repeat.stock_room("admin5")
-	repeat.stock_room("lab3")
-	var keys: Array = repeat.pickup_entries("admin5").filter(func(e: Dictionary) -> bool: return e.id in ["key", "roomkey"])
-	check(keys.size() == 2 and keys.all(func(e: Dictionary) -> bool: return int(e.site.get_slice(":", 1)) < 9), "both route keys are available in the principal's office")
-	check(repeat.pickup_entries("lab3").any(func(e: Dictionary) -> bool: return e.site == "lab3:47:13" and e.id == "usb"), "the network-center USB is guaranteed by the rack")
 	var legacy := _bag().capture()
 	legacy.erase("stocked_rooms")
 	legacy["desk_used"] = {"teach1:47:7": true}
@@ -105,7 +109,104 @@ func _test_loot_rules() -> void:
 	legacy["desk_used"] = {"admin5:4:5": true, "admin5:2:2": true, "admin5:6:2": true}
 	restored.restore(legacy)
 	restored.stock_room("admin5")
-	check(restored.pickup_entries("admin5").any(func(e: Dictionary) -> bool: return e.id == "key"), "old empty searches cannot leave a route key unavailable")
+	check(restored.pending_loot.get("admin5:principal-drawer") == "key", "old empty searches cannot leave a route key unavailable")
+
+
+func _test_authored_stock() -> void:
+	var totals := {"admin": [8, 6, 8, 6, 7], "lab": [8, 7, 6, 7, 5]}
+	var required := {"admin5:principal-drawer": "key", "admin5:principal-side-cabinet": "roomkey",
+		"admin5:principal-files": "atlas", "lab3:access-usb": "usb"}
+	for host: String in totals:
+		for i in 5:
+			var world := host + str(i + 1)
+			var sites := CampusLoot.sites(CampusData.layout(world), CampusData.campus())
+			check(sites.size() == totals[host][i], world + " exports distinct furniture sites")
+	for seed_value in 32:
+		var bag := _bag()
+		bag.set_seed(seed_value)
+		for host: String in totals:
+			for i in 5:
+				var world := host + str(i + 1)
+				bag.stock_room(world)
+				var supply := []
+				for site: String in bag.pending_loot:
+					if not site.begins_with(world + ":") or required.has(site): continue
+					supply.append(bag.pending_loot[site])
+				check(supply.size() in [1, 2], world + " stocks one or two ordinary sites")
+				if i == 0:
+					check(supply.has("coin" if host == "admin" else "battery"), world + " starts with one common item")
+		for site: String in required:
+			check(bag.pending_loot.get(site) == required[site] and bag.pending_loot.values().count(required[site]) == 1,
+				site + " contains exactly one instance of its fixed item")
+	var bag := _bag()
+	bag.stock_room("admin5")
+	var key := {"site": "admin5:principal-drawer", "id": "key"}
+	check(not bag.pickup_entries("admin5").any(func(entry: Dictionary) -> bool: return entry.id == "key"),
+		"the key is concealed in the closed drawer")
+	check(bag.pick_up_loot(key).is_empty(), "closed furniture refuses pickup")
+	bag.open_loot_sites[key.site] = true
+	var checkpoint := bag.capture()
+	var restored := _bag()
+	check(restored.validate(checkpoint).is_empty(), "valid opened furniture survives inventory validation")
+	restored.restore(checkpoint)
+	restored.stock_room("admin5")
+	check(restored.pickup_entries("admin5") == bag.pickup_entries("admin5") and restored.pick_up_loot(key) == "key", "saving and revisiting retain the same opened drawer and pending loot")
+	var old := _bag().capture()
+	old.erase("open_loot_sites")
+	old["stocked_rooms"] = {"admin5": true}
+	old["pending_loot"] = {"admin5:4:5": "key", "admin5:46:2": "coin"}
+	restored.restore(old)
+	restored.stock_room("admin5")
+	check(restored.pending_loot.get(key.site) == "key" and not restored.pending_loot.has("admin5:4:5"),
+		"an older pickup save moves the key to its authored drawer")
+	check(restored.pickup_entries("admin5").any(func(entry: Dictionary) -> bool: return entry.id == "coin"),
+		"ordinary loot recorded on an older tile is still available")
+
+
+func _test_authored_collision() -> void:
+	var viewport := SubViewport.new()
+	viewport.own_world_3d = true
+	root.add_child(viewport)
+	for host: String in ["admin", "lab"]:
+		for floor in range(1, 6):
+			var world := CampusWorld.new()
+			world.scene_id = host + str(floor)
+			world.collision_only = true
+			viewport.add_child(world)
+			await _frames(2)
+			var opened := {}
+			for site: Dictionary in world.layout.loot_sites:
+				if not site.has("handle"): continue
+				var feet := CampusLoot.point(site.stand) + Vector3.UP * .02
+				var eye := feet + Vector3.UP * CameraMotion.EYE
+				var direction := CampusLoot.point(site.handle) - eye
+				check(world.loot_fixtures.target(feet, eye, direction, world.ground_visible).get("id") == site.id,
+					site.id + " can be opened by aiming at its handle")
+				var part: Dictionary = site.parts.front()
+				var swept := LootFixtures._pose(part, true) * CampusLoot.point(part.bounds)
+				swept.y = feet.y
+				check(not LootFixtures._clear_of_open_parts(site, swept), site.id + " keeps the player out of the open panel")
+				opened[site.id] = true
+			world.loot_fixtures.apply(opened, false)
+			await _frames(2)
+			var capsule := CapsuleShape3D.new()
+			capsule.radius = .3333
+			capsule.height = 1.75
+			for site: Dictionary in world.layout.loot_sites:
+				var feet := CampusLoot.point(site.stand) + Vector3.UP * .025
+				var query := PhysicsShapeQueryParameters3D.new()
+				query.shape = capsule
+				query.transform.origin = feet + Vector3.UP * .875
+				query.collision_mask = 3
+				check(world.get_world_3d().direct_space_state.intersect_shape(query, 1).is_empty(),
+					site.id + " has standing room with all the nearby doors and drawers open")
+				var eye := feet + Vector3.UP * CameraMotion.EYE
+				var point := CampusLoot.point(site.point)
+				var item := {"id": "coin", "site": site.id, "x": point.x, "y": point.y, "z": point.z}
+				check(CooperativeGround.target([item], feet, eye, point + Vector3.UP * .04 - eye, world.ground_visible) == 0,
+					site.id + " is in reach and can be targeted from the standing position")
+			world.free()
+	viewport.queue_free()
 
 
 func _test_personal_bag() -> void:
@@ -114,18 +215,29 @@ func _test_personal_bag() -> void:
 	var kid := session.modules.get_module(&"story.wuda_kid") as WudaKidModule
 	var story := session.modules.get_module(&"story.death") as StoryModule
 	session.modules.reset()
+	_fill_single_cells(bag, ["phone", "coin"])
 	kid.on = true
-	for id: String in InventoryModule.STACKABLE: bag.add(id)
-	check(bag.add("torch") and bag.slot_count() == 9 and not bag.add("phone"), "the extra slot works through the normal pickup limit")
+	check(not bag.add("phone") and bag.add("coin") and not bag.add("coin") and bag.capacity() == BagPacking.CAPACITY
+		and bag.placements()["coin:0"] == [BagPacking.POCKET_CELL, false],
+		"the ordinary grid stays at sixteen cells and the independent pocket accepts one small item")
 	var saved := session.modules.capture()
 	kid.on = false
-	check(session.modules.validate(saved).is_empty(), "a nine-slot save validates against the saved owner's state")
+	check(session.modules.validate(saved).is_empty(), "the extra cell validates against the saved owner's state")
 	saved["story.wuda_kid"]["data"]["on"] = false
-	check(not session.modules.validate(saved).is_empty(), "a nine-slot bag is invalid for an ordinary owner")
+	check(not session.modules.validate(saved).is_empty(), "the side pocket is invalid for an ordinary owner")
 	saved.erase("story.wuda_kid")
-	check(not session.modules.validate(saved).is_empty(), "an older save without the gift still uses its original capacity")
-	saved["items.bag"]["data"]["bag"].erase("torch")
-	check(session.modules.validate(saved).is_empty(), "an ordinary eight-slot legacy inventory remains valid")
+	check(not session.modules.validate(saved).is_empty(), "an earlier save without the gift cannot use the side pocket")
+	var old: Dictionary = saved["items.bag"]["data"]
+	old.erase("positions")
+	old.erase("separate")
+	old.erase("pack")
+	old.erase("pack_uid")
+	old.erase("layout")
+	old["bag"] = ["brolly", "coat", "phone", "pen", "watch", "pill", "snack", "card"]
+	check(session.modules.validate(saved).is_empty(), "an ordinary eight-stack legacy inventory remains valid")
+	for id: String in bag.bag.duplicate(): bag.remove(id)
+	bag.add("pill")
+	bag.add("snack")
 
 	var table := [[0.5, "coin"]]
 	check(bag._roll(table, 0.52).is_empty(), "ordinary drawers preserve the original empty tail")
@@ -134,7 +246,7 @@ func _test_personal_bag() -> void:
 		story.diff = difficulty
 		var loot_chance := 0.575 if difficulty == "hard" else 0.55625
 		var boost := 1.15 if difficulty == "hard" else 1.1125
-		check(bag.capacity() == 9, "the owner's extra slot stays discrete")
+		check(bag.capacity() == BagPacking.CAPACITY and bag.extra_pocket(), "the pocket stays independent")
 		check(bag._roll(table, loot_chance - 0.0001) == "coin" and bag._roll(table, loot_chance + 0.0001).is_empty(), "only the relative empty probability is reduced")
 		bag.use("pill", 0.0)
 		bag.use("snack", 0.0)
@@ -143,61 +255,111 @@ func _test_personal_bag() -> void:
 		bag.add("snack")
 
 
-func _test_stacks() -> void:
+func _test_weight_and_copies() -> void:
 	var bag := _bag()
-	for id: String in InventoryModule.STACKABLE:
-		bag.add(id)
-	for id: String in InventoryModule.STACKABLE:
-		check(bag.add(id) and bag.count(id) == 2, "a second %s fits in its occupied slot in a full bag" % id)
-	check(bag.slot_count() == 8 and not bag.add("key") and not bag.add("phone"), "new item types still need a free slot")
+	check(CampusData.campus()["items"].keys().all(func(id: String) -> bool: return BagPacking.WEIGHTS.has(id) and BagPacking.weight(id) > 0),
+		"each campus item has an explicit positive weight")
+	bag.start_hands()
+	bag.put_on_pack(InventoryModule.pack_entry(InventoryModule.LARGE_PACK, "teach1", Vector3.ZERO))
+	for id: String in InventoryModule.REPEATABLE:
+		check(bag.add(id) and bag.add(id), "two copies of %s can be carried in separate cells" % id)
+	check(bag.placements().size() == 16, "each copy has its own position")
+	check(bag.carried_weight() == BagPacking.weight(InventoryModule.LARGE_PACK) + 2 * InventoryModule.REPEATABLE.reduce(func(total: int, id: String) -> int: return total + BagPacking.weight(id), 0),
+		"all copies and the empty pack contribute to weight")
+	check(bag.weight_speed() == 1.0 and bag.weight_recovery() == 1.0, "light loads have no penalty")
 	bag.set_hot(0, "pill")
-	bag.use_hot(0, 0)
-	check(bag.count("pill") == 1 and bag.hot[0] == "pill" and bag.pill_t > 0, "using one dose retains its hotkey and applies its effect")
-	bag.use_hot(0, 0)
-	check(bag.count("pill") == 0 and bag.hot[0] == null, "the last dose frees the slot and hotkey")
-	bag.add("torch")
-	bag.pending_loot["teach1:47:7"] = "coin"
-	bag.pick_up_loot({"site": "teach1:47:7", "id": "coin"})
-	check(bag.count("coin") == 3 and bag.desk_used.has("teach1:47:7"), "a full bag can take a world coin into an existing stack")
-	while bag.count("coin") < InventoryModule.MAX_STACK: bag.add("coin")
+	var first: Array = bag.placements()["pill:0"].duplicate()
+	bag.use("pill", 0.0, 1)
+	check(bag.count("pill") == 1 and bag.hot[0] == "pill" and bag.placements()["pill:0"] == first,
+		"using the second pill frees its exact position")
+	bag.use_hot(0, 0.0)
+	check(bag.count("pill") == 0 and bag.hot[0] == null, "using the last pill clears its shortcut")
+
+	bag.reset()
+	bag.start_hands()
+	bag.put_on_pack(InventoryModule.pack_entry(InventoryModule.LARGE_PACK, "teach1", Vector3.ZERO))
+	for id: String in ["coat", "medkit", "brolly", "coil", "atlas"]:
+		check(bag.add(id), "%s fits" % id)
+	check(bag.weight_speed() < 1.0 and bag.weight_recovery() < bag.weight_speed(), "a heavy load reduces movement and recovery")
+	check(bag.add("torch") and bag.add("medkit") and bag.carried_weight() > BagPacking.FULL_PENALTY_WEIGHT and bag.add("coin"),
+		"weight does not restrict pickups when the grid has room")
+	var packed_speed := bag.weight_speed()
+	var total_weight := bag.carried_weight()
+	check(bag.set_hot(0, "torch") and bag.carried_weight() == total_weight and bag.weight_speed() < packed_speed,
+		"holding an item adds its own slowdown while total carried weight stays the same")
+	bag.reset()
+	for i in bag.capacity(): check(bag.add("coin"), "each coin fills a cell")
 	bag.place_on_ground("coin", "teach1", Vector3.ZERO)
-	check(bag.pick_up(0).is_empty() and bag.ground.size() == 1, "a capped stack leaves the coin on the ground")
-	bag.remove("coin")
-	check(bag.pick_up(0) == "coin" and bag.count("coin") == InventoryModule.MAX_STACK, "one ground instance refills exactly one space in a stack")
-	var data: Dictionary = JSON.parse_string(JSON.stringify(bag.capture()))
-	check(bag.validate(data).is_empty(), "stacked counts round-trip through JSON")
+	check(bag.pick_up(0).is_empty(), "a full grid refuses another coin even at low weight")
+	check(bag.drop("coin", 5) and bag.pick_up(0) == "coin", "freeing one position allows one pickup")
+	var saved: Dictionary = JSON.parse_string(JSON.stringify(bag.capture()))
+	check(bag.validate(saved).is_empty(), "separate units round-trip through JSON")
 	var restored := _bag()
-	restored.restore(data)
-	check(restored.count("coin") == InventoryModule.MAX_STACK and restored.bag.size() == 8, "the restored stack occupies one slot")
-	bag.remove("torch")
-	check(bag.add("coin") and bag.count("coin") == 100 and bag.slot_count() == 8 and bag.bag.size() == 7, "the hundredth coin opens a second stack in a free slot")
-	check(bag.drop("coin") and bag.count("coin") == 99 and bag.slot_count() == 7, "dropping the last unit in the second stack frees its slot")
-	for invalid: Variant in [0, 1.5, InventoryModule.MAX_STACK + 1, "3"]:
-		data.counts.coin = invalid
-		check(not bag.validate(data).is_empty(), "invalid stack counts are rejected")
-	data.erase("counts")
-	restored.restore(data)
-	check(restored.count("coin") == 1 and restored.count("snack") == 1, "saves without quantities load as individual items")
-	data.counts = {"torch": 2}
-	check(not bag.validate(data).is_empty(), "a forged equipment stack is rejected")
-	data.erase("counts")
-	data.bag = ["pill", "torch", "pill"]
-	check(bag.validate(data).is_empty(), "older Web inventories can contain repeated consumable IDs")
-	restored.restore(data)
-	check(restored.bag == ["pill", "torch"] and restored.count("pill") == 2, "old duplicate doses are combined without losing a unit")
-	var purse := _bag()
-	for id: String in InventoryModule.STACKABLE: purse.add(id)
-	purse.add("coin")
-	purse.add("coin")
-	var vendor := FacilitiesModule.new()
-	vendor.set_context({"has": purse.has, "add": purse.add, "remove": purse.remove})
-	vendor.set_seed(0) # The first roll dispenses a snack.
-	vendor._vending()
-	check(purse.count("snack") == 2 and purse.count("coin") == 2, "vending one more snack charges exactly one coin even in a full bag")
-	while purse.count("snack") < InventoryModule.MAX_STACK: purse.add("snack")
-	vendor.set_seed(0)
-	vendor._vending()
-	check(purse.count("snack") == InventoryModule.MAX_STACK and purse.count("coin") == 2, "vending refunds the coin when the prize needs an unavailable ninth slot")
+	restored.restore(saved)
+	check(restored.slot_count() == bag.capacity(), "every coin still has a cell after loading")
+
+	saved.erase("separate")
+	saved.erase("pack")
+	saved.erase("pack_uid")
+	saved.erase("layout")
+	saved["counts"] = {"coin": 100}
+	saved["positions"] = {"coin:0": [4, false], "coin:1": [8, false]}
+	check(bag.validate(saved).is_empty(), "legacy grid stacks are valid before migration")
+	restored.restore(saved)
+	check(restored.slot_count() == 100 and restored.placements()["coin:99"][0] == 7
+		and restored.validate(restored.capture()).is_empty(),
+		"migration keeps every unit and converts the old corner that fits the narrower grid")
+	saved["counts"] = {"torch": 2}
+	check(not bag.validate(saved).is_empty(), "a forged equipment count is rejected")
+
+	var day := SchoolModule.new()
+	day.stam = 30.0
+	day._stamina(1.0, false, false, false, false, 0.7)
+	check(is_equal_approx(day.stam, 38.4), "heavy load scales the actual stamina recovery rate")
+
+
+func _test_grid_rules() -> void:
+	var bag := _bag()
+	bag.add("brolly")
+	bag.add("watch")
+	bag.add("coat")
+	check(bag.slot_count() == 9, "a long umbrella, watch and folded coat occupy 4, 1 and 4 cells")
+	var umbrella := BagPacking.stack_key("brolly", 0)
+	var watch := BagPacking.stack_key("watch", 0)
+	check(bag.move_stack(watch, 15, false) and not bag.move_stack(umbrella, 14, true), "rotation cannot wrap through the backpack edge")
+	check(bag.move_stack(watch, 11, false) and bag.move_stack(umbrella, 12, true) and not bag.move_stack(watch, 13, false),
+		"a rotated tile prevents other items from occupying its covered cells")
+	var snapshot: Dictionary = JSON.parse_string(JSON.stringify(bag.capture()))
+	check(bag.validate(snapshot).is_empty(), "rotated layout validates after JSON serialization")
+	var restored := _bag()
+	restored.restore(snapshot)
+	check(int(restored.placements()[umbrella][0]) == 12 and restored.placements()[umbrella][1], "restoring keeps the precise tile location and rotation")
+	snapshot.positions[watch] = [13, false]
+	check(not bag.validate(snapshot).is_empty(), "overlapping saved positions are rejected")
+	var sparse := _bag()
+	var singles: Array[String] = []
+	var cells := [0, 2, 5, 7, 8, 10, 13, 15]
+	for id: String in sparse._items():
+		if BagPacking.footprint(id) == Vector2i.ONE and singles.size() < cells.size(): singles.append(id)
+	for id: String in singles: sparse.add(id)
+	for index in range(singles.size() - 1, -1, -1):
+		sparse.move_stack(BagPacking.stack_key(singles[index], 0), cells[index], false)
+	check(sparse.slot_count() == 8 and not sparse.can_add("torch"), "a checkerboard of empty cells cannot fit a two-cell flashlight")
+	sparse.sort_grid()
+	check(sparse.can_add("torch"), "sorting frees contiguous space")
+
+	var legacy := bag.capture()
+	legacy.erase("positions")
+	legacy.erase("separate")
+	legacy.erase("pack")
+	legacy.erase("pack_uid")
+	legacy.erase("layout")
+	legacy.bag = ["coat", "coat", "coat", "coat", "coat", "coat", "coat", "coat"]
+	legacy.hot = ["coat", null]
+	check(bag.validate(legacy).is_empty(), "full old saves remain valid")
+	restored.restore(legacy)
+	check(restored.bag == legacy.bag and restored.hot[0] == "coat" and restored.validate(restored.capture()).is_empty(),
+		"legacy overflow preserves every item and hotkey in a loadable grid")
 
 
 func _app() -> GameApp:
@@ -223,6 +385,7 @@ func test_app() -> void:
 	app.wuda_roll = func() -> float: return 1.0
 	app.start_new_game("easy", "none")
 	await _frames(2)
+	app._pick_up_ground(0)
 	app._stand_up()
 	app.patrol().pat["safety"] = 999.0
 	app.patrol().pat["next"] = 10000.0
@@ -231,7 +394,7 @@ func test_app() -> void:
 	var room := CampusData.layout("teach1")
 	var bag := app.items()
 	var homework: Dictionary = bag.pickup_entries("teach1").filter(func(e: Dictionary) -> bool: return e.id == "hw").front()
-	var eye_offset := Vector3(1.0, CampusGeometry.CLASSROOM_DESK_TOP + .04 - CameraMotion.EYE, 0)
+	var eye_offset := Vector3(1.0, CampusGeometry.CLASSROOM_DESK_TOP + .04 - .05 - CameraMotion.EYE, 0)
 	var look_at_homework := {"position": [homework.x - 1.0, 0.05, homework.z], "yaw": -PI * .5,
 		"pitch": atan2(eye_offset.y, eye_offset.x)}
 	app.travel("teach1", look_at_homework, false)
@@ -315,16 +478,16 @@ func test_app() -> void:
 	await _wait_for_handoff(app)
 	check(bag.has("torch") and bag.ground.is_empty() and world.ground_items.count() == stock_count, "touch interaction picks the saved item back up once and clears that drop")
 	app._open_bag()
-	var pill_slot := app.ui.bag_panel.find_child("Slot_pill", true, false) as Button
+	var pill_slot := app.ui.bag_panel.find_child("Slot_pill_1", true, false) as Button
 	await _tap(pill_slot)
-	check(pill_slot.get_node("SlotQuantity").text == "×3" and bag.hot_names()[1].ends_with("×3"), "the bag and hotbar show the saved dose count")
+	check(pill_slot.get_node_or_null("SlotQuantity") == null and app.ui.bag_panel.find_child("Slot_pill_2", true, false) != null, "the loaded doses have separate tiles")
 	await _tap(app.ui.bag_panel.find_child("Drop_pill", true, false))
 	await _tap(app.ui.bag_panel.find_child("BagConfirmDrop", true, false))
-	check(bag.count("pill") == 2 and bag.hot[1] == "pill" and bag.ground.size() == 1, "touch drops just one dose and preserves the hotkey")
+	check(bag.count("pill") == 2 and bag.hot[1] == "pill" and bag.ground.size() == 1, "touch drops a stored dose and preserves the separately held dose")
 	await _tap(app.ui.bag_panel.find_child("BagClose", true, false))
 	await _frames(3)
 	await _tap(app.ui.get_node("%TouchInteract"))
-	check(bag.count("pill") == 3 and bag.ground.is_empty(), "touch retrieves one dose into the same stack")
+	check(bag.count("pill") == 3 and bag.ground.is_empty(), "touch retrieves one dose into a separate cell")
 	check(String(app.ui.get_node("%Prompt").text).find("拾取") < 0, "the pick prompt goes with the item")
 	# Another scene does not show it; coming back does.
 	app._drop_item("torch")
@@ -364,6 +527,7 @@ func test_app() -> void:
 	await _frames(2)
 	app.queue_free()
 	await _frames(1)
+	await _test_authored_collision()
 
 
 func _test_treatment_ownership(app: GameApp) -> void:
@@ -371,10 +535,13 @@ func _test_treatment_ownership(app: GameApp) -> void:
 	app.items().add("medkit")
 	app.items().add("medkit")
 	app._open_bag()
+	app.ui.select_bag_item("medkit", 1)
 	app._use_item("medkit")
 	app._open_bag()
+	app.ui.select_bag_item("medkit", 0)
 	app._drop_item("medkit")
-	check(app.body().treat != null and app.items().count("medkit") == 1, "single-player treatment can continue with one kit left")
+	check(app.body().treat != null and app.body().treat["unit"] == 0 and app.items().count("medkit") == 1,
+		"removing an earlier kit preserves the selected treatment kit and updates its index")
 	app._drop_item("medkit")
 	check(app.body().treat == null and app.items().ground.size() == 2, "dropping the final kit cancels treatment before the bag closes")
 	app._close_bag()
@@ -392,9 +559,52 @@ func _test_treatment_ownership(app: GameApp) -> void:
 	app._body_step(BodyModule.MEDKIT_TIME)
 	check(app.body().treat == null and app.body().injury == 60 and app.items().count("medkit") == 2, "loading an unfinished treatment neither completes it nor consumes its supplies")
 	app._open_bag()
+	var first_position: Array = app.items().placements()["medkit:0"].duplicate()
+	app.ui.select_bag_item("medkit", 1)
 	app._use_item("medkit")
 	app._body_step(BodyModule.MEDKIT_TIME)
-	check(app.body().injury == 20 and app.items().count("medkit") == 1 and app.body().treat == null, "a completed treatment spends exactly one kit and heals once")
+	check(app.body().injury == 20 and app.items().count("medkit") == 1 and app.body().treat == null
+		and app.items().placements()["medkit:0"] == first_position, "a completed treatment spends the selected kit and heals once")
+
+
+func _drag_bag(from: Vector2, to: Vector2, touch: bool) -> void:
+	var begin := root.get_final_transform() * from
+	var end := root.get_final_transform() * to
+	if touch:
+		var press := InputEventScreenTouch.new()
+		press.index = 1
+		press.pressed = true
+		press.position = begin
+		Input.parse_input_event(press)
+		await _frames(1)
+		var motion := InputEventScreenDrag.new()
+		motion.index = 1
+		motion.position = end
+		motion.relative = end - begin
+		Input.parse_input_event(motion)
+		await _frames(1)
+		var release := InputEventScreenTouch.new()
+		release.index = 1
+		release.position = end
+		Input.parse_input_event(release)
+	else:
+		var press := InputEventMouseButton.new()
+		press.button_index = MOUSE_BUTTON_LEFT
+		press.pressed = true
+		press.position = begin
+		Input.parse_input_event(press)
+		await _frames(1)
+		var motion := InputEventMouseMotion.new()
+		motion.button_mask = MOUSE_BUTTON_MASK_LEFT
+		motion.position = end
+		motion.relative = end - begin
+		Input.parse_input_event(motion)
+		await _frames(1)
+		var release := InputEventMouseButton.new()
+		release.button_index = MOUSE_BUTTON_LEFT
+		release.position = end
+		Input.parse_input_event(release)
+	await _frames(12)
 
 
 ## The redesigned bag: slot grid with capacity, a detail pane for the selected item, the same actions.
@@ -403,18 +613,42 @@ func test_bag_ui() -> void:
 	await _frames(2)
 	var ui := app.ui
 	var entries := [
-		{"id": "torch", "name": "手电筒 · 开着", "short": "手电筒", "text": "光很弱。", "hot": 0},
-		{"id": "phone", "name": "手机", "short": "手机", "text": "可以查看网络工具。", "hot": -1},
-		{"id": "chalk", "name": "粉笔", "short": "粉笔", "text": "白的。", "hot": 1}]
-	ui.show_bag(entries, 8)
+		{"id": "torch", "name": "手电筒 · 开着", "short": "手电筒", "text": "光很弱。"},
+		{"id": "phone", "name": "手机", "short": "手机", "text": "可以查看网络工具。"},
+		{"id": "chalk", "name": "粉笔", "short": "粉笔", "text": "白的。"}]
+	ui.show_bag(entries, BagPacking.CAPACITY, {"torch:0": [0, false], "phone:0": [1, false], "chalk:0": [2, false]})
 	await _frames(3)
-	var grid := ui.bag_panel.find_child("BagSlots", true, false) as GridContainer
-	check(ui.bag_open() and grid.get_child_count() == 8, "the bag draws one slot per capacity place")
-	check((ui.bag_panel.find_child("BagCount", true, false) as Label).text == "3 / 8", "the bag shows how full it is")
-	check(grid.find_child("SlotEmpty_3", false, false) != null and grid.find_child("SlotEmpty_7", false, false) != null, "the free places are drawn as empty slots")
+	var grid := ui.bag_panel.find_child("BagSlots", true, false) as BackpackGrid
+	check(ui.bag_open() and grid.get_child_count() == 3, "three items draw three independent tiles")
+	check((ui.bag_panel.find_child("BagCount", true, false) as Label).text == "5 / 16", "the bag reports the exact covered cells")
+	var torch_tile := grid.get_node("Slot_torch") as Button
+	var phone_tile := grid.get_node("Slot_phone") as Button
+	var chalk_tile := grid.get_node("Slot_chalk") as Button
+	check(torch_tile.size.y > chalk_tile.size.y * 1.9 and torch_tile.size.is_equal_approx(phone_tile.size),
+		"both the flashlight and phone visibly span two rows")
 	check(ui.bag_selected() == "torch" and (grid.get_node("Slot_torch") as Button).button_pressed, "the first item is selected when the bag opens")
-	check(grid.get_node("Slot_torch").find_child("SlotHot", false, false).text == "1" and grid.get_node("Slot_chalk").find_child("SlotHot", false, false).text == "2" and grid.get_node("Slot_phone").find_child("SlotHot", false, false) == null, "hot slot badges mark the items on the hot bar")
-	check((ui.bag_panel.find_child("BagDetailName", true, false) as Label).text == "手电筒 · 开着" and (ui.bag_panel.find_child("BagDetailTag", true, false) as Label).text.contains("快捷栏 1"), "the detail pane names the selected item and its hot slot")
+	check(grid.find_child("SlotHot", true, false) == null, "stored equipment has no hand badge")
+	check((ui.bag_panel.find_child("BagDetailName", true, false) as Label).text == "手电筒 · 开着" and (ui.bag_panel.find_child("BagDetailTag", true, false) as Label).text.contains("420 g"), "the detail pane names the selected item and reports its weight")
+	var moves: Array = []
+	ui.item_move_requested.connect(func(key: String, cell: int, rotated: bool) -> void: moves.append([key, cell, rotated]))
+	var start := torch_tile.get_global_rect().position + Vector2(14, 14)
+	var destination := start + Vector2(grid._step * 3, grid._step * 2)
+	await _drag_bag(start, destination, true)
+	check(moves == [["torch:0", 11, false]], "a real finger drag snaps a tall tile to its upper-left destination")
+	await _drag_bag(start, start + Vector2(grid._step, 0), false)
+	check(moves.size() == 1, "a mouse drop over an occupied cell returns the tile and makes no move")
+	await _drag_bag(start, destination, false)
+	check(moves.size() == 2 and moves.back() == ["torch:0", 11, false], "the same destination works with the mouse")
+	ui.select_bag_item("phone")
+	await _frames(2)
+	var rotated_positions := {"torch:0": [8, false], "phone:0": [1, false], "chalk:0": [2, false]}
+	ui.show_bag(entries, BagPacking.CAPACITY, rotated_positions)
+	await _frames(10)
+	ui.select_bag_item("torch")
+	await _tap(ui.bag_panel.find_child("BagRotate", true, false))
+	check(moves.size() == 3 and moves.back() == ["torch:0", 8, true], "the on-screen rotate action requests the exact new footprint")
+	ui.show_bag(entries, BagPacking.CAPACITY)
+	await _frames(10)
 	var picked := [""]
 	ui.item_drop_requested.connect(func(id: String) -> void: picked[0] = "drop:" + id)
 	ui.item_use_requested.connect(func(id: String) -> void: picked[0] = "use:" + id)
@@ -425,7 +659,7 @@ func test_bag_ui() -> void:
 	await _tap(ui.bag_panel.find_child("Item_phone_-1", true, false))
 	check(picked[0] == "use:phone", "使用 uses the selected item")
 	await _tap(ui.bag_panel.find_child("Item_phone_1", true, false))
-	check(picked[0] == "hot1:phone", "the hot slot buttons still assign the item")
+	check(picked[0] == "hot1:phone", "the right hand button assigns the item")
 	await _tap(ui.bag_panel.find_child("Drop_phone", true, false))
 	await _frames(3)
 	check(picked[0] == "hot1:phone" and ui._bag_drop_row.visible and ui._bag_drop_label.text.contains("留在脚边的地上"), "丢弃 first asks, and says the item stays on the floor")
@@ -435,25 +669,49 @@ func test_bag_ui() -> void:
 	await _frames(2)
 	await _tap(grid.get_node("Slot_torch"))
 	check(not ui._bag_drop_row.visible, "selecting another item cancels a pending drop")
+	var held := {"torch:0": [BagPacking.hand_cell(0, BagPacking.CAPACITY), false], "phone:0": [1, false],
+		"chalk:0": [BagPacking.hand_cell(1, BagPacking.CAPACITY), false]}
+	ui.show_bag(entries, BagPacking.CAPACITY, held)
+	await _frames(3)
+	var left := ui._bag_hands.find_child("Slot_torch", true, false) as Button
+	var right := ui._bag_hands.find_child("Slot_chalk", true, false) as Button
+	check(left != null and right != null and grid.get_child_count() == 1, "held items get independent tiles outside the grid")
+	if left != null and right != null:
+		check(left.get_node("SlotHot").text == "1" and right.get_node("SlotHot").text == "2", "hand badges show the actual left and right slot")
+		await _tap(left)
+		await _tap(ui.bag_panel.find_child("BagStowHand", true, false))
+		check(picked[0] == "hot0:", "a held item can be stowed from its details")
 	await _tap(grid.get_node("Slot_phone"))
-	ui.show_bag(entries.slice(1), 8)
+	ui.show_bag(entries.slice(1), BagPacking.CAPACITY)
 	await _frames(2)
 	check(ui.bag_selected() == "phone", "the selection survives a refresh while the item is still there")
-	ui.show_bag([{"id":"coin", "name":"硬币", "text":"", "count":100}], 8)
+	ui.show_bag([entries[0], entries[2]], BagPacking.CAPACITY,
+		{"torch:0": [3, false], "chalk:0": [BagPacking.POCKET_CELL, false]}, InventoryModule.STANDARD_PACK, true)
+	await _frames(2)
+	var pocket := ui._bag_hands.find_child("BagPocket", true, false)
+	check(grid._rows == 4 and grid._columns == 4 and ui._bag_count.text == "2 / 16"
+		and pocket != null and pocket.has_node("Slot_chalk"), "the filled pocket does not create a fifth row or change the grid count")
+	var coins := {"id":"coin", "name":"硬币", "text":"", "count":2, "uid":"item-1", "unit_uids":["item-1", "item-2"]}
+	ui.show_bag([coins], 20)
 	await _frames(2)
 	var extra := grid.get_node("Slot_coin_1") as Button
-	check(grid.get_node("Slot_coin/SlotQuantity").text == "×99" and extra.get_node("SlotQuantity").text == "×1" and ui._bag_count.text == "2 / 8",
-		"the grid presents a hundred coins as one full stack and a second slot")
+	check(grid.get_node("Slot_coin").get_node_or_null("SlotQuantity") == null and extra.get_node_or_null("SlotQuantity") == null and ui._bag_count.text == "2 / 20",
+		"each coin has its own slot with no stack badge")
 	await _tap(extra)
-	check(extra.button_pressed and ui.bag_selected() == "coin" and ui.bag_panel.find_child("BagDetailName", true, false).text == "硬币 ×100",
-		"the surplus stack is selectable and shares the total coin supply")
-	ui.show_bag([], 8)
+	check(extra.button_pressed and ui.bag_selected() == "coin" and ui.bag_panel.find_child("BagDetailName", true, false).text == "硬币",
+		"the second coin is independently selectable")
+	await _tap(ui.bag_panel.find_child("Drop_coin", true, false))
+	check(ui._bag_drop_row.visible, "the second coin can be marked for dropping")
+	coins["unit_uids"] = ["item-1", "item-3"]
+	ui.show_bag([coins], 20)
+	check(not ui._bag_drop_row.visible, "replacing the selected copy cancels its drop confirmation")
+	ui.show_bag([], 20)
 	await _frames(2)
-	check(ui.bag_panel.find_child("BagEmpty", true, false) != null and (ui.bag_panel.find_child("BagCount", true, false) as Label).text == "0 / 8", "an empty bag says so")
+	check(ui.bag_panel.find_child("BagEmpty", true, false) != null and (ui.bag_panel.find_child("BagCount", true, false) as Label).text == "0 / 20", "an empty bag says so")
 	for size: Vector2i in [Vector2i(960, 540), Vector2i(1280, 720), Vector2i(800, 450), Vector2i(844, 390), Vector2i(390, 844)]:
 		root.size = size
 		ui.apply_text_scale(125)
-		ui.show_bag(entries, 8)
+		ui.show_bag(entries, 20)
 		await _frames(4)
 		var visible := root.get_visible_rect()
 		var close := ui.bag_panel.find_child("BagClose", true, false) as Control
@@ -465,11 +723,14 @@ func test_bag_ui() -> void:
 	ui.apply_text_scale(100)
 	root.size = Vector2i(960, 540)
 	ui.hide_bag()
+	ui.set_mode("play")
 	ui.show_hot("1 · 手电筒    2 · 空", ["torch", null], ["手电筒", "空"])
-	check((ui.hud.find_child("HotName1", true, false) as Label).text == "手电筒" and (ui.hud.find_child("HotName2", true, false) as Label).text == "空", "the hot bar cards carry the item names")
+	check(ui._hot_art[0].visible and ui._hot_art[0].texture == UIArt.item("torch") and not ui._hot_art[1].visible,
+		"the held shortcut shows its portrait, while the empty one shows only its number")
 	ui.show_notice("我：拿到了「手电筒」。")
 	await _frames(2)
 	var toast := ui.get_node("%Toast") as Label
-	check(toast.visible and toast.size.x < root.get_visible_rect().size.x * 0.63 and toast.theme_type_variation == "HudPill", "notices sit on a pill sized to their text")
+	check(not toast.visible and ui._player_caption.is_visible_in_tree() and ui._player_caption.text == "我：拿到了「手电筒」。",
+		"first-person notices use the dedicated frameless caption")
 	app.queue_free()
 	await _frames(1)

@@ -198,11 +198,15 @@ func alert_level() -> int:
 
 
 func sight_range() -> float:
-	return float(ALERT[alert_level()]["see"])
+	return float(ALERT[alert_level()]["see"]) * _pack_visibility()
 
 
 func lock_range() -> float:
-	return float(ALERT[alert_level()]["lock"])
+	return float(ALERT[alert_level()]["lock"]) * _pack_visibility()
+
+
+func _pack_visibility() -> float:
+	return 1.20 if _c.get("exposed_pack", false) else 1.0
 
 
 func chase_speed() -> float:
@@ -1275,7 +1279,7 @@ func _step(dt: float) -> void:
 		_remember(cabinet if known_cabinet else player_point())
 		pat["lost"] = 0.0
 		if float(pat["warning"]) <= 0.0 and (known_cabinet or d <= lock_range()):
-			pat["lock"] = minf(1.0, float(pat["lock"]) + dt * (2.2 if d < 60.0 else 1.1) / float(ALERT[alert_level()]["lock_time"]))
+			pat["lock"] = minf(1.0, float(pat["lock"]) + dt * (2.2 if d < 60.0 else 1.1) * _pack_visibility() / float(ALERT[alert_level()]["lock_time"]))
 			if not pat["locked"] and float(pat["lock"]) >= 1.0:
 				if not _try_lock():
 					return

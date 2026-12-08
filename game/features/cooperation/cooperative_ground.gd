@@ -20,13 +20,15 @@ static func target(entries: Array, feet: Vector3, eye: Vector3, look: Vector3, v
 	for i in entries.size():
 		var e: Dictionary = entries[i]
 		var p := Vector3(e["x"], e["y"], e["z"])
+		if e.get("covered", false): continue
 		var stock := e.has("site")
-		var reach := InventoryModule.LOOT_REACH if stock else InventoryModule.PICK_REACH
+		var pack := InventoryModule.is_pack(e["id"])
+		var reach := InventoryModule.LOOT_REACH if stock and not pack else InventoryModule.PICK_REACH
 		if absf(p.y - feet.y) > InventoryModule.PICK_RISE or Vector2(p.x - feet.x, p.z - feet.z).length() > reach: continue
 		var aim := p + Vector3.UP * .04 if stock else p
 		var candidate := look.angle_to(aim - eye)
-		var limit := minf(angle, InventoryModule.LOOT_AIM) if stock else angle
-		if candidate < limit and (not visible.is_valid() or visible.call(eye, p)):
+		var limit := InventoryModule.PACK_AIM if pack else (InventoryModule.LOOT_AIM if stock else InventoryModule.PICK_AIM)
+		if candidate < minf(angle, limit) and (not visible.is_valid() or visible.call(eye, p)):
 			angle = candidate
 			best = i
 	return best

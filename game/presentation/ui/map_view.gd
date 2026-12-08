@@ -1,20 +1,20 @@
 class_name MapView
 extends Control
 ## The handbook's map pages (exploration-map.js and ui.js renderMap): the walked-floor sketch of one
-## room, or the campus plan. Drawn on a dark paper; only what was seen is inked.
+## room, or the campus plan. Only explored cells are drawn in detail.
 
-const PAPER := PaperSurface.PAPER
-const DOT := Color("a8a29a")
-const WALL_FILL := Color("898477")
-const WALL_LINE := PaperSurface.INK
-const FLOOR_A := Color("e6dece")
-const FLOOR_B := Color("e1d8c7")
-const TONES := {"route": PaperSurface.INK, "seal": PaperSurface.RED, "brass": Color("70592e"), "done": Color("3a5c4d"), "prop": PaperSurface.PEN}
+const PAPER := Color("0a0a0a")
+const DOT := Color("282828")
+const WALL_FILL := Color("535353")
+const WALL_LINE := Color("a0a0a0")
+const FLOOR_A := Color("1a1a1a")
+const FLOOR_B := Color("212121")
+const TONES := {"route": UISkin.INK, "seal": UISkin.INK, "brass": UISkin.INK, "done": UISkin.WARM, "prop": UISkin.MUTED}
 const MARKS := {"S": "梯", "J": "电", "L": "廊", "O": "出", "H": "藏", "T": "台", "K": "台", "D": "机", "Q": "服", "u": "书", "j": "门", "M": "售", "d": "桌", "f": "柜", "R": "架", "q": "柜", "k": "台", "N": "镜", "C": "仪", "Y": "球", "Z": "摆"}
 const PLAN_LABELS := ["roof", "plaza", "garden", "link"]
 const AERIAL := preload("res://assets/ui/campus_satellite.jpg")
-const PLAYER_PIN := PaperSurface.RED
-const TARGET_PIN := Color("ffd681")
+const PLAYER_PIN := Color.WHITE
+const TARGET_PIN := UISkin.WARM
 
 var room: Dictionary = {}
 var seen: PackedByteArray
@@ -53,6 +53,7 @@ static func landmark_note(landmark: String, offset: Vector2, indoors: bool, acti
 func _init() -> void:
 	size_flags_horizontal = Control.SIZE_EXPAND | Control.SIZE_SHRINK_CENTER
 	size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	material = UISkin.monochrome()
 
 
 static func tone(mark: String) -> String:
@@ -149,7 +150,7 @@ func _draw() -> void:
 		for c in cols:
 			if not is_seen.call(c, r):
 				var pen:=Vector2(c,r)*cell
-				draw_line(pen+Vector2(2,cell-2),pen+Vector2(cell-2,2),Color(PaperSurface.PEN,0.26),1.0,true)
+				draw_line(pen+Vector2(2,cell-2),pen+Vector2(cell-2,2),Color(UISkin.MUTED,0.18),1.0,true)
 				continue
 			if row.substr(c, 1) == "#":
 				draw_rect(Rect2(c * cell, r * cell, cell, cell), WALL_FILL)
@@ -188,7 +189,7 @@ func _draw() -> void:
 			var t := tone(mark)
 			var fs := roundi(cell * (0.62 if t == "prop" else 0.74))
 			if t == "brass" or t == "seal":
-				draw_rect(Rect2(c * cell + 1, r * cell + 1, cell - 2, cell - 2), Color(0.84, 0.69, 0.37, 0.22) if t == "brass" else Color(0.71, 0.2, 0.18, 0.28))
+				draw_rect(Rect2(c * cell + 1, r * cell + 1, cell - 2, cell - 2), Color(UISkin.INK, 0.32), false)
 			var tw := font.get_string_size(mark, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 			if mark in ["梯", "电"]:
 				var texture := UIArt.landmark("stairs" if mark == "梯" else "elevator")
@@ -205,7 +206,7 @@ func _draw() -> void:
 	for dw: Dictionary in dwells:
 		var dwp: Vector2 = dw["p"]
 		var dp := Vector2((dwp.x - float(room["ox"])) / float(room["tw"]), (dwp.y - float(room["oy"])) / float(room["th"])) * cell
-		draw_circle(dp, cell * (0.35 + minf(float(dw["r"]), 4.0) * 0.18), Color(0.85, 0.28, 0.24, 0.28))
+		draw_circle(dp, cell * (0.35 + minf(float(dw["r"]), 4.0) * 0.18), Color(UISkin.WARM, 0.24))
 	if here:
 		var ink := displayed_player_pixel()
 		var px := ink.x
@@ -328,8 +329,8 @@ func _draw_terrace(bounds: Rect2, extent: Vector2) -> void:
 	var y := (float(terrace["edge_z"]) / unit - bounds.position.y) * plan_scale
 	var left := (float(stairs["x0"]) / unit - bounds.position.x) * plan_scale
 	var right := (float(stairs["x1"]) / unit - bounds.position.x) * plan_scale
-	draw_line(Vector2(0, y), Vector2(left, y), Color("d0c5a5"), 1.0)
-	draw_line(Vector2(right, y), Vector2(extent.x, y), Color("d0c5a5"), 1.0)
+	draw_line(Vector2(0, y), Vector2(left, y), UISkin.WARM, 1.0)
+	draw_line(Vector2(right, y), Vector2(extent.x, y), UISkin.WARM, 1.0)
 	for i in 4:
 		var z := lerpf(float(stairs["z0"]), float(stairs["z1"]), float(i) / 3)
 		var sy := (z / unit - bounds.position.y) * plan_scale
@@ -340,9 +341,9 @@ func _draw_plan() -> void:
 	var bounds := aerial_bounds(plan)
 	var extent := bounds.size * plan_scale
 	var font := get_theme_default_font()
-	draw_rect(Rect2(Vector2.ZERO, size), Color("0d161b"))
-	draw_texture_rect(AERIAL, Rect2(Vector2.ZERO, extent), false, Color("c5d1cb"))
-	draw_rect(Rect2(Vector2.ZERO, extent), Color("527068"), false, 1.0)
+	draw_rect(Rect2(Vector2.ZERO, size), PAPER)
+	draw_texture_rect(AERIAL, Rect2(Vector2.ZERO, extent), false, UISkin.MUTED)
+	draw_rect(Rect2(Vector2.ZERO, extent), UISkin.CARD_EDGE, false, 1.0)
 	_draw_terrace(bounds, extent)
 	var measure := func(text: String, font_size: int) -> float: return font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
 	var labels := plan_labels(plan, plan_scale, extent, measure)
@@ -356,7 +357,7 @@ func _draw_plan() -> void:
 		var tag := Rect2(at - Vector2(3, fs), Vector2(width + 6, fs + 5))
 		if occupied.any(func(other: Rect2) -> bool: return tag.intersects(other)): continue
 		occupied.append(tag)
-		draw_rect(tag, Color(0.045, 0.085, 0.10, 0.90))
+		draw_rect(tag, Color(0, 0, 0, 0.82))
 		draw_string(font, at, label["text"], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, ink)
 	for gate: Array in plan["gates"]:
 		var at := (Vector2(gate[1], gate[2]) - bounds.position) * plan_scale
@@ -366,11 +367,11 @@ func _draw_plan() -> void:
 		draw_rect(Rect2(dot - Vector2(3, 3), Vector2(6, 6)), UISkin.INK, false, 1.5)
 	if plan.has("target"):
 		var pin: Vector2 = (plan["target"] - bounds.position) * plan_scale
-		draw_circle(pin, 9, Color(0.06, 0.10, 0.12, 0.85))
+		draw_circle(pin, 9, Color(0, 0, 0, 0.85))
 		draw_arc(pin, 8, 0, TAU, 24, TARGET_PIN, 2.0, true)
 		draw_circle(pin, 2.5, TARGET_PIN)
 	var at := displayed_player_pixel()
 	if not at.is_finite(): return
-	draw_circle(at, 10, Color(0.06, 0.10, 0.12, 0.94))
+	draw_circle(at, 10, Color(0, 0, 0, 0.94))
 	draw_arc(at,9.0,0.0,TAU,36,PLAYER_PIN,2.0,true)
 	draw_colored_polygon(pointer(at, float(plan["ang"]), 7.0), PLAYER_PIN)

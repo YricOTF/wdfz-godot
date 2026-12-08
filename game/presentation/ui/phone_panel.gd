@@ -12,7 +12,6 @@ signal flash_pressed
 
 const APPS := [["home", "主页"], ["wireless", "无线接入"], ["location", "巡察查询"], ["sync", "门禁同步"], ["container", "容器状态"], ["camera", "相机"], ["plane", "纸飞机"]]
 
-var _system_glass: Array[GlassSurface]=[]
 var status: Label
 var copy: Label
 var hint: Label
@@ -39,21 +38,11 @@ func _init() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	grow_horizontal = Control.GROW_DIRECTION_BOTH
 	grow_vertical = Control.GROW_DIRECTION_BOTH
-	var back := UISkin.panel(16)
-	back.set_corner_radius_all(20)
-	back.set_border_width_all(2)
-	add_theme_stylebox_override("panel", back)
-	clip_contents = true
-	var wallpaper := UIArt.view(UIArt.wallpaper(), Vector2.ZERO)
-	wallpaper.name = "PhoneWallpaper"
-	wallpaper.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	wallpaper.modulate.a = 0.18
-	add_child(wallpaper)
+	add_theme_stylebox_override("panel", UISkin.frameless(16))
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 12)
 	var header := HBoxContainer.new()
 	box.add_child(header)
-	_system_glass.append(GlassSurface.attach(header))
 	var top := Label.new()
 	top.text = "校园手机"
 	top.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -109,13 +98,11 @@ func _init() -> void:
 		var b := Button.new()
 		b.name = "App_" + String(a[0])
 		b.text = String(a[1])
-		b.icon = UIArt.phone(String(a[0]))
-		b.expand_icon = true
+		UIArt.button(b, UIArt.phone(String(a[0])), 42)
 		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
 		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b.add_theme_constant_override("icon_max_width", 42)
 		b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		b.toggle_mode = true
 		b.theme_type_variation = "CommandButton"
@@ -171,8 +158,6 @@ func _init() -> void:
 	dock.alignment=BoxContainer.ALIGNMENT_END
 	box.add_child(dock)
 	dock.add_child(close)
-	_system_glass.append(GlassSurface.attach(dock))
-	for pane in _system_glass: pane.phone_system=true
 	add_child(box)
 	minimum_size_changed.connect(func() -> void: _fit.call_deferred())
 	visibility_changed.connect(func() -> void: _fit.call_deferred())
@@ -194,8 +179,7 @@ func _fit() -> void:
 
 ## Select the app visually. action: "" hides the button; label its text.
 func battery(value: float) -> void:
-	var dim:=clampf((20.0-value)/20.0,0.0,1.0)
-	for pane in _system_glass: pane.parameter(&"dark_battery",dim)
+	status.modulate.a = lerpf(0.82, 1.0, clampf(value / 20.0, 0.0, 1.0))
 
 func select(app: String, action: String, label: String, disabled: bool) -> void:
 	if app != _selected_app:
@@ -254,6 +238,7 @@ class PlaneView extends Control:
 	const FIT := 0.78    # the screen is drawn smaller so the phone fits a 720-high window
 
 	func _init() -> void:
+		material = UISkin.monochrome()
 		custom_minimum_size = Vector2(PlaneGame.W, PlaneGame.H) * FIT
 		mouse_filter = Control.MOUSE_FILTER_STOP
 
