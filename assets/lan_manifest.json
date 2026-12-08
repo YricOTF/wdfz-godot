@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "digest": "29f00f097a182a320a140361177ff315a0c9a8b3ccc908118a2f992d253ee361",
+  "digest": "f38bbb036964e25b571a8b8bba64fada9b75210911d6aa07d51b8f65fe649908",
   "files": {
     "assets/campus/architecture/courtyard_collision.tscn": "1bd06375b4157430215bc1826bb5c3f6572d5ee9b58aa00e30343c13687034a7",
     "assets/campus/archive.json": "a1d979d7c97789de3088ddb9cea833e985cd7c8a6ca5091f3f17d6e1275df980",
@@ -142,7 +142,7 @@
     "game/features/progress/speedrun.gd": "b2630f65d30b34da81ae32d1335a5e52c7f935e49e3fe07901d741c8295d5772",
     "game/features/school/classmates_module.gd": "91fd609e30cf345e82dd9df4693e230942d44093d4903e5c7ebd7208bb26ac80",
     "game/features/school/day_module.gd": "5124cbbc64e940cc2d7084c0648151bc296aab95fad6151e2d24cd6729d39abe",
-    "game/features/school/entrance_exam.gd": "bba83e21084c46858f02d698ccf338b748850fb6c44554dbded0fe9156b4124b",
+    "game/features/school/entrance_exam.gd": "974e9da118342bc067e06a1fe86097bff6d25bf7f08f85fe75592f48504a9260",
     "game/features/school/entrance_exam_bank.gd": "7c7e6c56b66cfbdde52924b18534ecd4ab816bfdc8af42afa9a9bdaeaf33c57f",
     "game/features/school/rollcall_card.gd": "6ddace6ec60b17918c802ca013f9d47cb55e4cbbcb1a46fbdd670a5a906a9cbb",
     "game/features/school/school_calendar.gd": "99f5438a04f73e730f69c5eeb71422e76bc5d2e7834074d71e071b81fb03bfb3",
