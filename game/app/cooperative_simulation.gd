@@ -551,6 +551,8 @@ func restore(data: Dictionary) -> void:
 		if is_participating(id) and member.fate().ended not in CooperativeRoom.ENDINGS: physics.place(member)
 		else: physics.remove_actor(id)
 	inventory.restore(data["items"])
+	CampusSpace.resume_ground_items(inventory.ground, physics.space.rooms)
+	CampusSpace.resume_ground_items(inventory.stash, physics.space.rooms)
 	for a: CooperativeActor in actors.values(): inventory.restore_phone(a)
 	patrol.restore(data["patrol"])
 	patrol.synchronize(actors)
