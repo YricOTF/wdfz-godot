@@ -218,6 +218,22 @@ func _test_chase_dash() -> void:
 	check(far > 55.0 and near < 10.0, "pursuers close the physical gap behind the mirror camera")
 	check(view._speed_needle.rotation.z < idle_needle, "speed moves the dashboard needle")
 	check(view._rear.get_cull_mask_value(CarChaseView.PURSUIT_LAYER) and not view.camera.get_cull_mask_value(CarChaseView.PURSUIT_LAYER), "the rear camera sees the pursuers and does not render the cabin recursively")
+
+	var gestures := preload("res://game/presentation/actors/hand_gestures.gd")
+	var neutral_wheel := view.camera.global_transform.affine_inverse() * view._wheel.global_transform
+	for steering: float in [-1.0, 1.0]:
+		d["steering"] = steering
+		view.update(d)
+		view._process(1.0 / 60.0)
+		var turned_wheel := view.camera.global_transform.affine_inverse() * view._wheel.global_transform
+		for left: bool in [true, false]:
+			var pad := gestures.finger(1.0, left, gestures.WHEEL_PAD.lin)
+			var neutral := gestures.wheel(left, 0.0, 1.0)
+			var turned := gestures.wheel(left, steering, 1.0)
+			var grip: Vector3 = neutral.position + neutral.basis * pad
+			var actual: Vector3 = turned.position + turned.basis * pad
+			var expected := turned_wheel * neutral_wheel.affine_inverse() * grip
+			check(actual.distance_to(expected) < .001, "the driving hand stays on its grip at full steering")
 	view.free()
 
 

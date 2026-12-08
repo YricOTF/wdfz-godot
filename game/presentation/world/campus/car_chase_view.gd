@@ -11,6 +11,7 @@ const SHADE_OFFSETS := [-.55, .50, -.96, .95, .18, -.36]
 const CABIN := preload("res://game/presentation/world/campus/car_chase_cabin.gd")
 const HIGHWAY := preload("res://game/presentation/world/campus/car_chase_highway.gd")
 const MIRROR := preload("res://game/presentation/world/campus/car_chase_mirror.gdshader")
+const GESTURES := preload("res://game/presentation/actors/hand_gestures.gd")
 
 var shake_enabled := true
 var camera := Camera3D.new()
@@ -296,7 +297,7 @@ func _process(dt: float) -> void:
 	camera.position = position_in_road + Vector3(0.0, sin(s * 2.3) * .007 * pace * motion, 0.0)
 	camera.rotation = Vector3(-.042 + motion * (_pitch + sin(_age * 48.0) * _impact * .032),
 		lerp_angle(camera.rotation.y, yaw, dt_weight), motion * (_roll + sin(_age * 39.0) * _impact * .025))
-	_wheel.rotation.z = -deg_to_rad(57.0) * float(_state.get("steering", 0.0))
+	_wheel.rotation.z = GESTURES.wheel_rotation(float(_state.get("steering", 0.0)))
 	_speed_needle.rotation.z = lerpf(2.17, -2.17, speed * 3.6 / 160.0)
 	_tach_needle.rotation.z = lerpf(2.17, -2.17, .13 + pace * .59)
 	_lamps.position = Vector3(CarChaseRules.world_x(_state, s), 0.0, -s)

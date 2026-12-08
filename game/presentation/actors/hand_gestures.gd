@@ -4,6 +4,7 @@ const LENGTH := {"inspect": 1.5, "pickup": .88, "drop": .85, "door": .81, "drawe
 	"usb": .91, "key": 1.0, "card": 1.18, "pill": 1.62, "snack": 1.48, "medkit": 1.60, "chalk": 1.12,
 	"watch": 1.46, "map": 1.52, "radio": .9, "wake": 1.42, "cover": .92, "phone_tap": .68}
 const GRIP_PHASE := {"pickup": .42, "drop": .56}
+const WHEEL_TURN_DEGREES := 57.0
 # Centre of the 29 mm leather rim in each student's wrist space. These points
 # and the steer finger rotations are fitted against the final skinned surfaces.
 const WHEEL_PAD := {
@@ -80,15 +81,19 @@ static func equipped(item: String, left: bool, ratio: float) -> Dictionary:
 	return {}
 
 
+static func wheel_rotation(steer: float) -> float:
+	return -deg_to_rad(WHEEL_TURN_DEGREES) * clampf(steer, -1.0, 1.0)
+
+
 static func wheel(left: bool, steer: float, ratio: float, character: String = StudentCast.DEFAULT) -> Dictionary:
-	var degrees := (168. if left else 12.) - clampf(steer,-1.,1.) * 24.
-	var a := deg_to_rad(degrees)
+	var turn := wheel_rotation(steer)
+	var a := deg_to_rad(168.0 if left else 12.0) + turn
 	var up := Vector3(0,.89,-.455).normalized()
 	var center := Vector3(0,-.218,-.45)
 	var target := center + .163 * (Vector3.RIGHT * cos(a) + up * sin(a))
 	var b := frame("wheel", left)
 	var normal := Vector3.RIGHT.cross(up).normalized()
-	b = Basis(normal, -deg_to_rad(steer*24.)) * b
+	b = Basis(normal, turn) * b
 	var grip := finger(ratio,left,WHEEL_PAD.get(character,WHEEL_PAD.lin))
 	var p := pose(Vector3.ZERO, "wheel", "steer", "steer", 1, left)
 	p.basis = b

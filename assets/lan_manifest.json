@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "digest": "8448c88583f77fca3f16fda491190b765c0072ac9416fb1a11168c1a8275b50b",
+  "digest": "f5fbc96326fe602b0737d2960964f13aa0b59f4dba90e0a3da8f0c13d219d702",
   "files": {
     "assets/campus/architecture/courtyard_collision.tscn": "1bd06375b4157430215bc1826bb5c3f6572d5ee9b58aa00e30343c13687034a7",
     "assets/campus/archive.json": "e257d185891fe6fae010accea08aa24d298fc351291a4bb48cccc9640c2b7119",
@@ -183,7 +183,7 @@
     "game/presentation/actors/camera_motion.gd": "464e4d39ebc9f7e28a33009dcf20faba78b9188eb3fe77267990c9838fcf036e",
     "game/presentation/actors/character_motor.gd": "585b8639dff9e016fa62cb36c3b490a316e3776c8a282c5e3630d0fd8113c74b",
     "game/presentation/actors/figure_gait.gd": "dc188c942140feac9e3e561381edbd7c598b19a481748c4ddf311165603d80c0",
-    "game/presentation/actors/hand_gestures.gd": "ba3d5463201f566185899ea7d58be708262bee30060dfb000bd7b80b8969dc0a",
+    "game/presentation/actors/hand_gestures.gd": "6bbbfddff9351d8b3f7db6eb58a67da0d2ae6f2705269030d4e7eaeea46eb7b6",
     "game/presentation/actors/hands_view.gd": "83520310dc7d1ee71d575fe425d7329608295586e29b2bba89560f5b34747b84",
     "game/presentation/actors/interactable.gd": "791bac13fe22459d1cbb50822f46fc0cdfdf30eec405c65ea4d3b8009230e3d9",
     "game/presentation/actors/lan_prediction.gd": "b96e28a8f594d952b70e9c55b1153314368ff886f5b080ed60717a8c2bdd8d5a",
@@ -213,7 +213,7 @@
     "game/presentation/world/campus/canteen_view.gd": "8eb40820120122584f9b080e05554bc1ef4c08ebc1bdde6abed38da61fb60e14",
     "game/presentation/world/campus/car_chase_cabin.gd": "f1a60e0e1383762ec9e12bdeef04415ed6da6acf3403400cc60dd2052da3678b",
     "game/presentation/world/campus/car_chase_highway.gd": "1cd8af37534c3159caf2935795d21d82014fa37239ce18173a3375f23373d09c",
-    "game/presentation/world/campus/car_chase_view.gd": "c0553e5c6b6464ababd1ce4b90f41919d29a9977955d0e6ce923c63d6a157bdb",
+    "game/presentation/world/campus/car_chase_view.gd": "c8a324ac02f951e72f0178c33f4a86ddd067c4b7ceb8a312fe6617eee2f13fa0",
     "game/presentation/world/campus/chalk_notes.gd": "3d8e95d1b27fbf834f559fbd6e31552591d7a4f2fc1b4d89ff593999a68bd35b",
     "game/presentation/world/campus/chalk_texture.gd": "d9ccde79d3c3b5c6cec90eab59045043106c76fcbe36f229c9ae1bdf5a0591ed",
     "game/presentation/world/campus/checkup_props.gd": "4e2d3f20b0fa860e07ee0718491abbde4214899a5ab07958cf558ef8eb101fc3",
