@@ -550,7 +550,7 @@ func _guard() -> void:
 	if _has("key") or _c.get("hotwire", false):
 		line += " 车记在车库西侧第 %d 排。" % int(_c.get("car_row", 1))
 	else:
-		line += " 找车的话，钥匙在行政楼五楼校长的主桌抽屉里。"
+		line += " 找车的话，钥匙在行政楼五楼校长室的主桌抽屉里。"
 	if not _has("torch"):
 		line += " 抽屉里的手电带上了，用手电键开关。" if _add("torch") else " 手电还在抽屉里，腾出一格再来拿。"
 	if first:

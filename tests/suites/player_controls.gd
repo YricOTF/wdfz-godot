@@ -268,7 +268,8 @@ func test_west_gate_walk(attendance: String = "ink") -> void:
 		check(app.ui._map_route_select.visible and app.ui._map_route_select.get_item_metadata(2) == "car" and app.ui.map_view.plan.get("target") == app.routes().west_gate_center() / 2.0, "the beginner task has a map marker and the vehicle remains selectable")
 		app.ui._map_route_select.item_selected.emit(2)
 		var target: Vector2 = app.ui.map_view.plan.get("target", Vector2.INF)
-		check(target.is_finite() and target != app.routes().west_gate_center() / 2.0 and app.ui._map_note.text.contains("行政楼五楼校长室"), "selecting the vehicle lead marks the key's building and names the floor")
+		check(target.is_finite() and target != app.routes().west_gate_center() / 2.0 and app.ui._map_note.text.contains("行政楼五楼校长室的主桌抽屉"),
+			"selecting the vehicle lead marks the key's building and names the key's drawer")
 		app.ui._close_map()
 		app._show_map("campus")
 		check(app.ui.map_view.plan.get("target") == target, "reopening the map remembers an explicit choice")
@@ -316,7 +317,8 @@ func test_west_gate_walk(attendance: String = "ink") -> void:
 	var snapshot: Dictionary = app.saves.read().get("data", {})
 	check(snapshot.get("modules", {}).get("school.day", {}).get("data", {}).get("seat_card", {}).get("trial_punch") == attendance, "the save preserves personal proof and the original run")
 	check(app.investigation().visible("westTrial") and app.investigation().entries["westTrial"].kind == "验证", "the completed trial records the gate observation")
-	check(app.investigation_brief().contains("校长室") and app.investigation().routes().any(func(r: Array) -> bool: return r[0] == "face"), "the journal hands off to the vehicle and electronic whitelist leads")
+	check(app.investigation_brief().contains("校长室的主桌抽屉") and app.investigation().routes().any(func(r: Array) -> bool: return r[0] == "face"),
+		"the journal hands off to the principal's drawer and electronic whitelist leads")
 	var archive := ArchiveRules.new(CampusData.archive())
 	check(app._read_side("ends.json") == null and not archive.locked().has("end:facePaper"), "this exercise does not unlock a new ending replay")
 	if attendance == "ink":
