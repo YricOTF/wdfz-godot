@@ -107,12 +107,13 @@ func _peek(index: int, now: float) -> bool:
 	var phone := app.phone()
 	phone.set_context(app._phone_context())
 	var result := paper().peek(index, now, phone, app.story().diff)
-	if result in [EntranceExam.PeekResult.REVEALED, EntranceExam.PeekResult.CAUGHT]:
+	if result == EntranceExam.PeekResult.REVEALED:
 		app.save_game(true)
 	if result != EntranceExam.PeekResult.CAUGHT: return false
 	cancel()
 	app.resume_game()
 	app.kill(EntranceExam.CAUGHT_LINE, EntranceExam.CAUGHT_SOURCE, EntranceExam.CAUGHT_SOURCE)
+	if not app.story().over(): app.save_game(true)
 	return true
 
 

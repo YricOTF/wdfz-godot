@@ -226,10 +226,18 @@ func test_cheating_live() -> void:
 	check(app.story().dead and app.story().death_source == EntranceExam.CAUGHT_SOURCE and not app.exam_flow.active()
 		and app.archive_flow.rules.state["unlocked"].has(EntranceExam.CAUGHT_SOURCE), "the new death closes the paper and records its own scene")
 	check(app.achievements().unlocked.has("h.exam_caught") and app.phone().device.battery == 90.0, "the real death grants its achievement and charges the attempt")
+	var interrupted := app.saves.read()
+	check(interrupted.has("data") and int(interrupted["data"]["modules"]["story.death"]["data"]["wakes"]) == 1
+		and interrupted["data"]["modules"]["school.entrance_exam"]["data"]["phase"] == "done",
+		"a save during the confiscation scene already accounts for the spent wake")
 	app._finish_death()
 	if is_instance_valid(app._dream_wake): app._dream_wake.finish()
 	check(not app.story().dead and app.player.enabled and exam.phase == "done" and app.phone().device.battery == 90.0,
 		"the normal dream wake consumes no additional charge and cannot reopen the confiscated paper")
+	app.return_to_menu()
+	app.load_game()
+	check(app.story().wakes == 1 and app.phone().device.battery == 90.0 and not app.exam_flow.active(),
+		"continuing after a confiscation restores exactly one spent wake and the charged phone")
 	app.return_to_menu()
 	app.queue_free()
 	await _frames(2)
@@ -338,8 +346,18 @@ func test_cheating_cooperation() -> void:
 		and guest.entrance_exam().peeked_option(0) == -1, "host restore preserves the charged device and only its owner's hint")
 	check(command.call(host, host.command_sequence + 1, 1).ok and host.fate().death_source == EntranceExam.CAUGHT_SOURCE
 		and not guest.fate().dead and guest.entrance_exam().phase == "writing", "a risky peek affects only the student caught")
+	var caught_checkpoint := sim.capture()
+	check(CooperativeValidation.validate(caught_checkpoint).is_empty(), "the host can save while a confiscation scene is pending")
+	sim.restore(caught_checkpoint)
+	check(host.fate().dead and host.fate().wake_pending and host.fate().wakes == 0 and phone.device.battery == 90.0,
+		"host restore preserves the pending wake and settled battery charge")
+	var wake_checkpoints: Array = []
+	sim.checkpoint_requested.connect(func() -> void: wake_checkpoints.append(sim.capture()))
 	sim.tick(5.0)
 	check(not host.fate().dead and host.entrance_exam().phase == "done" and sim.exam_pending()
 		and guest.entrance_exam().phase == "writing", "a caught student's dream can end while the teammate continues writing")
+	check(host.fate().wakes == 1 and wake_checkpoints.size() == 1
+		and not wake_checkpoints[0]["actors"]["a"]["life"]["wake"],
+		"the host checkpoints one completed wake even if the teammate is still writing")
 	sim.queue_free()
 	await _frames(2)

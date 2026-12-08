@@ -169,6 +169,7 @@ func personal(a: CooperativeActor, dt: float) -> void:
 	if a.fate().dead:
 		a.death_elapsed += dt
 		if a.fate().wake_pending and a.death_elapsed >= DeathCG.duration(DeathCG.resolve(a.fate().death_source,a.fate().death_fx),StoryModule.duration(a.fate().death_fx)):
+			var exam_wake := a.fate().death_source == EntranceExam.CAUGHT_SOURCE
 			var left := a.fate().finish_wake()
 			a.school().dream_wake_reset()
 			a.school().tsec = sim.calendar.tsec
@@ -178,6 +179,7 @@ func personal(a: CooperativeActor, dt: float) -> void:
 			sim.travel(a, "teach1", a.school().start_seated("teach1"))
 			a.school().start_seated("teach1")
 			a.event("wake", {"left":left, "text": "预知梦 · 我回到了自己的座位，队友仍在继续行动。"})
+			if exam_wake: sim.checkpoint_requested.emit()
 		return
 	if a.fate().ended != "": return
 	if (a.feature(&"story.knife") as KnifeModule).captured():
