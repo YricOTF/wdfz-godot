@@ -5,3 +5,4 @@
 | 日期 | 报告 | 审查基线 |
 | --- | --- | --- |
 | 2026-12-07 | [第 001 期](2026-12-07.md) | [5608833](https://github.com/wd-fz/wdfz/commit/5608833c2593bf44d5d4fc4f457724f2363335e9) |
+| 2026-12-08 | [第 002 期](2026-12-08.md) | [cef9a2e](https://github.com/wd-fz/wdfz/commit/cef9a2e32939d331f6a36e7aab6b35145800c68e) |
