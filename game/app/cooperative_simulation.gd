@@ -203,6 +203,8 @@ func _exam_command(a: CooperativeActor, data: Dictionary) -> Dictionary:
 			if not SaveSchema.is_integer(data.get("index"), 0, EntranceExam.COUNT - 1) or not SaveSchema.is_integer(data.get("option"), 0, 3):
 				return {"ok": false, "error": "无效的选项。"}
 			if exam.answer(int(data.index), int(data.option), now): checkpoint_requested.emit()
+		"exam_peek":
+			return _exam_peek(a, data.get("index"), now)
 		"exam_submit":
 			if exam.phase == "writing": _grade_exam(a, now)
 		"exam_wake":
@@ -213,13 +215,37 @@ func _exam_command(a: CooperativeActor, data: Dictionary) -> Dictionary:
 	return {"ok": true}
 
 
+func _exam_peek(a: CooperativeActor, index: Variant, now: float) -> Dictionary:
+	if a.talent().id != "tech" or not a.bag().has("phone") or not SaveSchema.is_integer(index, 0, EntranceExam.COUNT - 1):
+		return {"ok": false, "error": "当前无法偷看试题。"}
+	var phone := a.feature(&"phone.network") as PhoneModule
+	phone.set_context(CooperativeContext.base(a))
+	match a.entrance_exam().peek(int(index), now, phone, a.fate().diff):
+		EntranceExam.PeekResult.CAUGHT:
+			gameplay.kill(a, EntranceExam.CAUGHT_LINE, EntranceExam.CAUGHT_SOURCE, EntranceExam.CAUGHT_SOURCE)
+			checkpoint_requested.emit()
+		EntranceExam.PeekResult.REVEALED:
+			checkpoint_requested.emit()
+		EntranceExam.PeekResult.ALREADY_SHOWN:
+			pass
+		EntranceExam.PeekResult.NO_POWER:
+			return {"ok": false, "error": "手机电量不足。"}
+		_:
+			return {"ok": false, "error": "试卷已经收走。"}
+	return {"ok": true}
+
+
 func tick(dt: float) -> void:
 	normalize_members()
 	if room == null or room.phase != "playing" or room.paused_left > 0.0: return
 	var exam_window := _seconds == 0.0
 	if exam_pending():
 		_advance_exams(Time.get_unix_time_from_system())
-		if exam_pending(): return
+		if exam_pending():
+			for a: CooperativeActor in active_actors():
+				if a.fate().wake_pending and a.fate().death_source == EntranceExam.CAUGHT_SOURCE:
+					gameplay.personal(a, dt)
+			return
 	if exam_window: _finish_offline_exams(Time.get_unix_time_from_system())
 	_step(dt)
 

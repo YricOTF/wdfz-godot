@@ -74,19 +74,24 @@ static func advance(d: Dictionary, seconds: float, c: Dictionary) -> Array:
 				events.append("connected")
 			else:
 				events.append("downloaded")
-		if float(d["battery"]) <= 20.0 + EPS and not bool(d["warn20"]):
-			d["warn20"] = true
-			events.append("low20")
-		if float(d["battery"]) <= 5.0 + EPS and not bool(d["warn5"]):
-			d["warn5"] = true
-			events.append("low5")
-		if float(d["battery"]) <= EPS and bool(d["powered"]):
-			d["battery"] = 0.0
-			d["powered"] = false
-			events.append("off")
-		if float(d["battery"]) >= 5.0 - EPS and not bool(d["powered"]) and r > 0.0:
-			d["powered"] = true
-			events.append("on")
+		update_power(d, events, r > 0.0)
 		if span <= EPS and task == null:
 			break
 	return events
+
+
+static func update_power(d: Dictionary, events: Array, charging: bool = false) -> void:
+	var battery := float(d["battery"])
+	if battery <= 20.0 + EPS and not bool(d["warn20"]):
+		d["warn20"] = true
+		events.append("low20")
+	if battery <= 5.0 + EPS and not bool(d["warn5"]):
+		d["warn5"] = true
+		events.append("low5")
+	if battery <= EPS and bool(d["powered"]):
+		d["battery"] = 0.0
+		d["powered"] = false
+		events.append("off")
+	if battery >= 5.0 - EPS and not bool(d["powered"]) and charging:
+		d["powered"] = true
+		events.append("on")

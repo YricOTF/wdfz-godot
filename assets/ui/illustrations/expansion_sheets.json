@@ -300,5 +300,25 @@
       null,
       "end:false_normal"
     ]
+  ],
+  [
+    "exam_confiscation",
+    "achievements",
+    2,
+    1,
+    [
+      "h.exam_caught",
+      null
+    ]
+  ],
+  [
+    "exam_confiscation",
+    "memories",
+    2,
+    1,
+    [
+      null,
+      "exam_caught"
+    ]
   ]
 ]

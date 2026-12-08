@@ -924,7 +924,10 @@ func save_game(quiet: bool = false) -> void:
 		return
 	if session == null or not session.running or _dead() or not speedrun.run.is_empty():
 		return
-	var snapshot := session.capture(player.capture_pose())
+	_write_save_checkpoint(session.capture(player.capture_pose()), quiet)
+
+
+func _write_save_checkpoint(snapshot: Dictionary, quiet: bool) -> void:
 	var error := session.validate(snapshot, router.known_ids())
 	if error.is_empty():
 		error = saves.write(snapshot)
@@ -2461,13 +2464,19 @@ func kill(msg: String, fx: String, source: String, retargeted: bool = false) -> 
 	_start_death_cg(scene,variant)
 	if not fate.cause().is_empty():
 		_record({"id": "failure:" + fate.death_source, "text": fate.cause(), "kind": "验证", "source": "刚才的经历"})
-	if not result["wake"]:
-		if speedrun.run.is_empty():
-			saves.clear()
-			ui.set_save_available(saves.exists())
-		else:
-			var rec_d := _read_speedrun()
-			_speedrun_result(speedrun.fail("failed", rec_d), rec_d)
+	if result["wake"]:
+		if source == EntranceExam.CAUGHT_SOURCE and speedrun.run.is_empty():
+			# Solo saves resume the player at the desk. Record the wake cost even
+			# when the game is closed before the presentation completes.
+			var checkpoint := session.capture(player.capture_pose())
+			checkpoint["modules"]["story.death"]["data"]["wakes"] = fate.wakes + 1
+			_write_save_checkpoint(checkpoint, true)
+	elif speedrun.run.is_empty():
+		saves.clear()
+		ui.set_save_available(saves.exists())
+	else:
+		var rec_d := _read_speedrun()
+		_speedrun_result(speedrun.fail("failed", rec_d), rec_d)
 
 
 func _death_log_path() -> String:
@@ -2588,10 +2597,11 @@ func _finish_death() -> void:
 	_stop_death_cg()
 	var fate := story()
 	if fate.wake_pending:
+		var keep_exam_charge := fate.death_source == EntranceExam.CAUGHT_SOURCE
 		var left := fate.finish_wake()
 		fact({"kind": "wake"})
 		if phone() != null:
-			phone().dream()
+			phone().dream(keep_exam_charge)
 		ui.hide_terminal()
 		if garage() != null:
 			garage().cancel_chase()
@@ -2612,6 +2622,7 @@ func _finish_death() -> void:
 		player.seated = true
 		player.enabled = false
 		ui.hide_death()
+		if keep_exam_charge: save_game(true)
 		_present_dream_wake(left)
 		return
 	if fate.death_source == "car_chase":
