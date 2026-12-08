@@ -118,7 +118,7 @@ func advance(a: CooperativeActor, dt: float) -> void:
 func patrol_eyes(a: CooperativeActor, angles: Vector2, margin: float, drive: Variant = null) -> Array:
 	if a.vehicle:
 		if not drive is Dictionary: return []
-		var driver_eye := Transform3D(Basis(Vector3.RIGHT, -0.04), CarChaseView.STAGE_ORIGIN + CarChaseView.eye(drive))
+		var driver_eye := Transform3D(Basis(Vector3.UP, CarChaseView.heading(drive)) * Basis(Vector3.RIGHT, -0.04), CarChaseView.STAGE_ORIGIN + CarChaseView.eye(drive))
 		return [PatrolObservation.view(driver_eye, angles, margin),
 			PatrolObservation.view(Transform3D(driver_eye.basis.rotated(Vector3.UP, PI), driver_eye.origin), angles, margin)]
 	var body := bodies.get(a.id) as CharacterBody3D

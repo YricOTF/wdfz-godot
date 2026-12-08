@@ -284,7 +284,8 @@ func play(id: String, opts: Dictionary = {}) -> bool:
 	var bus := "Ui" if d["cat"] == "ui" else ("SfxMuffled" if lp < 0.5 else ("SfxSoft" if lp < 0.98 else "Sfx"))
 	if opts.get("cinematic_close",false): bus = "SceneClose"
 	if id == "distant.tinnitus": bus = "Master"
-	var stream := _stream("sfx/" + String(take["file"]), opts.get("sustain", false) and id == "distant.tinnitus")
+	var looped := bool(opts.get("loop", false)) or (bool(opts.get("sustain", false)) and id == "distant.tinnitus")
+	var stream := _stream("sfx/" + String(take["file"]), looped)
 	var pan := float(opts.get("pan", 0.0))
 	var pos: Variant = opts.get("pos")
 	var cam := get_viewport().get_camera_3d() if get_viewport() != null else null
@@ -344,6 +345,13 @@ func fade_owned(owner_id: String) -> void:
 				voice.stop()
 				voice.set_meta("sound_owner","")
 				_voice_fades.erase(voice))
+
+
+func set_owned_pitch(owner_id: String, pitch: float) -> void:
+	for voice in _pool:
+		if voice.playing and voice.get_meta("sound_owner", "") == owner_id:
+			voice.pitch_scale = pitch
+			return
 
 
 ## Stop every one-shot of a category (or all), revoking pending fades and delayed plays.

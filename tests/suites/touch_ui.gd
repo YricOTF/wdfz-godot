@@ -292,7 +292,7 @@ func test_app_actions() -> void:
 	drive = app._drive_input()
 	check(not drive.throttle and drive.braking and float(drive.steering) < 0,"pulling the joystick back brakes, matching the reference car controls")
 	await _finger(6,at,false)
-	check(app._drive_input() == {"throttle":false,"braking":false,"steering":0.0},"release clears every touch driving input")
+	check(app._drive_input() == {"throttle":0.0,"braking":0.0,"steering":0.0},"release clears every touch driving input")
 	var gas := app.ui._drive_pedals.get_node("Accelerate") as Control
 	var brake := app.ui._drive_pedals.get_node("Brake") as Control
 	await _finger(6, at, true)
@@ -342,7 +342,7 @@ func test_app_actions() -> void:
 	check(app.garage().chase.speed < speed and app.garage().chase.speed > 0, "holding the brake slows the moving car")
 	app.pause_game()
 	app.resume_game()
-	check(not app.player.enabled and app._drive_input() == {"throttle":false,"braking":false,"steering":0.0},
+	check(not app.player.enabled and app._drive_input() == {"throttle":0.0,"braking":0.0,"steering":0.0},
 		"resuming a touch drive keeps walking off and releases inputs held before the pause")
 	check(app._drive_view.camera.is_current() and app.player.global_position.y < 5 and not app.ui.touch_control("map").visible, "only the driving camera follows the road and the campus map is hidden")
 	await _finger(8, at, false)
