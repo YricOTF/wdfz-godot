@@ -841,7 +841,10 @@ func _test_cyber_route(app: GameApp) -> void:
 
 func _test_vault_app(app: GameApp) -> void:
 	app.saves.clear()
+	var previous_roll := app.wuda_roll
+	app.wuda_roll = func() -> float: return 1.0
 	app.start_new_game()
+	app.wuda_roll = previous_roll
 	await _frames(3)
 	app._stand_up()
 	app.patrol().pat["safety"] = 999.0
