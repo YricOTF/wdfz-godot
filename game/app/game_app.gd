@@ -2414,6 +2414,9 @@ func kill(msg: String, fx: String, source: String, retargeted: bool = false) -> 
 		return
 	if not result.get("dead", false):
 		return
+	if source == "car_chase":
+		audio.stop_owned("car_engine")
+		audio.stop_owned("car_radio")
 	knife().cap.clear()
 	ui.crack_glass()
 	_clear_talent_view()
@@ -2611,6 +2614,9 @@ func _finish_death() -> void:
 		ui.hide_death()
 		_present_dream_wake(left)
 		return
+	if fate.death_source == "car_chase":
+		garage().cancel_chase()
+		_leave_drive()
 	_death_phase = "card"
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	ui.show_death_card(fate.death_msg, fate.epitaph(), fate.cause(), StoryModule.hints(_read_death_log()), achievements().run_new_labels() if achievements() != null else PackedStringArray(), _death_score_line(), fate.death_source, int(_read_death_log().get("sources",{}).get(fate.death_source,0)) == 1)
@@ -3377,6 +3383,8 @@ func _apply_settings() -> void:
 	player.touch_sensitivity = 0.004 * float(settings.get_int("touch")) / 100.0
 	player.set_keyboard_sprint_mode(settings.get_int("keyboard_sprint_mode"))
 	player.view_motion.shake_enabled = settings.get_int("shake") == 1
+	if is_instance_valid(_drive_view):
+		_drive_view.shake_enabled = player.view_motion.shake_enabled
 	_apply_graphics()
 	RenderQuality.apply_frame_limit(settings.get_int("fps_limit"),settings.get_int("vsync")==1)
 	if DisplayServer.is_touchscreen_available():
@@ -5806,17 +5814,9 @@ func _show_drive(driver: bool) -> void:
 	player.clear_input()
 	ui.show_prompt("")
 	ui.set_lift_close(false)
-	var night := Environment.new()
-	night.background_mode = Environment.BG_COLOR
-	night.background_color = Color(0.03, 0.035, 0.05)
-	night.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	night.ambient_light_color = Color(0.25, 0.27, 0.3)
-	night.fog_enabled = true
-	night.fog_light_color = Color(0.04, 0.045, 0.06)
-	night.fog_density = 0.02
-	_drive_view.camera.environment = night
+	_drive_view.shake_enabled = settings.get_int("shake") == 1
 	_drive_view.camera.make_current()
-	audio.play("scene.engine")
+	audio.play("scene.engine", {"owner": "car_engine", "loop": true, "pitch": .68})
 
 
 func _leave_drive() -> void:
@@ -5835,7 +5835,7 @@ func _leave_drive() -> void:
 		world.visible = true
 	if audio != null:
 		audio.stop_owned("car_radio")
-		audio.stop("scene")
+		audio.stop_owned("car_engine")
 
 
 func driving() -> bool:
@@ -5846,12 +5846,11 @@ func _drive_step(delta: float) -> void:
 	var cars := garage()
 	cars.set_context(_garage_context())
 	cars.chase_step(delta, _drive_input())
-	if cars.chase != null:
+	_apply_garage_events()
+	if cars.chase != null and not story().dead:
 		var d: Dictionary = cars.chase
 		_present_drive(d)
-		if not story().dead:
-			ui.show_death_scene("vignette", float(d["pursuit"]) / CarChaseRules.PURSUIT_LIMIT * 0.6)
-	_apply_garage_events()
+		ui.show_death_scene("vignette", 0.48 * (1.0 - smoothstep(2.8, 22.0, CarChaseRules.shadow_gap(d))))
 
 
 func _drive_input() -> Dictionary:
@@ -5868,7 +5867,7 @@ func _drive_axis() -> Vector2:
 func _present_drive(chase: Dictionary, role: String = "") -> void:
 	_drive_view.update(chase)
 	ui.show_pressure(school().san, false)
-	ui.show_status("校外道路" + role, "速度 %d · 车况 %d/3 · %d%%" % [roundi(float(chase["speed"]) * 3.6), int(chase["hp"]), roundi(float(chase["distance"]) / CarChaseRules.DISTANCE * 100.0)], "warn" if float(chase["pursuit"]) > 40.0 else "", "")
+	ui.show_status("校外高速" + role, "%d km/h · 车况 %d/3 · %d%%" % [roundi(float(chase["speed"]) * 3.6), int(chase["hp"]), roundi(float(chase["distance"]) / CarChaseRules.DISTANCE * 100.0)], "warn" if CarChaseRules.shadow_gap(chase) < 16.0 else "", "")
 
 
 ## Escape routes: delayed lines, terminals, gates, the face quiz and endings.
@@ -6447,12 +6446,10 @@ func _process(delta: float) -> void:
 		var shown := not get_tree().paused and not story().over() and not opening_busy() and not is_instance_valid(debug_flow.preview) and not lan.spectating()
 		var in_car := is_instance_valid(_drive_view)
 		var steer := 0.0
-		if in_car:
-			if _at_wheel:
-				steer = _drive_axis().x
-			elif garage() != null and garage().chase is Dictionary:
-				steer = clampf(float(garage().chase.get("lateralSpeed", 0.0)) / CarChaseRules.STEER, -1.0, 1.0)
-			_drive_view.set_steering(steer)
+		if in_car and garage() != null and garage().chase is Dictionary:
+			var drive: Dictionary = garage().chase
+			steer = float(drive.get("steering", 0.0))
+			audio.set_owned_pitch("car_engine", lerpf(.68, 1.54, float(drive["speed"]) / CarChaseRules.MAX_SPEED))
 		_hands.set_driving(in_car and _at_wheel, steer)
 		_hands.set_crouched(player.hiding or (body() != null and body().treat != null))
 		shown = shown and (not in_car or _at_wheel)

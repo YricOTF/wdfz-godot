@@ -523,15 +523,29 @@ func _test_car_route(app: GameApp) -> void:
 	app.start_new_game()
 	await _frames(3)
 	app._stand_up()
-	var cars := app.garage()
-	var right := cars.car_right_cell().split(":")
-	var g := CampusData.layout("garage1")
-	var c := int(right[0])
-	var r := int(right[1])
-	var stand := CampusGeometry.tile_center(g, c, r + 1)
-	app.travel("garage1", _campus_pose(g, stand, -PI * 0.5), false)
 	app.patrol().pat["safety"] = 999.0
-	await _frames(3)
+	check(await _face_tile(app, "admin5", "d", "search"), "a principal's drawer can be reached")
+	var inventory := app.items()
+	inventory.add("roomkey")
+	inventory.key_miss = 3
+	app._campus_interact()
+	check(inventory.searching(), "interacting with the drawer starts a real search")
+	for i in 180:
+		if not inventory.searching(): break
+		await _frames(1)
+	check(inventory.has("key"), "the principal's drawer awards the car key through the search job")
+	if not inventory.has("key"):
+		app.return_to_menu()
+		return
+
+	var cars := app.garage()
+	var right := cars.car_right_cell()
+	var wrong := ""
+	for spot: String in cars._cars():
+		if spot != right:
+			wrong = spot
+			break
+	await _stand_at_parked_car(app, wrong)
 	var shadow := app._campus_world()._garage_shadow
 	var grin := shadow.find_child("LuminousGrin", true, false) as Node3D if shadow != null else null
 	var meshes := grin.find_children("*", "MeshInstance3D", true, false) if grin != null else []
@@ -542,40 +556,113 @@ func _test_car_route(app: GameApp) -> void:
 	cars.roam["waitT"] = 999.0
 	cars.roam["x"] = -1e6
 	cars.roam["on"] = true
-	check(app.campus().hint("garage1", app.player.capture_pose()).begins_with(GarageModule.car_name(c, r)), "the car hint shows its plate")
-	app.items().add("key")
 	app._use_item("key")
 	check(app.ui.toast_text().contains(cars.key_label()), "the key names the plate of the right car")
 	app._campus_interact()
 	await _frames(2)
 	check(app.ui.choice_open(), "E at a car offers to try the key")
 	app._choice_made(0)
-	for _i in 30:
-		await process_frame
-		if app.driving():
-			break
-	var waited := 0
-	while not app.driving() and waited < 200:
+	for i in 180:
+		if cars.job == null: break
+		await _frames(1)
+	check(cars.car_tried.has(wrong) and not app.driving(), "trying the wrong car records the plate and leaves the player in the garage")
+
+	await _stand_at_parked_car(app, right)
+	var cell := right.split(":")
+	check(app.campus().hint("garage1", app.player.capture_pose()).begins_with(GarageModule.car_name(int(cell[0]), int(cell[1]))), "the car hint shows its plate")
+	app._campus_interact()
+	await _frames(2)
+	check(app.ui.choice_open(), "the matching car still offers the key")
+	app._choice_made(0)
+	for i in 200:
+		if app.driving(): break
 		if is_instance_valid(app._ending_cut) and app._ending_cut.on:
-			await _skip_cut(app)
-		await process_frame
-		waited += 1
-	check(app.driving() and app._drive_view != null and app.session.world_id == "out", "the right car starts the drive on the road out")
-	check(not app._campus_world().visible, "the campus is hidden behind the road")
-	var d: Dictionary = cars.chase
-	d["distance"] = 319.0
-	d["speed"] = 20.0
-	d["x"] = -2.0
-	d["nextObstacle"] = 6
-	d["nextFork"] = 2
-	Input.action_press("move_forward")
-	await _frames(4)
-	Input.action_release("move_forward")
+			var intro := app._ending_cut
+			check(paused and not app.player.enabled, "the garage intro owns the camera and holds driving input")
+			for frame in 360:
+				if not intro.on: break
+				intro.tick(1.0 / 30.0)
+			check(not intro.on and not paused, "the garage intro completes its outdoor transition and resumes the simulation")
+		await _frames(1)
+	check(app.driving() and app.session.world_id == "out", "the right car starts the drive after the garage intro")
+	if not app.driving():
+		app.return_to_menu()
+		return
+	check(not app._campus_world().visible and app._drive_view.camera.current and not app.player.enabled, "the road camera takes over and walking stops")
+
+	# Keep input mapped through GameApp, while advancing the authoritative step
+	# at a fixed rate independently of the renderer's frame time.
+	var live_physics := app.is_physics_processing()
+	app.set_physics_process(false)
+	_drive_app_until(app, 1000, -1, true)
+	var ramp: Dictionary = app.garage().chase
+	check(ramp["branch"] == CarChaseRules.FORKS[0][1], "normal controls enter the correct ramp after reading the first gantry")
+	app.save_game(true)
+	var mid_ramp := app.saves.read()
+	app.load_game()
+	app.set_physics_process(false)
+	check(app.driving() and app.garage().chase["branch"] == ramp["branch"]
+		and is_equal_approx(app.garage().chase["distance"], ramp["distance"])
+		and app._drive_view.camera.current and not app.player.enabled, "saving on a ramp restores its exact branch, distance and driving camera")
+	_drive_app_until(app, 2800)
+	app.set_physics_process(live_physics)
 	await _skip_cut(app)
-	check(app.story().ended == "car" and app.ui.ending_panel.visible and not app.driving(), "driving out is the 《闸门》 ending")
-	check(app.achievements().unlocked.has("e.end_car") and app.achievements().unlocked.has("e.firstcar"), "with its achievements")
+	check(app.story().ended == "car" and app.ui.ending_panel.visible and not app.driving() and app._drive_view == null, "all three correct forks settle at the 《闸门》 ending and release the cabin")
+	check(app.achievements().unlocked.has("e.end_car") and not app.achievements().unlocked.has("e.firstcar"), "the escape grants the ending achievement and keeps the first-try condition")
+
+	app._load_save_result(mid_ramp)
+	app.set_physics_process(false)
+	app.school().day = 2
+	_drive_app_until(app, 1800, 1)
+	check(app.story().dead and app.story().death_source == "car_chase" and app.story().death_msg.contains("闸门"), "the wrong ramp drives back toward school before the fatal result")
+	check(not app.audio._pool.any(func(voice: AudioStreamPlayer) -> bool:
+		return voice.playing and voice.get_meta("sound_owner", "") == "car_engine"), "a fatal route stops the looping engine during the death scene")
+	app._finish_death()
+	check(app.ui.death_panel.visible and not app.driving() and app._drive_view == null and app.player.camera.current,
+		"the terminal death card releases the road camera and the cabin")
+	app._load_save_result(mid_ramp)
+	app.set_physics_process(false)
+	Input.action_press("move_back")
+	for i in 720:
+		if app.story().dead: break
+		app._drive_step(1.0 / 60.0)
+	Input.action_release("move_back")
+	check(app.story().dead and app.story().wake_pending and app.story().death_msg.contains("黑影追上"),
+		"stopping lets the shadow group catch the car and triggers the first-day dream wake (%s)" % app.story().death_msg)
+	app._finish_death()
+	if is_instance_valid(app._dream_wake):
+		app._dream_wake.finish()
+	check(not app.story().dead and app.session.world_id == "teach1" and not app.driving() and app.player.camera.current and app.player.enabled,
+		"waking returns to the classroom with walking input, without the highway stage")
+	app.set_physics_process(live_physics)
 	app.return_to_menu()
+	check(app._drive_view == null and not paused, "returning to the menu after driving leaves no active road camera or pause")
 	DirAccess.remove_absolute(app._profile_path())
+
+
+func _stand_at_parked_car(app: GameApp, plate: String) -> void:
+	var cell := plate.split(":")
+	var room := CampusData.layout("garage1")
+	var stand := CampusGeometry.tile_center(room, int(cell[0]), int(cell[1]) + 1)
+	app.travel("garage1", _campus_pose(room, stand, -PI * .5), false)
+	await _frames(3)
+
+
+func _drive_app_until(app: GameApp, ticks: int, wrong_fork := -1, stop_at_ramp := false) -> void:
+	Input.action_press("move_forward")
+	for i in ticks:
+		if not app.driving() or app.story().dead: break
+		var d: Dictionary = app.garage().chase
+		if stop_at_ramp and int(d["branch"]) != 0: break
+		var axis: Vector2 = preload("res://tests/support/chase_driver.gd").axis(d, wrong_fork)
+		Input.action_release("move_left")
+		Input.action_release("move_right")
+		if absf(axis.x) > .001:
+			Input.action_press("move_left" if axis.x < 0.0 else "move_right", absf(axis.x))
+		app._drive_step(1.0 / 60.0)
+	Input.action_release("move_forward")
+	Input.action_release("move_left")
+	Input.action_release("move_right")
 
 
 ## Stand next to a `ch` tile of `scene` facing it so that E gives `key`; returns false when none.
