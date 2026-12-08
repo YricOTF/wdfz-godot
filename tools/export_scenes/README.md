@@ -18,7 +18,20 @@ python3 tools/export_scenes/gen_worlds.py                                 # 生�
 
 只更新几何时，按可用模型档位分别设置 `--quality` 与对应的 `--out`。加上 `--keep-scene-art` 可复用已有中文标牌等贴图。教室隔墙深 0.20 米，门扇的开关位置与碰撞从同一套门轴尺寸导出。
 
-行政楼五层按 `admin_offices.js` 的分室布局生成。每层北墙原有一台办公电脑。一楼其余桌面用于文书，二至五楼各另设一台教职工电脑。二楼广播台和三楼走廊终端单独保留。文书桌、文件柜与会议桌共用渲染和碰撞的位置、朝向及尺寸。修改家具时重新导出各档的 `admin1,admin2,admin3,admin4,admin5`，并在第 2 档单独导出 `patrol` 更新巡察导航。
+行政楼和实验楼分别使用 `admin_offices.js` 和 `laboratory_rooms.js` 布置五层内设。`interior_furniture.js` 在同一个局部坐标系中生成网格标记、模型和带高度的碰撞盒。格子标记用于地图与交互，家具的实际尺寸以米为单位。巡察导航从第 2 档布局重烘。
+
+修改两栋楼的家具时，重新导出改动楼层的四套在用模型。第 2 档同时导出布局与巡察数据，并刷新联机内容清单。
+
+```bash
+floors=admin1,admin2,admin3,admin4,admin5,lab1,lab2,lab3,lab4,lab5
+python3 tools/export_scenes/export_scenes.py --old <旧仓库目录> --only "$floors"
+python3 tools/export_scenes/export_scenes.py --old <旧仓库目录> --only patrol --layout-only
+for tier in 0 1 3; do
+  python3 tools/export_scenes/export_scenes.py --old <旧仓库目录> --only "$floors" \
+    --quality "$tier" --models-only --out "assets/campus_q$tier"
+done
+python3 tools/lan_manifest.py
+```
 
 行政楼和实验楼在 1–4 层相连，实验楼与教学楼保留二楼连廊并另设一楼走廊。宿舍两翼的 1–3 层各自经东廊连通。旧二楼连廊继续使用 `link1` 和 `link2`。楼梯塔的外立面按井道入口定位。变更窗墙时导出 placement 中受影响的楼层与连廊。
 

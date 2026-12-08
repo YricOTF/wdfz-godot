@@ -996,6 +996,8 @@ func _resume_pose(world_id: String, pose: Dictionary) -> Dictionary:
 
 func _restore_loaded_world() -> void:
 	var bag := items()
+	if bag != null:
+		CampusSpace.resume_ground_items(bag.ground, CampusData.rooms())
 	if bag != null and bag.is_bound("phone") and not bag.has("phone"):
 		var found := bag.ground.find_custom(func(entry: Dictionary) -> bool: return entry["id"] == "phone")
 		if found >= 0: bag.ground.remove_at(found)

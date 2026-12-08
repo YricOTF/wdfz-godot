@@ -218,7 +218,8 @@
       return {x0:Math.min(a[0], b[0]), x1:Math.max(a[0], b[0]), z0:Math.min(a[1], b[1]), z1:Math.max(a[1], b[1])};
     });
     bake('out', outside.boxes.concat(shafts), {x:0, y:0});
-    const updated=new Set(['admin5',...window.NativeCampus.decks().flatMap(([id,north,south])=>[id,north,south])]);
+    const furnished = Object.values(window.INTERIORS).filter(room => room.furniture).map(room => room.id);
+    const updated = new Set([...furnished, ...window.NativeCampus.decks().flatMap(([id,north,south])=>[id,north,south])]);
     for (const id of updated) {
       var room = window.__wdfzLayout('room', id);
       window.PATROL_GEOMETRY[id] = {W:room.cols*4,H:room.rows*4,step:room.tw/4,ox:room.ox,oy:room.oy};
@@ -375,8 +376,8 @@
     }); });
     [['stairExtra', 'stairExtra'], ['propExtra', 'prop']].forEach(function(p){
       (R[p[0]] || []).forEach(function(b){
-        var office = b.kind === 'office';
-        boxes.push(box(b.x0, b.z0, b.x1, b.z1, office ? 'office' : p[1], office ? {y0:b.y0, y1:b.y1} : null));
+        var fitted = b.y0 !== undefined && b.y1 !== undefined;
+        boxes.push(box(b.x0, b.z0, b.x1, b.z1, fitted ? 'furniture' : p[1], fitted ? {y0:b.y0, y1:b.y1} : null));
       });
     });
     var spawn = defaultSpawn(R), start = null;
