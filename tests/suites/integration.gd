@@ -5,6 +5,7 @@ func _test_campus_app() -> void:
 	var app: GameApp = APP.instantiate()
 	app.saves = SaveStore.new(_test_path)
 	app.settings = GameSettings.new(_test_path.get_base_dir() + "/settings.json")
+	app.wuda_roll = func() -> float: return 1.0
 	root.size = Vector2i(1280, 720)
 	root.add_child(app)
 	await _frames()
@@ -522,11 +523,13 @@ func _test_car_route(app: GameApp) -> void:
 	app.saves.clear()
 	app.start_new_game()
 	await _frames(3)
+	app._pick_up_ground(0)
+	check(app.items().worn_pack == InventoryModule.STANDARD_PACK, "the driver wears their starting backpack")
 	app._stand_up()
 	app.patrol().pat["safety"] = 999.0
 	check(await _face_tile(app, "admin5", "d", "search"), "a principal's drawer can be reached")
 	var inventory := app.items()
-	inventory.add("roomkey")
+	check(inventory.add("roomkey"), "the computer room key is already carried before searching for the car key")
 	inventory.key_miss = 3
 	app._campus_interact()
 	check(inventory.searching(), "interacting with the drawer starts a real search")
@@ -841,10 +844,7 @@ func _test_cyber_route(app: GameApp) -> void:
 
 func _test_vault_app(app: GameApp) -> void:
 	app.saves.clear()
-	var previous_roll := app.wuda_roll
-	app.wuda_roll = func() -> float: return 1.0
 	app.start_new_game()
-	app.wuda_roll = previous_roll
 	await _frames(3)
 	app._stand_up()
 	app.patrol().pat["safety"] = 999.0
@@ -1129,7 +1129,6 @@ func _test_settings_app(app: GameApp) -> void:
 
 func _test_score_app(app: GameApp) -> void:
 	app.saves.clear()
-	app.wuda_roll = func() -> float: return 1.0
 	app.start_new_game()
 	await _frames(4)
 	app.patrol().pat["safety"] = 999.0
