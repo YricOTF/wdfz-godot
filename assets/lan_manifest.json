@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "digest": "91523cb2969baac3dba22ab614dcf2302562f15404ef95663c8fecc3caa02052",
+  "digest": "3e1f9bdf01d30c170edf10ac9203caf2d85bb3e794336e7a608b9ce86779119a",
   "files": {
     "assets/campus/architecture/courtyard_collision.tscn": "1bd06375b4157430215bc1826bb5c3f6572d5ee9b58aa00e30343c13687034a7",
     "assets/campus/archive.json": "44d2080eb148f08890dc8b04aae4bcdbf93d32c53ba48d3e597f7fd5ef3d83da",
@@ -225,7 +225,7 @@
     "game/presentation/world/campus/campus_lighting.gd": "28395557026c8110455837c0c10420751886d6f4cea1b170d74cd55b490c5c98",
     "game/presentation/world/campus/campus_mesh_cells.gd": "2ccf679b6119c54b11171a6948dc25f80ec80d8cc09fde451add1a7ab7485d5c",
     "game/presentation/world/campus/campus_preview.gd": "06588d1f9fa5a0929d619ada897cba7d17c78babc7abba2e51ffad0b13983f51",
-    "game/presentation/world/campus/campus_resident.gd": "b86b9d098df83762d4dabfe1a3c31c32442e55b2e0417b945a7835956cd6b462",
+    "game/presentation/world/campus/campus_resident.gd": "17d044f8bd412d6ac8f4b91a4c57bce666bd5da5fd8bfdeebc2705c5c2be045a",
     "game/presentation/world/campus/campus_shell.gd": "4c918379ceefbf1a03f881bf540203bc2dacaf1edcd89f25a429dce3eedeeab3",
     "game/presentation/world/campus/campus_stream.gd": "df1fd5174bb865527be0811e4608aeb210d92b25a4ea575ba8845a04c41b75a0",
     "game/presentation/world/campus/campus_surface_slots.gd": "91b65819f1a3e628aa5a563cf5c96894ad2817948d3515b2b7f6ff3d5c326eb9",

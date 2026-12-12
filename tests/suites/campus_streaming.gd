@@ -114,8 +114,39 @@ func test_mesh_loading_backend() -> void:
 		check(int(garage.get_meta(slots.PREPARED, -1)) == slots.SLOT_VERSION,
 			"garage materials ready at tier %d" % tier)
 		garage.free()
+	CampusData.tier = 0
+	await _check_crossing_priority(resident)
 	resident.free()
 	CampusData.tier = previous_tier
+
+
+func _check_crossing_priority(school: CampusResident) -> void:
+	# The first draw outside can still see a previous neighbour. A second
+	# crossing before the next draw must take the only reader for itself.
+	var room := school.prepare("admin1", false)
+	var body := room.get_node("Collision")
+	var other := school.prepare("teach2", false)
+	school.select("lab1", true)
+	school.select("out", true)
+	school._wanted = PackedStringArray(["out", "teach2"])
+	school._process(0.0)
+	check(school._staging == null, "crossing the threshold does not dispatch a stale neighbour")
+	school.select("admin1", true)
+	if CampusStream.uses_dummy_renderer(): school._process(0.0)
+	check(school.has_pending_model("admin1") and not room.geometry_ready,
+		"a cold destination starts before speculative neighbours or eviction")
+	var cancellations := school.cancelled_requests
+	school.select("teach2", true)
+	check(school._staging != null and school._staging.scene_id == "admin1",
+		"a rapid turn does not start a second concurrent scene reader")
+	var until := Time.get_ticks_msec() + 20000
+	while school.cancelled_requests == cancellations and Time.get_ticks_msec() < until: await _frames(1)
+	check(school.has_pending_model("teach2") and not room.geometry_ready and room.get_node("Collision") == body,
+		"obsolete work is discarded and its slot reused in the same tick")
+	while not other.geometry_ready and Time.get_ticks_msec() < until: await _frames(1)
+	check(other.geometry_ready and school.active == "teach2" and not room.has_node("Model"),
+		"only the last direction installs a visual")
+	school.suspend()
 
 
 func _check_sliced_surfaces() -> void:

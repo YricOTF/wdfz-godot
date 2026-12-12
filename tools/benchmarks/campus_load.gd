@@ -109,6 +109,27 @@ func _fail(reason: String) -> void:
 	quit(1)
 
 
+## Godot exposes cumulative pipeline counts, not compiler CPU time.
+func _pipelines() -> Dictionary:
+	if CampusStream.uses_dummy_renderer(): return {}
+	return {"canvas": int(Performance.get_monitor(Performance.PIPELINE_COMPILATIONS_CANVAS)),
+		"mesh": int(Performance.get_monitor(Performance.PIPELINE_COMPILATIONS_MESH)),
+		"surface": int(Performance.get_monitor(Performance.PIPELINE_COMPILATIONS_SURFACE)),
+		"draw": int(Performance.get_monitor(Performance.PIPELINE_COMPILATIONS_DRAW)),
+		"specialization": int(Performance.get_monitor(Performance.PIPELINE_COMPILATIONS_SPECIALIZATION))}
+
+
+## Report the in-flight ticket. last_visual_costs may still refer to the previous room.
+func _route_status(school: CampusResident, region: CampusWorld, collider: Node) -> Dictionary:
+	var actual := app.session.world_id if app.session != null else ""
+	var ticket := String(school._measure.get("id", "")) if school._staging != null else ""
+	return {"world": actual, "active": school.active, "reading": school._worker != null and school._worker.is_alive(),
+		"ticket": ticket, "phase": school._phase if not ticket.is_empty() else null,
+		"ready": region.geometry_ready, "tier": region.visual_tier, "target_tier": CampusData.tier,
+		"collision_intact": is_instance_valid(collider) and region.get_node_or_null("Collision") == collider,
+		"has_model": region.has_node("Model"), "paused": paused}
+
+
 ## A deterministic adapter stress test, separate from the real doorway above.
 ## Use a fixed pose in each region. Avoid counting input or waiting for player movement.
 func _route() -> Array:
@@ -125,27 +146,39 @@ func _route() -> Array:
 			var region: CampusWorld = school.regions[id]
 			var collider := region.get_node("Collision")
 			var cached := region.geometry_ready and region.visual_tier == CampusData.tier
+			var pipelines := _pipelines()
 			var before := Time.get_ticks_usec()
 			var error := app.travel(id, app.campus().default_spawn(id), false, true)
 			var switched := Time.get_ticks_usec()
-			if not error.is_empty() or app.session.world_id != id or region.get_node("Collision") != collider:
-				printerr("Route lost collision, ownership or destination at ", id)
+			if not error.is_empty() or app.session.world_id != id or region.get_node_or_null("Collision") != collider:
+				printerr("Route switch failed ", origin, " -> ", id, " ", error, " ", _route_status(school, region, collider))
 				return []
 			var times := PackedFloat64Array()
 			var last := before
+			var next_report := before + 5000000
 			while true:
 				await process_frame
 				var now := Time.get_ticks_usec()
 				times.append((now - last) / 1000.0)
 				last = now
 				if region.geometry_ready and region.visual_tier == CampusData.tier: break
-				if now - before > 30000000: return []
-			if not region.has_node("Model") or region.get_node("Collision") != collider: return []
+				if now >= next_report:
+					print("ROUTE WAIT ", direction, " ", origin, " -> ", id, " ms=", (now - before) / 1000.0,
+						" frames=", times.size(), " switch_ms=", (switched - before) / 1000.0,
+						" ", _route_status(school, region, collider), " pipelines=", pipelines, " -> ", _pipelines())
+					next_report = now + 5000000
+				if now - before > 30000000:
+					printerr("Route timeout ", origin, " -> ", id, " ", _stats(times), " ", _route_status(school, region, collider))
+					return []
+			if not region.has_node("Model") or region.get_node_or_null("Collision") != collider or school.active != id:
+				printerr("Route lost model, collision or destination ", origin, " -> ", id, " ", _route_status(school, region, collider))
+				return []
 			_record_residency(id)
 			var costs := school.last_visual_costs
 			results.append({"direction": direction, "from": origin, "to": id, "cached": cached,
 				"switch_ms": (switched - before) / 1000.0, "model_ms": (last - before) / 1000.0,
-				"frames_ms": _stats(times), "phases_usec": costs if not cached and costs.get("id") == id else {}})
+				"frames_ms": _stats(times), "pipelines_before": pipelines, "pipelines_after": _pipelines(),
+				"phases_usec": costs if not cached and costs.get("id") == id else {}})
 		itinerary.reverse()
 	return results
 

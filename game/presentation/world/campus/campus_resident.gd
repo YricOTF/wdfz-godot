@@ -55,6 +55,7 @@ var _lift_landing := ""
 var _view_at := Vector3.ZERO
 var _shelter := -1.0
 var _evict_at := 0
+var _prefetch_after := -1
 var _light_time := 0.0
 var _overcast := 0.0
 
@@ -182,6 +183,12 @@ func select(id: String, ready_only: bool = false) -> CampusWorld:
 	if changed:
 		world.lighting.time = _light_time
 		world.lighting.overcast = _overcast
+		if ready_only and previous != null and nearby_visuals:
+			# The old view can still point at a different building this frame.
+			# Dispatch the actual destination before the first draw, but do not
+			# speculate until we have observed a frame in the new coordinate space.
+			_prefetch_after = Engine.get_process_frames() + 1
+			if not CampusStream.uses_dummy_renderer(): _request_active()
 	return world
 
 
@@ -420,6 +427,13 @@ func _refresh_visibility() -> void:
 		if facade.visible != show_facade: facade.visible = show_facade
 
 
+func _request_active() -> bool:
+	if _staging != null or not _entry_models.is_empty() or active.is_empty() or not nearby_visuals: return false
+	if _current(regions[active]) or Time.get_ticks_msec() < int(_retry_after.get(active, 0)): return false
+	_start_model(active)
+	return true
+
+
 func _process(_delta: float) -> void:
 	_poll_figure()
 	if _worker != null:
@@ -430,6 +444,9 @@ func _process(_delta: float) -> void:
 	if _staging != null:
 		if not _valid_request():
 			_drop_detached()
+			# A stale read may have consumed the last frame. Reuse the single
+			# reader immediately rather than spending another tick on eviction.
+			_request_active()
 			return
 		var before := Time.get_ticks_usec()
 		var phase := "instantiate"
@@ -454,6 +471,8 @@ func _process(_delta: float) -> void:
 			return
 		_entry_models.remove_at(0)
 	if active.is_empty() or not nearby_visuals: return
+	if _request_active(): return
+	if Engine.get_process_frames() <= _prefetch_after: return
 	if _release_distant_model(): return
 	for id: String in _wanted:
 		var world := regions.get(id) as CampusWorld
