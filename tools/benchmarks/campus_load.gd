@@ -13,6 +13,24 @@ var cpu_frames := PackedFloat64Array()
 var gpu_frames := PackedFloat64Array()
 var stages := {}
 var last_costs := {}
+var resource_log := ""
+var watched := PackedStringArray()
+var residency := []
+
+
+## Poll the cache only. Loading assets here would invalidate the measurement.
+func _watch(directory: String) -> void:
+	for entry in ResourceLoader.list_directory(directory):
+		if entry.ends_with("/"): _watch(directory + entry)
+		else: watched.append(directory + entry)
+
+
+func _record_residency(at: String) -> void:
+	if resource_log.is_empty(): return
+	var paths := PackedStringArray()
+	for path in watched:
+		if ResourceLoader.has_cached(path): paths.append(path.trim_prefix("res://"))
+	residency.append({"at": at, "cached": paths})
 
 
 func _stats(values: PackedFloat64Array) -> Dictionary:
@@ -123,6 +141,7 @@ func _route() -> Array:
 				if region.geometry_ready and region.visual_tier == CampusData.tier: break
 				if now - before > 30000000: return []
 			if not region.has_node("Model") or region.get_node("Collision") != collider: return []
+			_record_residency(id)
 			var costs := school.last_visual_costs
 			results.append({"direction": direction, "from": origin, "to": id, "cached": cached,
 				"switch_ms": (switched - before) / 1000.0, "model_ms": (last - before) / 1000.0,
@@ -131,16 +150,74 @@ func _route() -> Array:
 	return results
 
 
+func _finish_opening() -> void:
+	# Finish the real opening without including player thinking time in the measurement.
+	if app.exam_flow.panel_visible():
+		for _step in 4: app.exam_flow.panel._submit.pressed.emit()
+		if is_instance_valid(app._opening_cut): app._opening_cut.tick(OpeningCut.DUR_SHORT)
+	if app.opening_busy():
+		if app._opening_cut != null and app._opening_cut.on: app._opening_cut.end(true)
+		else: app.ui._end_opening(true)
+
+
+## Exercise the real pause/resume handlers, not a simulated OS process death.
+## Run after the timed door crossing. Sample memory only after queued frees.
+func _cycles(count: int, scenario: String) -> Array:
+	var results := []
+	for step in count:
+		var school := app.router.resident
+		var world := app._campus_world()
+		var collision := world.get_node("Collision")
+		var pose := app.player.capture_pose()
+		app._notification(Node.NOTIFICATION_APPLICATION_PAUSED)
+		if not paused or app.player.enabled: return []
+		app._notification(Node.NOTIFICATION_OS_MEMORY_WARNING)
+		app._notification(Node.NOTIFICATION_APPLICATION_RESUMED)
+		await process_frame
+		if not paused or not school._low_memory or not app.router.school_ready(): return []
+		app.resume_game()
+		if paused or not app.player.enabled or not is_instance_valid(collision): return []
+		if world.get_node("Collision") != collision or app.player.capture_pose() != pose: return []
+		app.return_to_menu()
+		for frame in 3: await process_frame
+		if is_instance_valid(school) or app.router.resident != null or app.session != null: return []
+		var row := {"cycle": step + 1, "menu_nodes": int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT)),
+			"menu_objects": int(Performance.get_monitor(Performance.OBJECT_COUNT)),
+			"menu_static": OS.get_static_memory_usage(), "orphan_nodes": int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT))}
+		var start := Time.get_ticks_usec()
+		if scenario == "new":
+			app._start_at_desk("easy", "none", StudentCast.DEFAULT, false)
+		else:
+			app._continue_with_loading()
+		var curtain := app.ui.loading_screen
+		while app.starting(): await process_frame
+		if is_instance_valid(curtain) and curtain.is_inside_tree(): await curtain.tree_exited
+		if app.session == null or app.session.world_id != "teach1": return []
+		_finish_opening()
+		if not app.player.enabled or not app.router.school_ready() or _model_counts().is_empty(): return []
+		row["reload_ms"] = (Time.get_ticks_usec() - start) / 1000.0
+		row["play_static"] = OS.get_static_memory_usage()
+		results.append(row)
+	return results
+
+
 func _run() -> void:
 	var scenario := "new"
 	var quality := 2
+	var cycles := 0
 	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--resource-log="): resource_log = arg.trim_prefix("--resource-log=")
+		if arg.begins_with("--cycles="): cycles = arg.trim_prefix("--cycles=").to_int()
 		if arg.begins_with("--case="): scenario = arg.trim_prefix("--case=")
 		if arg.begins_with("--quality="): quality = arg.trim_prefix("--quality=").to_int()
 	if scenario not in ["new", "continue"] or quality < 0 or quality > 4:
 		_fail("expected --case=new|continue and --quality=0..4")
 		return
 	var headless := DisplayServer.get_name() == "headless"
+	if not resource_log.is_empty():
+		_watch("res://assets/")
+		_watch("res://content/")
+		watched.sort()
 	app = APP.instantiate()
 	app.saves = SaveStore.new(SLOT)
 	app.settings = GameSettings.new(app.saves.side_path("settings.json"))
@@ -152,6 +229,7 @@ func _run() -> void:
 		_fail("run --case=new once in the same isolated user profile")
 		return
 
+	_record_residency("menu")
 	var settings := app.settings.graphics().duplicate(true)
 	print("CAMPUS LOAD START ", scenario, " quality=", quality)
 	var report := {"scenario": scenario, "quality": quality, "graphics": settings,
@@ -175,13 +253,7 @@ func _run() -> void:
 	report["loading_complete_ms"] = _elapsed()
 	print("CAMPUS LOAD READY ", report.loading_complete_ms, " ms")
 	if is_instance_valid(curtain) and curtain.is_inside_tree(): await curtain.tree_exited
-	# Finish the real opening without including player thinking time in the measurement.
-	if app.exam_flow.panel_visible():
-		for _step in 4: app.exam_flow.panel._submit.pressed.emit()
-		if is_instance_valid(app._opening_cut): app._opening_cut.tick(OpeningCut.DUR_SHORT)
-	if app.opening_busy():
-		if app._opening_cut != null and app._opening_cut.on: app._opening_cut.end(true)
-		else: app.ui._end_opening(true)
+	_finish_opening()
 	if not headless: await RenderingServer.frame_post_draw
 	report["playable_ms"] = _elapsed()
 	print("CAMPUS LOAD PLAYABLE ", report.playable_ms, " ms")
@@ -217,6 +289,7 @@ func _run() -> void:
 			_fail("test save missing")
 			return
 
+	_record_residency("teach1")
 	app._stand_up()
 	var classroom := app._campus_world()
 	var door: Dictionary = CampusData.campus()["campus_doors"]["doors"][0]
@@ -233,11 +306,25 @@ func _run() -> void:
 	if app.session.world_id != "out" or report.outside.is_empty() or app.settings.graphics() != settings or app.settings.get_int("quality") != quality:
 		_fail("outdoor crossing, model, collision or graphics mismatch")
 		return
+	_record_residency("out")
 	if OS.get_cmdline_user_args().has("--route"):
 		report["route"] = await _route()
 		if report.route.is_empty():
 			_fail("buffered region route failed")
 			return
+	if cycles > 0:
+		report["cycles"] = await _cycles(cycles, scenario)
+		if report.cycles.size() != cycles:
+			_fail("pause, memory trim or menu reload lost live state")
+			return
+	if not resource_log.is_empty():
+		var trace := FileAccess.open(resource_log, FileAccess.WRITE)
+		if trace == null or watched.is_empty():
+			_fail("cannot record cached resources")
+			return
+		trace.store_string(JSON.stringify({"tier": CampusData.tier, "samples": residency}))
+		trace.close()
+		report["resource_trace"] = true
 	print("CAMPUS LOAD RESULT ", JSON.stringify(report))
 	app.return_to_menu()
 	app.queue_free()

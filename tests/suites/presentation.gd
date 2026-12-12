@@ -208,6 +208,14 @@ func _test_chase_dash() -> void:
 	d["pursuit"] = 17.0
 	view.update(d)
 	view._process(1.0 / 60.0)
+	var saved_quality := CampusLighting.quality
+	CampusLighting.quality = 0
+	view._mirror_wait = 0.0
+	var passes := 0
+	for frame in 60:
+		view._process(1.0 / 60.0)
+		if view._mirror.render_target_update_mode != SubViewport.UPDATE_DISABLED: passes += 1
+	check(passes == 30, "low quality halves distant rear-view passes at 60 Hz")
 	var first: OtherworldFigure = view._shades[0]
 	var far := view._rear.global_position.distance_to(first.global_position)
 	var idle_needle := view._speed_needle.rotation.z
@@ -216,6 +224,10 @@ func _test_chase_dash() -> void:
 	view.update(d)
 	view._process(1.0 / 60.0)
 	var near := view._rear.global_position.distance_to(first.global_position)
+	view._process(1.0 / 60.0)
+	check(view._mirror.render_target_update_mode == SubViewport.UPDATE_WHEN_VISIBLE,
+		"close pursuit immediately restores a live rear view on low quality")
+	CampusLighting.quality = saved_quality
 	check(view._mirror.get_camera_3d() == view._rear and view._mirror.world_3d == view.get_world_3d(), "the left door mirror renders the actual highway")
 	check(far > 55.0 and near < 10.0, "pursuers close the physical gap behind the mirror camera")
 	check(view._speed_needle.rotation.z < idle_needle, "speed moves the dashboard needle")

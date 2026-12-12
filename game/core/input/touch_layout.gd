@@ -81,6 +81,15 @@ static func resolve(view: Vector2, raw: Dictionary, percent: int, reserved: Arra
 	var layout := normalize(raw)
 	var area := safe if safe.has_area() else Rect2(Vector2.ZERO, view)
 	var bounds := Rect2(area.position + Vector2(8, 8), (area.size - Vector2(16, 16)).max(Vector2(44, 44)))
+	# A landscape inset or a migrated group can leave no space at the
+	# requested size. Reflow without changing the saved centres or sizes.
+	for factor: float in [1.0, .9, .8, .65, .5, 0.0]:
+		var placed := _place(view, layout, percent, reserved, bounds, factor)
+		if not placed.is_empty(): return placed
+	return {}
+
+
+static func _place(view: Vector2, layout: Dictionary, percent: int, reserved: Array[Rect2], bounds: Rect2, factor: float) -> Dictionary:
 	var used: Array[Rect2] = reserved.duplicate()
 	var out := {}
 	# Keep default rows together. Custom positions can bunch up, so place larger targets first there.
@@ -88,7 +97,7 @@ static func resolve(view: Vector2, raw: Dictionary, percent: int, reserved: Arra
 	for id: String in PLACEMENT_ORDER if customized else IDS:
 		var extent: Vector2 = BASE[id] * clampf(percent / 100.0, .85, 1.25) * (float(size_of(layout, id)) / 100.0)
 		# Very short viewports still reserve a useful view area. Buttons keep 44 px targets.
-		extent *= minf(1.0, maxf(.5, (view.y - 92) / (340.0 if view.x < 540.0 else 300.0)))
+		extent *= factor * minf(1.0, maxf(.5, (view.y - 92) / (340.0 if view.x < 540.0 else 300.0)))
 		extent = extent.max(MIN[id]).min(bounds.size)
 		var at: Vector2 = DEFAULTS[id] * view / 100
 		if id in ["hot1", "hot2"]:
@@ -105,6 +114,7 @@ static func resolve(view: Vector2, raw: Dictionary, percent: int, reserved: Arra
 			allowed.size.x = maxf(extent.x, bounds.size.x * 0.36)
 		var desired := _clamp(Rect2(at - extent * .5, extent), allowed)
 		var rect := _nearest_clear(desired, allowed, used)
+		if factor > 0.0 and not _clear(rect, used): return {}
 		out[id] = rect
 		used.append(rect)
 	return out
@@ -134,8 +144,21 @@ static func _nearest_clear(want: Rect2, bounds: Rect2, used: Array[Rect2]) -> Re
 		return want
 	var best := want
 	var distance := INF
-	for y in range(ceili(bounds.position.y), floori(bounds.end.y - want.size.y) + 1, 8):
-		for x in range(ceili(bounds.position.x), floori(bounds.end.x - want.size.x) + 1, 8):
+	# The closest free position on each axis is either the requested
+	# coordinate, a safe edge or flush against an obstacle's clearance.
+	# A grid can miss a narrow slot and return the original overlapping rect.
+	var limit := bounds.end - want.size
+	var xs := PackedFloat32Array([want.position.x, bounds.position.x, limit.x])
+	var ys := PackedFloat32Array([want.position.y, bounds.position.y, limit.y])
+	for other in used:
+		xs.append(other.position.x - want.size.x - 8.001)
+		xs.append(other.end.x + 8.001)
+		ys.append(other.position.y - want.size.y - 8.001)
+		ys.append(other.end.y + 8.001)
+	for y in ys:
+		if y < bounds.position.y or y > limit.y: continue
+		for x in xs:
+			if x < bounds.position.x or x > limit.x: continue
 			var candidate := Rect2(Vector2(x, y), want.size)
 			var d := candidate.position.distance_squared_to(want.position)
 			if d < distance and _clear(candidate, used):

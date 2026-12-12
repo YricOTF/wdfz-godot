@@ -174,12 +174,44 @@ def inventory(root):
             "same_bytes": duplicates, "same_pixels_different_files": pixel_only}
 
 
+def residency_audit(inventory_data, traces):
+    """Cross-reference observed reads without upgrading pattern matches to proof of use."""
+    nodes = inventory_data["nodes"]
+    sources = {name for name in nodes if name.startswith(("assets/", "content/"))}
+    unclassified = set(inventory_data["unclassified"])
+    observed, unknown = set(), set()
+    counts = []
+    for trace in traces:
+        seen = set()
+        if not trace["samples"] or trace["tier"] not in range(4):
+            raise ValueError("expected a nonempty campus cache trace with a valid tier")
+        for sample in trace["samples"]:
+            for item in sample["cached"]:
+                if not item.startswith(("assets/", "content/")) or ".." in item.split("/"):
+                    raise ValueError("unexpected resource path in cache trace")
+                seen.add(item)
+        if not seen:
+            raise ValueError("empty resource cache trace")
+        observed.update(seen & sources)
+        unknown.update(seen - sources)
+        counts.append({"tier": trace["tier"], "stops": len(trace["samples"]),
+                       "in_inventory": len(seen & sources), "other": len(seen - sources)})
+    return {"traces": counts, "observed_sources": len(observed), "other": len(unknown),
+            "unclassified_observed": len(observed & unclassified),
+            "unclassified_not_observed": len(unclassified - observed)}
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--project", type=Path, default=Path(__file__).resolve().parents[2])
     parser.add_argument("--detail", type=Path, help="optional local graph, keep out of public build reports")
+    parser.add_argument("--trace", type=Path, action="append",
+                        help="private cache trace from campus_load.py --trace-resources (repeatable)")
     options = parser.parse_args()
     result = inventory(options.project)
+    if options.trace:
+        result["summary"]["residency"] = residency_audit(
+            result, (json.loads(path.read_text(encoding="utf-8")) for path in options.trace))
     if options.detail:
         options.detail.write_text(json.dumps(result, ensure_ascii=False), encoding="utf-8")
     print(json.dumps(result["summary"], indent=2))

@@ -674,7 +674,12 @@ func test_nearby_visuals() -> void:
 	school.trim_memory(false)
 	check(not distant.geometry_ready and not school._low_memory and occupied.geometry_ready, "hiding Android frees a hidden floor while preserving the active floor and future prefetch")
 	school.prepare("admin4")
-	school.trim_memory(true)
+	var held := SchoolObjectModels.make("torch")
+	check(held.mesh != null and not SchoolObjectModels._catalogues.is_empty(), "the held item warms its source catalogue")
+	app._notification(Node.NOTIFICATION_OS_MEMORY_WARNING)
+	check(school._low_memory and SchoolObjectModels._catalogues.is_empty() and held.mesh.get_surface_count() > 0,
+		"a device warning drops detached catalogue resources without breaking held items")
+	held.free()
 	school.trim_memory(false)
 	check(school._low_memory and not distant.has_node("Model") and distant.get_node("Collision") == distant_collision and occupied.geometry_ready and school.regions.out.geometry_ready, "Android memory pressure sheds hidden models and preserves collision, the occupied floor and the permanent exterior")
 	app.queue_free()

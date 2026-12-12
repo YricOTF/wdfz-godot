@@ -16,6 +16,19 @@ class ResourceInventoryTests(unittest.TestCase):
         self.assertEqual(rows["patterns"], {"assets/campus_q%d/%s.glb": ["assets/campus_q2/hall.glb"]})
         self.assertEqual(rows["unresolved_literals"], ["assets/missing.png"])
 
+    def test_residency_counts_unique_cached_paths_only(self):
+        data = {"nodes": {"assets/a.glb": {}, "content/b.json": {}, "assets/c.png": {}},
+                "unclassified": ["assets/a.glb", "assets/c.png"]}
+        trace = {"tier": 0, "samples": [{"cached": ["assets/a.glb", "assets/export.res"]},
+                                        {"cached": ["assets/a.glb", "content/b.json"]}]}
+        report = resource_inventory.residency_audit(data, [trace, trace])
+        self.assertEqual((report["observed_sources"], report["other"]), (2, 1))
+        self.assertEqual((report["unclassified_observed"], report["unclassified_not_observed"]), (1, 1))
+        self.assertNotIn("assets/", str(report))
+        for values in [[], ["content/../secret"], ["user://slot.json"]]:
+            with self.assertRaises(ValueError):
+                resource_inventory.residency_audit(data, [{"tier": 1, "samples": [{"cached": values}]}])
+
     def test_export_only_is_not_a_runtime_consumer(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

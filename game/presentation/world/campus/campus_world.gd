@@ -672,11 +672,11 @@ func material_quality() -> int:
 	return int(render_options.get("lighting_detail",CampusLighting.quality))
 
 
-func configure_rendering(options: Dictionary, camera: Camera3D = null) -> void:
+func configure_rendering(options: Dictionary, camera: Camera3D = null, replacing: bool = false) -> void:
 	var previous:=material_quality()
 	render_options=options.duplicate()
 	if anomaly_fx!=null: anomaly_fx.particle_quality=int(options.get("particle_detail",-1))
-	if previous!=material_quality(): apply_material_quality()
+	if not replacing and previous!=material_quality(): apply_material_quality()
 	if lighting!=null:
 		lighting.options=render_options
 		lighting.apply_quality(camera)

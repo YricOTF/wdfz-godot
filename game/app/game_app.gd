@@ -3701,6 +3701,8 @@ func _apply_graphics() -> void:
 	router.stream.clear()
 	var model:=int(options.model_detail)
 	var q:=int(options.lighting_detail)
+	if model != CampusData.selected_model_detail:
+		SchoolObjectModels.release_catalogues()
 	CampusData.selected_model_detail = model
 	CampusData.tier=model if CampusData.tiers_available().has(model) else CampusData.DEFAULT_TIER
 	CampusLighting.quality=q
@@ -3710,7 +3712,9 @@ func _apply_graphics() -> void:
 	_apply_torch_quality(q,options)
 	var cw:=_campus_world()
 	if is_instance_valid(router.resident): router.resident.configure_graphics(options, player.camera)
-	if cw!=null:
+	# Resident regions (including the active room) already received the
+	# settings above. Let their streaming queue commit a complete replacement.
+	if cw!=null and not cw.resident:
 		cw.configure_rendering(options,player.camera)
 		if cw.visual_tier!=CampusData.tier:
 			cw.reload_models(player.position)
@@ -7009,6 +7013,9 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _notification(what: int) -> void:
+	if what == NOTIFICATION_OS_MEMORY_WARNING and is_node_ready():
+		if is_instance_valid(router.resident): router.resident.trim_memory(true)
+		else: SchoolObjectModels.release_catalogues()
 	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED] and is_node_ready():
 		_set_device_brightness(-1)
 		if _death_phase == "dream_wake":

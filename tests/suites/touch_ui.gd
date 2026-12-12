@@ -17,6 +17,7 @@ func test_layout() -> void:
 					for j in i:
 						valid = valid and not r.intersects(rects[TouchLayout.IDS[j]])
 	check(valid,"touch layout stays in bounds and separates controls at portrait/landscape sizes and extreme saved centres")
+	_check_landscape_insets()
 	var canvas := Vector2(960, 540)
 	var phone_transform := Transform2D(0.0, Vector2.ONE * 2.0, 0.0, Vector2(240, 0))
 	var safe := TouchLayout.safe_area(canvas, Rect2(285, 0, 1875, 1015), phone_transform)
@@ -40,6 +41,31 @@ func test_layout() -> void:
 	restored.reset_comfort()
 	check(restored.touch_layout.is_empty() and restored.get_int("touch_size") == 100 and restored.get_int("quality") == 1,"comfort reset clears the layout without changing quality")
 	DirAccess.remove_absolute(settings.path)
+
+
+func _check_landscape_insets() -> void:
+	var crowded := {}
+	for id: String in TouchLayout.IDS: crowded[id] = {"x": 50, "y": 50, "size": 150}
+	for view: Vector2 in [Vector2(640,360), Vector2(720,405), Vector2(854,480), Vector2(960,540), Vector2(960,720), Vector2(1180,540)]:
+		for inset: Vector4 in [Vector4.ZERO, Vector4(50.75,0,50.75,20.5), Vector4(64,0,0,22.5), Vector4(0,8,64,22)]:
+			var origin := Vector2(inset.x, inset.y)
+			var safe := Rect2(origin, view - origin - Vector2(inset.z, inset.w))
+			for driving in [false, true]:
+				var reserved: Array[Rect2] = [TouchLayout.status_reserve(view, origin)]
+				if driving: reserved.append(Rect2(safe.end - Vector2(226,98), Vector2(202,74)))
+				for scale in [85,100,125]:
+					for layout: Dictionary in [{}, crowded]:
+						var rects := TouchLayout.resolve(view, layout, scale, reserved, safe)
+						var used := reserved.duplicate()
+						var fits := true
+						for id: String in TouchLayout.IDS:
+							var r: Rect2 = rects[id]
+							fits = fits and safe.grow(-7.99).encloses(r) and r.size.x >= 44 and r.size.y >= 44
+							for previous in used:
+								if r.intersects(previous): fits = false
+							used.append(r)
+						check(fits, "controls clear notch, HUD and pedals at %s inset %s scale %d drive %s" % [view, inset, scale, driving])
+	check(crowded.lesson.size == 150 and crowded.lesson.x == 50, "reflow keeps saved thumb positions and sizes")
 
 
 func _finger(index: int, point: Vector2, pressed: bool) -> void:

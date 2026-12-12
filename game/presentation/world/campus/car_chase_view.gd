@@ -5,6 +5,8 @@ extends Node3D
 
 const STAGE_ORIGIN := Vector3(0, 400.0, 0)
 const EYE := 1.25
+const MIRROR_INTERVAL := 1.0 / 30.0
+const URGENT_GAP := 20.0
 const CABIN_LAYER := 18
 const PURSUIT_LAYER := 19
 const SHADE_OFFSETS := [-.55, .50, -.96, .95, .18, -.36]
@@ -29,6 +31,7 @@ var _wheel: Node3D
 var _speed_needle: Node3D
 var _tach_needle: Node3D
 var _mirror := SubViewport.new()
+var _mirror_wait := 0.0
 var _rear := Camera3D.new()
 var _lamps := Node3D.new()
 var _shades: Array[OtherworldFigure] = []
@@ -407,6 +410,18 @@ func _update_mirror(s: float, at: Vector3, dt: float) -> void:
 	var next_fork := int(_state.get("nextFork", 0))
 	var branch := int(_state.get("branch", 0))
 	var gap := CarChaseRules.shadow_gap(_state)
+	# Only limit the extra render pass. Motion, steering and pursuit stay in
+	# sync every tick. Never throttle an imminent threat or a new impact.
+	if CampusLighting.quality <= 1 and gap > URGENT_GAP and _impact <= 0.0:
+		if _mirror_wait > 0.0: _mirror_wait -= dt
+		if _mirror_wait > 0.00001:
+			_mirror.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		else:
+			_mirror.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
+			_mirror_wait = maxf(0.0, _mirror_wait + MIRROR_INTERVAL)
+	else:
+		_mirror_wait = 0.0
+		_mirror.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
 	var road_x := CarChaseRules.centre_at(s, next_fork, branch, _highway.route)
 	_rear.global_position = to_global(at + Basis(Vector3.UP, camera.rotation.y) * CABIN.MIRROR_ORIGIN)
 	# Aim down the road behind the door. Keep the mirror centred near the

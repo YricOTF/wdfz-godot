@@ -299,6 +299,7 @@ func _consume_android_trim() -> void:
 
 
 func trim_memory(pressure: bool) -> void:
+	if pressure: SchoolObjectModels.release_catalogues()
 	_low_memory = _low_memory or pressure
 	_figure_resource = null
 	_figure_path = ""
@@ -430,7 +431,15 @@ func _process(_delta: float) -> void:
 		if not _valid_request():
 			_drop_detached()
 			return
+		var before := Time.get_ticks_usec()
+		var phase := "instantiate"
+		if _phase >= CampusWorld.VISUAL_PHASES.size(): phase = "mount"
+		elif _phase >= 0: phase = CampusWorld.VISUAL_PHASES[_phase]
 		_advance_model()
+		var elapsed := Time.get_ticks_usec() - before
+		if elapsed > int(_measure.get("longest_step", 0)):
+			_measure.longest_step = elapsed
+			_measure.longest_step_from = phase
 		# A new background read does not consume the visual budget. Dispatch
 		# immediately after mounting so short tasks do not add empty frames.
 		if _staging != null or _entry_models.is_empty() or CampusStream.uses_dummy_renderer(): return
@@ -552,7 +561,7 @@ func _advance_model() -> void:
 					prepared = true
 			if phase == "materials":
 				if _surfaces == null: _surfaces = SceneMaterials.collect(_candidate)
-				var cutoff := 0 if CampusStream.uses_dummy_renderer() else start + VISUAL_BUDGET_USEC
+				var cutoff := 0 if not _entry_models.is_empty() and CampusStream.uses_dummy_renderer() else start + VISUAL_BUDGET_USEC
 				if not SceneMaterials.advance(_surfaces, _staging.material_quality(), cutoff):
 					_measure[phase] = int(_measure.get(phase, 0)) + Time.get_ticks_usec() - before
 					return
@@ -635,8 +644,9 @@ func configure_graphics(options: Dictionary, camera: Camera3D) -> void:
 		_drop_detached()
 	if not active.is_empty() or not _entry_models.is_empty(): _warm_figure()
 	for world: CampusWorld in regions.values():
-		world.configure_rendering(options, camera)
-		if not world.geometry_ready or _current(world): continue
+		var replacing := world.geometry_ready and not _current(world)
+		world.configure_rendering(options, camera, replacing)
+		if not replacing: continue
 		if not nearby_visuals or CampusStream.uses_dummy_renderer():
 			world.reload_models(world.to_local(camera.global_position))
 		elif world.scene_id != active and not permanent_model(world.scene_id) and not _visible_neighbours.has(world.scene_id):

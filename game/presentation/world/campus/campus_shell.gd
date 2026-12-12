@@ -431,9 +431,12 @@ class OpeningWork:
 	var thread: Thread
 	var holes: Array[AABB]
 	var targets: Array[MeshInstance3D] = []
-	var ready: Array = []
+	var parts := []
+	var reading := true
 	var started := 0
 	var index := 0
+	var slot := 0
+	var building: ArrayMesh
 	var wall_usec := 0
 
 	func busy() -> bool:
@@ -441,23 +444,51 @@ class OpeningWork:
 
 	func join() -> void:
 		if thread == null: return
-		ready = thread.wait_to_finish()
+		parts = thread.wait_to_finish()
 		thread = null
 		wall_usec = Time.get_ticks_usec() - started
 
+	# The render server owns both ends of a cut. Read one surface at a
+	# time, then hand only the detached arrays to a single CPU worker.
+	func _read(deadline: int) -> bool:
+		while index < targets.size():
+			var source := targets[index].mesh
+			var arrays: Array = parts[index][0]
+			while arrays.size() < source.get_surface_count():
+				arrays.append(source.surface_get_arrays(arrays.size()))
+				if Time.get_ticks_usec() >= deadline: return false
+			index += 1
+		reading = false
+		index = 0
+		if parts.is_empty(): return true
+		started = Time.get_ticks_usec()
+		thread = Thread.new()
+		if thread.start(CampusShell._cut_surfaces.bind(parts), Thread.PRIORITY_LOW) != OK:
+			thread = null
+			parts = CampusShell._cut_surfaces(parts)
+			wall_usec = Time.get_ticks_usec() - started
+		return true
+
 	func apply(model: Node3D, deadline: int) -> bool:
+		if reading and not _read(deadline): return false
 		if busy(): return false
 		join()
 		while index < targets.size():
 			var node := targets[index]
-			var mesh := ArrayMesh.new()
-			var surfaces: Array = ready[index][0]
-			for slot in surfaces.size():
-				if surfaces[slot].is_empty(): continue
-				mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, surfaces[slot])
-				mesh.surface_set_material(mesh.get_surface_count() - 1, node.mesh.surface_get_material(slot))
-			node.mesh = mesh
-			ready[index] = null
+			if building == null: building = ArrayMesh.new()
+			var surfaces: Array = parts[index][0]
+			while slot < surfaces.size():
+				if not surfaces[slot].is_empty():
+					building.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, surfaces[slot])
+					building.surface_set_material(building.get_surface_count() - 1, node.mesh.surface_get_material(slot))
+				surfaces[slot] = null
+				slot += 1
+				if Time.get_ticks_usec() >= deadline: return false
+			# Keep the old mesh intact until the last material has been bound.
+			node.mesh = building
+			building = null
+			slot = 0
+			parts[index] = null
 			index += 1
 			if Time.get_ticks_usec() >= deadline: return false
 		CampusShell._carve_instances(model, holes)
@@ -467,22 +498,13 @@ class OpeningWork:
 static func start_openings(model: Node3D, holes: Array[AABB]) -> OpeningWork:
 	var work := OpeningWork.new()
 	work.holes = holes
-	var inputs := []
 	for node: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
 		if node.mesh == null: continue
 		var xf := _transform(node, model)
 		var cuts := _overlapping_holes(xf * node.mesh.get_aabb(), holes)
 		if cuts.is_empty(): continue
 		work.targets.append(node)
-		var surfaces := []
-		for slot in node.mesh.get_surface_count(): surfaces.append(node.mesh.surface_get_arrays(slot))
-		inputs.append([surfaces, _planes(xf, cuts)])
-	if not inputs.is_empty():
-		work.started = Time.get_ticks_usec()
-		work.thread = Thread.new()
-		if work.thread.start(_cut_surfaces.bind(inputs), Thread.PRIORITY_LOW) != OK:
-			work.thread = null
-			work.ready = _cut_surfaces(inputs)
+		work.parts.append([[], _planes(xf, cuts)])
 	return work
 
 

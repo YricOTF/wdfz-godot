@@ -102,8 +102,48 @@ func test_mesh_loading_backend() -> void:
 		by_size[box.size] = box
 	check(reused > 0, "static colliders share immutable shapes without merging state")
 	await _check_opening_worker(resident)
+	_check_sliced_surfaces()
+	for tier in CampusData.MODEL_TIERS:
+		var garage := CampusData.instantiate_model("garage1", tier)
+		var slots := CampusArchitecture.SURFACE_SLOTS
+		if tier == CampusData.DEFAULT_TIER:
+			# A mobile render comparison found one wheel pixel changed by
+			# reimporting this tier. Keep the reference import and runtime fit.
+			check(not garage.has_meta(slots.PREPARED), "the reference garage keeps its original import")
+			garage = CampusArchitecture.refit(garage, "garage1")
+		check(int(garage.get_meta(slots.PREPARED, -1)) == slots.SLOT_VERSION,
+			"garage materials ready at tier %d" % tier)
+		garage.free()
 	resident.free()
 	CampusData.tier = previous_tier
+
+
+func _check_sliced_surfaces() -> void:
+	var model := Node3D.new()
+	var node := MeshInstance3D.new()
+	var source := ArrayMesh.new()
+	var material := StandardMaterial3D.new()
+	for n in 3:
+		source.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, BoxMesh.new().get_mesh_arrays())
+		source.surface_set_material(n, material)
+	node.mesh = source
+	model.add_child(node)
+	var cut := AABB(Vector3(-.25, -.25, -.7), Vector3(.5, .5, 1.4))
+	var work := CampusShell.start_openings(model, [cut])
+	# An expired deadline always makes one unit of progress, even on slow devices.
+	check(not work.apply(model, 0) and work.reading and work.parts[0][0].size() == 1,
+		"readback yields after one surface and leaves the source unchanged")
+	work.join()
+	check(node.mesh == source and not work.busy(), "cancellation during readback has no worker to reap")
+	work = CampusShell.start_openings(model, [cut])
+	while work.reading: work.apply(model, 0)
+	work.join()
+	if work.slot == 0: work.apply(model, 0)
+	check(work.slot == 1 and node.mesh == source, "a partial upload never replaces a mesh")
+	while not work.apply(model, 0): pass
+	check(node.mesh != source and node.mesh.get_surface_count() == 3 and node.mesh.surface_get_material(2) == material,
+		"all clipped surfaces and their materials commit together")
+	model.free()
 
 
 func _check_opening_worker(resident: CampusResident) -> void:

@@ -53,12 +53,18 @@ def main():
     parser.add_argument("--quality", type=int, choices=range(5), default=2)
     parser.add_argument("--resolution", default="960x540")
     parser.add_argument("--route", action="store_true", help="measure a fixed round trip after the first real crossing")
+    parser.add_argument("--trace-resources", action="store_true",
+                        help="sample currently cached source paths at each stop. Keep these files private and separate from timings")
+    parser.add_argument("--cycles", type=int, default=0,
+                        help="repeat suspend, trim, return to menu and new/continue in the same process")
     parser.add_argument("--samples", type=int, default=1)
     parser.add_argument("--timeout", type=int, default=900)
     parser.add_argument("--output", type=Path, default=ROOT / "build/reports/campus-load")
     args = parser.parse_args()
     if not sys.platform.startswith("linux"):
         parser.error("this runner uses isolated Linux XDG profiles")
+    if args.cycles < 0:
+        parser.error("cycles must be non-negative")
     if args.samples < 1 or args.timeout < 1:
         parser.error("samples and timeout must be positive")
     if not re.fullmatch(r"[1-9][0-9]*x[1-9][0-9]*", args.resolution):
@@ -81,6 +87,8 @@ def main():
     rows = []
     if args.route:
         command.append("--route")
+    if args.cycles:
+        command.append(f"--cycles={args.cycles}")
     for sample in range(1, args.samples + 1):
         with tempfile.TemporaryDirectory(prefix="wdfz-campus-load-") as profile:
             env = os.environ.copy()
@@ -91,7 +99,10 @@ def main():
                 print(f"Running {sample}/{args.samples} {scenario} ({log})", flush=True)
                 with log.open("w") as stream:
                     try:
-                        code, peak = measure([*command, f"--case={scenario}"], env, profile, stream, args.timeout)
+                        args_case = [*command, f"--case={scenario}"]
+                        if args.trace_resources:
+                            args_case.append(f"--resource-log={log.with_suffix('.resources.json').resolve()}")
+                        code, peak = measure(args_case, env, profile, stream, args.timeout)
                     except subprocess.TimeoutExpired:
                         sys.exit(f"{scenario} exceeded {args.timeout}s; see {log}")
                 lines = log.read_text().splitlines()
