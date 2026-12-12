@@ -23,6 +23,7 @@ const RADIANCE_COLORS := [
 	[Vector3(.042,.055,.08), Vector3(.12,.093,.083), Vector3(.012,.011,.012)],
 	[Vector3(.18,.23,.27), Vector3(.35,.39,.42), Vector3(.038,.045,.047)],
 ]
+const LIVE_INDEX := &"campus_live_sources"
 static var _outdoor_skies: Dictionary[int, Sky] = {}
 
 var scene_id := "out"
@@ -671,25 +672,65 @@ func rebind_model(model: Node) -> void:
 	apply_quality()
 
 
+## Store representative nodes, never references to a different scene instance.
+## A missing index or changed material set falls back to the original full scan.
+static func index_exterior(model: Node) -> void:
+	var sources := {}
+	var groups := _live_groups(_material_nodes(model), sources)
+	var paths: Array[NodePath] = []
+	for node: Node in sources:
+		paths.append(model.get_path_to(node))
+	var counts := {}
+	for key: String in groups: counts[key] = groups[key].size()
+	if not paths.is_empty(): model.set_meta(LIVE_INDEX, {"paths": paths, "counts": counts})
+
+
 func _collect_live(model: Node) -> void:
-	var meshes: Array[Mesh] = []
-	for n: Node in model.find_children("*", "MeshInstance3D", true, false):
-		if (n as MeshInstance3D).mesh != null:
-			meshes.append((n as MeshInstance3D).mesh)
-	for n: Node in model.find_children("*", "MultiMeshInstance3D", true, false):
-		var mm := (n as MultiMeshInstance3D).multimesh
-		if mm != null and mm.mesh != null:
-			meshes.append(mm.mesh)
-	for mesh: Mesh in meshes:
+	var index: Variant = model.get_meta(LIVE_INDEX, {})
+	if index is Dictionary and index.get("paths") is Array and index.get("counts") is Dictionary:
+		var sources: Array[Node] = []
+		for path: Variant in index.paths:
+			if not path is NodePath: break
+			var node := model.get_node_or_null(path)
+			if node == null: break
+			sources.append(node)
+		if not sources.is_empty() and sources.size() == index.paths.size():
+			var groups := _live_groups(sources)
+			if _matches_index(groups, index.counts):
+				live_mats = groups
+				return
+	live_mats = _live_groups(_material_nodes(model))
+
+
+static func _matches_index(groups: Dictionary, counts: Dictionary) -> bool:
+	if groups.size() != counts.size(): return false
+	for key: String in groups:
+		if groups[key].size() != counts.get(key): return false
+	return true
+
+
+static func _material_nodes(model: Node) -> Array[Node]:
+	var nodes := model.find_children("*", "MeshInstance3D", true, false)
+	nodes.append_array(model.find_children("*", "MultiMeshInstance3D", true, false))
+	return nodes
+
+
+static func _live_groups(nodes: Array[Node], sources: Dictionary = {}) -> Dictionary:
+	var groups := {}
+	for node: Node in nodes:
+		var mesh: Mesh
+		if node is MeshInstance3D: mesh = node.mesh
+		elif node is MultiMeshInstance3D and node.multimesh != null: mesh = node.multimesh.mesh
+		if mesh == null: continue
 		for s in mesh.get_surface_count():
 			var mat := mesh.surface_get_material(s) as BaseMaterial3D
-			if mat == null or not mat.resource_name.begins_with("wdfz_live:"):
-				continue
+			if mat == null or not mat.resource_name.begins_with("wdfz_live:"): continue
 			var key := mat.resource_name.substr(10)
-			if not live_mats.has(key):
-				live_mats[key] = []
-			if not (live_mats[key] as Array).has(mat):
-				live_mats[key].append(mat)
+			if not groups.has(key): groups[key] = []
+			if not (groups[key] as Array).has(mat):
+				groups[key].append(mat)
+				sources[node] = true
+	return groups
 
 
 func _set_live(key: String, c: Color, emission_power: float = 1.0) -> void:

@@ -236,5 +236,192 @@
     "base4",
     "base5",
     "next5"
-  ]
+  ],
+  "compacted_revision": "fde8e367",
+  "lighting": {
+    "before": "fde8e367",
+    "renderer": "headless",
+    "quality": 0,
+    "run_order": [
+      "base1",
+      "next1",
+      "next2",
+      "base2",
+      "base3",
+      "next3",
+      "next4",
+      "base4",
+      "base5",
+      "next5"
+    ],
+    "samples": {
+      "base_new": [
+        {
+          "playable_ms": 2117.962,
+          "doorway_ms": 15.5,
+          "entry_worst_frame_ms": 527.159,
+          "sampled_peak_pss_kib": 618049
+        },
+        {
+          "playable_ms": 1950.57,
+          "doorway_ms": 15.643,
+          "entry_worst_frame_ms": 501.824,
+          "sampled_peak_pss_kib": 618781
+        },
+        {
+          "playable_ms": 2093.53,
+          "doorway_ms": 16.495,
+          "entry_worst_frame_ms": 474.292,
+          "sampled_peak_pss_kib": 618761
+        },
+        {
+          "playable_ms": 2015.75,
+          "doorway_ms": 17.985,
+          "entry_worst_frame_ms": 556.559,
+          "sampled_peak_pss_kib": 618113
+        },
+        {
+          "playable_ms": 1920.013,
+          "doorway_ms": 14.877,
+          "entry_worst_frame_ms": 364.616,
+          "sampled_peak_pss_kib": 618105
+        }
+      ],
+      "base_continue": [
+        {
+          "playable_ms": 1854.296,
+          "doorway_ms": 13.571,
+          "entry_worst_frame_ms": 425.495,
+          "sampled_peak_pss_kib": 601601
+        },
+        {
+          "playable_ms": 1771.809,
+          "doorway_ms": 9.999,
+          "entry_worst_frame_ms": 494.642,
+          "sampled_peak_pss_kib": 601801
+        },
+        {
+          "playable_ms": 1769.928,
+          "doorway_ms": 8.842,
+          "entry_worst_frame_ms": 411.835,
+          "sampled_peak_pss_kib": 601289
+        },
+        {
+          "playable_ms": 1783.203,
+          "doorway_ms": 11.07,
+          "entry_worst_frame_ms": 378.459,
+          "sampled_peak_pss_kib": 602033
+        },
+        {
+          "playable_ms": 1869.539,
+          "doorway_ms": 9.601,
+          "entry_worst_frame_ms": 456.798,
+          "sampled_peak_pss_kib": 601545
+        }
+      ],
+      "next_new": [
+        {
+          "playable_ms": 2115.17,
+          "doorway_ms": 20.988,
+          "entry_worst_frame_ms": 546.054,
+          "sampled_peak_pss_kib": 618484
+        },
+        {
+          "playable_ms": 1863.264,
+          "doorway_ms": 12.983,
+          "entry_worst_frame_ms": 441.224,
+          "sampled_peak_pss_kib": 618421
+        },
+        {
+          "playable_ms": 2032.091,
+          "doorway_ms": 12.84,
+          "entry_worst_frame_ms": 479.273,
+          "sampled_peak_pss_kib": 618465
+        },
+        {
+          "playable_ms": 2006.205,
+          "doorway_ms": 12.759,
+          "entry_worst_frame_ms": 452.411,
+          "sampled_peak_pss_kib": 618485
+        },
+        {
+          "playable_ms": 1867.911,
+          "doorway_ms": 19.879,
+          "entry_worst_frame_ms": 437.332,
+          "sampled_peak_pss_kib": 618693
+        }
+      ],
+      "next_continue": [
+        {
+          "playable_ms": 1932.827,
+          "doorway_ms": 12.243,
+          "entry_worst_frame_ms": 492.952,
+          "sampled_peak_pss_kib": 601785
+        },
+        {
+          "playable_ms": 1650.065,
+          "doorway_ms": 16.022,
+          "entry_worst_frame_ms": 298.031,
+          "sampled_peak_pss_kib": 601789
+        },
+        {
+          "playable_ms": 1609.271,
+          "doorway_ms": 7.067,
+          "entry_worst_frame_ms": 352.06,
+          "sampled_peak_pss_kib": 602009
+        },
+        {
+          "playable_ms": 1499.552,
+          "doorway_ms": 7.391,
+          "entry_worst_frame_ms": 301.072,
+          "sampled_peak_pss_kib": 601798
+        },
+        {
+          "playable_ms": 1617.29,
+          "doorway_ms": 7.666,
+          "entry_worst_frame_ms": 364.135,
+          "sampled_peak_pss_kib": 602301
+        }
+      ]
+    },
+    "exterior_with_light_index": [
+      {
+        "tier": 0,
+        "materials": 7,
+        "scan_us": 1610,
+        "indexed_us": 29,
+        "bytes": 6972445,
+        "sha256": "f932cbcf3dcd8074bba3de1e002a300134e2ba5754f2082351602239c75da57a"
+      },
+      {
+        "tier": 1,
+        "materials": 7,
+        "scan_us": 3929,
+        "indexed_us": 45,
+        "bytes": 9113426,
+        "sha256": "291d04bb48e180d2d0d098ca746a22bb163cb325b92d65f843af6fd5f51180ff"
+      },
+      {
+        "tier": 2,
+        "materials": 7,
+        "scan_us": 3991,
+        "indexed_us": 33,
+        "bytes": 11918972,
+        "sha256": "065308c4b2e11052587607be5c78b23e943271af1cd9a5cfb845a61d497882f3"
+      },
+      {
+        "tier": 3,
+        "materials": 7,
+        "scan_us": 4538,
+        "indexed_us": 31,
+        "bytes": 14582307,
+        "sha256": "205df92396c950df04a40283f4d8ec9229f375ca2a4687d47285620e984fd244"
+      }
+    ],
+    "bind_samples_per_tier": 21,
+    "exterior_only_pck": {
+      "bytes": 42587620,
+      "sha256": "cf768cce4bb6f79e1a44ad633704fb1b89bb511fa46c9bc1cf6315ba9114bef7"
+    }
+  }
 }

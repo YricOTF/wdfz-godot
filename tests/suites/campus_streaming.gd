@@ -271,7 +271,36 @@ func test_connections() -> void:
 	check(CampusConnections.nearby("missing", Vector3.ZERO).is_empty(), "unregistered space cannot request arbitrary assets")
 
 
+func _check_exterior_lights() -> void:
+	var model := Node3D.new()
+	var lights := CampusLighting.new()
+	for i in 3:
+		var node := MeshInstance3D.new()
+		node.name = "Window%d" % i
+		node.mesh = BoxMesh.new()
+		var material := StandardMaterial3D.new()
+		material.resource_name = "wdfz_live:lit" if i < 2 else "static"
+		node.mesh.surface_set_material(0, material)
+		model.add_child(node)
+	lights._collect_live(model)
+	var expected := lights.live_mats.duplicate(true)
+	CampusLighting.index_exterior(model)
+	var index: Dictionary = model.get_meta(CampusLighting.LIVE_INDEX)
+	check(index.paths.size() == 2 and lights.live_count() == 2, "distinct live materials sharing a name keep their own bindings")
+	lights._collect_live(model)
+	check(lights.live_mats == expected, "indexed light binding preserves the original material references")
+	index.paths.pop_back()
+	lights._collect_live(model)
+	check(lights.live_mats == expected, "an incomplete light index falls back to a full scan")
+	index.paths.append(NodePath("Missing"))
+	lights._collect_live(model)
+	check(lights.live_mats == expected, "a missing indexed mesh cannot suppress window lights")
+	model.free()
+	lights.free()
+
+
 func test_daylight() -> void:
+	_check_exterior_lights()
 	var previous_mobile := CampusLighting.mobile_renderer
 	CampusLighting.mobile_renderer = RenderingServer.get_current_rendering_method() == "mobile"
 	var outside := CampusLighting.new()
