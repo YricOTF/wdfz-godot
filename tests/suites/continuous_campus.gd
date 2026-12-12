@@ -621,7 +621,7 @@ func test_nearby_visuals() -> void:
 	check(school.regions.size() == school.space.frames.size() and models <= 6 and school.regions.out.geometry_ready and school.regions.teach1.geometry_ready, "mobile entry loads the spawn, permanent models and at most two connected neighbours with every shared collision region")
 	for id: String in ["link2_3", "link2_4"]:
 		var proxy := school.regions.out.shells.get(id) as Node3D
-		check(not school.regions[id].geometry_ready and proxy != null and proxy.visible and proxy.scene_file_path == CampusArchitecture.ORANGE_WALK.resource_path,
+		check(not school.regions[id].geometry_ready and proxy != null and proxy.visible and bridge_source(school.regions.out, proxy) == CampusArchitecture.ORANGE_WALK.resource_path,
 			"the upper teaching bridge has a street facade without a resident interior at spawn: " + id)
 	var lab: CampusWorld = school.regions.lab4
 	var body := lab.get_node("Collision")

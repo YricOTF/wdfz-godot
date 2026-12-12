@@ -40,6 +40,7 @@ func _bake() -> void:
 
 func _save(model: Node3D, path: String) -> Error:
 	if model == null or not model.has_node(CampusShell.ROOFLINE): return ERR_INVALID_DATA
+	preload("res://addons/package_optimizer/exterior_vertices.gd").compact(model)
 	var facades: Dictionary = model.get_meta("facades", {})
 	if facades.is_empty(): return ERR_INVALID_DATA
 	var paths := {}

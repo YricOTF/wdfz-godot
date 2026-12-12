@@ -505,6 +505,8 @@ func _run_features() -> void:
 	geometry.test_clipping()
 	print("CASE: geometry.test_instances")
 	geometry.test_instances()
+	print("CASE: geometry.test_exterior_vertices")
+	geometry.test_exterior_vertices()
 	print("CASE: geometry.test_empty_baked_exterior")
 	geometry.test_empty_baked_exterior()
 	print("CASE: geometry.test_furnished_interiors")

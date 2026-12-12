@@ -10,6 +10,9 @@ var seq := 0
 var snapshots := 0
 var motions := 0
 var loaded_epoch := ""
+var next_join_report := 0
+var resumed_baseline := false
+var reported_phase := ""
 var state: Dictionary = {}
 var began := false
 var checks := 0
@@ -159,10 +162,17 @@ func run() -> void:
 			# Reproduce a slow first world build that blocks ENet polling.
 			OS.delay_msec(12000)
 		state = data
+		if slow_load:
+			var phase := String(data.session.modules["school.entrance_exam"].data.phase) if data.get("exam_pending", false) else "play"
+			var progress := "%s/%s" % [network.room.phase, phase]
+			if progress != reported_phase:
+				reported_phase = progress
+				print("STARTUP: %.1fs %s snapshots=%d" % [Time.get_ticks_msec() / 1000.0, progress, snapshots])
 		preload("res://tests/support/exam_participant.gd").advance(network, data, app if ui_mode else null)
 		snapshots += 1
 		if loaded_epoch != network.room.epoch:
 			loaded_epoch = network.room.epoch
+			if disconnected_at >= 0 and not reconnecting: resumed_baseline = true
 			print("BASELINE READY: ", role, " at ", Time.get_ticks_msec() / 1000.0)
 			# The actual UI owns its load/render barrier.
 			if not ui_mode: network.loaded())
@@ -221,10 +231,18 @@ func _process(dt: float) -> bool:
 	if role == "host": _observe_guest_connection()
 	if reconnecting and startup - disconnected_at > (3.0 if restore_test else 1.5):
 		reconnecting = false
+		# A reconnect to a running match retains its epoch. This transport still
+		# needs a fresh snapshot and its own loaded acknowledgement.
+		loaded_epoch = ""
+		state = {}
 		if ui_mode:
 			app.lan.reconnect()
 			check(network.transport.peer != null and not app.lan._lost, "original-character retry starts through the actual UI flow")
 		else: check(network.join("127.0.0.1:%d" % port, role, token).is_empty(), "reconnect socket")
+	if role == "guest-1" and disconnected_at >= 0 and not resumed_baseline and Time.get_ticks_msec() >= next_join_report:
+		next_join_report = Time.get_ticks_msec() + 5000
+		print("RECONNECT: %.1fs stage=%s room=%s snapshots=%d" % [Time.get_ticks_msec() / 1000.0,
+			network.connection_stage, network.room.phase if network.room != null else "none", snapshots])
 	if role == "guest-1" and not restore_test and elapsed > 7.5 and disconnected_at < 0:
 		saved_identity = network.local_id
 		token = network.reconnect_token
@@ -243,7 +261,7 @@ func _process(dt: float) -> bool:
 		began = false
 		check(network.host("restored", "host", port, true).is_empty(), "host reopens the saved room with original credentials")
 		stage = 3
-	if network.room != null and network.room.phase == "playing" and not state.get("exam_pending", false): elapsed += dt
+	if network.room != null and network.room.phase == "playing" and not state.is_empty() and not state.get("exam_pending", false): elapsed += dt
 	if network.room != null and network.room.phase == "playing" and not state.is_empty():
 		if role != "host" and elapsed > 1.0 and not peers_verified:
 			peers_verified = true
@@ -279,6 +297,7 @@ func _process(dt: float) -> bool:
 		if role == "host" and not ending_test and not restore_test and not soak:
 			check(original_guest_reconnected, "original peer restored after transport disconnect")
 		if role == "guest-1":
+			check(resumed_baseline and network.is_ready(), "new connection loads a fresh baseline before play resumes")
 			check(network.local_id == saved_identity, "reconnect keeps stable identity")
 			check(state["session"].get("character") == "xu" and network.room.members[network.local_id].get("character") == "xu", "reconnecting restores the selected student across real ENet")
 			if restore_test: check(network.room.epoch != old_epoch and state["session"]["world_id"] == "lab3", "restored guest loads the new epoch in its saved world")

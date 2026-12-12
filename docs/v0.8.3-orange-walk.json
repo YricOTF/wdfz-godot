@@ -1,0 +1,240 @@
+{
+  "baseline": "5eea59d0",
+  "fixed_geometry": "f96884e8",
+  "engine": "Godot 4.7.2 Linux",
+  "mobile_hardware": false,
+  "exterior": [
+    {
+      "tier": 0,
+      "before_bytes": 7741006,
+      "before_sha256": "4fbd7bb88cb19777a308560efc00fd45eefe14a1a7e759572f2acf45cdd07b40",
+      "after_bytes": 6971978,
+      "after_sha256": "375ce380526f0527c84d0e8d32ddb425bf5a2f17312ec3ec5f3af3264890bd95"
+    },
+    {
+      "tier": 1,
+      "before_bytes": 9879585,
+      "before_sha256": "ddbe313a9f38a48e1763925111fb64905cba253d4d87952c69791a00564e048e",
+      "after_bytes": 9112717,
+      "after_sha256": "039e310d9591abdc7129d08082cd0bd3413b6083b0eac6ba0fe939e0f635c234"
+    },
+    {
+      "tier": 2,
+      "before_bytes": 13012321,
+      "before_sha256": "5765f4cd01e06c8fe2dd9a851e0b7433b16b57b32867a2b9b5caf6ea17491150",
+      "after_bytes": 11918188,
+      "after_sha256": "c6622574f8d06057e0c2019183f5e9500977acaca52988725dc25948c6162b15"
+    },
+    {
+      "tier": 3,
+      "before_bytes": 15590175,
+      "before_sha256": "e6da4583e7df9b0f5b14525346057936bf9bba8e9f6974e966fbbc59b497e5d1",
+      "after_bytes": 14583037,
+      "after_sha256": "ba487ebe81c080c9c5c5d3b8fd791a79d59b9b9db5f3e235c3b269df13558230"
+    }
+  ],
+  "exterior_only_pck": {
+    "bytes": 42586404,
+    "sha256": "a9ddc275f47b8213142ba28d83bf936c712400de7f5d58378582ffce5650b2cd"
+  },
+  "raw_rgb8_sha256_before_and_after_compaction": {
+    "to-lab3": "b0d95b118e0e3137b0d8161b9aa3318345d16f4b8fea220ef7c001a05b1be1c4",
+    "from-lab3": "de4b183e73143040da25e77c25ef084b98ed34159778459db7a90909f8523ee4",
+    "to-teach3": "e7e1680b61292ab0a383d5e94566f28d5c01f88a2191abc8bcd8806dfab28f30",
+    "to-lab4": "c0257753a6641c5743f4d6a98278e9307c2df007e376cdefac26f519afccaa3b",
+    "to-teach4": "02a286d0ac230e7737712b2a6a707ff78c6cb82eecba2f44de8f9567405fc8f4"
+  },
+  "rendering": "llvmpipe Vulkan Mobile 1280x720 Q0",
+  "mesh_surfaces": 14444,
+  "reindexed_surfaces": 1859,
+  "duplicate_vertices_removed": 407248,
+  "enet_slow_faults": [
+    {
+      "run": 1,
+      "checks": 39,
+      "host_play_s": 34.8,
+      "guest_first_baseline_s": 30.963,
+      "guest_outage_s": 42.8,
+      "guest_new_baseline_s": 45.649
+    },
+    {
+      "run": 2,
+      "checks": 39,
+      "host_play_s": 61.0,
+      "guest_first_baseline_s": 36.359,
+      "guest_outage_s": 67.9,
+      "guest_new_baseline_s": 69.633
+    },
+    {
+      "run": 3,
+      "checks": 39,
+      "host_play_s": 54.3,
+      "guest_first_baseline_s": 35.299,
+      "guest_outage_s": 61.2,
+      "guest_new_baseline_s": 63.264
+    },
+    {
+      "run": 4,
+      "checks": 39,
+      "host_play_s": 37.2,
+      "guest_first_baseline_s": 33.241,
+      "guest_outage_s": 49.2,
+      "guest_new_baseline_s": 50.877
+    },
+    {
+      "run": 5,
+      "checks": 39,
+      "host_play_s": 65.0,
+      "guest_first_baseline_s": 31.983,
+      "guest_outage_s": 71.9,
+      "guest_new_baseline_s": 73.632
+    }
+  ],
+  "historical_faults": [
+    "Earlier revision missed the 93 s deadline in 1/5 samples.",
+    "Development runs reproduced a lobby timeout, delayed exam and a renewed seat wait.",
+    "A startup type error stopped a development attempt before connection. Corrected before the five completed runs."
+  ],
+  "linux_headless_q0": {
+    "base_new": [
+      {
+        "playable_ms": 2134.061,
+        "doorway_ms": 22.096,
+        "entry_worst_frame_ms": 431.981,
+        "sampled_peak_pss_kib": 619241
+      },
+      {
+        "playable_ms": 1914.368,
+        "doorway_ms": 17.133,
+        "entry_worst_frame_ms": 497.524,
+        "sampled_peak_pss_kib": 620493
+      },
+      {
+        "playable_ms": 2058.595,
+        "doorway_ms": 16.595,
+        "entry_worst_frame_ms": 456.672,
+        "sampled_peak_pss_kib": 620529
+      },
+      {
+        "playable_ms": 2225.733,
+        "doorway_ms": 20.326,
+        "entry_worst_frame_ms": 562.985,
+        "sampled_peak_pss_kib": 619609
+      },
+      {
+        "playable_ms": 1848.49,
+        "doorway_ms": 14.932,
+        "entry_worst_frame_ms": 419.74,
+        "sampled_peak_pss_kib": 620321
+      }
+    ],
+    "base_continue": [
+      {
+        "playable_ms": 2011.03,
+        "doorway_ms": 14.66,
+        "entry_worst_frame_ms": 479.679,
+        "sampled_peak_pss_kib": 603137
+      },
+      {
+        "playable_ms": 1700.327,
+        "doorway_ms": 8.724,
+        "entry_worst_frame_ms": 350.109,
+        "sampled_peak_pss_kib": 603865
+      },
+      {
+        "playable_ms": 1491.4,
+        "doorway_ms": 10.835,
+        "entry_worst_frame_ms": 306.976,
+        "sampled_peak_pss_kib": 603777
+      },
+      {
+        "playable_ms": 2061.147,
+        "doorway_ms": 29.437,
+        "entry_worst_frame_ms": 402.673,
+        "sampled_peak_pss_kib": 603165
+      },
+      {
+        "playable_ms": 1515.232,
+        "doorway_ms": 11.436,
+        "entry_worst_frame_ms": 304.249,
+        "sampled_peak_pss_kib": 603733
+      }
+    ],
+    "next_new": [
+      {
+        "playable_ms": 2219.851,
+        "doorway_ms": 16.943,
+        "entry_worst_frame_ms": 486.345,
+        "sampled_peak_pss_kib": 618309
+      },
+      {
+        "playable_ms": 1818.835,
+        "doorway_ms": 36.294,
+        "entry_worst_frame_ms": 432.875,
+        "sampled_peak_pss_kib": 632125
+      },
+      {
+        "playable_ms": 1880.465,
+        "doorway_ms": 20.597,
+        "entry_worst_frame_ms": 476.066,
+        "sampled_peak_pss_kib": 618505
+      },
+      {
+        "playable_ms": 1822.894,
+        "doorway_ms": 47.293,
+        "entry_worst_frame_ms": 405.792,
+        "sampled_peak_pss_kib": 618153
+      },
+      {
+        "playable_ms": 2076.682,
+        "doorway_ms": 25.186,
+        "entry_worst_frame_ms": 491.229,
+        "sampled_peak_pss_kib": 617829
+      }
+    ],
+    "next_continue": [
+      {
+        "playable_ms": 1796.019,
+        "doorway_ms": 10.727,
+        "entry_worst_frame_ms": 516.941,
+        "sampled_peak_pss_kib": 601589
+      },
+      {
+        "playable_ms": 1546.163,
+        "doorway_ms": 9.221,
+        "entry_worst_frame_ms": 314.669,
+        "sampled_peak_pss_kib": 608101
+      },
+      {
+        "playable_ms": 1750.65,
+        "doorway_ms": 29.527,
+        "entry_worst_frame_ms": 405.529,
+        "sampled_peak_pss_kib": 601453
+      },
+      {
+        "playable_ms": 2210.005,
+        "doorway_ms": 14.271,
+        "entry_worst_frame_ms": 723.324,
+        "sampled_peak_pss_kib": 601429
+      },
+      {
+        "playable_ms": 1790.894,
+        "doorway_ms": 9.218,
+        "entry_worst_frame_ms": 476.546,
+        "sampled_peak_pss_kib": 601841
+      }
+    ]
+  },
+  "order": [
+    "base1",
+    "next1",
+    "next2",
+    "base2",
+    "base3",
+    "next3",
+    "next4",
+    "base4",
+    "base5",
+    "next5"
+  ]
+}

@@ -160,12 +160,21 @@ func send_control(id: int, data: Dictionary) -> void:
 	_send(id, Packet.CONTROL, data, LanProtocol.MAX_PACKET, MultiplayerPeer.TRANSFER_MODE_RELIABLE, 0)
 
 
+func repeat_snapshot_ack(snapshot: int) -> void:
+	# Only delivery receipts are independent of ordered gameplay commands.
+	# Channel 1 normally carries snapshots downstream, so its upstream is free.
+	if not serving:
+		_send(1, Packet.CONTROL, {"kind": "state_ack", "snapshot": snapshot}, LanProtocol.MAX_PACKET, MultiplayerPeer.TRANSFER_MODE_RELIABLE, 1)
+
+
 func send_input(data: Dictionary) -> void:
 	if not serving: _send(1, Packet.INPUT, data, LanProtocol.MAX_INPUT_PACKET, MultiplayerPeer.TRANSFER_MODE_UNRELIABLE_ORDERED, 2)
 
 
-func send_chunk(id: int, data: Dictionary) -> void:
-	if serving: _send(id, Packet.CHUNK, data, LanProtocol.MAX_PACKET, MultiplayerPeer.TRANSFER_MODE_RELIABLE, 1)
+func send_chunk(id: int, data: Dictionary, retry: bool = false) -> void:
+	# Input only uses channel 2 upstream. Its independent downstream reliable
+	# sequence can repair a stalled baseline without waiting behind the loss.
+	if serving: _send(id, Packet.CHUNK, data, LanProtocol.MAX_PACKET, MultiplayerPeer.TRANSFER_MODE_RELIABLE, 2 if retry else 1)
 
 
 func send_motion(id: int, data: Dictionary) -> void:

@@ -55,6 +55,8 @@ func place(a: CooperativeActor, world: String, at: Vector2) -> void:
 func run() -> void:
 	await starting_gifts()
 	await fresh()
+	delayed_exam_commands()
+	await fresh()
 	transactions()
 	transport_ordering()
 	lobby_reconnect()
@@ -90,6 +92,21 @@ func run() -> void:
 	await process_frame
 	print("LAN AUTHORITY: %d checks, %d failures" % [checks, failures])
 	quit(1 if failures else 0)
+
+
+func delayed_exam_commands() -> void:
+	var student := sim.actor("b")
+	student.entrance_exam().prepare()
+	for action: String in ["exam_start", "exam_submit", "exam_wake"]:
+		check(command(student, action).get("ok", false), "complete the original exam transaction")
+	var finished := student.entrance_exam().capture().duplicate(true)
+	check(finished.phase == "done" and not sim.exam_pending(), "the team has left the opening exam")
+	for action: String in ["exam_start", "exam_submit", "exam_wake"]:
+		check(command(student, action).get("ok", false) and student.entrance_exam().capture() == finished,
+			"a delayed exam transition after hand-in is a harmless acknowledgement")
+	for action: String in ["exam_answer", "exam_peek", "exam_unknown"]:
+		check(not command(student, action).get("ok", false) and student.entrance_exam().capture() == finished,
+			"no answer, peek or unknown command is accepted after grading")
 
 
 func starting_gifts() -> void:

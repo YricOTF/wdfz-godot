@@ -37,7 +37,9 @@ var _command_seq := 0
 var _snapshot_seq := 0
 var _last_snapshot := -1
 var _awaiting: Dictionary = {}
+var _baseline_received: Dictionary = {}
 var _loaded_epoch := ""
+var _ready_in_flight := false
 var _loading_peers: Dictionary = {}
 var _join_started := 0.0
 var _hello_deadline := 0.0
@@ -226,10 +228,13 @@ func _hello() -> void:
 
 
 func ready(value: bool, gift: String) -> void:
+	if not transport.serving and room != null and room.phase == "lobby":
+		_ready_in_flight = value
 	_send({"kind": "ready", "ready": value, "talent": gift})
 
 
 func select_character(character: String) -> void:
+	_ready_in_flight = false
 	_send({"kind": "character", "character": character})
 
 
@@ -312,6 +317,7 @@ func remove(id: String) -> void:
 			transport.send_control(peer_id, {"kind": "reject", "text": "房主已将你移出本局。"})
 			connections.erase(peer_id)
 			_awaiting.erase(peer_id)
+			_baseline_received.erase(peer_id)
 			_loading_peers.erase(peer_id)
 			_welcomes.erase(peer_id)
 	_publish_room()
@@ -402,7 +408,9 @@ func _control(peer_id: int, data: Dictionary) -> void:
 				_queued_save = true
 				_manual_save = true
 		"state_ack":
-			if _awaiting.has(peer_id) and data.get("snapshot") == _awaiting[peer_id]["snapshot"]: _awaiting.erase(peer_id)
+			if _awaiting.has(peer_id) and data.get("snapshot") == _awaiting[peer_id]["snapshot"]:
+				if room.phase == "loading": _baseline_received[peer_id] = true
+				_awaiting.erase(peer_id)
 		"ping":
 			if peer_id != 1: transport.send_control(peer_id, {"kind": "pong", "time": data.get("time", 0)})
 
@@ -503,6 +511,8 @@ func _receive_room(state: Dictionary) -> void:
 	room.epoch = String(state.get("epoch", ""))
 	room.phase = String(state["phase"])
 	room.members = state["members"].duplicate(true)
+	if room.phase != "lobby" or room.members[local_id].get("ready", false):
+		_ready_in_flight = false
 	room.host_id = String(state.get("host", ""))
 	room.capacity = int(state.get("capacity", 4))
 	room.title = String(state.get("title", "好友的校园"))
@@ -517,6 +527,10 @@ func _receive_room(state: Dictionary) -> void:
 
 func _send_state(peer_id: int, id: String) -> void:
 	if simulation == null: return
+	# The loading barrier freezes the simulation. Once this connection has
+	# confirmed its baseline, keep only heartbeats and room updates flowing.
+	# The first playing tick resumes the normal stream for every peer.
+	if room.phase == "loading" and _baseline_received.has(peer_id): return
 	var now := Time.get_ticks_msec() / 1000.0
 	if peer_id != 1 and _awaiting.has(peer_id):
 		var pending: Dictionary = _awaiting[peer_id]
@@ -524,11 +538,14 @@ func _send_state(peer_id: int, id: String) -> void:
 			_trace_event("snapshot acknowledgement timed out")
 			transport.peer.disconnect_peer(peer_id)
 			return
-		if now - float(pending["at"]) >= 5.0:
+		# One earlier retry during startup. Keep the normal five-second cadence
+		# afterwards, including when a client is still installing its scene.
+		var first := float(pending.at) == float(pending.started)
+		if now - float(pending.at) >= (1.0 if first and pending.get("startup", false) else 5.0):
 			# Retransmit the same transaction. Replacing its ID while a slow client
 			# builds a scene would invalidate its eventual acknowledgement forever.
 			pending["at"] = now
-			for fragment: Dictionary in pending["chunks"]: transport.send_chunk(peer_id, fragment)
+			for fragment: Dictionary in pending["chunks"]: transport.send_chunk(peer_id, fragment, true)
 		return
 	var data := simulation.state_for(id)
 	_snapshot_seq += 1
@@ -541,26 +558,43 @@ func _send_state(peer_id: int, id: String) -> void:
 		transport.send_control(peer_id, {"kind": "reject", "text": "合作状态超过同步限制，请恢复最近检查点。"})
 		return
 	now = Time.get_ticks_msec() / 1000.0
-	_awaiting[peer_id] = {"at": now, "started": now, "snapshot": _snapshot_seq, "chunks": chunks}
+	var startup := room.phase == "loading" or _loading_peers.has(peer_id) or bool(data.get("exam_pending", false))
+	_awaiting[peer_id] = {"at": now, "started": now, "snapshot": _snapshot_seq, "chunks": chunks, "startup": startup}
 	for chunk: Dictionary in chunks: transport.send_chunk(peer_id, chunk)
 
 
 func _send_states(force: bool = false) -> void:
-	if force: _awaiting.clear()
+	if force:
+		_awaiting.clear()
+		_baseline_received.clear()
 	for peer_id: int in connections: _send_state(peer_id, connections[peer_id])
 
 
 func _chunk(_peer_id: int, packet: Dictionary) -> void:
 	_last_heard = Time.get_ticks_msec() / 1000.0
+	# The original and the retry can cross. Never let a late fragment reset
+	# a newer partial assembly. An exact repeat may be a lost acknowledgement.
+	if room == null or not packet.get("key") is String: return
+	var prefix := room.epoch + ":"
+	var key: String = packet.key
+	if not key.begins_with(prefix): return
+	var serial := key.trim_prefix(prefix)
+	if not serial.is_valid_int(): return
+	var snapshot := int(serial)
+	if snapshot < 0 or snapshot < _last_snapshot: return
+	if not _chunks.key.is_empty() and snapshot < int(_chunks.key.trim_prefix(prefix)): return
 	var data := _chunks.accept(packet, _last_heard)
 	if data.is_empty() or not data.get("room") is Dictionary or not data.get("session") is Dictionary: return
-	if room == null or data["room"].get("epoch") != room.epoch: return
-	var snapshot := int(data.get("snapshot", -1))
-	if snapshot < 0 or snapshot < _last_snapshot: return
+	if data["room"].get("epoch") != room.epoch or int(data.get("snapshot", -1)) != snapshot: return
 	# A repeat can be the host retrying a lost acknowledgement. Acknowledge
 	# it again without replaying the snapshot or its events.
+	if snapshot == _last_snapshot:
+		transport.repeat_snapshot_ack(snapshot)
+		return
 	transport.send_control(1, {"kind": "state_ack", "snapshot": snapshot})
-	if snapshot == _last_snapshot: return
+	# Flush the receipt before synchronous scene construction can block ENet.
+	# This acknowledges delivery only. The load/render barrier still owns loaded.
+	if _last_snapshot < 0: transport.flush()
 	_last_snapshot = snapshot
 	_receive_room(data["room"])
 	_deliver_snapshot(data)
@@ -576,6 +610,7 @@ func _deliver_snapshot(data: Dictionary) -> void:
 
 
 func _peer_left(peer_id: int) -> void:
+	_baseline_received.erase(peer_id)
 	_welcomes.erase(peer_id)
 	_peers_waiting.erase(peer_id)
 	_peer_heard.erase(peer_id)
@@ -605,6 +640,11 @@ func _physics_process(dt: float) -> void:
 
 func _heartbeat_timeout(peer_id: int = 0) -> float:
 	if room != null:
+		# The authority flushes the loading message before building the campus.
+		# A lost datagram cannot be retransmitted until that build returns. Only
+		# ready guests can be in that gap, including a still unacknowledged click.
+		if not transport.serving and room.phase == "lobby" and (_ready_in_flight or room.members.get(local_id, {}).get("ready", false)):
+			return LOADING_HEARTBEAT_TIMEOUT
 		var local_loading := not transport.serving and not room.epoch.is_empty() and _loaded_epoch != room.epoch
 		if room.phase == "loading" or local_loading or _loading_peers.has(peer_id):
 			return LOADING_HEARTBEAT_TIMEOUT
@@ -625,10 +665,14 @@ func _process(dt: float) -> void:
 			return
 		# ENet retransmits CONNECT itself. Replacing a still-connecting socket
 		# every four seconds discards delayed replies and can fill the host with
-		# unfinished handshakes. Retry only a failed transport, or a *connected*
-		# but silent old tunnel while restoring a member. Keep the total deadline.
+		# unfinished handshakes. A welcome or reconnect_wait proves the tunnel
+		# works. Replacing it while the host frees the old seat can strand the
+		# just-admitted player in loading. Keep retrying hello on the same peer.
+		# An actual transport loss still retries within the original deadline.
 		var state := transport.peer.get_connection_status() if transport.peer != null else MultiplayerPeer.CONNECTION_DISCONNECTED
-		var retry := state == MultiplayerPeer.CONNECTION_DISCONNECTED or (state == MultiplayerPeer.CONNECTION_CONNECTED and reconnect_token != "" and _clock - _last_heard > 4.0)
+		var silent_handshake := state == MultiplayerPeer.CONNECTION_CONNECTED and connection_stage == "handshake" \
+			and reconnect_token != "" and _clock - _last_heard > 4.0
+		var retry := state == MultiplayerPeer.CONNECTION_DISCONNECTED or silent_handshake
 		if _transport_retry_at > 0.0 and _clock >= _transport_retry_at and retry:
 			_transport_retry_at = _clock + 4.0
 			_attempts += 1
@@ -675,7 +719,7 @@ func _process(dt: float) -> void:
 	if simulation != null:
 		_motion_timer += dt
 		_state_timer += dt
-		if _motion_timer >= 0.05:
+		if _motion_timer >= 0.05 and room.phase != "loading":
 			_motion_timer = fmod(_motion_timer, 0.05)
 			for peer_id: int in connections:
 				var motion := simulation.motion(connections[peer_id])
@@ -763,7 +807,9 @@ func stop() -> String:
 	connection_stage = "idle"
 	credentials.clear()
 	_awaiting.clear()
+	_baseline_received.clear()
 	_loaded_epoch = ""
+	_ready_in_flight = false
 	_loading_peers.clear()
 	_play_render_warmup_tick = -1
 	_chunks.clear()

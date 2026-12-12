@@ -74,6 +74,52 @@ func test_instances() -> void:
 
 ## Android can provide an instantiable scene with all the expected facade names
 ## even when its geometry resources did not decode. Let normal GLB recovery run.
+func test_exterior_vertices() -> void:
+	var slots := []
+	slots.resize(Mesh.ARRAY_MAX)
+	# Share one corner. The other common position belongs to two UV islands.
+	slots[Mesh.ARRAY_VERTEX] = PackedVector3Array([Vector3.ZERO, Vector3.UP, Vector3.RIGHT,
+		Vector3.RIGHT, Vector3.UP, Vector3(1, 1, 0)])
+	slots[Mesh.ARRAY_TEX_UV] = PackedVector2Array([Vector2.ZERO, Vector2.UP, Vector2.RIGHT,
+		Vector2.RIGHT, Vector2(.25, .5), Vector2.ONE])
+	var normals := PackedVector3Array()
+	var colors := PackedColorArray()
+	var tangents := PackedFloat32Array()
+	for i in 6:
+		normals.append(Vector3.FORWARD)
+		colors.append(Color.WHITE)
+		tangents.append_array(PackedFloat32Array([1, 0, 0, 1]))
+	slots[Mesh.ARRAY_NORMAL] = normals
+	slots[Mesh.ARRAY_COLOR] = colors
+	slots[Mesh.ARRAY_TANGENT] = tangents
+	slots[Mesh.ARRAY_INDEX] = PackedInt32Array([0, 1, 2, 3, 4, 5])
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, slots)
+	var source: Dictionary = mesh.get("_surfaces")[0]
+	var optimizer := preload("res://addons/package_optimizer/exterior_vertices.gd")
+	for guard: String in ["lods", "format", "index_data", "attribute_data"]:
+		var invalid := source.duplicate()
+		match guard:
+			"lods": invalid.lods = []
+			"format": invalid.format = 0
+			"index_data": invalid.index_data = PackedByteArray([0, 0, 1, 0, 2, 0, 3, 0, 4, 0, 99, 0])
+			"attribute_data": invalid.attribute_data = PackedByteArray()
+		var unchanged := invalid.duplicate()
+		check(optimizer.compact_surface(invalid) == 0 and invalid == unchanged, "preserve unsupported exterior data: " + guard)
+	var node := MeshInstance3D.new()
+	node.mesh = mesh
+	var model := Node3D.new()
+	model.add_child(node)
+	optimizer.compact(model)
+	var result := node.mesh.surface_get_arrays(0)
+	check(mesh.get("_surfaces")[0] == source and result[Mesh.ARRAY_VERTEX].size() == 5, "the original surface is immutable and UV splits remain distinct")
+	check(result[Mesh.ARRAY_INDEX] == PackedInt32Array([0, 1, 2, 2, 3, 4]) and node.mesh.get_faces() == mesh.get_faces(), "only exact vertices share an index, retaining triangle order")
+	var once := node.mesh
+	optimizer.compact(model)
+	check(node.mesh == once, "repeated compaction leaves an already compact mesh unchanged")
+	model.free()
+
+
 func test_empty_baked_exterior() -> void:
 	var model := Node3D.new()
 	var paths := {}
@@ -357,11 +403,7 @@ func test_resident_doorways() -> void:
 			"the distant bridge follows its resident streaming policy: " + link)
 		if link in ["link1_1", "link1_3", "link1_4", "link2_3", "link2_4"]:
 			var facade_scene := CampusArchitecture.ORANGE_WALK if link.begins_with("link2") else CampusArchitecture.GALLERY
-			var source := ""
-			if shell != null:
-				source = shell.scene_file_path
-				if outside.get_node("Model").has_meta(CampusWorld.BakedExterior.FACADES):
-					source = shell.get_meta(CampusWorld.BakedExterior.BRIDGE_SOURCE, "")
+			var source := bridge_source(outside, shell)
 			check(not model.is_visible_in_tree() and shell != null and shell.is_visible_in_tree() and source == facade_scene.resource_path,
 				"the distant deck uses its own exterior without a visible duplicate room: " + link)
 		check(_mesh_hit(model if model.visible else outside, a + Vector3.UP * .05, a - Vector3.UP * .25),
