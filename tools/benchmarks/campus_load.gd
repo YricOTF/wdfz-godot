@@ -161,15 +161,19 @@ func _route() -> Array:
 				var now := Time.get_ticks_usec()
 				times.append((now - last) / 1000.0)
 				last = now
+				# Include the final draw. A slow first presentation may complete the
+				# model and exceed the budget in the very same frame.
+				if now - before > 30000000:
+					printerr("Route timeout ", direction, " ", origin, " -> ", id, " ms=", (now - before) / 1000.0,
+						" switch_ms=", (switched - before) / 1000.0, " ", _stats(times), " ", _route_status(school, region, collider),
+						" pipelines=", pipelines, " -> ", _pipelines(), " last_phases_usec=", school.last_visual_costs)
+					return []
 				if region.geometry_ready and region.visual_tier == CampusData.tier: break
 				if now >= next_report:
 					print("ROUTE WAIT ", direction, " ", origin, " -> ", id, " ms=", (now - before) / 1000.0,
 						" frames=", times.size(), " switch_ms=", (switched - before) / 1000.0,
 						" ", _route_status(school, region, collider), " pipelines=", pipelines, " -> ", _pipelines())
 					next_report = now + 5000000
-				if now - before > 30000000:
-					printerr("Route timeout ", origin, " -> ", id, " ", _stats(times), " ", _route_status(school, region, collider))
-					return []
 			if not region.has_node("Model") or region.get_node_or_null("Collision") != collider or school.active != id:
 				printerr("Route lost model, collision or destination ", origin, " -> ", id, " ", _route_status(school, region, collider))
 				return []

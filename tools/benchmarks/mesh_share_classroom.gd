@@ -3,6 +3,7 @@ extends SceneTree
 
 var _folder := "res://build/mesh-share-classroom/"
 var _scratch := ""
+const NativeRange := preload("res://tools/benchmarks/native_scene_range.gd")
 const MATERIALS := &"proof_mesh_materials"
 const SHARED_TIERS := [1, 2]
 const CORRIDOR_MESH := &"teach1_m4"
@@ -205,7 +206,7 @@ func _pack(side: String, scenes: Array[String], geometry: Array[String]) -> int:
 		_expect(false, "Could not create " + side + " PCK")
 		return 0
 	for tier in scenes.size():
-		var output := _folder + "capture-%d.scn" % tier
+		var output := _folder + ("capture-%d.delta" if scenes[tier].ends_with(".delta") else "capture-%d.scn") % tier
 		_expect(packer.add_file(output, ProjectSettings.globalize_path(scenes[tier])) == OK,
 			"Could not pack classroom scene " + scenes[tier])
 	for source: String in geometry:
@@ -218,6 +219,118 @@ func _pack(side: String, scenes: Array[String], geometry: Array[String]) -> int:
 	return file.get_length() if file != null else 0
 
 
+func _write_native(path: String, bytes: PackedByteArray) -> bool:
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	if file == null or bytes.is_empty(): return false
+	return file.store_buffer(bytes)
+
+
+func _load_native(path: String, common: String) -> PackedScene:
+	var bytes := NativeRange.restore(FileAccess.get_file_as_bytes(common), FileAccess.get_file_as_bytes(path))
+	# Use the real resource loader. The experimental file is private to this
+	# process, never replaces a shipped scene, and is discarded after loading.
+	var temp := "user://range-%d.scn" % OS.get_process_id()
+	if not _write_native(temp, bytes): return null
+	var scene := ResourceLoader.load(temp, "PackedScene", ResourceLoader.CACHE_MODE_IGNORE) as PackedScene
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(temp))
+	return scene
+
+
+func _scan_ranges(output: String) -> void:
+	var rows := {}
+	var before := 0
+	var after := 0
+	var matched := 0
+	for file in DirAccess.get_files_at(CampusData.SCENE_DIR):
+		if not file.ends_with(".glb"): continue
+		var scene_id := file.get_basename()
+		var ids := []
+		var total := 0
+		for tier in CampusData.MODEL_TIERS:
+			var file_info := ConfigFile.new()
+			var path := CampusData.scene_path(scene_id, tier)
+			if file_info.load(path + ".import") != OK:
+				_expect(false, "No import data for " + path)
+				return
+			var remap: String = file_info.get_value("remap", "path")
+			var compact := RSCC.compact(FileAccess.get_file_as_bytes(remap))
+			if compact.has("error"):
+				_expect(false, "Unreadable compressed scene " + remap)
+				return
+			ids.append(compact.data)
+			total += compact.data.size()
+		var pair := NativeRange.split(ids[1], ids[2])
+		var saved := 0
+		if not pair.is_empty():
+			for tier in SHARED_TIERS:
+				var delta: PackedByteArray = pair.first if tier == 1 else pair.second
+				var restored := NativeRange.restore(pair.common, delta)
+				_expect(RSCC.unpack(restored).get("data") == RSCC.unpack(ids[tier]).data,
+					"Native round trip failed for %s Q%d" % [scene_id, tier])
+				saved += ids[tier].size() - delta.size()
+			saved -= pair.common.size()
+			matched += 1
+		before += total
+		after += total - saved
+		rows[scene_id] = {"compact": total, "saved": saved, "shared_raw": pair.get("bytes", 0)}
+	_expect(not rows.is_empty(), "Empty native scene inventory")
+	var report := {"before": before, "after": after, "matched": matched, "checked": rows.size(),
+		"tiers": CampusData.MODEL_TIERS, "shared_tiers": SHARED_TIERS, "failures": failures}
+	print("NATIVE RANGES: ", JSON.stringify(report))
+	report["rooms"] = rows
+	var handle := FileAccess.open(output, FileAccess.WRITE)
+	if handle == null:
+		_expect(false, "Cannot write range inventory")
+		return
+	handle.store_string(JSON.stringify(report, "\t") + "\n")
+
+
+func _test_native_ranges() -> void:
+	var base: Array[String] = []
+	var trial: Array[String] = []
+	var bank: Array[String] = []
+	for tier in CampusData.MODEL_TIERS:
+		var source := CampusData.scene_path(_room, tier)
+		var model := (ResourceLoader.load(source, "PackedScene", ResourceLoader.CACHE_MODE_IGNORE) as PackedScene).instantiate() as Node3D
+		var path := _folder + "baseline-%d.scn" % tier
+		_save_scene(model, path)
+		model.free()
+		base.append(path)
+		trial.append(path)
+	var a := FileAccess.get_file_as_bytes(base[1])
+	var b := FileAccess.get_file_as_bytes(base[2])
+	var pair := NativeRange.split(a, b)
+	if not pair.is_empty():
+		var common := _folder + "common.bin"
+		bank.append(common)
+		_expect(_write_native(common, pair.common), "Could not save shared interval")
+		for tier in SHARED_TIERS:
+			trial[tier] = _folder + "tier-%d.delta" % tier
+			var delta: PackedByteArray = pair.first if tier == 1 else pair.second
+			_expect(_write_native(trial[tier], delta), "Could not save unique data")
+			var restored := NativeRange.restore(pair.common, delta)
+			_expect(RSCC.unpack(restored).get("data") == RSCC.unpack(a if tier == 1 else b).data,
+				"Restored native byte stream differs at Q%d" % tier)
+	for tier in CampusData.MODEL_TIERS:
+		var before := (ResourceLoader.load(base[tier], "PackedScene", ResourceLoader.CACHE_MODE_IGNORE) as PackedScene).instantiate() as Node3D
+		var after_scene: PackedScene
+		if trial[tier] == base[tier]:
+			after_scene = ResourceLoader.load(trial[tier], "PackedScene", ResourceLoader.CACHE_MODE_IGNORE)
+		else:
+			after_scene = _load_native(trial[tier], bank[0])
+		if after_scene == null:
+			_expect(false, "Failed to restore Q%d" % tier)
+			before.free()
+			return
+		var after := after_scene.instantiate() as Node3D
+		_expect(_snapshot(before) == _snapshot(after), "Restored materials or geometry differ")
+		await _compare_collision(before, after, tier)
+	var original := _pack("baseline", base, [])
+	var changed := _pack("candidate", trial, bank)
+	print("CLASSROOM SHARE: " + JSON.stringify({"room": _room, "shared_raw_bytes": pair.get("bytes", 0),
+		"baseline_pck_bytes": original, "candidate_pck_bytes": changed, "failures": failures}))
+
+
 func _capture_existing(side: String) -> void:
 	if side not in ["baseline", "candidate"] or DisplayServer.get_name() == "headless":
 		_expect(false, "Use --capture=baseline or --capture=candidate in a rendered window")
@@ -227,7 +340,12 @@ func _capture_existing(side: String) -> void:
 		return
 	for tier in CampusData.MODEL_TIERS:
 		var fixture := _folder + "capture-%d.scn" % tier
-		var packed := ResourceLoader.load(fixture, "PackedScene", ResourceLoader.CACHE_MODE_IGNORE) as PackedScene
+		var packed: PackedScene
+		var delta := _folder + "capture-%d.delta" % tier
+		if side == "candidate" and FileAccess.file_exists(delta):
+			packed = _load_native(delta, _folder + "common.bin")
+		else:
+			packed = ResourceLoader.load(fixture, "PackedScene", ResourceLoader.CACHE_MODE_IGNORE) as PackedScene
 		if packed == null:
 			_expect(false, "Could not load " + fixture)
 			return
@@ -242,6 +360,10 @@ func _capture_existing(side: String) -> void:
 
 func _run() -> void:
 	for argument: String in OS.get_cmdline_user_args():
+		if argument.begins_with("--scan-ranges="):
+			_scan_ranges(argument.trim_prefix("--scan-ranges="))
+			quit(int(failures > 0))
+			return
 		if not argument.begins_with("--room="): continue
 		_room = argument.trim_prefix("--room=")
 		if not CAMERAS.has(_room):
@@ -249,6 +371,8 @@ func _run() -> void:
 			quit(1)
 			return
 		if _room != "teach1": _folder = "res://build/mesh-share-" + _room + "/"
+	var native_ranges := OS.get_cmdline_user_args().has("--native-ranges")
+	if native_ranges: _folder = "res://build/native-range-" + _room + "/"
 	_scratch = _folder + "signature.res"
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(_folder))
 	if not FileAccess.file_exists("res://build/.gdignore"):
@@ -263,6 +387,10 @@ func _run() -> void:
 			await _capture_existing(argument.trim_prefix("--capture="))
 			quit(int(failures > 0))
 			return
+	if native_ranges:
+		await _test_native_ranges()
+		quit(int(failures > 0))
+		return
 	var roots := []
 	var groups := {}
 	var base_size := 0

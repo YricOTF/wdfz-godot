@@ -3,6 +3,7 @@ const RSCC := preload("res://addons/package_optimizer/rscc.gd")
 
 
 func test_containers() -> void:
+	_test_native_ranges()
 	for length in [0, 1, 4095, 4096, 4097, RSCC.BLOCK, RSCC.BLOCK + 13]:
 		var raw := PackedByteArray()
 		raw.resize(length)
@@ -109,3 +110,26 @@ func _test_embedded_textures() -> void:
 	check(a.albedo_texture == b.albedo_texture and seen.size() == 2, "different materials can reuse one embedded texture")
 	check(a.roughness == 0.25 and b.roughness == 0.75, "surface-specific controls survive deduplication")
 	root.free()
+
+
+func _test_native_ranges() -> void:
+	const Ranges := preload("res://tools/benchmarks/native_scene_range.gd")
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 8137
+	var common := PackedByteArray()
+	common.resize(Ranges.PAGE * 6)
+	for i in common.size(): common[i] = rng.randi() & 255
+	var x := "Q1".to_utf8_buffer() + common + "one".to_utf8_buffer()
+	var y := "Q2-longer-path".to_utf8_buffer() + common + "two".to_utf8_buffer()
+	var pair := Ranges.split(RSCC.pack(x), RSCC.pack(y))
+	check(not pair.is_empty(), "unequal native path lengths still allow sharing exact data")
+	if pair.is_empty(): return
+	check(RSCC.unpack(Ranges.restore(pair.common, pair.first)).data == x, "restore the complete Q1 stream")
+	check(RSCC.unpack(Ranges.restore(pair.common, pair.second)).data == y, "restore the complete Q2 stream")
+	var damaged: PackedByteArray = RSCC.unpack(pair.common).data
+	damaged[0] ^= 1
+	check(Ranges.restore(RSCC.pack(damaged), pair.first).is_empty(), "reject a mismatched bank even when Zstandard decoding succeeds")
+	var part: PackedByteArray = RSCC.unpack(pair.first).data
+	part.encode_u32(32, 0xffffffff)
+	check(Ranges.restore(pair.common, RSCC.pack(part)).is_empty(), "reject a corrupt range offset")
+	check(Ranges.split(RSCC.pack(x), RSCC.pack("short".to_utf8_buffer())).is_empty(), "no common page keeps both originals")

@@ -42,6 +42,25 @@ def measure(command, env, profile, stream, timeout):
         return process.returncode, peak_kib or None
 
 
+def validate_route(row):
+    """Reject incomplete routes and late first presentations, even in reports from older players."""
+    route = row.get("route", [])
+    outward = [step["to"] for step in route if step["direction"] == "outbound"]
+    inward = [step["to"] for step in route if step["direction"] == "inbound"]
+    if len(outward) != 23 or inward != outward[-2::-1] or len(route) != 45:
+        raise ValueError("expected the complete 45-crossing campus round trip")
+    previous = "out"
+    for index, step in enumerate(route):
+        if step["from"] != previous or step["direction"] != ("outbound" if index < len(outward) else "inbound"):
+            raise ValueError(f"interrupted route at crossing {index + 1}")
+        elapsed = step["model_ms"]
+        if not 0 <= elapsed <= 30_000:
+            raise ValueError(f'{previous} -> {step["to"]} took {elapsed} ms, outside the 30 s budget')
+        if step["frames_ms"]["samples"] < 1 or not 0 <= step["frames_ms"]["max"] <= elapsed + 0.001:
+            raise ValueError(f"missing or inconsistent frame samples at crossing {index + 1}")
+        previous = step["to"]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     source = parser.add_mutually_exclusive_group()
@@ -105,6 +124,9 @@ def main():
                         code, peak = measure(args_case, env, profile, stream, args.timeout)
                     except subprocess.TimeoutExpired:
                         sys.exit(f"{scenario} exceeded {args.timeout}s; see {log}")
+                # Keep peak memory even for a timed-out crossing with no final row.
+                with log.open("a") as stream:
+                    print(f"RUNNER sampled_peak_pss_kib={peak} exit_code={code}", file=stream)
                 lines = log.read_text().splitlines()
                 results = [line[len(PREFIX):] for line in lines if line.startswith(PREFIX)]
                 if code or len(results) != 1 or any(
@@ -113,6 +135,11 @@ def main():
                     sys.exit(f"{scenario} failed; see {log}")
                 row = json.loads(results[0])
                 row["sampled_peak_pss_kib"] = peak
+                if args.route:
+                    try:
+                        validate_route(row)
+                    except (ValueError, TypeError, KeyError) as error:
+                        sys.exit(f"{scenario} route failed: {error}. See {log}")
                 if args.display != "headless" and (row["renderer"], row["driver"]) != (args.renderer, "vulkan"):
                     sys.exit(f"requested Vulkan backend unavailable; see {log}")
                 if args.display != "headless" and row["resolution"] != [int(n) for n in args.resolution.split("x")]:
