@@ -27,6 +27,7 @@ func test_containers() -> void:
 
 
 func test_native_resource() -> void:
+	_test_embedded_textures()
 	var node := Node3D.new()
 	node.name = "PreservedRoot"
 	node.position = Vector3(1.25, -2.5, 7)
@@ -56,3 +57,55 @@ func test_native_resource() -> void:
 		var restored := loaded.instantiate() as Node3D
 		check(restored.name == "PreservedRoot" and restored.position == Vector3(1.25,-2.5,7) and restored.get_meta("content") == payload and restored.get_node("Door").get_meta("door_key") == "classroom-door", "native loading preserves hierarchy, transform, metadata and dynamic-door identity")
 		restored.free()
+
+
+func _fixture_texture(color: Color) -> PortableCompressedTexture2D:
+	var image := Image.create(4, 4, false, Image.FORMAT_RGBA8)
+	image.fill(color)
+	var texture := PortableCompressedTexture2D.new()
+	texture.keep_compressed_buffer = true
+	texture.create_from_image(image, PortableCompressedTexture2D.COMPRESSION_MODE_LOSSLESS)
+	return texture
+
+
+func _test_embedded_textures() -> void:
+	const Importer := preload("res://addons/package_optimizer/embedded_textures.gd")
+	var pool := {}
+	var slot := BaseMaterial3D.TEXTURE_ALBEDO
+	var first := _fixture_texture(Color.RED)
+	var second := _fixture_texture(Color.RED)
+	var other := _fixture_texture(Color.BLUE)
+	check(Importer._intern(first, slot, pool) == first, "first embedded texture establishes a scene-local reference")
+	check(Importer._intern(second, slot, pool) == first, "identical encoded albedo data shares one texture")
+	check(Importer._intern(second, slot, {}) == second, "no resource sharing between imports")
+	check(Importer._intern(other, slot, pool) == other, "different pixel bytes stay distinct")
+	check(Importer._intern(second, BaseMaterial3D.TEXTURE_NORMAL, pool) == second, "normal and color slots retain their semantics")
+	check(Importer._intern(second, BaseMaterial3D.TEXTURE_EMISSION, pool) == first, "same embedded color data can drive emission")
+	check(Importer._intern(second, BaseMaterial3D.TEXTURE_ROUGHNESS, pool) == second, "linear maps stay separate from color")
+	check(Importer._intern(first, BaseMaterial3D.TEXTURE_METALLIC, pool) == second, "identical packed roughness and metal maps share data")
+	second.size_override = Vector2(8, 4)
+	check(Importer._intern(second, slot, pool) == second, "custom texture dimensions are preserved")
+	second.size_override = first.size_override
+	second.resource_local_to_scene = true
+	check(Importer._intern(second, slot, pool) == second, "instance-local textures are excluded")
+	second.resource_local_to_scene = false
+	second.set_meta("role", "face")
+	check(Importer._intern(second, slot, pool) == second, "authored texture metadata survives")
+	var a := StandardMaterial3D.new()
+	var b := StandardMaterial3D.new()
+	a.albedo_texture = first
+	b.albedo_texture = _fixture_texture(Color.RED)
+	a.roughness = 0.25
+	b.roughness = 0.75
+	var root := Node3D.new()
+	var seen := {}
+	pool.clear()
+	for material in [a, b]:
+		var node := MeshInstance3D.new()
+		node.mesh = BoxMesh.new()
+		node.mesh.material = material
+		root.add_child(node)
+		Importer._visit(node, pool, seen)
+	check(a.albedo_texture == b.albedo_texture and seen.size() == 2, "different materials can reuse one embedded texture")
+	check(a.roughness == 0.25 and b.roughness == 0.75, "surface-specific controls survive deduplication")
+	root.free()
