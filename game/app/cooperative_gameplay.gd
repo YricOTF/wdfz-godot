@@ -277,7 +277,7 @@ func personal(a: CooperativeActor, dt: float, game_minutes: float = 0.0) -> void
 	body.tick(dt)
 	if a.bag().count("medkit") < medkits:
 		sim.inventory.take_uid(sim.inventory.owners[a.id], "medkit", treating_unit)
-	a.school().stam = clampf(a.school().stam, 0, maxf(0, a.school().stamina_max() - body.stamina_cap_drop()))
+	a.school().apply_injury_cap(body.stamina_cap_drop())
 	drain(a, "body")
 	var mates := a.feature(&"school.classmates") as ClassmatesModule
 	mates.tick(a.location(), a.point(CampusData.rooms()), a.school().viol, false)

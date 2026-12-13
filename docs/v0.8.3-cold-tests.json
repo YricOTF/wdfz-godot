@@ -807,6 +807,39 @@
         ],
         "peak_pss_kib": 4918073
       }
+    },
+    "cold10": {
+      "new": {
+        "ready_ms": 229531.412,
+        "playable_ms": 237259.653,
+        "failed": "out -> admin1",
+        "max_frame_ms": 11808.851,
+        "elapsed_ms": 31667.223,
+        "p95": 11808.851,
+        "samples": 14.0,
+        "read_wall": 16231020.0,
+        "mount": 1630.0,
+        "materials": 15967.0,
+        "longest_step": 18762.0,
+        "peak_pss_kib": 4286617
+      }
+    },
+    "cold11": {
+      "new": {
+        "ready_ms": 236543.176,
+        "playable_ms": 242923.282,
+        "failed": "out -> admin1",
+        "max_frame_ms": 18643.191,
+        "elapsed_ms": 39426.621,
+        "p95": 18643.191,
+        "samples": 16.0,
+        "read_wall": 17695280.0,
+        "reader_done": 17690953.0,
+        "mount": 2046.0,
+        "materials": 35711.0,
+        "longest_step": 23982.0,
+        "peak_pss_kib": 4223189
+      }
     }
   }
 }

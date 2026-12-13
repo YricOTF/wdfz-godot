@@ -5532,9 +5532,7 @@ func _body_step(delta: float) -> void:
 	_update_player_view(delta)
 	if limbs.fall != null:
 		player.enabled = false
-	var cap := school().stamina_max() - limbs.stamina_cap_drop()
-	if school().stam > cap:
-		school().stam = maxf(0.0, cap)
+	school().apply_injury_cap(limbs.stamina_cap_drop())
 	_apply_body_events()
 
 

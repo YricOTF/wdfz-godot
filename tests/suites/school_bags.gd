@@ -2,6 +2,7 @@ extends "res://tests/support/test_suite.gd"
 
 
 func test_rules() -> void:
+	_test_load_risks()
 	var bag := InventoryModule.new(CampusData.rooms(), CampusData.campus())
 	bag.reset()
 	bag.start_hands()
@@ -108,6 +109,74 @@ func test_rules() -> void:
 	bag.do_search("teach2", drawer.x, drawer.y)
 	check(bag.ground.size() == 1, "a successful drawer cannot create another backpack")
 	check(bag.pick_up(0) == InventoryModule.LARGE_PACK and bag.capacity() == 30 and BagPacking.columns(bag.capacity()) == 5, "the large backpack opens a 5x6 grid")
+
+
+## Check the combined effects using legal layouts. The leave slip takes a real
+## slot. Ditching a bag must keep both held items and their movement cost.
+func _test_load_risks() -> void:
+	for kind: String in ["", InventoryModule.STANDARD_PACK, InventoryModule.LARGE_PACK]:
+		for heavy: bool in [false, true]:
+			for slip: bool in [false, true]:
+				var bag := InventoryModule.new(CampusData.rooms(), CampusData.campus())
+				bag.reset()
+				bag.start_hands()
+				if heavy:
+					check(bag.add("coil"), "carry a heavy item")
+					if not kind.is_empty() or not slip: check(bag.add("coat"), "second held item")
+				if kind.is_empty() and slip: check(bag.add("leave"), "pass in a hand")
+				var hands := bag.hot.duplicate()
+				var hand_speed := bag.weight_speed()
+				if not kind.is_empty():
+					check(bag.put_on_pack(InventoryModule.pack_entry(kind, "teach1", Vector3.ZERO)), "equip " + kind)
+					if heavy:
+						for item: String in ["medkit", "medkit", "medkit", "atlas", "lens"]:
+							check(bag.add(item), kind + " holds " + item)
+						check(bag.carried_weight() >= BagPacking.FULL_PENALTY_WEIGHT, "full weight penalty is reachable")
+					if slip: check(bag.add("leave"), "stow the pass in the bag")
+				var exposed := not kind.is_empty() and not slip
+				var full_load := not kind.is_empty() and heavy
+				var school := SchoolModule.new({}, {}, CampusData.campus(), null, bag)
+				school.reset()
+				check(school.pack_exposed() == exposed and bag.hot == hands, "hands and exemption agree with the layout")
+				check(is_equal_approx(bag.weight_speed(), hand_speed * (0.8 if full_load else 1.0))
+					and is_equal_approx(bag.weight_recovery(), 0.7 if full_load else 1.0), "the pass does not erase carried mass")
+				school.add_violation(10.0)
+				check(is_equal_approx(school.viol, 13.5 if exposed else 10.0), "violation gain follows exposure")
+				for alert: float in [0.0, 25.0, 50.0, 75.0]:
+					var patrol := PatrolModule.new()
+					patrol.set_context({"viol": alert})
+					var sight := patrol.sight_range()
+					var lock := patrol.lock_range()
+					patrol.set_context({"viol": alert, "exposed_pack": school.pack_exposed()})
+					var gain := 1.2 if exposed else 1.0
+					check(is_equal_approx(patrol.sight_range(), sight * gain) and is_equal_approx(patrol.lock_range(), lock * gain),
+						"the pack can increase patrol sight and lock exactly once at each alert level")
+				for injury: float in [0.0, 25.0, 50.0, 59.0, 60.0, 99.0]:
+					var body := BodyModule.new()
+					body.reset()
+					body.injury = injury
+					for sanity: float in [1.0, 10.0, 40.0, 100.0]:
+						_test_breath(school, body, sanity, bag.weight_recovery())
+				if not kind.is_empty():
+					check(bag.take_off_pack("teach1", Vector3.ZERO).has("entry"), "drop " + kind)
+					check(bag.hot == hands and is_equal_approx(bag.weight_speed(), hand_speed) and not school.pack_exposed(),
+						"dropping the pack clears its risk and weight but preserves independent hand slowdown")
+
+
+func _test_breath(school: SchoolModule, body: BodyModule, sanity: float, recovery: float) -> void:
+	school.san = sanity
+	school.stam = 5.0
+	school.tired = false
+	var cap := maxf(0.0, school.stamina_max() - body.stamina_cap_drop())
+	for tick in 51:
+		school._stamina(0.1, true, false, false, false, recovery)
+		school.apply_injury_cap(body.stamina_cap_drop())
+		if tick == 0: check(school.tired, "exhaustion takes effect before recovery")
+		if not school.tired: break
+	check(school.stam <= cap and school.san == sanity, "recovery respects injury and leaves SAN unchanged")
+	check((school.can_run() and body.can_run()) == (body.injury < 60.0), "a reachable recovery threshold never overrides severe injury")
+	if body.can_run():
+		check(school.stam >= minf(30.0, cap), "no early second sprint below the recovery threshold")
 
 
 func _test_legacy_reserve_with_hands() -> void:
@@ -249,6 +318,14 @@ func test_live() -> void:
 	await _frames(3)
 	bag = app.items()
 	check(bag.worn_pack.is_empty() and bag.ground.size() == 1 and bag.ground[0].contents.bag.has("pill"), "continuing a save restores the dropped bag and inaccessible contents")
+	app.body().injury = 50.0
+	app.school().san = 10.0
+	app.school().stam = 5.0
+	for i in 180:
+		app.school()._stamina(1.0 / 60.0, true, false)
+		app._body_step(1.0 / 60.0)
+	check(is_equal_approx(app.school().stam, 26.0) and app.school().can_run() and app.body().can_run(),
+		"an injured player can recover at the effective cap after continuing a save")
 	root.size = old_size
 	app.queue_free()
 	await _frames(3)
@@ -328,5 +405,13 @@ func test_cooperation() -> void:
 			"terminal recovery still protects the original pack and does not let a former owner reclaim it")
 		check(sim.inventory.pickup(a, phone, reachable) and (a.feature(&"phone.network") as PhoneModule).device["battery"] == 37.0,
 			"the phone is recoverable with its charge independently of the protected pack")
+	var body := a.feature(&"body.injury") as BodyModule
+	body.injury = 50.0
+	a.school().san = 10.0
+	a.school().stam = 25.99
+	a.school().tired = true
+	sim.gameplay.personal(a, 0.1)
+	check(a.school().stam <= a.school().stamina_max() - body.stamina_cap_drop() and a.school().can_run(),
+		"the host also releases exhaustion when the injury-adjusted bar fills")
 	sim.queue_free()
 	await _frames(2)
