@@ -10,3 +10,4 @@
 | 2026-12-10 | [第 004 期](2026-12-10.md) | [eba3daa](https://github.com/wd-fz/wdfz/commit/eba3daa65c5d4a31226cef56fb19e701be1447a8) |
 | 2026-12-11 | [第 005 期](2026-12-11.md) | [25e385c](https://github.com/wd-fz/wdfz/commit/25e385cabdcf7d74cda3760a5ce90e8485cdd359) |
 | 2026-12-12 | [第 006 期](2026-12-12.md) | [e2202c7](https://github.com/wd-fz/wdfz/commit/e2202c7db5007e001765ec20a7fc355345beda65) |
+| 2026-12-13 | [第 007 期](2026-12-13.md) | [02a6860](https://github.com/wd-fz/wdfz/commit/02a6860573d258e4d5f289d5b9b5e67ac068384b) |
