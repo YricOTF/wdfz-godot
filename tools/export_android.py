@@ -46,7 +46,7 @@ def verify_campus_assets(archive):
         try:
             return archive.read(f"assets/{fallback_sources.CHUNKS}/{name}")
         except KeyError as error:
-            raise ValueError(f"APK is missing a shared fallback image: {name}") from error
+            raise ValueError(f"APK is missing a shared fallback chunk: {name}") from error
 
     for source in sources:
         name = "assets/" + source.relative_to(ROOT).as_posix()
@@ -309,7 +309,9 @@ def package_variants(base, prefix, reports, build_tools, keystore, env, release,
                 staged = None
                 if variant == "Low":
                     staged = work / "fallback"
-                    info["shared_fallback_images"] = fallback_sources.stage(ROOT, staged)
+                    # Preserve the existing report key and allow image-only staging for comparison.
+                    info["shared_fallback_images"] = fallback_sources.stage(
+                        ROOT, staged, include_buffers=env.get("WDFZ_FALLBACK_IMAGES_ONLY") != "1")
                 source = work / "unsigned.apk"
                 info["scene_bytes_saved"] = android_variants.repack(base, source, variant, staged)
             if variant == "Normal" and not release:
