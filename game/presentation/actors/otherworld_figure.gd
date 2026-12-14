@@ -2,7 +2,7 @@ class_name OtherworldFigure
 extends Node3D
 ## The campus actors face -Z. Their feet and routes belong to the simulation;
 ## their necks, expressions and uniforms belong to this presentation.
-const DIRECTORY := "res://assets/campus/figures/otherworld/%s.glb"
+const DIRECTORY := "figure/%s"
 const GRIN_SHADER := preload("res://game/presentation/world/campus/garage_grin.gdshader")
 const APPARITION_SCALE := {"patroller":1.12, "roam":1.15}
 static var _models: Dictionary = {}
@@ -13,17 +13,14 @@ var _patrol_time := 0.0
 
 
 static func make(kind: String, packed: PackedScene = null, variant: int = 0, apparent: bool = true) -> OtherworldFigure:
-	var alias := CampusData.ORIGINAL_ACTORS.has(kind)
-	var path := kind if alias else DIRECTORY % kind
-	var scene := CampusData.extended_actor_scene(path)
-	if scene == null and alias:
-		kind = "person"
-		path = DIRECTORY % kind
+	var path := DIRECTORY % kind
+	var resolved := CampusData.actor_key(path)
 	var actor := OtherworldFigure.new()
+	var scene := _models.get(resolved) as PackedScene
 	if scene == null:
-		scene = _models.get(kind, packed) as PackedScene
-		if scene == null or not scene.can_instantiate(): scene = CampusData.actor_scene(path, false)
-		if scene != null: _models[kind] = scene
+		if packed != null and packed.resource_path == resolved: scene = packed
+		else: scene = CampusData.actor_scene(path)
+		if scene != null: _models[resolved] = scene
 	var model := scene.instantiate() as Node3D if scene != null else null
 	if model == null:
 		actor.face = MeshInstance3D.new()

@@ -15,7 +15,7 @@ CHUNKS = "assets/packed_fallback"
 MIN_BUFFER_BYTES = 4 * 1024
 MODEL_DIRS = (
     "assets/campus_q0/scenes", "assets/characters",
-    "assets/campus/figures/otherworld", "assets/campus/hands/articulated",
+    "assets/campus/figures/otherworld", "assets/campus/hands/approved",
 )
 ENTRY_PROPS = (
     "assets/campus/props/school_objects.glb", "assets/campus/props/garage_vehicle.glb",

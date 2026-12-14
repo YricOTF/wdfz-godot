@@ -112,10 +112,6 @@ func action_name() -> String:
 
 
 func hand_node(side: String) -> Node3D:
-	# A live quality change must also replace already instantiated wrist meshes.
-	if _hands.has(side) and _hands[side].extended != (CampusData.selected_model_detail >= CampusData.EXTENDED_MIN_DETAIL):
-		_hands[side].free()
-		_hands.erase(side)
 	if not _hands.has(side):
 		var hand := Rig.new()
 		hand.build(_character,side,true)

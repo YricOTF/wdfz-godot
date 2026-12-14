@@ -462,6 +462,10 @@ class OpeningWork:
 		index = 0
 		if parts.is_empty(): return true
 		started = Time.get_ticks_usec()
+		if OS.has_feature("web"):
+			parts = CampusShell._cut_surfaces(parts)
+			wall_usec = Time.get_ticks_usec() - started
+			return true
 		thread = Thread.new()
 		if thread.start(CampusShell._cut_surfaces.bind(parts), Thread.PRIORITY_LOW) != OK:
 			thread = null

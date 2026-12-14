@@ -60,6 +60,20 @@ func step(school: SchoolModule, dt: float, outdoors: bool, coat: bool) -> String
 	return ""
 
 
+## Instantaneous intensity and accumulated snow. Integrating the same wave
+## from the shared school clock keeps a late join, sleep and a reload identical.
+func snow_level(day: int, tsec: float) -> Vector2:
+	if int(schedule.get("snow", -1)) != day: return Vector2.ZERO
+	var start := SchoolModule.START_TSEC if day == 1 else SchoolClock.DAY_START
+	if tsec < start: return Vector2.ZERO
+	if tsec >= SchoolClock.LIGHTS_OUT:
+		return Vector2(0.0, 1.0 - smoothstep(0.0, 95.0, tsec - SchoolClock.LIGHTS_OUT))
+	var t := tsec - start
+	var strength := .61 - .27 * cos(t*.082) - .10 * cos(t*.23)
+	var total := .61*t - .27/.082*sin(t*.082) - .10/.23*sin(t*.23)
+	return Vector2(strength,clampf(total/65.0,0.0,1.0))
+
+
 func speed() -> float:
 	if not exposed or active == "fog": return 1.0
 	return 0.85 if active == "snow" else 0.9

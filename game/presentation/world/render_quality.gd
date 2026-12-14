@@ -44,7 +44,7 @@ static func apply(vp: Viewport, q: int, mobile: bool, options: Dictionary = {}) 
 	vp.positional_shadow_atlas_size = atlas
 	vp.positional_shadow_atlas_16_bits = true
 	vp.mesh_lod_threshold = float(LOD_THRESHOLD[clampi(int(config.lod_detail), 0, 2)])
-	vp.use_occlusion_culling = true
+	if not OS.has_feature("web"): vp.use_occlusion_culling = true
 	# Retain the Mobile FXAA workaround for Godot 4.6.3 replay compilation.
 	vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if not mobile and int(config.fxaa) == 1 and vp.msaa_3d == Viewport.MSAA_DISABLED else Viewport.SCREEN_SPACE_AA_DISABLED
 	if DisplayServer.get_name() != "headless":

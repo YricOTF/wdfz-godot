@@ -208,7 +208,7 @@ func test_live() -> void:
 				if mat.resource_name == "CampusCloth": painted = mat.vertex_color_use_as_albedo
 				if mat.resource_name == "R06_casualsuit": fabric = mat.albedo_texture != null
 				if mat.resource_name == "Skin": skin = mat.albedo_texture != null
-	var teacher := "res://assets/characters/teacher.glb"
+	var teacher := "cast/teacher"
 	var detailed := CampusData.actor_key(teacher) != teacher
 	check((fabric and skin) if detailed else painted, "the invigilator uses the selected model's authored clothing and skin colours")
 	panel._submit.pressed.emit()

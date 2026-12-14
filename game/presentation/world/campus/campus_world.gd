@@ -67,6 +67,17 @@ var preview_request: Callable
 var entry_views := PackedStringArray()
 var entry_height := -1.0
 var _patrol_asset: PackedScene
+const Snow := preload("res://game/presentation/world/campus/campus_snow.gd")
+var _snow: Snow
+
+
+func display_snow(eye: Vector3, level: Vector2, quality: int) -> void:
+	if _snow == null:
+		if level == Vector2.ZERO: return
+		_snow = Snow.new()
+		_snow.build(layout)
+		add_child(_snow)
+	_snow.update_snow(to_local(eye), level, quality)
 
 
 func _ready() -> void:
@@ -1147,7 +1158,7 @@ func _scatter_dirs_of(group: Node3D, _room: Variant) -> Array:
 
 ## The pose follows the visible patrol's observed heading and authoritative behaviour.
 var _patrol_figure: OtherworldFigure
-const PATROL_FIGURE := "res://assets/campus/figures/otherworld/patroller.glb"
+const PATROL_FIGURE := "res://assets/campus/figures/otherworld/approved/patroller.glb"
 const PATROL_SENSE := preload("res://game/presentation/world/patrol_sense.gdshader")
 var _patrol_sense_material: ShaderMaterial
 var _patrol_sensed := false

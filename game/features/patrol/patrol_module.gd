@@ -332,7 +332,7 @@ var camouflage: Callable
 
 
 func camouflaged() -> bool:
-	return camouflage.is_valid() and bool(camouflage.call())
+	return bool(_c.get("handling_plane", false)) or (camouflage.is_valid() and bool(camouflage.call()))
 
 
 func hunting() -> bool:

@@ -185,6 +185,23 @@ func test_weather_sleep_and_charging() -> void:
 		"an accepted night sleep advances the shared and personal clocks to 06:30")
 	var climate := CampusWeather.new()
 	climate.schedule = {"snow": 2, "fog": 3}
+	var light := climate.snow_level(2, SchoolClock.DAY_START + 2)
+	var heavy := climate.snow_level(2, SchoolClock.DAY_START + 38)
+	var thaw := climate.snow_level(2, SchoolClock.LIGHTS_OUT + 48)
+	check(heavy.x > light.x and heavy.y > light.y and light.y > 0, "snow gathers as the storm intensifies")
+	check(thaw.x == 0 and thaw.y > 0 and thaw.y < 1 and climate.snow_level(3,920) == Vector2.ZERO, "snow gradually melts after lights out")
+	var snow := CampusWorld.Snow.new()
+	var layout := CampusData.layout("out")
+	var mask := snow.mask(layout)
+	check(mask.get_pixel(102*4,144*4).r == 0 and mask.get_pixel(134*4,212*4).r == 0 and mask.get_pixel(110*4,288*4).r == 0 and mask.get_pixel(121*4,112*4).r > .5, "indoor floors, bridge and pavilion are sheltered, the road is open")
+	snow.build(layout)
+	snow.update_snow(Vector3.ZERO,light,0)
+	var flurries := snow.air.multimesh.visible_instance_count
+	snow.update_snow(Vector3.ZERO,heavy,0)
+	check(snow.air.multimesh.visible_instance_count > flurries and snow.air.multimesh.visible_instance_count <= 1200, "single low-tier batch follows intensity")
+	snow.update_snow(Vector3.ZERO,thaw,0)
+	check(snow.ground.visible and not snow.air.visible, "thaw leaves only the ground layer")
+	snow.free()
 	days.tsec = 800.0
 	check(climate.step(days, 29.0, true, false).is_empty() and climate.speed() == .85 and climate.traction() < 1.0,
 		"snow slows movement, slips and waits for a full thirty seconds")

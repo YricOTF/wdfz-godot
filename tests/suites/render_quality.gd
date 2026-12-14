@@ -2,23 +2,19 @@ extends "res://tests/support/test_suite.gd"
 ## Pixel, geometry and light budgets follow the active renderer.
 
 func test_lighting_tiers() -> void:
-	var original := "res://assets/characters/lin.glb"
-	var sample := "res://assets/characters/classmates.glb"
-	var approved := {original: sample}
-	check(CampusData.extended_model_path(original, 0, approved).is_empty() and CampusData.extended_model_path(original, 1, approved).is_empty(),
-		"lower model settings do not select expansion assets")
-	check(CampusData.extended_model_path(original, 2, approved) == sample and CampusData.extended_model_path(original, 3, approved) == sample,
-		"the default detail and higher can select a registered expansion")
-	var missing := {original: "res://assets/characters/approved/absent.glb"}
-	check(CampusData.extended_model_path(original, 3, missing).is_empty() and CampusData.actor_scene(original, false) != null,
-		"an unavailable expansion leaves the shipped model available")
-	check(CampusData.extended_model_path(original, 2) == "res://assets/characters/approved/lin.glb",
-		"fine detail uses the independent Lin model in the production catalog")
+	var count := 0
 	for base: String in CampusData.EXTENDED_MODELS:
-		check(CampusData.extended_model_path(base, 1).is_empty() and ResourceLoader.exists(CampusData.ORIGINAL_ACTORS.get(base, base), "PackedScene"),
-			"standard detail keeps the original " + base)
-		check(CampusData.extended_model_path(base, 2) == CampusData.EXTENDED_MODELS[base],
-			"fine detail resolves the reviewed model " + base)
+		var revised := CampusData.revised_actor(base)
+		if revised:
+			count += 1
+			check(CampusData.actor_key(base) == CampusData.EXTENDED_MODELS[base], "stable mesh cache key " + base)
+			check(not ResourceLoader.exists(CampusData.actor_key(base).replace("/hands/approved/", "/hands/articulated/").replace("/approved/", "/"), "PackedScene"), "retired mesh excluded " + base)
+		else:
+			check(ResourceLoader.exists(base, "PackedScene"), "low detail prop " + base)
+		for level in 4:
+			var expected := String(CampusData.EXTENDED_MODELS[base]) if revised or level >= 2 else ""
+			check(CampusData.extended_model_path(base, level) == expected, "model tier %d " % level + base)
+	check(count == 29, "cast, hands and otherworld variants all use revised meshes")
 	var light := CampusLighting.new()
 	root.add_child(light)
 	light.setup("teach1", CampusData.layout("teach1"), null, 0)

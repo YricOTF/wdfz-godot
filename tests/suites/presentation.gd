@@ -318,19 +318,20 @@ func test_opening_asset_recovery() -> void:
 	var uniforms := ClassmatesView._uniforms
 	var key := ClassmatesView._seat_key
 	ClassmatesView._uniforms = []
-	ClassmatesView._seat_key = CampusData.actor_key("res://assets/characters/classmates.glb")
+	ClassmatesView._seat_key = CampusData.actor_key("cast/classmates")
 	view._show_mode({"actor": actor, "node": view, "kind": "sit", "teacher": false, "seat": 4, "civilian": null})
 	check(actor.visible, "an unreadable uniform library leaves the pupil visible without indexing an empty array")
 	ClassmatesView._uniforms = uniforms
 	ClassmatesView._seat_key = key
 	view.free()
-	var paths := PackedStringArray(["res://assets/characters/classmates.glb",
-			"res://assets/characters/teacher.glb", OtherworldFigure.DIRECTORY % "sit"])
+	var paths := PackedStringArray(["cast/classmates",
+			"cast/teacher", OtherworldFigure.DIRECTORY % "sit"])
 	for id: String in StudentCast.IDS:
-		paths.append("res://assets/characters/%s.glb" % id)
-	for path: String in paths:
+		paths.append("cast/%s" % id)
+	for base: String in paths:
+		var path := CampusData.actor_key(base)
 		var scene := CampusData.decode_actor(FileAccess.get_file_as_bytes(path), path)
-		check(scene != null and scene.can_instantiate(), "the original cast model can be decoded and packed: " + path)
+		check(scene != null and scene.can_instantiate(), "the reviewed cast model can be decoded and packed: " + path)
 		if scene == null or not scene.can_instantiate(): continue
 		var rebuilt := scene.instantiate()
 		check(not rebuilt.find_children("*", "MeshInstance3D", true, false).is_empty(), "recovered pupils and opening actors retain their meshes: " + path)
@@ -524,7 +525,7 @@ func _test_portal_device() -> void:
 	dev.free()
 	for prop_name: String in ["server_rack", "server_console", "speaker_box", "locker_bank_4", "window_in_150", "desk_computer", "chair_office"]:
 		check(ResourceLoader.exists("res://assets/campus/props/%s.glb" % prop_name), "the cyber ending's prop %s is exported" % prop_name)
-	check(ResourceLoader.exists(OtherworldFigure.DIRECTORY % "patroller"), "the current patroller's model is exported for the corridor")
+	check(ResourceLoader.exists(CampusData.actor_key(OtherworldFigure.DIRECTORY % "patroller")), "the current patroller's model is exported for the corridor")
 
 
 func _test_ending_cut() -> void:

@@ -2,6 +2,10 @@ class_name CampusResident
 extends Node3D
 ## The World3D and collision stay live through every ordinary campus crossing.
 const INDOOR_VIEW_DISTANCE := 10.0
+# From the courtyard there is time to mount a small interior first. Start the
+# final pass well before a doorway can reveal it (also for sprinting players).
+const PREVIEW_DISTANCE := 64.0
+const PROMOTE_DISTANCE := 32.0
 const GARAGE_PREFETCH_DISTANCE := 27.0
 const PORTAL_TRANSITION_DISTANCE := 2.0
 const PORTAL_VIEW_HEIGHT := 1.5
@@ -21,7 +25,7 @@ var active := ""
 var builds := 0
 ## Direct joins and cold teleports use the same nearby visual set as menu loads.
 var nearby_visuals := true
-var mobile_streaming := OS.get_name() == "Android"
+var mobile_streaming := OS.get_name() == "Android" or OS.has_feature("web")
 var _low_memory := false
 var _memory_events: Object
 var _next_memory_probe := 0
@@ -34,6 +38,8 @@ var _retry_after: Dictionary = {}
 var _worker: Thread
 var _staging: CampusWorld
 var _staging_tier := -1
+var _requested_quality := -1
+var _previews := {}
 var _reading_raw_exterior := false
 var _loaded: PackedScene
 var _candidate: Node3D
@@ -62,7 +68,7 @@ var _overcast := 0.0
 
 func _ready() -> void:
 	_portals = CampusConnections.resident_portals(space)
-	if mobile_streaming and CampusEntryLog.available():
+	if OS.get_name() == "Android" and CampusEntryLog.available():
 		_memory_events = Engine.get_singleton("WdfzEntryDiagnostics")
 		_memory_events.connect("memory_trim_requested", _consume_android_trim, CONNECT_DEFERRED)
 		_consume_android_trim()
@@ -134,13 +140,21 @@ func cancel_entry_models() -> void:
 	_drop_detached()
 
 
+func _desired_tier(id: String) -> int:
+	if id == active or id == _lift_landing or _entry_models.has(id) or _visible_neighbours.has(id):
+		return CampusData.tier
+	return 0 if _previews.has(id) else CampusData.tier
+
+
 func _current(world: CampusWorld) -> bool:
-	return world.geometry_ready and world.visual_tier == CampusData.tier
+	if not world.geometry_ready: return false
+	# Keep an already promoted neighbour at its current quality when backing away.
+	return world.visual_tier == CampusData.tier or (world.visual_tier == 0 and _desired_tier(world.scene_id) == 0)
 
 
 func _warm_figure() -> void:
-	if CampusStream.uses_dummy_renderer() or _low_memory: return
-	_figure_path = CampusData.actor_key(OtherworldFigure.DIRECTORY % "corridor")
+	if OS.has_feature("web") or CampusStream.uses_dummy_renderer() or _low_memory: return
+	_figure_path = CampusWorld.PATROL_FIGURE
 	if _figure_reader != null or _figure_path == _figure_requested: return
 	_figure_resource = null
 	if not ResourceLoader.exists(_figure_path, "PackedScene"): return
@@ -188,7 +202,7 @@ func select(id: String, ready_only: bool = false) -> CampusWorld:
 			# Dispatch the actual destination before the first draw, but do not
 			# speculate until we have observed a frame in the new coordinate space.
 			_prefetch_after = Engine.get_process_frames() + 1
-			if not CampusStream.uses_dummy_renderer(): _request_active()
+			if not OS.has_feature("web") and not CampusStream.uses_dummy_renderer(): _request_active()
 	return world
 
 
@@ -266,11 +280,13 @@ func update_view(at: Vector3) -> void:
 
 
 func _set_wanted_models(prefetch: bool) -> void:
+	_previews.clear()
 	_wanted = PackedStringArray([active])
 	if not _lift_landing.is_empty(): _wanted.append(_lift_landing)
 	_wanted.append_array(_visible_neighbours)
 	if prefetch:
 		_prefetch_garage()
+		if active == "out": _approach_entrances()
 		var local := space.frame(active).affine_inverse() * _view_at
 		var ahead := space.frame(active).basis.inverse() * _motion * 3.5
 		for id: String in CampusConnections.nearby(active, local + ahead):
@@ -279,6 +295,30 @@ func _set_wanted_models(prefetch: bool) -> void:
 			_wanted.append(id)
 	for id: String in ["out", "link1", "link2"]:
 		if regions.has(id) and not _current(regions[id]) and not _wanted.has(id): _wanted.append(id)
+
+
+func _approach_entrances() -> void:
+	# Use real thresholds in the resident frame, including multiple doors to
+	# one building. Do not allocate regions or contact the physics server here.
+	var nearest := {}
+	for portal: Dictionary in _portals:
+		if portal.a != "out" or not regions.has(portal.b) or _wanted.has(portal.b): continue
+		var offset: Vector3 = portal.at - _view_at
+		if absf(offset.y) > 5.0: continue
+		var distance := offset.length()
+		if distance > PREVIEW_DISTANCE: continue
+		var id := String(portal.b)
+		var lead := clampf(_motion.dot(offset.normalized()), 0.0, 1.0) * 8.0
+		nearest[id] = minf(float(nearest.get(id, INF)), distance - lead)
+	# Keep the budget bounded. A nearby door always wins over a distant preview.
+	var ordered := nearest.keys()
+	ordered.sort_custom(func(a: String, b: String) -> bool: return nearest[a] < nearest[b])
+	for id: String in ordered:
+		if mobile_streaming and _detail_count() >= MOBILE_DETAIL_LIMIT: break
+		if float(nearest[id]) > PROMOTE_DISTANCE:
+			if _previews.size() >= (1 if mobile_streaming else 2): break
+			_previews[id] = true
+		_wanted.append(id)
 
 
 func _detail_count() -> int:
@@ -482,7 +522,7 @@ func _process(_delta: float) -> void:
 
 
 func _valid_request() -> bool:
-	if _request_generation != _generation or _staging_tier != CampusData.tier: return false
+	if _request_generation != _generation or _requested_quality != CampusData.tier: return false
 	var id := _staging.scene_id
 	if not regions.has(id) or _current(regions[id]): return false
 	if not _entry_models.is_empty(): return _entry_models[0] == id
@@ -516,7 +556,8 @@ func _start_model(id: String) -> void:
 			if not _entry_models.has(id) and not _wanted.has(id): return
 	_staging = _make(id)
 	_staging.layout = regions[id].layout
-	_staging_tier = CampusData.tier
+	_requested_quality = CampusData.tier
+	_staging_tier = _desired_tier(id)
 	_request_generation = _generation
 	_measure = {"id": id, "tier": _staging_tier}
 	_phase = -1
@@ -530,7 +571,7 @@ func _read_scene() -> void:
 	if not _reading_raw_exterior:
 		task = ResourceLoader.load.bind(CampusWorld.BakedExterior.PATH % _staging_tier, "PackedScene")
 	_read_started = Time.get_ticks_usec()
-	if CampusStream.uses_dummy_renderer():
+	if OS.has_feature("web") or CampusStream.uses_dummy_renderer():
 		# Dummy RID storage is not thread-safe. Keep the same main-thread phase boundaries.
 		_loaded = task.call()
 		_measure["read_wall"] = Time.get_ticks_usec() - _read_started
@@ -602,7 +643,7 @@ func _accept_model(model: Node3D) -> void:
 	var entry := _entry_models.has(id)
 	_staging.free()
 	_staging = null
-	if _staging_tier != CampusData.tier:
+	if _requested_quality != CampusData.tier:
 		if model != null: model.free()
 		return # An entry ticket stays pending until its current detail tier is ready.
 	if entry: _entry_models.erase(id)
@@ -657,7 +698,7 @@ func apply_doors(doors: Dictionary) -> void:
 
 
 func configure_graphics(options: Dictionary, camera: Camera3D) -> void:
-	if _staging != null and (_staging_tier != CampusData.tier or _staging.render_options != options):
+	if _staging != null and (_requested_quality != CampusData.tier or _staging.render_options != options):
 		_generation += 1
 		_retry_after.clear()
 		_drop_detached()

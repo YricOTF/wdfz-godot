@@ -116,6 +116,7 @@ func test_mesh_loading_backend() -> void:
 		garage.free()
 	CampusData.tier = 0
 	await _check_crossing_priority(resident)
+	await _check_approach(resident)
 	resident.free()
 	CampusData.tier = previous_tier
 
@@ -146,6 +147,38 @@ func _check_crossing_priority(school: CampusResident) -> void:
 	while not other.geometry_ready and Time.get_ticks_msec() < until: await _frames(1)
 	check(other.geometry_ready and school.active == "teach2" and not room.has_node("Model"),
 		"only the last direction installs a visual")
+	school.suspend()
+
+
+func _check_approach(school: CampusResident) -> void:
+	var door := {}
+	for portal: Dictionary in school._portals:
+		if portal.a == "out" and portal.b == "admin1":
+			door = portal
+			break
+	check(not door.is_empty(), "the administrative building has an exterior threshold")
+	if door.is_empty(): return
+	var world: CampusWorld = school.regions.admin1
+	var collision := world.get_node("Collision")
+	CampusData.tier = 2
+	school.select("out", true)
+	var yard: CampusWorld = school.regions.out
+	var previous := yard.visual_tier
+	# The outdoor model is already present. Isolate the two indoor loading passes.
+	yard.visual_tier = CampusData.tier
+	for distance: float in [54.0, 24.0, 5.0, 54.0]:
+		school.update_view(door.at - door.toward_b * distance)
+		var expected := 0 if distance == 54.0 and world.visual_tier != 2 else 2
+		check(school._wanted.has("admin1") and school._detail_count() <= CampusResident.MOBILE_DETAIL_LIMIT, "bounded approach work")
+		var deadline := Time.get_ticks_msec() + 20000
+		while not school._current(world) and Time.get_ticks_msec() < deadline: await _frames(1)
+		check(world.visual_tier == expected and world.get_node("Collision") == collision,
+			"entrance preview, promotion and retreat preserve collision at %d m" % int(distance))
+	school.select("admin1", true)
+	check(school.waiting_region().is_empty() and not school.has_pending_model("admin1"), "walk-in needs no new active ticket")
+	school.trim_memory(true)
+	check(school._previews.is_empty() and school._current(world), "memory pressure releases speculative work, not the active room")
+	yard.visual_tier = previous
 	school.suspend()
 
 

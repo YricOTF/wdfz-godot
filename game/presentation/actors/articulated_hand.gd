@@ -20,7 +20,6 @@ static func pickup_point(id: String) -> Vector3:
 	var bounds: AABB = _boxes[key]
 	return bounds.position + bounds.size*Vector3(.83,.65,.61)
 
-var extended := false
 var projected := false
 var skeleton: Skeleton3D
 var side := "R"
@@ -44,8 +43,7 @@ func build(character: String, which_side: String, first_person: bool) -> void:
 	model_id = StudentCast.resolve(character)
 	side = which_side
 	name = "Hand_" + side
-	extended = CampusData.selected_model_detail >= CampusData.EXTENDED_MIN_DETAIL
-	var path := "res://assets/campus/hands/articulated/%s_%s.glb" % [model_id, side]
+	var path := "hand/%s_%s" % [model_id, side]
 	var packed := CampusData.actor_scene(path)
 	if not packed: return
 	if not packed.resource_path.is_empty(): path = packed.resource_path

@@ -90,7 +90,7 @@ func _ready() -> void:
 	var exit_flow := ApplicationExit.new()
 	add_child(exit_flow)
 	ui.quit_requested.connect(exit_flow.request)
-	settings.load_file(DisplayServer.is_touchscreen_available())
+	settings.load_file(DisplayServer.is_touchscreen_available() or OS.has_feature("web"))
 	settings.apply_bindings()
 	ui.interact_key = settings.key_text("interact").get_slice(" / ", 0)
 	ui.set_keys_hint("%s 移动 · 鼠标环视\n%s 交互 · Esc 暂停" % ["".join([settings.key_text("move_forward").get_slice(" / ", 0), settings.key_text("move_left").get_slice(" / ", 0), settings.key_text("move_back").get_slice(" / ", 0), settings.key_text("move_right").get_slice(" / ", 0)]), ui.interact_key])
@@ -484,7 +484,7 @@ func _opening_done(_skipped: bool) -> void:
 	if session == null:
 		return
 	player.enabled = true
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if ui.touch_enabled() else Input.MOUSE_MODE_CAPTURED
+	_resume_mouse()
 	speedrun.start()
 	fact({"kind": "opening"})
 	ui.show_notice(OpeningStory.handover(session.character_id))
@@ -1128,7 +1128,7 @@ func resume_game() -> void:
 	player.enabled = not driving() and not knife_flow.captured() and not _paper_owns_input()
 	player.clear_input()
 	ui.set_mode("play")
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if ui.touch_enabled() else Input.MOUSE_MODE_CAPTURED
+	_resume_mouse()
 
 
 func _cancel_dream_wake() -> void:
@@ -1319,7 +1319,12 @@ func _update_campus_lighting(world: CampusWorld, delta: float, senses_enabled: b
 	var outside_fog := exposed and climate.active == "fog"
 	if outside_fog: mods["fog"] = maxf(2.8, float(mods.get("fog", 1.0)))
 	if exposed and climate.active in ["snow", "frost"]: mods["cold"] = minf(0.78, float(mods.get("cold", 1.0)))
-	post.weather(float(exposed and climate.active == "snow"), climate.exposure / CampusWeather.COLD_SECONDS if exposed else 0.0, float(outside_fog))
+	var yard := world if world.scene_id == "out" else null
+	if yard == null and world.resident and is_instance_valid(router.resident):
+		yard = router.resident.regions.get("out") as CampusWorld
+	if yard != null:
+		yard.display_snow(player.camera.global_position,climate.snow_level(school().day,school().tsec),CampusData.tier)
+	post.weather(climate.exposure / CampusWeather.COLD_SECONDS if exposed else 0.0, float(outside_fog))
 	var lamp_scene := String(atmosphere.scene_event().get("room", "")) if atmosphere != null else ""
 	var watcher := patrol()
 	var weird := anomaly()
@@ -1450,6 +1455,9 @@ func _refresh_interaction_prompt(delta: float = 0.0) -> void:
 	if anomaly() != null and anomaly().near_roster():
 		_show_immediate_prompt("那张名单")
 		return
+	if _plane_interactable():
+		_show_immediate_prompt(paper().hint())
+		return
 	if _targeting_pack(_ground_target) and (player.seated or not player.has_focus()):
 		_show_immediate_prompt(items().ground_prompt(_ground_target))
 		return
@@ -1476,9 +1484,6 @@ func _refresh_interaction_prompt(delta: float = 0.0) -> void:
 		if radio_hint == "" and body() != null:
 			body().set_context(_body_context())
 			radio_hint = body().hint()
-		if radio_hint == "" and paper() != null:
-			paper().set_context(_paper_context())
-			radio_hint = paper().hint()
 		if radio_hint == "" and tales() != null:
 			tales().set_context(_tales_context())
 			radio_hint = tales().hint()
@@ -1530,7 +1535,18 @@ func _lift_crowd_events() -> void:
 					fact({"kind":"anomaly","phase":"end","id":"crowd","name":"满员","survived":false,"saved":true,"public":false})
 
 
+func _plane_interactable() -> bool:
+	var plane := paper()
+	if plane == null or plane.phase() not in ["ground", "wait", "aim"] or player.seated or player.hiding: return false
+	plane.set_context(_paper_context())
+	return not plane.hint().is_empty()
+
+
 func _campus_interact() -> void:
+	if session != null and not get_tree().paused and _plane_interactable():
+		if is_instance_valid(lan) and lan.playing(): lan.send("interact")
+		elif paper().use_here(): _apply_paper_events()
+		return
 	if is_instance_valid(lan) and lan.playing():
 		var ground_index := _ground_pick_index()
 		if _targeting_pack(ground_index) and not player.hiding and (anomaly() == null or not anomaly().near_roster()):
@@ -1592,12 +1608,6 @@ func _campus_interact() -> void:
 		limbs.set_context(_body_context())
 		if limbs.ask_vault() or limbs.use_clinic():
 			_apply_body_events()
-			return
-	var plane := paper()
-	if plane != null:
-		plane.set_context(_paper_context())
-		if plane.use_here():
-			_apply_paper_events()
 			return
 	var tale := tales()
 	if tale != null:
@@ -2281,7 +2291,7 @@ func _close_bag() -> void:
 	ui.hide_bag()
 	if session != null and session.running and not get_tree().paused:
 		player.enabled = not driving() and not knife_flow.captured() and not _paper_owns_input()
-		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if ui.touch_enabled() else Input.MOUSE_MODE_CAPTURED
+		_resume_mouse()
 
 
 func _use_item(id: String) -> void:
@@ -2884,6 +2894,7 @@ func _patrol_context(room: Variant, pose: Dictionary) -> Dictionary:
 		"playing": true, "inspection_room": String(cur.get("room", "")) if not cur.is_empty() else "",
 		"calm": float(day_rules.inspection.get("calm", 0.0)) if day_rules != null else 0.0, "calm_room": String(day_rules.inspection.get("calm_room", "")) if day_rules != null else "",
 		"has_seal": bag != null and bag.has("seal"), "exposed_pack": day_rules != null and day_rules.pack_exposed(),
+		"handling_plane": paper() != null and paper().protects_from_patrol(),
 		"active_seconds": day_rules.active_seconds if day_rules != null else 0.0, "car_chase": false}
 
 
@@ -3691,7 +3702,7 @@ func _configure_world_rendering(world: Node3D) -> void:
 
 ## Resize the 3D buffer only. No scene, collision or streaming rebuild on rotation/window resize.
 func _resize_render_target() -> void:
-	RenderQuality.apply_resolution(get_viewport(), RenderingServer.get_current_rendering_method() == "mobile", settings.graphics())
+	RenderQuality.apply_resolution(get_viewport(), RenderingServer.get_current_rendering_method() in ["mobile", "gl_compatibility"], settings.graphics())
 
 
 func _apply_graphics() -> void:
@@ -3707,7 +3718,7 @@ func _apply_graphics() -> void:
 	CampusData.tier=model if CampusData.tiers_available().has(model) else CampusData.DEFAULT_TIER
 	CampusLighting.quality=q
 	CampusLighting.shadows_on=options.sun_shadows==1
-	CampusLighting.mobile_renderer=RenderingServer.get_current_rendering_method()=="mobile"
+	CampusLighting.mobile_renderer=RenderingServer.get_current_rendering_method() in ["mobile", "gl_compatibility"]
 	RenderQuality.apply(get_viewport(),q,CampusLighting.mobile_renderer,options)
 	_apply_torch_quality(q,options)
 	var cw:=_campus_world()
@@ -4037,7 +4048,7 @@ func _close_document() -> void:
 		elif session.running and not get_tree().paused:
 			player.enabled = not driving() and not knife_flow.captured() and not _paper_owns_input()
 		if player.enabled:
-			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if ui.touch_enabled() else Input.MOUSE_MODE_CAPTURED
+			_resume_mouse()
 
 
 func _explore_step(delta: float) -> void:
@@ -4222,7 +4233,7 @@ func _close_phone(dark: bool = false) -> void:
 		ui.show_notice("我：屏幕一下子黑了。我抬起头。")
 	if session != null and session.running and not get_tree().paused and not story().dead and not ui.choice_open() and not ui.terminal_open():
 		player.enabled = true
-		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if ui.touch_enabled() else Input.MOUSE_MODE_CAPTURED
+		_resume_mouse()
 
 
 func _phone_danger() -> bool:
@@ -4494,7 +4505,7 @@ func _stop_snake(cancelled: bool = false) -> void:
 		ui.show_notice("游戏结束 · 得分 %d" % score)
 	if session != null and session.running and not get_tree().paused and not story().dead:
 		player.enabled = true
-		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if ui.touch_enabled() else Input.MOUSE_MODE_CAPTURED
+		_resume_mouse()
 
 
 func _snake_step(delta: float) -> void:
@@ -5026,7 +5037,7 @@ func _paper_context() -> Dictionary:
 	var weird := anomaly()
 	return {"scene": session.world_id, "x": w.x, "y": w.y, "ang": CampusGeometry.ang_from_yaw(float(pose["yaw"])), "now": session.clock.active_seconds,
 		"reaction_window_mul": wuda_kid().reaction_window_mul(), "dead": story().dead, "can_stand": _can_stand.bind(room, float(p[1])),
-		"busy": (weird != null and weird.is_active()) or phone_open() or player.hiding or school().seated or school().inspection_pending() or school().inspection_upcoming()
+		"busy": (weird != null and weird.is_active()) or phone_open() or ui.choice_open() or ui.bag_open() or ui.terminal_open() or player.hiding or school().seated or school().inspection_pending() or school().inspection_upcoming()
 			or (patrol() != null and patrol().local_chase()) or (gaze() != null and not gaze().current().is_empty()),
 		"steer": _paper_steer()}
 
@@ -5101,7 +5112,7 @@ func _show_plane(plane: PaperPlaneModule) -> void:
 	_plane_was_flying = flying
 	ui.set_paper_flight(flying)
 	_set_paper_input(_paper_owns_input())
-	_plane_nodes.show_event(e,campus().room(session.world_id),window,player.camera)
+	_plane_nodes.show_event(e,campus().room(session.world_id),window,player.camera,plane.remaining())
 	if e["phase"] == "read" and ui.choice_open():
 		ui.show_paper_time(plane.read_window() - float(e["t"]), plane.read_window())
 
@@ -5735,7 +5746,7 @@ func _terminal_closed() -> void:
 		phone().terminal_open = false
 	if session != null and not story().over() and not story().dead:
 		player.enabled = true
-		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if not ui.touch_enabled() else Input.MOUSE_MODE_VISIBLE
+		_resume_mouse()
 
 
 func _apply_phone_events() -> void:
@@ -5921,7 +5932,7 @@ func _close_mic() -> void:
 	ui.show_search(0.0)
 	if was and session != null and session.running and not get_tree().paused and not story().dead and not ui.choice_open():
 		player.enabled = true
-		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if ui.touch_enabled() else Input.MOUSE_MODE_CAPTURED
+		_resume_mouse()
 
 
 func _apply_broadcast_events() -> void:
@@ -6667,7 +6678,7 @@ func _choice_made(index: int) -> void:
 	_choice_handler = Callable()
 	if session != null and session.running and not get_tree().paused:
 		player.enabled = true
-		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if ui.touch_enabled() else Input.MOUSE_MODE_CAPTURED
+		_resume_mouse()
 	if handler.is_valid():
 		handler.call(index)
 
@@ -6975,6 +6986,12 @@ func _playtest_state() -> Dictionary:
 	if session == null:
 		return {}
 	return {"day": school().day, "gameMinutes": school().tsec, "room": session.world_id, "san": school().san}
+
+
+func _resume_mouse() -> void:
+	# Browsers require a fresh click for pointer lock after an async scene change.
+	# PlayerController receives that click directly during gameplay.
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if ui.touch_enabled() or OS.has_feature("web") else Input.MOUSE_MODE_CAPTURED
 
 
 func _unhandled_input(event: InputEvent) -> void:

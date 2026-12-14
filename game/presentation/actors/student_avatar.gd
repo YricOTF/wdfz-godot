@@ -31,7 +31,7 @@ func dress_teacher() -> void:
 
 
 func _load_actor(id: String, height: float) -> void:
-	var base := "res://assets/characters/%s.glb" % id
+	var base := "cast/%s" % id
 	var key := CampusData.actor_key(base)
 	if id == character and key == _model_key and _model != null: return
 	_model_key = key

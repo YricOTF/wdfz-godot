@@ -345,6 +345,7 @@ func _test_paper_rules() -> void:
 	for _i in 25:
 		p.tick(0.1)
 	check(p.phase() == "ground", "and lands")
+	check(p.near_paper() and not p.protects_from_patrol(), "peaceful paper lands within reach and does not mask the player")
 	var e: Dictionary = p.s["ev"]
 	ctx["x"] = float(e["lx"])
 	ctx["y"] = float(e["ly"])
@@ -376,6 +377,7 @@ func _test_paper_rules() -> void:
 	for _i in 25:
 		d.tick(0.1)
 	check(d.phase() == "wait", "a dangerous plane waits to be picked up")
+	check(d.near_paper() and d.protects_from_patrol() and d.remaining() > 7.8, "the full countdown starts within reach, with no overlapping patrol capture")
 	for _i in 81:
 		d.tick(0.1)
 	check(d.phase() == "hunt" and _notices(d.take_events())[1].begins_with("我：我没有去捡那架纸飞机。"), "not picking it up within 8 s brings footsteps")
@@ -412,7 +414,7 @@ func _test_paper_rules() -> void:
 	dctx["ang"] = atan2(to.y, to.x)
 	ok.set_context(dctx)
 	ok.use_here()
-	check(ok.phase() == "flight", "thrown at the window it flies")
+	check(ok.phase() == "flight" and ok.protects_from_patrol(), "flight remains protected while the camera follows the plane")
 	var result := ""
 	for _i in 400:
 		var f: Dictionary = ok.s["ev"]["f"] if ok.s["ev"] != null and ok.s["ev"].has("f") else {}

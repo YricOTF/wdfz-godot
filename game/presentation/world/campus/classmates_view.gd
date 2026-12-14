@@ -156,7 +156,7 @@ func _pose(data: Dictionary, kind: String) -> void:
 
 
 static func seated_pupil(index: int) -> MeshInstance3D:
-	var base := "res://assets/characters/classmates.glb"
+	var base := "cast/classmates"
 	var key := CampusData.actor_key(base)
 	if key != _seat_key:
 		_seat_key = key

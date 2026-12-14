@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>玩家 Wiki · 武大附中 · 里世界</title><link rel="icon" href="../index.icon.png">
+<style>
+*{box-sizing:border-box}[hidden]{display:none}html{scroll-padding-top:5rem}body{margin:0;background:#101415;color:#dedfd7;font:17px/1.85 system-ui,sans-serif}header{padding:.9rem max(4vw,1rem);border-bottom:1px solid #555b54;background:#101415f7;position:sticky;top:0;z-index:1;display:flex;align-items:center;gap:1rem;flex-wrap:wrap}header strong{margin-right:auto;letter-spacing:.14em}
+a{color:#e5b994;text-underline-offset:.27em}a:hover{color:#fff}main{width:min(1190px,94vw);margin:0 auto 4rem;display:grid;grid-template-columns:232px minmax(0,1fr);gap:4vw}
+aside{position:sticky;top:6rem;align-self:start;max-height:82vh;overflow:auto}nav a{display:block;text-decoration:none;margin:.3rem 0;padding:.14rem .6rem;border-left:2px solid #584943;color:#d9d7c9;font-size:16px}nav a:hover,nav a:focus{background:#39332e;border-color:#ce785f}
+input{width:100%;background:#1a2121;color:white;border:1px solid #58605b;padding:.65em .75em;font:inherit;font-size:16px;margin:0 0 .75rem}article{min-width:0}h1{margin:0;padding:4.8rem 1.5rem 1.25rem;line-height:1.45;font-size:clamp(1.75rem,5vw,3.1rem);background:linear-gradient(#0002,#111516dd),url(../hall.jpg) center 46%/cover}
+h2{font:600 1.45rem/1.5 system-ui;margin:2.4rem 0 1rem;border-bottom:1px solid #48504b;padding-bottom:.48rem;color:#f2e8d6}strong{color:#f6dbc1}
+img{max-width:100%;height:auto}table{border-collapse:collapse;width:100%;font-size:.95em}th,td{text-align:left;padding:.57rem .67rem;vertical-align:top;border-bottom:1px solid #414941}th{background:#252d2c}td:first-child{min-width:5.4rem;color:#f2e8d6}li+li{margin-top:.7rem}
+#empty{color:#edb38e}ul,ol{padding-left:1.5rem}p,td{overflow-wrap:anywhere}
+@media(max-width:820px){main{display:block}aside{position:static;padding:1rem 0;overflow:visible}nav{display:flex;flex-wrap:wrap}nav a{margin:.12rem 0;font-size:14px}header{font-size:14px;gap:.65rem}body{font-size:16px}td,th{padding:.35rem}h1{padding-left:.65rem}}
+</style></head>
+<body><header><strong>里世界　/　Wiki</strong><a href="../">进入游戏</a><a href="https://github.com/wd-fz/wdfz/releases">下载</a><a href="#top">顶部 ↑</a></header>
+<main id="top"><aside><input id="search" type="search" aria-label="查找攻略" placeholder="查找纸飞机、书包…"><nav aria-label="章节"></nav><div role="status" id="empty" hidden>没有匹配的章节。</div></aside>
+<article><!--WIKI--></article></main>
+<script>
+const search=document.querySelector("#search"), nav=document.querySelector("nav");
+const chapters=Array.from(document.querySelectorAll("article h2"),h=>{
+  const block=h.parentElement, a=document.createElement("a");
+  a.textContent=h.textContent; a.href="#"+block.id; nav.append(a);
+  return {block,a,text:block.textContent.toLowerCase()};
+});
+function filter(){
+  const term=search.value.trim().toLowerCase();
+  for(const {block,a,text} of chapters)block.hidden=a.hidden=!text.includes(term);
+  document.querySelector("#empty").hidden=chapters.some(c=>!c.block.hidden);
+}
+search.oninput=filter;
+window.addEventListener("hashchange",()=>{const el=document.getElementById(decodeURIComponent(location.hash.slice(1)));if(el?.hidden){search.value="";filter();el.scrollIntoView();}});
+</script></body></html>

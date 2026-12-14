@@ -1,5 +1,7 @@
 # 武大附中 · 里世界 — Godot 移植版
 
+[玩家 Wiki](docs/wiki/README.md) · [下载客户端](https://github.com/wd-fz/wdfz/releases) · [Godot Web 构建说明](tools/web/README.md)
+
 后续开发在本仓库进行。[旧 Web 版仓库](https://github.com/wd-fz/wd-fz.github.io)已停止维护，仅作为移植参考。
 
 从 v0.8.3 快照起，Android 每次提供三份 APK。**Low** 下载最小，**Normal** 体积折中，**Ultra** 的 APK 不做额外压缩。只需选择一份，三者保留相同的画质选项、离线内容和联机规则。
