@@ -75,6 +75,17 @@ func _check_baked_exteriors() -> void:
 		if model == null:
 			school.free()
 			continue
+		var index: Dictionary = model.get_meta(CampusLighting.LIVE_INDEX, {})
+		var lights := CampusLighting.new()
+		lights._collect_live(model)
+		var indexed := lights.live_mats
+		_check(not indexed.is_empty() and not index.get("paths", []).is_empty(), "missing exterior light sources: %d" % tier)
+		if model.has_meta(CampusLighting.LIVE_INDEX):
+			model.remove_meta(CampusLighting.LIVE_INDEX)
+			lights._collect_live(model)
+			_check(indexed == lights.live_mats, "packed light sources differ from the full scan: %d" % tier)
+			model.set_meta(CampusLighting.LIVE_INDEX, index)
+		lights.free()
 		var facades: Dictionary = model.get_meta("facades", {})
 		_check(facades.has("teach1") and facades.has("lab1") and model.has_node(CampusShell.ROOFLINE), "exterior lost storey visibility groups: %d" % tier)
 		for link: String in ["link2_3", "link2_4"]:

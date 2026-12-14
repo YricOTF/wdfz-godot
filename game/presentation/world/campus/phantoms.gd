@@ -55,12 +55,10 @@ func smile_mode() -> String:
 ## stand: Callable(world Vector2) -> bool, whether a point can be stood on. cam is the eye in scene metres;
 ## ang the facing in old world angle; room the room dict or null outdoors; h the floor height.
 func hallucinate(delta: float, on: bool, san: float, cam: Vector3, ang: float, room: Variant, h: float, stand: Callable) -> void:
-	if _hallu == null or not is_instance_valid(_hallu):
-		_hallu = _figure("tall")
 	if not on or san >= 32.0:
-		_hallu.visible = false
+		if hallu_visible(): _hallu.hide()
 		return
-	if _hallu.visible:
+	if hallu_visible():
 		_hallu_life -= delta
 		var a_to := atan2(_hallu.position.z - cam.z, _hallu.position.x - cam.x)
 		if CampusGeometry.ang_diff(a_to, ang) < 0.22 or _hallu_life <= 0.0:
@@ -79,6 +77,7 @@ func hallucinate(delta: float, on: bool, san: float, cam: Vector3, ang: float, r
 		if not stand.call(w):
 			continue
 		var s := CampusGeometry.to_scene(room, w)
+		if not is_instance_valid(_hallu): _hallu = _figure("tall")
 		_hallu.position = Vector3(s.x, h, s.y)
 		_hallu.rotation.y = atan2(_hallu.position.x - cam.x, _hallu.position.z - cam.z)
 		_hallu.visible = true
@@ -89,12 +88,10 @@ func hallucinate(delta: float, on: bool, san: float, cam: Vector3, ang: float, r
 
 ## on: playing, nothing else going on. dark: indoors or night. torch: the torch is lit. line_clear(a, b) -> bool in old units.
 func apparition(delta: float, on: bool, dark: bool, torch: bool, san: float, cam: Vector3, ang: float, room: Variant, h: float, stand: Callable, line_clear: Callable) -> void:
-	if _appar == null or not is_instance_valid(_appar):
-		_appar = _figure("person")
 	if not on:
-		_appar.visible = false
+		if appar_visible(): _appar.hide()
 		return
-	if _appar.visible:
+	if appar_visible():
 		_appar_life -= delta
 		var dx := _appar.position.x - cam.x
 		var dz := _appar.position.z - cam.z
@@ -125,6 +122,7 @@ func apparition(delta: float, on: bool, dark: bool, torch: bool, san: float, cam
 				var w := me + dir * d
 				if stand.call(w) and stand.call(w + Vector2(4, 0)) and stand.call(w - Vector2(4, 0)) and stand.call(w + Vector2(0, 4)) and stand.call(w - Vector2(0, 4)):
 					var s := CampusGeometry.to_scene(room, w)
+					if not is_instance_valid(_appar): _appar = _figure("person")
 					_appar.position = Vector3(s.x, h, s.y)
 					_appar.rotation.y = atan2(_appar.position.x - cam.x, _appar.position.z - cam.z)
 					_appar.visible = true

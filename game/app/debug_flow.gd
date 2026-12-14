@@ -315,6 +315,32 @@ func _command(id: String, args: Dictionary = {}) -> String:
 	if id=="revive": return revive()
 	if not alive(): return report("请先开始游戏或复活；过场中不能修改。")
 	match id:
+		"road_seed":
+			var raw := String(args.get("value","")).strip_edges()
+			if not raw.is_valid_int() or raw.to_int()<0 or raw.to_int()>2147483647: return report("请输入 0–2147483647 之间的整数。")
+			if app.driving(): return report("驾驶进行中，请在发车前指定种子。")
+			var seed_value := raw.to_int()
+			var hard: bool = app.story().diff=="hard"
+			var laps := int(args.get("laps",-1))
+			if laps>=0:
+				var found := false
+				for n in 4096:
+					if RoadItinerary.make(seed_value,hard).forced==laps:
+						found=true
+						break
+					seed_value = (seed_value+1) % 2147483648
+				if not found: return report("未找到对应路线。")
+			dirty()
+			app.garage().debug_seed = seed_value
+			return report("下次驾驶种子 %d，强制循环 %d 圈" % [seed_value,RoadItinerary.make(seed_value,hard).forced])
+		"road_clues":
+			var count := int(args.get("count",0))
+			if count<0 or count>8: return report("请指定 0–8 位。")
+			dirty()
+			var route := app.routes()
+			route.access.mask = (1<<count)-1
+			route.access.miss = 0
+			return report("调试纸条  " + WhitelistAccess.found(route.access))
 		"collisions":
 			collision_view=not collision_view
 			_update_probe()

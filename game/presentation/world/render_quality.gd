@@ -4,6 +4,10 @@ extends RefCounted
 ## buffer is bounded by both short edge and pixel count on ultrawide phones.
 const HEIGHTS := [480, 600, 720, 900, 1080, 0, 360] # Saved option IDs. Index 5 requests native resolution.
 const LOD_THRESHOLD := [4.0, 2.0, 1.0]
+# These settings belong to the renderer, not a viewport. Reapplying them
+# during a model-only change invalidates in-flight shader compilation.
+static var _sun_atlas := -1
+static var _shadow_filter := -1
 
 
 static func resolution(size: Vector2i, options: Dictionary) -> Dictionary:
@@ -40,14 +44,19 @@ static func apply(vp: Viewport, q: int, mobile: bool, options: Dictionary = {}) 
 	vp.positional_shadow_atlas_size = atlas
 	vp.positional_shadow_atlas_16_bits = true
 	vp.mesh_lod_threshold = float(LOD_THRESHOLD[clampi(int(config.lod_detail), 0, 2)])
-	vp.use_occlusion_culling = true
+	if not OS.has_feature("web"): vp.use_occlusion_culling = true
 	# Retain the Mobile FXAA workaround for Godot 4.6.3 replay compilation.
 	vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if not mobile and int(config.fxaa) == 1 and vp.msaa_3d == Viewport.MSAA_DISABLED else Viewport.SCREEN_SPACE_AA_DISABLED
 	if DisplayServer.get_name() != "headless":
-		RenderingServer.directional_shadow_atlas_set_size(1024 if int(config.sun_shadow_detail) <= 0 else 2048, true)
+		var size := 1024 if int(config.sun_shadow_detail) <= 0 else 2048
+		if _sun_atlas != size:
+			RenderingServer.directional_shadow_atlas_set_size(size, true)
+			_sun_atlas = size
 		var filtering := clampi(int(config.shadow_filter), 0, 1) as RenderingServer.ShadowQuality
-		RenderingServer.directional_soft_shadow_filter_set_quality(filtering)
-		RenderingServer.positional_soft_shadow_filter_set_quality(filtering)
+		if _shadow_filter != filtering:
+			RenderingServer.directional_soft_shadow_filter_set_quality(filtering)
+			RenderingServer.positional_soft_shadow_filter_set_quality(filtering)
+			_shadow_filter = filtering
 	result.merge({"atlas": atlas, "lod": vp.mesh_lod_threshold})
 	return result
 

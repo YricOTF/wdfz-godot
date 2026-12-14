@@ -39,7 +39,7 @@ var _return_focus: WeakRef
 func _ready() -> void:
 	name = "SelectionPanel"
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	UISkin.shade(self, 0.64, UISkin.SHADE)
+	UISkin.shade(self, 0.34, UISkin.SHADE)
 	shell = PanelContainer.new()
 	shell.add_theme_stylebox_override("panel", UISkin.frameless(18))
 	add_child(shell)
@@ -127,6 +127,11 @@ func _ready() -> void:
 	footer.add_child(cast_button)
 	cast_picker = StudentPicker.new()
 	add_child(cast_picker)
+	cast_picker.visibility_changed.connect(func() -> void:
+		var covered := cast_picker.is_visible_in_tree()
+		if covered: list_scroll.stop_motion()
+		shell.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_DISABLED if covered else Control.MOUSE_BEHAVIOR_INHERITED
+		shell.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_DISABLED if covered else Control.FOCUS_BEHAVIOR_INHERITED)
 	cast_picker.picked.connect(func(id: String) -> void:
 		character_id = id
 		character_confirmed = true

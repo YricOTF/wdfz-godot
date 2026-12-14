@@ -13,46 +13,41 @@ const FALLBACK_GLB := preload("res://game/infrastructure/content/fallback_glb.gd
 const DEFAULT_TIER := 2
 const MODEL_TIERS := [0, 1, 2, 3]
 static var tier := DEFAULT_TIER
-## Register only reviewed alternatives here, keyed by shipped path or a role in ORIGINAL_ACTORS.
+## Actors have stable role IDs. Only props retain a second, low-detail resource.
 const EXTENDED_MODELS := {
-	"res://assets/campus/figures/otherworld/corridor.glb": "res://assets/campus/figures/otherworld/approved/corridor.glb",
-	"res://assets/campus/figures/otherworld/hand.glb": "res://assets/campus/figures/otherworld/approved/hand.glb",
-	"res://assets/campus/figures/otherworld/mouthless.glb": "res://assets/campus/figures/otherworld/approved/mouthless.glb",
-	"res://assets/campus/figures/otherworld/offset.glb": "res://assets/campus/figures/otherworld/approved/offset.glb",
-	"res://assets/campus/figures/otherworld/patroller.glb": "res://assets/campus/figures/otherworld/approved/patroller.glb",
-	"res://assets/campus/figures/otherworld/perimeter.glb": "res://assets/campus/figures/otherworld/approved/perimeter.glb",
-	"res://assets/campus/figures/otherworld/person.glb": "res://assets/campus/figures/otherworld/approved/person.glb",
-	"res://assets/campus/figures/otherworld/roam.glb": "res://assets/campus/figures/otherworld/approved/roam.glb",
-	"res://assets/campus/figures/otherworld/sit.glb": "res://assets/campus/figures/otherworld/approved/sit.glb",
-	"res://assets/campus/figures/otherworld/teacher.glb": "res://assets/campus/figures/otherworld/approved/teacher.glb",
-	"res://assets/campus/figures/otherworld/wide.glb": "res://assets/campus/figures/otherworld/approved/wide.glb",
-	"x07": "res://assets/campus/figures/otherworld/approved/x07.glb",
-	"x07b": "res://assets/campus/figures/otherworld/approved/x07b.glb",
-	"res://assets/campus/hands/articulated/lin_L.glb": "res://assets/campus/hands/approved/lin_L.glb",
-	"res://assets/campus/hands/articulated/lin_R.glb": "res://assets/campus/hands/approved/lin_R.glb",
-	"res://assets/campus/hands/articulated/qiao_L.glb": "res://assets/campus/hands/approved/qiao_L.glb",
-	"res://assets/campus/hands/articulated/qiao_R.glb": "res://assets/campus/hands/approved/qiao_R.glb",
-	"res://assets/campus/hands/articulated/shen_L.glb": "res://assets/campus/hands/approved/shen_L.glb",
-	"res://assets/campus/hands/articulated/shen_R.glb": "res://assets/campus/hands/approved/shen_R.glb",
-	"res://assets/campus/hands/articulated/xu_L.glb": "res://assets/campus/hands/approved/xu_L.glb",
-	"res://assets/campus/hands/articulated/xu_R.glb": "res://assets/campus/hands/approved/xu_R.glb",
+	"figure/corridor": "res://assets/campus/figures/otherworld/approved/corridor.glb",
+	"figure/hand": "res://assets/campus/figures/otherworld/approved/hand.glb",
+	"figure/mouthless": "res://assets/campus/figures/otherworld/approved/mouthless.glb",
+	"figure/offset": "res://assets/campus/figures/otherworld/approved/offset.glb",
+	"figure/patroller": "res://assets/campus/figures/otherworld/approved/patroller.glb",
+	"figure/perimeter": "res://assets/campus/figures/otherworld/approved/perimeter.glb",
+	"figure/person": "res://assets/campus/figures/otherworld/approved/person.glb",
+	"figure/roam": "res://assets/campus/figures/otherworld/approved/roam.glb",
+	"figure/sit": "res://assets/campus/figures/otherworld/approved/sit.glb",
+	"figure/teacher": "res://assets/campus/figures/otherworld/approved/teacher.glb",
+	"figure/wide": "res://assets/campus/figures/otherworld/approved/wide.glb",
+	"figure/x07": "res://assets/campus/figures/otherworld/approved/x07.glb",
+	"figure/x07b": "res://assets/campus/figures/otherworld/approved/x07b.glb",
+	"hand/lin_L": "res://assets/campus/hands/approved/lin_L.glb",
+	"hand/lin_R": "res://assets/campus/hands/approved/lin_R.glb",
+	"hand/qiao_L": "res://assets/campus/hands/approved/qiao_L.glb",
+	"hand/qiao_R": "res://assets/campus/hands/approved/qiao_R.glb",
+	"hand/shen_L": "res://assets/campus/hands/approved/shen_L.glb",
+	"hand/shen_R": "res://assets/campus/hands/approved/shen_R.glb",
+	"hand/xu_L": "res://assets/campus/hands/approved/xu_L.glb",
+	"hand/xu_R": "res://assets/campus/hands/approved/xu_R.glb",
 	"res://assets/campus/hands/gesture_objects.glb": "res://assets/campus/hands/approved/gesture_objects.glb",
 	"res://assets/campus/props/garage_vehicle.glb": "res://assets/campus/props/approved/garage_vehicle.glb",
 	"res://assets/campus/props/school_fixtures.glb": "res://assets/campus/props/approved/school_fixtures.glb",
 	"res://assets/campus/props/school_objects.glb": "res://assets/campus/props/approved/school_objects.glb",
-	"res://assets/characters/class_boy.glb": "res://assets/characters/approved/class_boy.glb",
-	"res://assets/characters/class_girl.glb": "res://assets/characters/approved/class_girl.glb",
-	"res://assets/characters/classmates.glb": "res://assets/characters/approved/classmates.glb",
-	"res://assets/characters/lin.glb": "res://assets/characters/approved/lin.glb",
-	"res://assets/characters/qiao.glb": "res://assets/characters/approved/qiao.glb",
-	"res://assets/characters/shen.glb": "res://assets/characters/approved/shen.glb",
-	"res://assets/characters/teacher.glb": "res://assets/characters/approved/teacher.glb",
-	"res://assets/characters/xu.glb": "res://assets/characters/approved/xu.glb",
-}
-## The two X07 variants previously shared one original. Their keys are logical roles.
-const ORIGINAL_ACTORS := {
-	"x07": "res://assets/campus/figures/otherworld/person.glb",
-	"x07b": "res://assets/campus/figures/otherworld/person.glb",
+	"cast/class_boy": "res://assets/characters/approved/class_boy.glb",
+	"cast/class_girl": "res://assets/characters/approved/class_girl.glb",
+	"cast/classmates": "res://assets/characters/approved/classmates.glb",
+	"cast/lin": "res://assets/characters/approved/lin.glb",
+	"cast/qiao": "res://assets/characters/approved/qiao.glb",
+	"cast/shen": "res://assets/characters/approved/shen.glb",
+	"cast/teacher": "res://assets/characters/approved/teacher.glb",
+	"cast/xu": "res://assets/characters/approved/xu.glb",
 }
 const EXTENDED_MIN_DETAIL := DEFAULT_TIER
 static var selected_model_detail := 0
@@ -76,25 +71,26 @@ static func scene_path(id: String, model_tier: int = -1) -> String:
 	return base
 
 
+static func revised_actor(base: String) -> bool:
+	return not base.begins_with("res://") and EXTENDED_MODELS.has(base)
+
+
 static func extended_model_path(base: String, detail: int, models: Dictionary = EXTENDED_MODELS) -> String:
-	if detail < EXTENDED_MIN_DETAIL: return ""
+	if detail < EXTENDED_MIN_DETAIL and not revised_actor(base): return ""
 	var path := String(models.get(base, ""))
 	return path if not path.is_empty() and ResourceLoader.exists(path, "PackedScene") else ""
 
 
 ## Keep caches from returning an earlier tier's meshes after a graphics change.
 static func actor_key(base: String) -> String:
+	if revised_actor(base): return EXTENDED_MODELS[base]
 	var path := extended_model_path(base, selected_model_detail)
 	return base if path.is_empty() else path
 
 
 static func portrait(id: String) -> Texture2D:
-	var base := "res://assets/characters/%s" % id
-	var path := actor_key(base + ".glb").get_basename() + ".webp"
-	if path != base + ".webp" and ResourceLoader.exists(path, "Texture2D"):
-		var image := ResourceLoader.load(path, "Texture2D") as Texture2D
-		if image != null: return image
-	return ResourceLoader.load(base + ".webp", "Texture2D") as Texture2D
+	var path := "res://assets/characters/approved/%s.webp" % id
+	return ResourceLoader.load(path, "Texture2D") as Texture2D if ResourceLoader.exists(path, "Texture2D") else null
 
 
 static func extended_actor_scene(base: String) -> PackedScene:
@@ -168,10 +164,11 @@ static var _recovery_lock := Mutex.new()
 
 
 static func actor_scene(path: String, allow_extended: bool = true) -> PackedScene:
-	if allow_extended:
+	if revised_actor(path):
+		path = EXTENDED_MODELS[path]
+	elif allow_extended:
 		var extension := extended_actor_scene(path)
 		if extension != null: return extension
-	path = ORIGINAL_ACTORS.get(path, path)
 	_recovery_lock.lock()
 	var cached := _recovered_actors.get(path) as PackedScene
 	_recovery_lock.unlock()

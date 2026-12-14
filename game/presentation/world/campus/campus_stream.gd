@@ -10,7 +10,7 @@ var cached: Dictionary = {}
 var builds := 0
 var hits := 0
 var allow_headless := false
-var main_thread_geometry := OS.get_name() == "Android" or uses_dummy_renderer()
+var main_thread_geometry := OS.get_name() == "Android" or OS.has_feature("web") or uses_dummy_renderer()
 var _queue: Array[Dictionary] = []
 var _worker: Thread
 var _job: Dictionary = {}

@@ -203,7 +203,7 @@ static func _assign_static(node: MeshInstance3D, old: BaseMaterial3D, kind: Stri
 	for code: String in by_finish:
 		split.add_surface(Mesh.PRIMITIVE_TRIANGLES, CampusShell._compact(arrays,by_finish[code]),
 			[],{},old if code == "" else _mark(old,code,kind))
-	if Engine.is_editor_hint() and count >= 768: split.generate_lods(60,25,[])
+	if Engine.is_editor_hint() and id != "garage1" and count >= 768: split.generate_lods(60,25,[])
 	node.mesh = split.get_mesh()
 
 

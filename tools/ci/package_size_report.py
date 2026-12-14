@@ -313,6 +313,7 @@ def inspect_zip(path, size):
                             pack.write(data)
                         pack.seek(0)
                         packs[name] = inspect_pck(pack, info.file_size)
+                        packs[name]["sha256"] = digest.hexdigest()
                 elif name.startswith(prefix) and name.endswith((".remap", ".import")):
                     if info.file_size > BLOCK:
                         raise ValueError(f"Oversized Godot import record {name!r}")
@@ -361,7 +362,7 @@ def audit_package(path, build=None):
     if build is not None:
         report["build"] = {key: build[key] for key in (
             "revision", "engine", "platform", "abi", "architecture", "debug", "release", "signed", "version",
-            "modeled_finishes_revision", "package_optimization",
+            "modeled_finishes_revision", "package_optimization", "variant", "signing_certificate_sha256", "logical_sha256",
         ) if key in build}
         declared = build.get("package_optimization", {})
         bundles = report.get("nested_packs") or {path.name: report}
@@ -384,7 +385,8 @@ def comparison_key(report):
         release = not build["debug"]
     if not platform or not build.get("engine") or not isinstance(release, bool):
         raise ValueError("A byte comparison needs the platform, engine and Debug/Release metadata for both packages")
-    return kind, platform, release, build["engine"], build.get("abi") or build.get("architecture"), build.get("signed")
+    return (kind, platform, release, build["engine"], build.get("abi") or build.get("architecture"),
+            build.get("signed"), build.get("variant"), build.get("signing_certificate_sha256"))
 
 
 def growth_budget(baseline_bytes, delta_bytes):

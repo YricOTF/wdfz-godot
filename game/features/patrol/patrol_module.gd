@@ -126,7 +126,7 @@ func validate(data: Dictionary) -> String:
 	if not h.get("on") is bool or not SaveSchema.is_integer(h.get("c"), 0, 1000) or not SaveSchema.is_integer(h.get("r"), 0, 1000):
 		return "躲藏状态无效"
 	var gate: Variant=p.get("mazeGateway")
-	if gate!=null and (not gate is Dictionary or not gate.get("host") in ["teach","lab"] or not SaveSchema.is_integer(gate.get("origin"),1,5)):
+	if gate!=null and (not gate is Dictionary or not gate.get("host") in ElevatorModule.HOSTS or not SaveSchema.is_integer(gate.get("origin"),1,5)):
 		return "特殊空间入口无效"
 	if not PatrolSearch.valid_heading(p.get("heading", [0.0, 0.0])) or not PatrolSearch.valid_plan(p.get("searchPlan", {})):
 		return "巡察搜查记录无效"
@@ -332,7 +332,7 @@ var camouflage: Callable
 
 
 func camouflaged() -> bool:
-	return camouflage.is_valid() and bool(camouflage.call())
+	return bool(_c.get("handling_plane", false)) or (camouflage.is_valid() and bool(camouflage.call()))
 
 
 func hunting() -> bool:
@@ -555,7 +555,7 @@ func _landing(host: String, floor: int) -> Dictionary:
 
 func _permanent_target() -> Dictionary:
 	var scene := _player_scene()
-	if scene in ["lift_teach", "lift_lab"] and elevator != null and not elevator.ride.is_empty():
+	if scene in ElevatorModule.CARS and elevator != null and not elevator.ride.is_empty():
 		var ride: Dictionary = elevator.ride
 		var floor := int(ride["target"]) if ride["phase"] == "moving" else int(ride["origin"])
 		var landing := _landing(String(ride["host"]), floor)

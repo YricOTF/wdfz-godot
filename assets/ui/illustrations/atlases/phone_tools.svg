@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="384" height="192" viewBox="0 0 384 192">
+ <defs>
+  <linearGradient id="ink" x2="0.3" y2="1"><stop stop-color="#334b48"/><stop offset="1" stop-color="#101c20"/></linearGradient>
+  <linearGradient id="ivory" x2=".4" y2="1"><stop stop-color="#f5e7c7"/><stop offset="1" stop-color="#9b9882"/></linearGradient>
+  <g id="case"><rect x="15" y="15" width="162" height="162" rx="38" fill="url(#ink)" stroke="#a5a088" stroke-width="3"/><rect x="20" y="20" width="152" height="152" rx="34" fill="none" stroke="#61706a" stroke-width="1.5"/></g>
+ </defs>
+ <use xlink:href="#case"/>
+ <use xlink:href="#case" x="192"/>
+ <g stroke="#d3c8a8" stroke-width="3" fill="none">
+  <circle cx="96" cy="96" r="55"/><circle cx="96" cy="96" r="48" stroke-dasharray="1 6" stroke-width="5"/>
+  <path d="M96 32v16m0 96v16M32 96h16m96 0h16"/>
+ </g>
+ <path fill="url(#ivory)" d="M129 51l-18 57-50 35 18-58z"/>
+ <path fill="#a53932" d="M129 51l-18 57-32-23z"/>
+ <circle cx="95" cy="96" r="7" stroke="#f6ddbb" stroke-width="3" fill="#263438"/>
+ <g transform="translate(192)" stroke-linejoin="round">
+  <path d="M64 85V70c0-48 64-48 64 0v15" fill="none" stroke="url(#ivory)" stroke-width="12"/>
+  <rect x="47" y="77" width="98" height="70" rx="12" fill="url(#ivory)" stroke="#fff0d0" stroke-width="3"/>
+  <path d="M80 93l32 37m0-37l-32 37" stroke="#492828" stroke-width="10"/>
+  <path d="M56 93h11m-11 11h11m-11 11h11m58 0h11m-11 11h11m-11 11h11" stroke="#645846" stroke-width="3"/>
+ </g>
+</svg>

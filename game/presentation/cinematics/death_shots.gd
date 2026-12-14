@@ -193,8 +193,6 @@ func _desk(at: Vector3) -> Node3D:
 	return desk
 
 # ---- people: matte figures with HorrorKit heads and hands (rollcall .. door) ----
-## Neck cut height and skull centre of each imported figure kind (figure-local metres at scale 1).
-const _FIG_NECK := {"person":[1.645,Vector3(0,1.75,.005)],"teacher":[2.245,Vector3(0,2.37,.005)],"roam":[2.32,Vector3(0,2.47,.005)],"sit":[1.205,Vector3(0,1.3,.13)]}
 static var _fig_cache := {}
 
 ## Drop the cached figure bodies, shaders and textures (the app and the test runner call it on exit).
@@ -203,33 +201,38 @@ static func clear_cache() -> void:
 	_env_shaders.clear()
 	_env_textures.clear()
 
-## The imported figure without its egg head: triangles above the neck are dropped (cached per kind).
-## The dressed variant is used when present: one surface per garment, each surface named after it
-## (skin, jacket, trim, zip, trousers, shoes, shirt). Otherwise the plain body, one surface named "body".
-static func _fig_body(kind: String) -> Mesh:
-	if _fig_cache.has(kind): return _fig_cache[kind]
-	var cut: float = _FIG_NECK[kind][0]
+## The coat in the frost shot hangs from a hook. Keep only the cloth and
+## piping of the revised student uniform, without retaining a second body.
+static func _hanging_coat() -> ArrayMesh:
+	if _fig_cache.has("coat"): return _fig_cache.coat
+	var scene := CampusData.actor_scene("cast/class_boy")
+	if scene == null: return null
+	var source := scene.instantiate()
 	var shape := ArrayMesh.new()
-	var scene := FigureModel.dressed(kind)
-	var source: Node3D = scene.instantiate() if scene != null else FigureModel.make(kind,Color.BLACK)
-	for found: Node in source.find_children("*","MeshInstance3D",true,false):
-		var mesh := (found as MeshInstance3D).mesh
-		for s in mesh.get_surface_count():
-			var arrays := mesh.surface_get_arrays(s)
-			var v: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-			var index: PackedInt32Array = arrays[Mesh.ARRAY_INDEX] if arrays[Mesh.ARRAY_INDEX] != null else PackedInt32Array()
+	for piece: MeshInstance3D in source.find_children("*","MeshInstance3D",true,false):
+		for surface in piece.mesh.get_surface_count():
+			var mat := piece.mesh.surface_get_material(surface)
+			if mat == null or mat.resource_name not in ["R05_casualsuit","R05_Piping","R05_Slider"]: continue
+			var arrays := piece.mesh.surface_get_arrays(surface)
+			var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+			var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
 			var kept := PackedInt32Array()
-			for i in range(0,index.size()-2,3):
-				if v[index[i]].y<=cut and v[index[i+1]].y<=cut and v[index[i+2]].y<=cut:
-					kept.append_array([index[i],index[i+1],index[i+2]])
+			for i in range(0,indices.size()-2,3):
+				if minf(points[indices[i]].y, minf(points[indices[i+1]].y,points[indices[i+2]].y)) < .82: continue
+				kept.append(indices[i])
+				kept.append(indices[i+1])
+				kept.append(indices[i+2])
 			if kept.is_empty(): continue
-			arrays[Mesh.ARRAY_INDEX]=kept
-			shape.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
-			shape.surface_set_name(shape.get_surface_count()-1,String(found.name).get_slice("_",2) if scene != null else "body")
+			arrays[Mesh.ARRAY_INDEX] = kept
+			arrays[Mesh.ARRAY_BONES] = null
+			arrays[Mesh.ARRAY_WEIGHTS] = null
+			shape.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+			shape.surface_set_name(shape.get_surface_count()-1, "jacket" if mat.resource_name.ends_with("casualsuit") else "trim")
 	source.free()
-	var result: Mesh = shape if shape.get_surface_count()>0 else null
-	_fig_cache[kind]=result
-	return result
+	if shape.get_surface_count() == 0: return null
+	_fig_cache.coat = shape
+	return shape
+
 
 ## Clothes: the kit's matte shader with a coarse weave instead of veins, the baked crease shade kept
 ## (folds, hems and the collar read from it), and only a faint edge. Garments are shades of the figure's

@@ -17,6 +17,7 @@ func test_layout() -> void:
 					for j in i:
 						valid = valid and not r.intersects(rects[TouchLayout.IDS[j]])
 	check(valid,"touch layout stays in bounds and separates controls at portrait/landscape sizes and extreme saved centres")
+	_check_landscape_insets()
 	var canvas := Vector2(960, 540)
 	var phone_transform := Transform2D(0.0, Vector2.ONE * 2.0, 0.0, Vector2(240, 0))
 	var safe := TouchLayout.safe_area(canvas, Rect2(285, 0, 1875, 1015), phone_transform)
@@ -40,6 +41,31 @@ func test_layout() -> void:
 	restored.reset_comfort()
 	check(restored.touch_layout.is_empty() and restored.get_int("touch_size") == 100 and restored.get_int("quality") == 1,"comfort reset clears the layout without changing quality")
 	DirAccess.remove_absolute(settings.path)
+
+
+func _check_landscape_insets() -> void:
+	var crowded := {}
+	for id: String in TouchLayout.IDS: crowded[id] = {"x": 50, "y": 50, "size": 150}
+	for view: Vector2 in [Vector2(640,360), Vector2(720,405), Vector2(854,480), Vector2(960,540), Vector2(960,720), Vector2(1180,540)]:
+		for inset: Vector4 in [Vector4.ZERO, Vector4(50.75,0,50.75,20.5), Vector4(64,0,0,22.5), Vector4(0,8,64,22)]:
+			var origin := Vector2(inset.x, inset.y)
+			var safe := Rect2(origin, view - origin - Vector2(inset.z, inset.w))
+			for driving in [false, true]:
+				var reserved: Array[Rect2] = [TouchLayout.status_reserve(view, origin)]
+				if driving: reserved.append(Rect2(safe.end - Vector2(226,98), Vector2(202,74)))
+				for scale in [85,100,125]:
+					for layout: Dictionary in [{}, crowded]:
+						var rects := TouchLayout.resolve(view, layout, scale, reserved, safe)
+						var used := reserved.duplicate()
+						var fits := true
+						for id: String in TouchLayout.IDS:
+							var r: Rect2 = rects[id]
+							fits = fits and safe.grow(-7.99).encloses(r) and r.size.x >= 44 and r.size.y >= 44
+							for previous in used:
+								if r.intersects(previous): fits = false
+							used.append(r)
+						check(fits, "controls clear notch, HUD and pedals at %s inset %s scale %d drive %s" % [view, inset, scale, driving])
+	check(crowded.lesson.size == 150 and crowded.lesson.x == 50, "reflow keeps saved thumb positions and sizes")
 
 
 func _finger(index: int, point: Vector2, pressed: bool) -> void:
@@ -77,6 +103,20 @@ func test_controls() -> void:
 	root.add_child(ui)
 	await _frames(3)
 	ui.set_mode("play")
+	ui.step_crossing("teach2", 0.4)
+	ui.step_crossing("", 0.0)
+	check(not is_instance_valid(ui._crossing_veil), "ready on next frame never flashes, even after a stall")
+	for i in 24: ui.step_crossing("lab1", 1.0 / 60.0)
+	var veil := ui._crossing_veil
+	check(veil.visible and veil.mouse_filter == Control.MOUSE_FILTER_IGNORE and veil.get_index() < ui.hud.get_index(), "cold crossing stays under HUD and passes input")
+	ui.step_crossing("lab2", 0.01)
+	check(not veil.visible, "different destination clears old veil without waiting")
+	ui.reduce_motion = true
+	for i in 20: ui.step_crossing("lab2", 0.02)
+	check(veil.visible and veil.material.get_shader_parameter("flow_time") == 0.0, "reduced motion holds the crossing still")
+	ui.reduce_motion = false
+	ui.step_crossing("", 0.0)
+	check(not veil.visible and not ui.loading(), "model adoption clears the veil immediately")
 	ui.set_touch_enabled(false)
 	check(ui.get_node("%PauseButton").visible and ui.find_child("HUDVisibility", true, false) == null,
 		"keyboard play shows pause without a visibility button")
@@ -260,13 +300,19 @@ func test_app_actions() -> void:
 	await _frames(3)
 	await _tap(app.ui._touch_buttons["manual"])
 	check(app.ui.notes_open() and not app.player.enabled,"mobile manual opens through the running app")
-	if app.ui.notes_open():
-		for button: Button in app.ui.notes_panel.entries.find_children("*", "Button", true, false):
-			if button.text != "背包": continue
-			app.ui.notes_panel._body.ensure_control_visible(button)
-			await _tap(button)
-			break
-	check(app.ui.bag_open() and not app.ui.notes_open() and not app.player.enabled,"manual opens the bag with no keyboard")
+	var labels: Array[String] = []
+	for button: Button in app.ui.notes_panel.entries.find_children("*", "Button", true, false):
+		labels.append(button.text)
+	check("背包" not in labels and "课堂互动" not in labels and "地图" in labels and "逃生思路" in labels, "handbook keeps map and thinking")
+	app._touch_primary("bag")
+	check(not app.ui.bag_open(), "a covered HUD cannot bypass the handbook")
+	app.ui.notes_panel.hide()
+	app.ui.documents_closed.emit()
+	await _frames(2)
+	await _tap(app.ui._touch_buttons["lesson"])
+	check(not app.ui.choice_open() and app.player.enabled, "outside class the lesson button leaves movement available")
+	await _tap(app.ui._touch_buttons["bag"])
+	check(app.ui.bag_open() and not app.ui.notes_open() and not app.player.enabled,"primary bag needs no keyboard")
 	await _tap(app.ui.bag_panel.find_child("BagClose",true,false))
 	check(app.player.enabled and not app.ui.bag_open(),"touch closing the bag returns gameplay input")
 	app.items().add("torch")

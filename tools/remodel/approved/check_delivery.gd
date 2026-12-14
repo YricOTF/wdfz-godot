@@ -20,9 +20,9 @@ func _check(ok: bool, info: String) -> void:
 func _actors() -> void:
 	for key: String in CampusData.EXTENDED_MODELS:
 		var expanded: String = CampusData.EXTENDED_MODELS[key]
-		var shipped: String = CampusData.ORIGINAL_ACTORS.get(key, key)
+		var shipped: String = expanded if CampusData.revised_actor(key) else key
 		var prior := CampusData.actor_scene(key, false)
-		_check(prior != null and prior.resource_path == shipped, "original " + key)
+		_check(prior != null and prior.resource_path == shipped, "baseline " + key)
 		var high := CampusData.extended_actor_scene(key)
 		_check(high != null and high.resource_path == expanded, "expansion " + key)
 		if high == null: continue
@@ -32,8 +32,8 @@ func _actors() -> void:
 		for m: MeshInstance3D in meshes:
 			_check(m.mesh != null and m.mesh.get_surface_count() > 0 and m.get_aabb().is_finite(), "geometry " + key)
 		inst.free()
-		_check(CampusData.extended_model_path(key, 0).is_empty(), "low " + key)
-		_check(CampusData.extended_model_path(key, 1).is_empty(), "standard " + key)
+		_check(CampusData.extended_model_path(key, 0) == (expanded if CampusData.revised_actor(key) else ""), "low " + key)
+		_check(CampusData.extended_model_path(key, 1) == (expanded if CampusData.revised_actor(key) else ""), "standard " + key)
 		_check(CampusData.extended_model_path(key, 3) == expanded, "high " + key)
 		var missing := {key: "res://assets/characters/approved/absent.glb"}
 		_check(CampusData.extended_model_path(key, 3, missing).is_empty(), "missing " + key)
@@ -112,14 +112,14 @@ func _swap() -> void:
 		elif level == 2:
 			fine = boy.mesh
 			selected = desk
-			_check(low != fine and stock != selected, "stale fine meshes")
+			_check(low == fine and stock != selected, "stale fine meshes")
 		elif level == 0:
 			_check(boy.mesh.resource_path == low.resource_path and desk == stock, "stale low meshes")
 		elif level == 3:
 			_check(boy.mesh.resource_path == fine.resource_path and desk == selected, "stale high meshes")
 		for id: String in StudentCast.IDS:
 			var card := CampusData.portrait(id)
-			_check(card != null and card.resource_path.contains("/approved/") == (level >= 2), "portrait " + id)
+			_check(card != null and card.resource_path.contains("/approved/"), "portrait " + id)
 		boy.free()
 		girl.free()
 	print("TIER SWITCH 1 2 0 3")
@@ -132,9 +132,8 @@ func _review() -> void:
 		var fresh := StudentAvatar.new()
 		root.add_child(fresh)
 		fresh.dress("lin")
-		_check(fresh._model != null and fresh._model.scene_file_path == "res://assets/characters/lin.glb",
-				"missing approved actor must fall back to the original")
-		_check(CampusData.portrait("lin").resource_path == "res://assets/characters/lin.webp", "missing portrait")
+		_check(fresh._model == null, "missing actor must not load a retired mesh")
+		_check(CampusData.portrait("lin") == null, "missing portrait")
 		fresh.free()
 		print("MISSING LIN failures=", errors.size())
 		quit(0 if errors.is_empty() else 1)

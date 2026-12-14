@@ -118,6 +118,7 @@ func step(dt: float, actors: Dictionary, contexts: Dictionary, members: Dictiona
 	synchronize(actors)
 	for id: String in group:
 		if not contexts.has(id) or (actors[id].feature(&"story.knife") as KnifeModule).captured(): continue
+		if (actors[id].feature(&"story.paper_plane") as PaperPlaneModule).protects_from_patrol(): continue
 		candidates.append(id)
 		var a: CooperativeActor = actors[id]
 		a.watcher().set_context(contexts[id])

@@ -10,7 +10,7 @@ signal closed
 signal shoot_pressed
 signal flash_pressed
 
-const APPS := [["home", "主页"], ["wireless", "无线接入"], ["location", "巡察查询"], ["sync", "门禁同步"], ["container", "容器状态"], ["camera", "相机"], ["plane", "纸飞机"]]
+const APPS := [["home", "主页"], ["wireless", "无线接入"], ["location", "巡察查询"], ["sync", "门禁同步"], ["navigation", "公路导航"], ["xor", "XOR 工具"], ["container", "容器状态"], ["camera", "相机"], ["plane", "纸飞机"]]
 
 var status: Label
 var copy: Label

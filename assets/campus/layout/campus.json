@@ -1022,6 +1022,42 @@
     0,
     -1
    ]
+  },
+  {
+   "id": "stair_admin_e",
+   "host": "admin",
+   "rooms": [
+    "admin1",
+    "admin2",
+    "admin3",
+    "admin4",
+    "admin5"
+   ],
+   "rise": 3.2,
+   "col": 47,
+   "row": 21,
+   "n": [
+    0,
+    1
+   ]
+  },
+  {
+   "id": "stair_lab_e",
+   "host": "lab",
+   "rooms": [
+    "lab1",
+    "lab2",
+    "lab3",
+    "lab4",
+    "lab5"
+   ],
+   "rise": 3.2,
+   "col": 31,
+   "row": 19,
+   "n": [
+    0,
+    1
+   ]
   }
  ],
  "stair_geometry": {

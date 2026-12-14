@@ -74,6 +74,52 @@ func test_instances() -> void:
 
 ## Android can provide an instantiable scene with all the expected facade names
 ## even when its geometry resources did not decode. Let normal GLB recovery run.
+func test_exterior_vertices() -> void:
+	var slots := []
+	slots.resize(Mesh.ARRAY_MAX)
+	# Share one corner. The other common position belongs to two UV islands.
+	slots[Mesh.ARRAY_VERTEX] = PackedVector3Array([Vector3.ZERO, Vector3.UP, Vector3.RIGHT,
+		Vector3.RIGHT, Vector3.UP, Vector3(1, 1, 0)])
+	slots[Mesh.ARRAY_TEX_UV] = PackedVector2Array([Vector2.ZERO, Vector2.UP, Vector2.RIGHT,
+		Vector2.RIGHT, Vector2(.25, .5), Vector2.ONE])
+	var normals := PackedVector3Array()
+	var colors := PackedColorArray()
+	var tangents := PackedFloat32Array()
+	for i in 6:
+		normals.append(Vector3.FORWARD)
+		colors.append(Color.WHITE)
+		tangents.append_array(PackedFloat32Array([1, 0, 0, 1]))
+	slots[Mesh.ARRAY_NORMAL] = normals
+	slots[Mesh.ARRAY_COLOR] = colors
+	slots[Mesh.ARRAY_TANGENT] = tangents
+	slots[Mesh.ARRAY_INDEX] = PackedInt32Array([0, 1, 2, 3, 4, 5])
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, slots)
+	var source: Dictionary = mesh.get("_surfaces")[0]
+	var optimizer := preload("res://addons/package_optimizer/exterior_vertices.gd")
+	for guard: String in ["lods", "format", "index_data", "attribute_data"]:
+		var invalid := source.duplicate()
+		match guard:
+			"lods": invalid.lods = []
+			"format": invalid.format = 0
+			"index_data": invalid.index_data = PackedByteArray([0, 0, 1, 0, 2, 0, 3, 0, 4, 0, 99, 0])
+			"attribute_data": invalid.attribute_data = PackedByteArray()
+		var unchanged := invalid.duplicate()
+		check(optimizer.compact_surface(invalid) == 0 and invalid == unchanged, "preserve unsupported exterior data: " + guard)
+	var node := MeshInstance3D.new()
+	node.mesh = mesh
+	var model := Node3D.new()
+	model.add_child(node)
+	optimizer.compact(model)
+	var result := node.mesh.surface_get_arrays(0)
+	check(mesh.get("_surfaces")[0] == source and result[Mesh.ARRAY_VERTEX].size() == 5, "the original surface is immutable and UV splits remain distinct")
+	check(result[Mesh.ARRAY_INDEX] == PackedInt32Array([0, 1, 2, 2, 3, 4]) and node.mesh.get_faces() == mesh.get_faces(), "only exact vertices share an index, retaining triangle order")
+	var once := node.mesh
+	optimizer.compact(model)
+	check(node.mesh == once, "repeated compaction leaves an already compact mesh unchanged")
+	model.free()
+
+
 func test_empty_baked_exterior() -> void:
 	var model := Node3D.new()
 	var paths := {}
@@ -260,6 +306,69 @@ func test_stair_entrances() -> void:
 	CampusData.tier = initial_tier
 
 
+## The street facade alone stays clear even when the resident room still draws
+## a wall or a knee-high rail. Inspect both sides before and after streaming.
+func test_upper_orange_walk() -> void:
+	var tier := CampusData.tier
+	CampusData.tier = 0
+	var campus := CampusResident.new()
+	campus.space = CampusSpace.new(CampusData.rooms(), CampusData.layout("out"), CampusData.campus())
+	root.add_child(campus)
+	campus.set_process(false)
+	campus.prepare("out")
+	for id: String in ["link2_3", "link2_4"]:
+		var bridge := campus.prepare(id)
+		var ports := CampusPortals.link_ports(campus.space.campus.campus_link, campus.space.rooms, id)
+		check(ports.size() == 2, id + " retains both ends")
+		for link: Dictionary in ports:
+			var room := campus.prepare(link.peer.room, false)
+			var endpoint := CampusGeometry.to_scene(bridge.layout, link.self.p)
+			var center := bridge.to_global(Vector3(endpoint.x, 0, endpoint.y))
+			var forward := bridge.global_basis * Vector3(link.self.n.x, 0, link.self.n.y)
+			var from := center - forward * .80
+			var to := center + forward * 1.40
+			campus.select(id)
+			campus.update_view(from + Vector3.UP * .05)
+			var collision := room.get_node("Collision")
+			await _frames(2)
+			check(room.has_node("ColdGeometry"), "bridge sees unloaded " + room.scene_id)
+			_check_walk_sightlines(campus, from, to, room.scene_id + " cold")
+			campus.prepare(room.scene_id)
+			check(room.geometry_ready and not room.has_node("ColdGeometry") and room.get_node("Collision") == collision,
+				"warming " + room.scene_id + " replaces only its visual surfaces")
+			_check_walk_sightlines(campus, from, to, room.scene_id + " warm")
+			campus.select(room.scene_id)
+			campus.update_view(to + Vector3.UP * .05)
+			_check_walk_sightlines(campus, to, from, room.scene_id + " reverse")
+			for pair: Array in [[link.self, link.peer], [link.peer, link.self]]:
+				var port: Dictionary = pair[0]
+				var data: Dictionary = campus.space.rooms[port.room]
+				var approach: Vector2 = port.p - port.n * (CampusGeometry.TTILE * .5)
+				var pose := _campus_pose(data, approach, port.n.angle())
+				check(CampusGeometry.tile_at(data, approach) == "." and campus.space.resume_pose(port.room, pose) == pose,
+					"saved threshold remains open on " + port.room)
+				var crossing := CampusData.rules().crossing(port.room, _campus_pose(data, port.p + port.n * .5, port.n.angle()))
+				check(crossing.get("world") == pair[1].room and crossing.get("seamless", false),
+					"continuous upper bridge transfer from " + port.room)
+	campus.free()
+	CampusData.tier = tier
+
+
+func _check_walk_sightlines(campus: CampusResident, from: Vector3, to: Vector3, label: String) -> void:
+	var physics := root.world_3d.direct_space_state
+	for offset: float in [-1.0, 0, 1.0]:
+		for height: float in [.09, .60, 1.08, 1.65, 2.25]:
+			var a := from + Vector3(offset, height, 0)
+			var b := to + Vector3(offset, height, 0)
+			var ray := PhysicsRayQueryParameters3D.create(a, b, 1)
+			check(physics.intersect_ray(ray).is_empty() and not _mesh_hit(campus, a, b) and not _mesh_hit(campus, b, a),
+				"%s has no wall, curb or rail at x %.2f h %.2f" % [label, offset, height])
+		var foot := from.lerp(to, .58) + Vector3(offset, .20, 0)
+		var ground := foot - Vector3.UP * .35
+		check(not physics.intersect_ray(PhysicsRayQueryParameters3D.create(foot, ground, 1)).is_empty(),
+			"solid bridge footing at " + label)
+
+
 ## A separate room preview cannot reproduce a far facade obstructing a resident room.
 func test_resident_doorways() -> void:
 	var original_tier := CampusData.tier
@@ -294,7 +403,8 @@ func test_resident_doorways() -> void:
 			"the distant bridge follows its resident streaming policy: " + link)
 		if link in ["link1_1", "link1_3", "link1_4", "link2_3", "link2_4"]:
 			var facade_scene := CampusArchitecture.ORANGE_WALK if link.begins_with("link2") else CampusArchitecture.GALLERY
-			check(not model.is_visible_in_tree() and shell != null and shell.is_visible_in_tree() and shell.scene_file_path == facade_scene.resource_path,
+			var source := bridge_source(outside, shell)
+			check(not model.is_visible_in_tree() and shell != null and shell.is_visible_in_tree() and source == facade_scene.resource_path,
 				"the distant deck uses its own exterior without a visible duplicate room: " + link)
 		check(_mesh_hit(model if model.visible else outside, a + Vector3.UP * .05, a - Vector3.UP * .25),
 			"the distant view retains a deck on its registered storey: " + link)

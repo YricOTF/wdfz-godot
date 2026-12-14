@@ -25,12 +25,15 @@ func prepare(a: CooperativeActor, ctx: Dictionary) -> void:
 	(a.feature(&"campus.tales") as TalesModule).set_context(c)
 	paper.text_override = rules.paper_text
 	var pc := c.duplicate()
-	pc["busy"] = c["busy"] or a.school().seated or a.watcher().hide["on"] or not gaze.current().is_empty() or not a.activities.game.is_empty()
+	pc["busy"] = c["busy"] or not c["can_look"] or c["quiet"] or a.school().seated or a.watcher().hide["on"] or not gaze.current().is_empty() or not a.activities.game.is_empty()
 	paper.set_context(pc)
 	c["busy"] = c["busy"] or a.watcher().hide["on"] or paper.calm(c["now"]) or not a.activities.game.is_empty()
 	gaze.set_context(c)
 
 func interact(a: CooperativeActor) -> bool:
+	if (a.feature(&"story.paper_plane") as PaperPlaneModule).use_here():
+		flush(a, "paper")
+		return true
 	if a.location() in OtherworldBranch.WORLDS:
 		var branch := a.branch()
 		var feet := _feet(a)
@@ -86,9 +89,6 @@ func interact(a: CooperativeActor) -> bool:
 	if not spot.is_empty():
 		rules.read(spot["item"]["id"])
 		flush(a, "rules")
-		return true
-	if (a.feature(&"story.paper_plane") as PaperPlaneModule).use_here():
-		flush(a, "paper")
 		return true
 	if (a.feature(&"campus.tales") as TalesModule).use_here():
 		flush(a, "tales")

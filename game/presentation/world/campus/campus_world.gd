@@ -67,6 +67,17 @@ var preview_request: Callable
 var entry_views := PackedStringArray()
 var entry_height := -1.0
 var _patrol_asset: PackedScene
+const Snow := preload("res://game/presentation/world/campus/campus_snow.gd")
+var _snow: Snow
+
+
+func display_snow(eye: Vector3, level: Vector2, quality: int) -> void:
+	if _snow == null:
+		if level == Vector2.ZERO: return
+		_snow = Snow.new()
+		_snow.build(layout)
+		add_child(_snow)
+	_snow.update_snow(to_local(eye), level, quality)
 
 
 func _ready() -> void:
@@ -476,6 +487,7 @@ static func build_visual(id: String, quality: int) -> Node3D:
 	var model := CampusData.instantiate_model(id)
 	if model == null: return null
 	model = CampusArchitecture.refit(model, id)
+	StairLining.fit_landings(model, id)
 	StairLining.add_to_model(model, id)
 	for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
 		if mesh.has_meta("extras") and (mesh.get_meta("extras") as Dictionary).has("wdfz_instances"):
@@ -671,11 +683,11 @@ func material_quality() -> int:
 	return int(render_options.get("lighting_detail",CampusLighting.quality))
 
 
-func configure_rendering(options: Dictionary, camera: Camera3D = null) -> void:
+func configure_rendering(options: Dictionary, camera: Camera3D = null, replacing: bool = false) -> void:
 	var previous:=material_quality()
 	render_options=options.duplicate()
 	if anomaly_fx!=null: anomaly_fx.particle_quality=int(options.get("particle_detail",-1))
-	if previous!=material_quality(): apply_material_quality()
+	if not replacing and previous!=material_quality(): apply_material_quality()
 	if lighting!=null:
 		lighting.options=render_options
 		lighting.apply_quality(camera)
@@ -748,70 +760,126 @@ func _load_visual_source(tier: int) -> Node3D:
 	return CampusData.instantiate_model(scene_id, tier)
 
 
-## Processes a detached model; the background loader never touches a live World3D.
+## Both the exporter and the streaming queue must run exactly the same transforms.
+const VISUAL_PHASES := ["refit", "instances", "clip", "landings", "materials", "batches", "facades", "cells", "occlusion"]
+
+
 func _prepare_visual(tier: int, model: Node3D = null) -> Node3D:
 	if model == null: model = _load_visual_source(tier)
 	if model == null: return null
+	for phase: String in VISUAL_PHASES:
+		model = advance_visual(model, tier, phase)
+	return model
+
+
+var _landing_plan := {}
+
+
+func _cabin_opening() -> AABB:
+	var cut := space.cabin_cut(scene_id)
+	if not cut.has_area(): return AABB()
+	return AABB(Vector3(cut.position.x,-.4,cut.position.y),Vector3(cut.size.x,space.floor_height(scene_id)+.5,cut.size.y))
+
+
+func start_openings(model: Node3D, phase: String) -> CampusShell.OpeningWork:
+	if not resident or not is_room() or scene_id in ElevatorModule.CARS: return null
+	if phase == "clip":
+		var hole := _cabin_opening()
+		if hole.has_volume(): return CampusShell.start_openings(model, [hole])
+	elif phase == "landings" and StairLining.has_landing_cuts(scene_id):
+		_landing_plan = StairLining.prepare_landings(model, scene_id)
+		return CampusShell.start_openings(model, _landing_plan.cuts)
+	return null
+
+
+func advance_visual(model: Node3D, tier: int, phase: String, prepared: bool = false) -> Node3D:
 	if model.has_meta(BakedExterior.FACADES):
-		SceneMaterials.apply(model, material_quality())
-		CampusArchitecture.set_tree_bark(model, tier, material_quality())
+		if phase == "materials":
+			if not prepared: SceneMaterials.apply(model, material_quality())
+			CampusArchitecture.set_tree_bark(model, tier, material_quality())
 		return model
-	model = CampusArchitecture.refit(model, scene_id)
-	for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
-		if mesh.has_meta("extras") and (mesh.get_meta("extras") as Dictionary).has("wdfz_instances"):
-			_to_multimesh(mesh)
-	if resident and scene_id in ["lift_teach", "lift_lab"]:
-		CampusPreview.clip(model, Plane(Vector3.BACK, -1.04))
-		CampusShell.carve_box(model,AABB(Vector3(-.49,0,-1.1),Vector3(.98,2.4,.3)))
-		_car_leaves(model)
-	elif resident and is_room():
-		var cut := space.cabin_cut(scene_id)
-		if cut.has_area(): CampusShell.carve_box(model, AABB(Vector3(cut.position.x,-.4,cut.position.y),Vector3(cut.size.x,space.floor_height(scene_id)+.5,cut.size.y)))
-	if resident and layout.get("flags", {}).get("stairwell", false):
-		var stair := CampusPortals.stair_config(space.campus.stair_layout, scene_id)
-		var outer := CampusPortals.stair_half_width(stair) + StairLining.SHAFT_WALL_DEPTH
-		# Discard the old wings that extended from the shaft into occupied rooms.
-		CampusPreview.clip(model, Plane(Vector3.RIGHT, -outer))
-		CampusPreview.clip(model, Plane(Vector3.LEFT, -outer))
-		CampusPreview.clip(model, Plane(Vector3.BACK, StairLining.THRESHOLD))
-	StairLining.add_to_model(model, scene_id)
-	if resident and scene_id == "teach6":
-		CampusShell.carve_box(model, AABB(Vector3(-2.85,0,7.5),Vector3(1.7,4,3)))
-	SceneMaterials.apply(model, material_quality())
-	if scene_id == "garage1": SchoolObjectModels.refit_garage(model, layout, tier)
-	if streamed_detail and model.has_node("Furnishings"):
-		CampusBatches.optimize(model.get_node("Furnishings"))
-	# The open garage has almost no hidden geometry from its normal view. Profiling
-	# showed partitioning/CPU occlusion added overhead there; preserve its batches.
-	if scene_id != "garage1" and not streamed_detail:
-		CampusBatches.optimize(model)
-		if resident and scene_id == "out":
-			model.set_meta("facades", CampusShell.partition(model, space))
-			var lining := StandardMaterial3D.new()
-			lining.albedo_color = Color("667278")
-			lining.roughness = .96
-			for bounds: AABB in space.lift_walls():
-				var panel := MeshInstance3D.new()
-				var box := BoxMesh.new()
-				box.size = bounds.size
-				box.material = lining
-				panel.mesh = box
-				panel.position = bounds.get_center()
-				model.add_child(panel)
-		CampusMeshCells.apply(model, not resident)
-		if resident and scene_id == "out":
-			# Entering a floor hides only its facade. Keep its occluding walls under
-			# the same parent so its doorway and indoor sightlines open with it.
-			if tier == 0:
-				for facade: Node3D in model.get_meta("facades").values():
-					CampusBatches.add_occluder(facade)
-		else:
-			CampusBatches.add_occluder(model)
-	if scene_id == "out": CampusArchitecture.add_courtyard(model, resident, material_quality(), space)
+	match phase:
+		"refit":
+			return CampusArchitecture.refit(model, scene_id)
+		"instances":
+			for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+				if mesh.has_meta("extras") and (mesh.get_meta("extras") as Dictionary).has("wdfz_instances"):
+					_to_multimesh(mesh)
+		"clip":
+			if resident and scene_id in ElevatorModule.CARS:
+				CampusPreview.clip(model, Plane(Vector3.BACK, -1.04))
+				CampusShell.carve_box(model,AABB(Vector3(-.49,0,-1.1),Vector3(.98,2.4,.3)))
+				_car_leaves(model)
+			elif resident and is_room() and not prepared:
+				var hole := _cabin_opening()
+				if hole.has_volume(): CampusShell.carve_box(model, hole)
+			if resident and layout.get("flags", {}).get("stairwell", false):
+				var stair := CampusPortals.stair_config(space.campus.stair_layout, scene_id)
+				var outer := CampusPortals.stair_half_width(stair) + StairLining.SHAFT_WALL_DEPTH
+				# Discard the old wings that extended from the shaft into occupied rooms.
+				CampusPreview.clip(model, Plane(Vector3.RIGHT, -outer))
+				CampusPreview.clip(model, Plane(Vector3.LEFT, -outer))
+				CampusPreview.clip(model, Plane(Vector3.BACK, StairLining.THRESHOLD))
+		"landings":
+			if prepared:
+				StairLining.finish_landings(model, _landing_plan)
+				_landing_plan.clear()
+			else:
+				StairLining.fit_landings(model, scene_id)
+			StairLining.add_to_model(model, scene_id)
+			if resident and scene_id == "teach6":
+				CampusShell.carve_box(model, AABB(Vector3(-2.85,0,7.5),Vector3(1.7,4,3)))
+		"materials":
+			if not prepared: SceneMaterials.apply(model, material_quality())
+			if scene_id == "garage1": SchoolObjectModels.refit_garage(model, layout, tier)
+		"batches":
+			if streamed_detail and model.has_node("Furnishings"):
+				CampusBatches.optimize(model.get_node("Furnishings"))
+			# The open garage has almost no hidden geometry from its normal view. Profiling
+			# showed partitioning/CPU occlusion added overhead there; preserve its batches.
+			if scene_id != "garage1" and not streamed_detail:
+				CampusBatches.optimize(model)
+		"facades":
+			if not OS.has_feature("web") and scene_id != "garage1" and not streamed_detail:
+				if resident and scene_id == "out":
+					model.set_meta("facades", CampusShell.partition(model, space))
+					var lining := StandardMaterial3D.new()
+					lining.albedo_color = Color("667278")
+					lining.roughness = .96
+					for bounds: AABB in space.lift_walls():
+						var panel := MeshInstance3D.new()
+						var box := BoxMesh.new()
+						box.size = bounds.size
+						box.material = lining
+						panel.mesh = box
+						panel.position = bounds.get_center()
+						model.add_child(panel)
+		"cells":
+			if scene_id != "garage1" and not streamed_detail:
+				CampusMeshCells.apply(model, not resident)
+		"occlusion":
+			if scene_id != "garage1" and not streamed_detail:
+				if resident and scene_id == "out":
+					# Entering a floor hides only its facade. Keep its occluding walls under
+					# the same parent so its doorway and indoor sightlines open with it.
+					if tier == 0:
+						for facade: Node3D in model.get_meta("facades").values():
+							CampusBatches.add_occluder(facade)
+				else:
+					CampusBatches.add_occluder(model)
+			if scene_id == "out": CampusArchitecture.add_courtyard(model, resident, material_quality(), space)
 	return model
 
 
 func _install_model(model: Node3D, tier: int) -> void:
+	# A live quality change swaps complete models atomically. Keep the current
+	# collider, open-door dictionary, lift fraction and gameplay children.
+	var previous := get_node_or_null("Model")
+	if previous != null:
+		remove_child(previous)
+		previous.queue_free()
+		_door_leaves.clear()
+		_lift_leaves.clear()
 	visual_tier = tier
 	model.name = "Model"
 	var fallback := get_node_or_null("ColdGeometry")
@@ -933,7 +1001,17 @@ func apply_doors(open_doors: Dictionary) -> void:
 
 
 func apply_lift_doors(lift: ElevatorModule) -> void:
-	set_lift_doors(float(lift.lifts.get(scene_id.trim_prefix("lift_"), {}).get("door", 0)) if resident and scene_id in ["lift_teach", "lift_lab"] else lift.door_amount_in(scene_id))
+	if scene_id.begins_with("admin") or scene_id == "lift_admin":
+		var display := get_node_or_null("Model/LandingIndicator") as Label3D
+		if display != null and lift.lifts.has("admin"):
+			var state: Dictionary = lift.lifts.admin
+			var floor_no := int(state.floor)
+			if lift.ride.get("host") == "admin" and lift.ride.phase == "moving":
+				var end := int(lift.ride.target)
+				var duration := float(ElevatorModule.CFG.travel) + absf(end - floor_no) * float(ElevatorModule.CFG.per_floor)
+				floor_no = roundi(lerpf(floor_no, end, clampf(1.0 - float(lift.ride.remaining) / duration, 0, 1)))
+			display.text = "%02d F" % floor_no
+	set_lift_doors(float(lift.lifts.get(scene_id.trim_prefix("lift_"), {}).get("door", 0)) if resident and scene_id in ElevatorModule.CARS else lift.door_amount_in(scene_id))
 	_preview_lifts = _preview_lifts.filter(func(entry: Dictionary) -> bool: return is_instance_valid(entry["node"]))
 	for entry: Dictionary in _preview_lifts:
 		var leaf: Node3D = entry["node"]
@@ -1080,7 +1158,7 @@ func _scatter_dirs_of(group: Node3D, _room: Variant) -> Array:
 
 ## The pose follows the visible patrol's observed heading and authoritative behaviour.
 var _patrol_figure: OtherworldFigure
-const PATROL_FIGURE := "res://assets/campus/figures/otherworld/patroller.glb"
+const PATROL_FIGURE := "res://assets/campus/figures/otherworld/approved/patroller.glb"
 const PATROL_SENSE := preload("res://game/presentation/world/patrol_sense.gdshader")
 var _patrol_sense_material: ShaderMaterial
 var _patrol_sensed := false
@@ -1441,7 +1519,7 @@ func _build_collision() -> void:
 	if scene_id == "lift_dream":
 		MazePhysics.build(body, CampusData.maze_geometry())
 		return
-	if resident and scene_id in ["lift_teach", "lift_lab"]:
+	if resident and scene_id in ElevatorModule.CARS:
 		_build_resident_car(body)
 		return
 	if rules.is_stairwell(scene_id):
@@ -1823,12 +1901,24 @@ func _convex(body: StaticBody3D, points: Array) -> void:
 	body.add_child(node)
 
 
+## One pool per school lifetime. Share immutable shapes only, never door nodes or transforms.
+var collision_boxes: Dictionary[Vector3, BoxShape3D] = {}
+
+
+func _box_resource(extent: Vector3) -> BoxShape3D:
+	var shared := collision_boxes.get(extent) as BoxShape3D
+	if shared == null:
+		shared = BoxShape3D.new()
+		shared.size = extent
+		collision_boxes[extent] = shared
+	return shared
+
+
 func _add_slab(body: StaticBody3D, s: Dictionary) -> void:
 	var t := 0.12
 	var dz := float(s["z1"]) - float(s["z0"])
 	var dh := float(s["h1"]) - float(s["h0"])
-	var shape := BoxShape3D.new()
-	shape.size = Vector3(float(s["x1"]) - float(s["x0"]), t, sqrt(dz * dz + dh * dh))
+	var shape := _box_resource(Vector3(float(s["x1"]) - float(s["x0"]), t, sqrt(dz * dz + dh * dh)))
 	var basis := Basis(Vector3.RIGHT, -atan2(dh, dz))
 	var mid := Vector3((float(s["x0"]) + float(s["x1"])) * 0.5, (float(s["h0"]) + float(s["h1"])) * 0.5, (float(s["z0"]) + float(s["z1"])) * 0.5)
 	var node := CollisionShape3D.new()
@@ -1839,8 +1929,7 @@ func _add_slab(body: StaticBody3D, s: Dictionary) -> void:
 
 
 func _add_box(parent: Node3D, r: Rect2, y0: float, y1: float, kind: String) -> CollisionShape3D:
-	var shape := BoxShape3D.new()
-	shape.size = Vector3(maxf(r.size.x, 0.001), y1 - y0, maxf(r.size.y, 0.001))
+	var shape := _box_resource(Vector3(maxf(r.size.x, 0.001), y1 - y0, maxf(r.size.y, 0.001)))
 	var node := CollisionShape3D.new()
 	node.shape = shape
 	node.position = Vector3(r.position.x + r.size.x * 0.5, (y0 + y1) * 0.5, r.position.y + r.size.y * 0.5)
@@ -2002,11 +2091,11 @@ func _build_resident_car(body: StaticBody3D) -> void:
 	_lift_bodies.append(_add_box(doors, Rect2(-.47,-1.07,.94,.08),0,2.4,"car_door"))
 
 
-func _car_leaves(model: Node3D) -> void:
+static func _car_leaves(model: Node3D, at := Vector3(0, 0, -1.03)) -> void:
 	for side: int in [-1,1]:
 		var holder := Node3D.new()
 		holder.name = "CarDoorLeft" if side < 0 else "CarDoorRight"
-		holder.position = Vector3(side * .235,1.2,-1.03)
+		holder.position = at + Vector3(side * .235,1.2,0)
 		holder.set_meta("extras", {"liftLeaf":true,"ox":side * .65,"oz":0.0})
 		var leaf := MeshInstance3D.new()
 		var box := BoxMesh.new()

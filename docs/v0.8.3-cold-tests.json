@@ -1,0 +1,845 @@
+{
+  "environment": "Godot 4.7.2, Linux X11, llvmpipe Vulkan Mobile, 640x360, Q0, baked exterior",
+  "limit_ms": 30000,
+  "experimental_runs": {
+    "cold1": {
+      "new": {
+        "ready_ms": 160865.069,
+        "playable_ms": 190466.922,
+        "failed": "out -> admin1",
+        "max_frame_ms": 25921.951,
+        "p95": 25921.951,
+        "samples": 4.0
+      }
+    },
+    "cold2": {
+      "new": {
+        "ready_ms": 177453.519,
+        "playable_ms": 203969.636,
+        "failed": "out -> admin1",
+        "max_frame_ms": 24922.849,
+        "p95": 24922.849,
+        "samples": 5.0
+      }
+    },
+    "cold4": {
+      "new": {
+        "ready_ms": 162063.599,
+        "playable_ms": 198364.051,
+        "failed": "out -> admin1",
+        "max_frame_ms": 26506.596,
+        "p95": 26506.596,
+        "samples": 3.0
+      }
+    },
+    "cold6": {
+      "continue": {
+        "ready_ms": 35602.035,
+        "playable_ms": 43703.089,
+        "entry_frames_ms": {
+          "max": 8103.561,
+          "one_percent_low_fps": 0.342496584819769,
+          "over_33_ms": 72,
+          "p50": 16.673,
+          "p95": 62.624,
+          "p99": 1441.076,
+          "samples": 656
+        },
+        "doorway_ms": 240.159,
+        "render_cpu_ms": {
+          "max": 799.210998535156,
+          "one_percent_low_fps": 5.691510411624,
+          "over_33_ms": 2,
+          "p50": 0.326999992132187,
+          "p95": 1.71399998664856,
+          "p99": 6.92799997329712,
+          "samples": 654
+        },
+        "render_gpu_ms": {
+          "max": 4049.17504882812,
+          "one_percent_low_fps": 0.543081366050033,
+          "over_33_ms": 21,
+          "p50": 3.92400002479553,
+          "p95": 13.201000213623,
+          "p99": 1256.92297363281,
+          "samples": 654
+        },
+        "crossings": 45,
+        "over_budget": [],
+        "slowest": [
+          {
+            "cached": false,
+            "direction": "outbound",
+            "frames_ms": {
+              "max": 2753.636,
+              "one_percent_low_fps": 0.363156205104814,
+              "over_33_ms": 16,
+              "p50": 572.555,
+              "p95": 2753.636,
+              "p99": 2753.636,
+              "samples": 16
+            },
+            "from": "out",
+            "model_ms": 12342.427,
+            "phases_usec": {
+              "batches": 9,
+              "cells": 1,
+              "clip": 2008,
+              "clip_wall": 985700,
+              "facades": 2,
+              "id": "admin1",
+              "instances": 986,
+              "instantiate": 511,
+              "landings": 35191,
+              "landings_wall": 110460,
+              "longest_step": 37447,
+              "longest_step_from": "materials",
+              "materials": 47991,
+              "mount": 1485,
+              "occlusion": 2,
+              "read_wall": 4826466,
+              "refit": 18,
+              "tier": 0
+            },
+            "pipelines_after": {
+              "canvas": 9,
+              "draw": 0,
+              "mesh": 103,
+              "specialization": 120,
+              "surface": 58
+            },
+            "pipelines_before": {
+              "canvas": 9,
+              "draw": 0,
+              "mesh": 96,
+              "specialization": 91,
+              "surface": 46
+            },
+            "switch_ms": 509.819,
+            "to": "admin1"
+          },
+          {
+            "cached": false,
+            "direction": "outbound",
+            "frames_ms": {
+              "max": 1143.253,
+              "one_percent_low_fps": 0.874697026817336,
+              "over_33_ms": 27,
+              "p50": 133.14,
+              "p95": 348.696,
+              "p99": 1143.253,
+              "samples": 27
+            },
+            "from": "link2",
+            "model_ms": 5096.552,
+            "phases_usec": {
+              "batches": 5,
+              "cells": 1,
+              "clip": 10479,
+              "clip_wall": 129681,
+              "facades": 2,
+              "id": "lab2",
+              "instances": 1001,
+              "instantiate": 3024,
+              "landings": 28904,
+              "landings_wall": 111664,
+              "longest_step": 24626,
+              "longest_step_from": "landings",
+              "materials": 27138,
+              "mount": 2339,
+              "occlusion": 2,
+              "read_wall": 2188758,
+              "refit": 53,
+              "tier": 0
+            },
+            "pipelines_after": {
+              "canvas": 9,
+              "draw": 0,
+              "mesh": 139,
+              "specialization": 157,
+              "surface": 94
+            },
+            "pipelines_before": {
+              "canvas": 9,
+              "draw": 0,
+              "mesh": 128,
+              "specialization": 150,
+              "surface": 82
+            },
+            "switch_ms": 16.021,
+            "to": "lab2"
+          },
+          {
+            "cached": false,
+            "direction": "outbound",
+            "frames_ms": {
+              "max": 1512.112,
+              "one_percent_low_fps": 0.661326674214608,
+              "over_33_ms": 9,
+              "p50": 198.491,
+              "p95": 1512.112,
+              "p99": 1512.112,
+              "samples": 9
+            },
+            "from": "stair_garage",
+            "model_ms": 3626.132,
+            "phases_usec": {
+              "batches": 10,
+              "cells": 2,
+              "clip": 37,
+              "facades": 2,
+              "id": "garage1",
+              "instances": 912,
+              "instantiate": 361,
+              "landings": 1095,
+              "longest_step": 93507,
+              "longest_step_from": "materials",
+              "materials": 104202,
+              "mount": 980,
+              "occlusion": 3,
+              "read_wall": 2469195,
+              "refit": 20,
+              "tier": 0
+            },
+            "pipelines_after": {
+              "canvas": 9,
+              "draw": 0,
+              "mesh": 128,
+              "specialization": 147,
+              "surface": 77
+            },
+            "pipelines_before": {
+              "canvas": 9,
+              "draw": 0,
+              "mesh": 120,
+              "specialization": 137,
+              "surface": 70
+            },
+            "switch_ms": 15.395,
+            "to": "garage1"
+          }
+        ],
+        "peak_pss_kib": 4202427
+      },
+      "new": {
+        "ready_ms": 212918.116,
+        "playable_ms": 221919.575,
+        "entry_frames_ms": {
+          "max": 110689.128,
+          "one_percent_low_fps": 0.0357893414412484,
+          "over_33_ms": 76,
+          "p50": 16.677,
+          "p95": 108.135,
+          "p99": 1430.744,
+          "samples": 688
+        },
+        "doorway_ms": 524.816,
+        "render_cpu_ms": {
+          "max": 958.948974609375,
+          "one_percent_low_fps": 6.65297438540616,
+          "over_33_ms": 1,
+          "p50": 0.368999987840652,
+          "p95": 2.07200002670288,
+          "p99": 6.19299983978271,
+          "samples": 686
+        },
+        "render_gpu_ms": {
+          "max": 107459.703125,
+          "one_percent_low_fps": 0.0588931975764611,
+          "over_33_ms": 25,
+          "p50": 5.25299978256226,
+          "p95": 16.6340007781982,
+          "p99": 1280.31494140625,
+          "samples": 686
+        },
+        "crossings": 45,
+        "over_budget": [
+          "garage1"
+        ],
+        "slowest": [
+          {
+            "cached": false,
+            "direction": "outbound",
+            "frames_ms": {
+              "max": 25496.163,
+              "one_percent_low_fps": 0.0392215879699232,
+              "over_33_ms": 8,
+              "p50": 352.27,
+              "p95": 25496.163,
+              "p99": 25496.163,
+              "samples": 8
+            },
+            "from": "stair_garage",
+            "model_ms": 35267.278,
+            "phases_usec": {
+              "batches": 16,
+              "cells": 2,
+              "clip": 36,
+              "facades": 2,
+              "id": "garage1",
+              "instances": 756,
+              "instantiate": 258,
+              "landings": 914,
+              "longest_step": 258684,
+              "longest_step_from": "materials",
+              "materials": 270994,
+              "mount": 1085,
+              "occlusion": 3,
+              "read_wall": 9165210,
+              "refit": 16,
+              "tier": 0
+            },
+            "pipelines_after": {
+              "canvas": 9,
+              "draw": 0,
+              "mesh": 138,
+              "specialization": 153,
+              "surface": 83
+            },
+            "pipelines_before": {
+              "canvas": 9,
+              "draw": 0,
+              "mesh": 130,
+              "specialization": 143,
+              "surface": 76
+            },
+            "switch_ms": 14.696,
+            "to": "garage1"
+          },
+          {
+            "cached": false,
+            "direction": "outbound",
+            "frames_ms": {
+              "max": 10970.395,
+              "one_percent_low_fps": 0.0911544206019929,
+              "over_33_ms": 16,
+              "p50": 756.084,
+              "p95": 10970.395,
+              "p99": 10970.395,
+              "samples": 16
+            },
+            "from": "out",
+            "model_ms": 29209.95,
+            "phases_usec": {
+              "batches": 31,
+              "cells": 2,
+              "clip": 2375,
+              "clip_wall": 1077435,
+              "facades": 2,
+              "id": "admin1",
+              "instances": 1454,
+              "instantiate": 633,
+              "landings": 21245,
+              "landings_wall": 107963,
+              "longest_step": 15581,
+              "longest_step_from": "landings",
+              "materials": 16263,
+              "mount": 1456,
+              "occlusion": 3,
+              "read_wall": 12919229,
+              "refit": 21,
+              "tier": 0
+            },
+            "pipelines_after": {
+              "canvas": 9,
+              "draw": 0,
+              "mesh": 113,
+              "specialization": 126,
+              "surface": 64
+            },
+            "pipelines_before": {
+              "canvas": 9,
+              "draw": 0,
+              "mesh": 106,
+              "specialization": 97,
+              "surface": 52
+            },
+            "switch_ms": 687.182,
+            "to": "admin1"
+          },
+          {
+            "cached": false,
+            "direction": "outbound",
+            "frames_ms": {
+              "max": 8935.877,
+              "one_percent_low_fps": 0.111908433833635,
+              "over_33_ms": 26,
+              "p50": 123.273,
+              "p95": 372.938,
+              "p99": 8935.877,
+              "samples": 26
+            },
+            "from": "link2",
+            "model_ms": 12477.936,
+            "phases_usec": {
+              "batches": 4,
+              "cells": 1,
+              "clip": 11350,
+              "clip_wall": 111755,
+              "facades": 2,
+              "id": "lab2",
+              "instances": 1051,
+              "instantiate": 1045,
+              "landings": 33966,
+              "landings_wall": 105947,
+              "longest_step": 26182,
+              "longest_step_from": "landings",
+              "materials": 18607,
+              "mount": 1532,
+              "occlusion": 2,
+              "read_wall": 1871577,
+              "refit": 19,
+              "tier": 0
+            },
+            "pipelines_after": {
+              "canvas": 9,
+              "draw": 0,
+              "mesh": 149,
+              "specialization": 163,
+              "surface": 100
+            },
+            "pipelines_before": {
+              "canvas": 9,
+              "draw": 0,
+              "mesh": 138,
+              "specialization": 156,
+              "surface": 88
+            },
+            "switch_ms": 16.981,
+            "to": "lab2"
+          }
+        ],
+        "peak_pss_kib": 4772677
+      }
+    },
+    "cold8a": {
+      "new": {
+        "ready_ms": 253030.28,
+        "playable_ms": 259545.749,
+        "failed": "out -> admin1",
+        "max_frame_ms": 14937.393,
+        "elapsed_ms": 32557.387,
+        "p95": 14937.393,
+        "samples": 16.0,
+        "read_wall": 17545408.0,
+        "mount": 1370.0,
+        "materials": 19088.0,
+        "longest_step": 25003.0,
+        "peak_pss_kib": 4194184
+      }
+    },
+    "cold9": {
+      "continue": {
+        "ready_ms": 22472.681,
+        "playable_ms": 23133.07,
+        "entry_frames_ms": {
+          "max": 2676.067,
+          "one_percent_low_fps": 1.12229698278873,
+          "over_33_ms": 75,
+          "p50": 16.674,
+          "p95": 59.009,
+          "p99": 235.225,
+          "samples": 732
+        },
+        "doorway_ms": 196.334,
+        "render_cpu_ms": {
+          "max": 650.380004882812,
+          "one_percent_low_fps": 8.88867156948606,
+          "over_33_ms": 3,
+          "p50": 0.331000000238419,
+          "p95": 1.72599995136261,
+          "p99": 9.95499992370605,
+          "samples": 730
+        },
+        "render_gpu_ms": {
+          "max": 868.038024902344,
+          "one_percent_low_fps": 3.9976833188488,
+          "over_33_ms": 21,
+          "p50": 3.91599988937378,
+          "p95": 14.3470001220703,
+          "p99": 142.839996337891,
+          "samples": 730
+        },
+        "crossings": 45,
+        "over_budget": [],
+        "slowest": [
+          {
+            "cached": false,
+            "direction": "outbound",
+            "frames_ms": {
+              "max": 1037.345,
+              "one_percent_low_fps": 0.963999440880324,
+              "over_33_ms": 15,
+              "p50": 166.216,
+              "p95": 1037.345,
+              "p99": 1037.345,
+              "samples": 15
+            },
+            "from": "out",
+            "model_ms": 4228.252,
+            "phases_usec": {
+              "batches": 5,
+              "cells": 3,
+              "clip": 1570,
+              "clip_wall": 163879,
+              "facades": 2,
+              "id": "admin1",
+              "instances": 1007,
+              "instantiate": 721,
+              "landings": 30973,
+              "landings_wall": 106995,
+              "longest_step": 27027,
+              "longest_step_from": "landings",
+              "materials": 15905,
+              "mount": 2395,
+              "occlusion": 2,
+              "read_wall": 1646899,
+              "refit": 18,
+              "tier": 0
+            },
+            "pipelines_after": {
+              "canvas": 10,
+              "draw": 0,
+              "mesh": 93,
+              "specialization": 124,
+              "surface": 58
+            },
+            "pipelines_before": {
+              "canvas": 10,
+              "draw": 0,
+              "mesh": 86,
+              "specialization": 95,
+              "surface": 46
+            },
+            "switch_ms": 861.569,
+            "to": "admin1"
+          },
+          {
+            "cached": false,
+            "direction": "outbound",
+            "frames_ms": {
+              "max": 463.844,
+              "one_percent_low_fps": 2.15589724131389,
+              "over_33_ms": 29,
+              "p50": 129.375,
+              "p95": 207.921,
+              "p99": 463.844,
+              "samples": 29
+            },
+            "from": "link2",
+            "model_ms": 4175.839,
+            "phases_usec": {
+              "batches": 4,
+              "cells": 2,
+              "clip": 8294,
+              "clip_wall": 116474,
+              "facades": 2,
+              "id": "lab2",
+              "instances": 1106,
+              "instantiate": 429,
+              "landings": 33190,
+              "landings_wall": 116559,
+              "longest_step": 25400,
+              "longest_step_from": "landings",
+              "materials": 21701,
+              "mount": 1529,
+              "occlusion": 3,
+              "read_wall": 1870963,
+              "refit": 19,
+              "tier": 0
+            },
+            "pipelines_after": {
+              "canvas": 10,
+              "draw": 0,
+              "mesh": 129,
+              "specialization": 160,
+              "surface": 94
+            },
+            "pipelines_before": {
+              "canvas": 10,
+              "draw": 0,
+              "mesh": 118,
+              "specialization": 153,
+              "surface": 82
+            },
+            "switch_ms": 15.688,
+            "to": "lab2"
+          },
+          {
+            "cached": false,
+            "direction": "outbound",
+            "frames_ms": {
+              "max": 291.162,
+              "one_percent_low_fps": 3.43451411928754,
+              "over_33_ms": 27,
+              "p50": 131.168,
+              "p95": 217.657,
+              "p99": 291.162,
+              "samples": 27
+            },
+            "from": "stair_lab",
+            "model_ms": 3910.332,
+            "phases_usec": {
+              "batches": 9245,
+              "cells": 2,
+              "clip": 5564,
+              "clip_wall": 120640,
+              "facades": 10,
+              "id": "lab3",
+              "instances": 1661,
+              "instantiate": 512,
+              "landings": 47952,
+              "landings_wall": 111765,
+              "longest_step": 38826,
+              "longest_step_from": "landings",
+              "materials": 10927,
+              "mount": 1647,
+              "occlusion": 2,
+              "read_wall": 1828849,
+              "refit": 6078,
+              "tier": 0
+            },
+            "pipelines_after": {
+              "canvas": 10,
+              "draw": 0,
+              "mesh": 140,
+              "specialization": 164,
+              "surface": 100
+            },
+            "pipelines_before": {
+              "canvas": 10,
+              "draw": 0,
+              "mesh": 129,
+              "specialization": 160,
+              "surface": 94
+            },
+            "switch_ms": 22.409,
+            "to": "lab3"
+          }
+        ],
+        "peak_pss_kib": 4118919
+      },
+      "new": {
+        "ready_ms": 212874.13,
+        "playable_ms": 220627.377,
+        "entry_frames_ms": {
+          "max": 99667.377,
+          "one_percent_low_fps": 0.0406679011408058,
+          "over_33_ms": 82,
+          "p50": 16.67,
+          "p95": 122.842,
+          "p99": 1339.071,
+          "samples": 704
+        },
+        "doorway_ms": 509.916,
+        "render_cpu_ms": {
+          "max": 998.622009277344,
+          "one_percent_low_fps": 7.0998711651291,
+          "over_33_ms": 2,
+          "p50": 0.287000000476837,
+          "p95": 1.51600003242493,
+          "p99": 5.20300006866455,
+          "samples": 702
+        },
+        "render_gpu_ms": {
+          "max": 96588.3828125,
+          "one_percent_low_fps": 0.074341202816704,
+          "over_33_ms": 24,
+          "p50": 3.53500008583069,
+          "p95": 13.3859996795654,
+          "p99": 1155.0419921875,
+          "samples": 702
+        },
+        "crossings": 45,
+        "over_budget": [],
+        "slowest": [
+          {
+            "cached": false,
+            "direction": "outbound",
+            "frames_ms": {
+              "max": 11096.232,
+              "one_percent_low_fps": 0.0901206824082265,
+              "over_33_ms": 15,
+              "p50": 393.407,
+              "p95": 11096.232,
+              "p99": 11096.232,
+              "samples": 15
+            },
+            "from": "out",
+            "model_ms": 29781.769,
+            "phases_usec": {
+              "batches": 4,
+              "cells": 1,
+              "clip": 2938,
+              "clip_wall": 2153863,
+              "facades": 2,
+              "id": "admin1",
+              "instances": 1491,
+              "instantiate": 517,
+              "landings": 29806,
+              "landings_wall": 122568,
+              "longest_step": 24339,
+              "longest_step_from": "landings",
+              "materials": 20862,
+              "mount": 1795,
+              "occlusion": 2,
+              "read_wall": 12206374,
+              "refit": 25,
+              "tier": 0
+            },
+            "pipelines_after": {
+              "canvas": 10,
+              "draw": 0,
+              "mesh": 105,
+              "specialization": 130,
+              "surface": 62
+            },
+            "pipelines_before": {
+              "canvas": 10,
+              "draw": 0,
+              "mesh": 98,
+              "specialization": 101,
+              "surface": 50
+            },
+            "switch_ms": 834.204,
+            "to": "admin1"
+          },
+          {
+            "cached": false,
+            "direction": "outbound",
+            "frames_ms": {
+              "max": 9301.597,
+              "one_percent_low_fps": 0.107508420328251,
+              "over_33_ms": 28,
+              "p50": 118.78,
+              "p95": 337.155,
+              "p99": 9301.597,
+              "samples": 28
+            },
+            "from": "link2",
+            "model_ms": 12899.714,
+            "phases_usec": {
+              "batches": 5,
+              "cells": 1,
+              "clip": 8057,
+              "clip_wall": 103538,
+              "facades": 1,
+              "id": "lab2",
+              "instances": 770,
+              "instantiate": 449,
+              "landings": 48232,
+              "landings_wall": 96157,
+              "longest_step": 42243,
+              "longest_step_from": "landings",
+              "materials": 19780,
+              "mount": 1499,
+              "occlusion": 2,
+              "read_wall": 1949525,
+              "refit": 17,
+              "tier": 0
+            },
+            "pipelines_after": {
+              "canvas": 10,
+              "draw": 0,
+              "mesh": 141,
+              "specialization": 167,
+              "surface": 98
+            },
+            "pipelines_before": {
+              "canvas": 10,
+              "draw": 0,
+              "mesh": 130,
+              "specialization": 160,
+              "surface": 86
+            },
+            "switch_ms": 18.865,
+            "to": "lab2"
+          },
+          {
+            "cached": false,
+            "direction": "outbound",
+            "frames_ms": {
+              "max": 8934.091,
+              "one_percent_low_fps": 0.111930805271628,
+              "over_33_ms": 9,
+              "p50": 143.554,
+              "p95": 8934.091,
+              "p99": 8934.091,
+              "samples": 9
+            },
+            "from": "stair_garage",
+            "model_ms": 11462.444,
+            "phases_usec": {
+              "batches": 10,
+              "cells": 2,
+              "clip": 74,
+              "facades": 2,
+              "id": "garage1",
+              "instances": 854,
+              "instantiate": 388,
+              "landings": 1421,
+              "longest_step": 60068,
+              "longest_step_from": "materials",
+              "materials": 81143,
+              "mount": 915,
+              "occlusion": 2,
+              "read_wall": 9638472,
+              "refit": 18,
+              "tier": 0
+            },
+            "pipelines_after": {
+              "canvas": 10,
+              "draw": 0,
+              "mesh": 130,
+              "specialization": 157,
+              "surface": 81
+            },
+            "pipelines_before": {
+              "canvas": 10,
+              "draw": 0,
+              "mesh": 122,
+              "specialization": 147,
+              "surface": 74
+            },
+            "switch_ms": 14.63,
+            "to": "garage1"
+          }
+        ],
+        "peak_pss_kib": 4918073
+      }
+    },
+    "cold10": {
+      "new": {
+        "ready_ms": 229531.412,
+        "playable_ms": 237259.653,
+        "failed": "out -> admin1",
+        "max_frame_ms": 11808.851,
+        "elapsed_ms": 31667.223,
+        "p95": 11808.851,
+        "samples": 14.0,
+        "read_wall": 16231020.0,
+        "mount": 1630.0,
+        "materials": 15967.0,
+        "longest_step": 18762.0,
+        "peak_pss_kib": 4286617
+      }
+    },
+    "cold11": {
+      "new": {
+        "ready_ms": 236543.176,
+        "playable_ms": 242923.282,
+        "failed": "out -> admin1",
+        "max_frame_ms": 18643.191,
+        "elapsed_ms": 39426.621,
+        "p95": 18643.191,
+        "samples": 16.0,
+        "read_wall": 17695280.0,
+        "reader_done": 17690953.0,
+        "mount": 2046.0,
+        "materials": 35711.0,
+        "longest_step": 23982.0,
+        "peak_pss_kib": 4223189
+      }
+    }
+  }
+}

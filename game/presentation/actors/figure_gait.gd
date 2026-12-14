@@ -1,7 +1,6 @@
 class_name FigureGait
 extends RefCounted
 ## Sample locomotion by distance, so stopping or teleporting never runs a walk cycle.
-const DIRECTORY := "res://assets/campus/figures/motion/%s.glb"
 
 
 static func attach(root: Node3D) -> void:

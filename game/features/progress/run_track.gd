@@ -24,10 +24,14 @@ static func _put(out: PackedStringArray, v: int) -> void:
 	out.append(B.substr(z, 1))
 
 
-static func encode(samples: Array) -> String:
+static func encode(samples: Array, start: int = 0) -> String:
+	# A new suffix must continue the five deltas from the last saved sample.
 	var out := PackedStringArray()
 	var prev := [0, 0, 0, 0, 0]
-	for p: Array in samples:
+	if start > 0:
+		for k in FIELDS: prev[k] = roundi(float(samples[start - 1][k]))
+	for index in range(start, samples.size()):
+		var p: Array = samples[index]
 		for k in FIELDS:
 			var v := roundi(float(p[k]))
 			_put(out, v - int(prev[k]))

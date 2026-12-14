@@ -12,10 +12,10 @@ on:
       tag:
         description: Formal version tag; snapshot tag is generated from version and source SHA
         required: true
-        default: v0.8.1
+        default: v0.8.3
         type: string
       draft:
-        description: Stop at a verified draft release after uploading all twelve assets
+        description: Stop at a verified draft release after uploading all eighteen assets
         required: true
         default: true
         type: boolean
@@ -115,7 +115,7 @@ jobs:
           retention-days: 14
 
   build:
-    name: Verify and sign release APK
+    name: Verify and sign Low, Normal and Ultra release APKs
     needs: version
     runs-on: ubuntu-24.04
     timeout-minutes: 95
@@ -148,7 +148,7 @@ jobs:
               path.chmod(0o600)
               f.write(base64.b64decode(data, validate=True))
           PY
-      - name: Export, sign and verify release APK
+      - name: Export, sign and verify Low, Normal and Ultra release APKs
         env:
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
@@ -160,9 +160,9 @@ jobs:
         with:
           name: android-public-release-${{ github.sha }}
           path: |
-            build/packages/wdfz-${{ needs.version.outputs.version }}-android-arm64.apk
-            build/packages/wdfz-${{ needs.version.outputs.version }}-android-arm64.apk.sha256
-            build/packages/wdfz-${{ needs.version.outputs.version }}-android-arm64.build.json
+            build/packages/wdfz-${{ needs.version.outputs.version }}-android-arm64-*.apk
+            build/packages/wdfz-${{ needs.version.outputs.version }}-android-arm64-*.apk.sha256
+            build/packages/wdfz-${{ needs.version.outputs.version }}-android-arm64-*.build.json
           if-no-files-found: error
           compression-level: 0
           retention-days: 7
@@ -172,10 +172,10 @@ jobs:
           name: reports-android-release-${{ github.sha }}
           path: |
             build/reports/android-release/summary.json
-            build/reports/android-release/*.size.json
-            build/reports/android-release/manifest*.log
-            build/reports/android-release/signature.log
-            build/reports/android-release/alignment.log
+            build/reports/android-release/*/*.size.json
+            build/reports/android-release/*/manifest*.log
+            build/reports/android-release/*/signature.log
+            build/reports/android-release/*/alignment.log
           retention-days: 14
 
   ios:
@@ -186,7 +186,7 @@ jobs:
     name: Publish verified public release
     needs: [version, regression, cooperation, build, desktop, ios]
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 30
     permissions:
       contents: write
     steps:
@@ -204,7 +204,7 @@ jobs:
         with:
           name: ios-unsigned-${{ github.sha }}
           path: release-assets
-      - name: Verify all twelve assets before publishing
+      - name: Verify all eighteen assets before publishing
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ needs.version.outputs.tag }}
@@ -216,6 +216,9 @@ jobs:
           if [ "$CHANNEL" = snapshot ]; then
             notes="$RUNNER_TEMP/snapshot-notes.md"
             printf '# Snapshot %s\n\nSource: `%s`\n\nReduced CI: headless regression and basic cooperation. Not a formal release or device-playtest certification.\n' "$RELEASE_TAG" "$GITHUB_SHA" > "$notes"
+            if [ -f "docs/releases/$BASE_VERSION-snapshot.md" ]; then
+              cat "docs/releases/$BASE_VERSION-snapshot.md" >> "$notes"
+            fi
             args+=(--snapshot --notes "$notes")
           else
             args+=(--notes "docs/releases/$BASE_VERSION.md")

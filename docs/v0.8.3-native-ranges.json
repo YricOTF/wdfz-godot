@@ -1,0 +1,379 @@
+{
+  "engine": "4.7.2.stable.official.ed1daf0bf",
+  "renderer": "Vulkan Mobile (llvmpipe)",
+  "frame": [
+    768,
+    432
+  ],
+  "inventory": {
+    "after": 86200529,
+    "before": 106532468,
+    "checked": 50,
+    "failures": 0,
+    "matched": 49,
+    "rooms": {
+      "admin1": {
+        "compact": 3334666,
+        "saved": 764531,
+        "shared_raw": 3198976
+      },
+      "admin2": {
+        "compact": 3276260,
+        "saved": 739457,
+        "shared_raw": 3317760
+      },
+      "admin3": {
+        "compact": 3188556,
+        "saved": 721686,
+        "shared_raw": 3219456
+      },
+      "admin4": {
+        "compact": 3062262,
+        "saved": 687017,
+        "shared_raw": 3149824
+      },
+      "admin5": {
+        "compact": 3485436,
+        "saved": 788274,
+        "shared_raw": 3403776
+      },
+      "bell1": {
+        "compact": 872505,
+        "saved": 195433,
+        "shared_raw": 524288
+      },
+      "canteen1": {
+        "compact": 2424875,
+        "saved": 470740,
+        "shared_raw": 2076672
+      },
+      "dorm1": {
+        "compact": 3533960,
+        "saved": 746928,
+        "shared_raw": 4165632
+      },
+      "dorm2": {
+        "compact": 3480253,
+        "saved": 734812,
+        "shared_raw": 4136960
+      },
+      "dorm3": {
+        "compact": 3515246,
+        "saved": 743461,
+        "shared_raw": 4157440
+      },
+      "dorm4": {
+        "compact": 3471026,
+        "saved": 733181,
+        "shared_raw": 4145152
+      },
+      "dorm5": {
+        "compact": 3512603,
+        "saved": 745563,
+        "shared_raw": 4153344
+      },
+      "dorm6": {
+        "compact": 3518680,
+        "saved": 746324,
+        "shared_raw": 4153344
+      },
+      "dorm_link1": {
+        "compact": 453383,
+        "saved": 94391,
+        "shared_raw": 241664
+      },
+      "dorm_link2": {
+        "compact": 441254,
+        "saved": 91045,
+        "shared_raw": 237568
+      },
+      "dorm_link3": {
+        "compact": 425160,
+        "saved": 88275,
+        "shared_raw": 233472
+      },
+      "dream_top": {
+        "compact": 307443,
+        "saved": 70906,
+        "shared_raw": 344064
+      },
+      "garage1": {
+        "compact": 6171810,
+        "saved": 0,
+        "shared_raw": 0
+      },
+      "gear1": {
+        "compact": 2535395,
+        "saved": 478558,
+        "shared_raw": 1290240
+      },
+      "guard1": {
+        "compact": 975583,
+        "saved": 203962,
+        "shared_raw": 704512
+      },
+      "lab1": {
+        "compact": 2367265,
+        "saved": 547059,
+        "shared_raw": 2629632
+      },
+      "lab2": {
+        "compact": 3067710,
+        "saved": 708308,
+        "shared_raw": 3485696
+      },
+      "lab3": {
+        "compact": 2192720,
+        "saved": 478405,
+        "shared_raw": 2134016
+      },
+      "lab4": {
+        "compact": 2531314,
+        "saved": 570427,
+        "shared_raw": 2572288
+      },
+      "lab5": {
+        "compact": 2384984,
+        "saved": 552319,
+        "shared_raw": 2396160
+      },
+      "lift_dream": {
+        "compact": 350439,
+        "saved": 84424,
+        "shared_raw": 380928
+      },
+      "lift_lab": {
+        "compact": 114201,
+        "saved": 22883,
+        "shared_raw": 118784
+      },
+      "lift_teach": {
+        "compact": 114163,
+        "saved": 22875,
+        "shared_raw": 118784
+      },
+      "link1": {
+        "compact": 133049,
+        "saved": 29114,
+        "shared_raw": 102400
+      },
+      "link1_1": {
+        "compact": 140548,
+        "saved": 29593,
+        "shared_raw": 102400
+      },
+      "link1_3": {
+        "compact": 140260,
+        "saved": 31054,
+        "shared_raw": 106496
+      },
+      "link1_4": {
+        "compact": 142355,
+        "saved": 31313,
+        "shared_raw": 106496
+      },
+      "link2": {
+        "compact": 140868,
+        "saved": 31022,
+        "shared_raw": 106496
+      },
+      "link2_1": {
+        "compact": 152455,
+        "saved": 31982,
+        "shared_raw": 106496
+      },
+      "out": {
+        "compact": 9990946,
+        "saved": 17122,
+        "shared_raw": 8192
+      },
+      "portal_tunnel": {
+        "compact": 136276,
+        "saved": 26326,
+        "shared_raw": 98304
+      },
+      "stair_admin": {
+        "compact": 527926,
+        "saved": 130120,
+        "shared_raw": 425984
+      },
+      "stair_dormN": {
+        "compact": 275817,
+        "saved": 66691,
+        "shared_raw": 229376
+      },
+      "stair_dormS": {
+        "compact": 275816,
+        "saved": 66683,
+        "shared_raw": 229376
+      },
+      "stair_garage": {
+        "compact": 157527,
+        "saved": 36222,
+        "shared_raw": 118784
+      },
+      "stair_lab": {
+        "compact": 528213,
+        "saved": 130240,
+        "shared_raw": 425984
+      },
+      "stair_teach_e": {
+        "compact": 528248,
+        "saved": 130019,
+        "shared_raw": 425984
+      },
+      "stair_teach_w": {
+        "compact": 637931,
+        "saved": 157814,
+        "shared_raw": 528384
+      },
+      "teach1": {
+        "compact": 5446007,
+        "saved": 1266817,
+        "shared_raw": 5615616
+      },
+      "teach2": {
+        "compact": 5409940,
+        "saved": 1302118,
+        "shared_raw": 5595136
+      },
+      "teach3": {
+        "compact": 5425492,
+        "saved": 1303824,
+        "shared_raw": 5591040
+      },
+      "teach4": {
+        "compact": 5354888,
+        "saved": 1282184,
+        "shared_raw": 5570560
+      },
+      "teach5": {
+        "compact": 5395828,
+        "saved": 1296718,
+        "shared_raw": 5586944
+      },
+      "teach6": {
+        "compact": 163246,
+        "saved": 34301,
+        "shared_raw": 110592
+      },
+      "trash1": {
+        "compact": 319680,
+        "saved": 69418,
+        "shared_raw": 262144
+      }
+    },
+    "shared_tiers": [
+      1,
+      2
+    ],
+    "tiers": [
+      0,
+      1,
+      2,
+      3
+    ]
+  },
+  "samples": {
+    "admin1": {
+      "baseline_pck_bytes": 3334564,
+      "candidate_pck_bytes": 2570104,
+      "failures": 0,
+      "shared_raw_bytes": 3198976,
+      "pck_sha256": {
+        "baseline": "ef0d7498b8e374e9c8eb204bee33004405bce3edad621fc88572d8e4240053f5",
+        "candidate": "733246e3c5108ce08b113f99fb6b21ee116ab8875e52f6e45e39cd19c279f324"
+      },
+      "identical_frame_sha256": {
+        "q0-corridor": "a0d1e02a088cf7d29eeae5bf9b0bb8c9c422c5b7c4101d5f1a4acc7b66b9c76d",
+        "q0-office": "78833d6618b99571b7b768bce628cb3da19e0e97f0b89f3f7b8ad7ccdbdee487",
+        "q1-corridor": "d98c1ba6410ff50943a13c6f5b30896bcc9bebd0fc912fe4c2f78ce065f9f20d",
+        "q1-office": "9514b82c46b1692bf7a6accdc2f98a460c6477897744b7af826dee60b4fe0f85",
+        "q2-corridor": "7b6f3e371f961dca5f2ef07c7bbbade7492e7a98340143f86afb136bbb2cd4af",
+        "q2-office": "c1f602fd3551d102acaaf06ecb4420475060e232c36f74ea3d2b588dd08ef832",
+        "q3-corridor": "b876ee6a29dd29b5a6d8f5c3b756afee42db9bfc46b25842750206878c302bd9",
+        "q3-office": "83e4d55fe798206dd40225ccfe921bdc6b5f6e4a8d2c28ce262229f18e7879e5"
+      }
+    },
+    "lab2": {
+      "baseline_pck_bytes": 3067588,
+      "candidate_pck_bytes": 2359376,
+      "failures": 0,
+      "shared_raw_bytes": 3485696,
+      "pck_sha256": {
+        "baseline": "2d15039d69947916020395c43a8ead9a3d7ae1ee7a989db7d082320f8057a3dd",
+        "candidate": "b222e5af9cbb3cb9da2c57fdb751e2b013712960992883c0b4033b000c491519"
+      },
+      "identical_frame_sha256": {
+        "q0-corridor": "0d44e85fb085332161850a14c2f7946012733926e23f6b622a8f6b2128578803",
+        "q0-lab": "115a9d64d1be3773fe5165741720cbdf18f0541fd1e5ca6c3bf3e52952e89f8a",
+        "q1-corridor": "7f3899ffb07a964c19579c8c7b56badee4d2816d57226389010ecc4395fb4b3e",
+        "q1-lab": "423b8809f7eafe96633d5e1f9af0e464ad142518dbb5f586199e07a33fe89009",
+        "q2-corridor": "2c82a2e7ab03dd032198ab48bc7b7e5a1a8b6f628d4af809cecc974cc345094e",
+        "q2-lab": "d68ccf6518400244f03208b177de9f3f8d34a829db3613f3610cbfa939a835ec",
+        "q3-corridor": "6af83d42829ab88aaf7e65181f93f59a93506eeacf74a43f137f33279a78fc38",
+        "q3-lab": "3ca88887bdc3590a341abd131f206ae388ec90d395d2a8e1a3d6c2a7b48089a0"
+      }
+    },
+    "teach1": {
+      "baseline_pck_bytes": 5444804,
+      "candidate_pck_bytes": 4178104,
+      "failures": 0,
+      "shared_raw_bytes": 5615616,
+      "pck_sha256": {
+        "baseline": "2118625c14710d2a759252accc28f9ba3542fdf7aa54c8aeaa54e8befc24d2c3",
+        "candidate": "9dcefa5e3fec15a64f6f13cd7d1f56961c328bee612d6114dc14d9fb9adec83a"
+      },
+      "identical_frame_sha256": {
+        "q0-classroom": "f34a3715e7458292f4c4120050b3605864139f27d68264df84a69d04a5203609",
+        "q0-corridor": "bb9df535d6df608498bbf1e98bfd0867a9a907f630817a666cbb1bcc7bd547fc",
+        "q1-classroom": "88c6041a90b27db3b256468c4abead64691ca966951bbe8f002f865e093b6319",
+        "q1-corridor": "56b4275ef07edfe5a80246062822339b630e3a0367869aac2a924587b6b2b136",
+        "q2-classroom": "53923bab9cc55a62268a9aca7e1d8ee2d0c06234bb4f8135c8292e10fd15708c",
+        "q2-corridor": "6e3c09acce6b520d0bbb55d429353965fc9c6a0498716766cc6f8d5d5e12a1c4",
+        "q3-classroom": "d4364b4b1143e35124f0baac5fad96d38205419ff073a285419eb7fcbb041a11",
+        "q3-corridor": "bfaed481137238f94b09c29afa5109527233158e30d7eda56fc648b5936368f6"
+      }
+    },
+    "dorm1": {
+      "baseline_pck_bytes": 3533828,
+      "candidate_pck_bytes": 2787024,
+      "failures": 0,
+      "shared_raw_bytes": 4165632,
+      "pck_sha256": {
+        "baseline": "1665d65ac12c931b96b69464780a3011d338cd2f93f68cb9fb44b9cac3e1f7f0",
+        "candidate": "5da632b1597547f4d86705273a92d5321d42ad4dca4e8725fb700e5670cf3d59"
+      },
+      "identical_frame_sha256": {
+        "q0-corridor": "5177cd4ada2b20de572675b5fb9ac06dfbd98a5d81ce5a5d8ad3d23a3b1051f0",
+        "q0-room": "da1e7716fbec55482cb02dea311924a206ce8e77c2906a119d5314f38f26a635",
+        "q1-corridor": "6f8f8b738135affc22400beca39267b03a03f35e1136b2d76a4dba47d92747cd",
+        "q1-room": "1a7a6d1192374423e1e3aae2d23a19b7b9ede7138fbcc2800cc6ffce6d20cfb3",
+        "q2-corridor": "b4c246514fe2e999c6d019558cbfcd37d5d37d03b487cf3590b878551ad83783",
+        "q2-room": "1a7a6d1192374423e1e3aae2d23a19b7b9ede7138fbcc2800cc6ffce6d20cfb3",
+        "q3-corridor": "8e965dfd5f57e1717359dc83d9f39e6ad13cf25f8e28dc81452699df2de79d4b",
+        "q3-room": "0f4dde884ba84614a239b5113141f42b20243d58270aebd5911a83895530c836"
+      }
+    },
+    "garage1": {
+      "baseline_pck_bytes": 6171076,
+      "candidate_pck_bytes": 6171076,
+      "failures": 0,
+      "shared_raw_bytes": 0,
+      "pck_sha256": {
+        "baseline": "925f03602682aea645997fe11c5ac824aff27c321dba2d730796bc3b6a8dc97c",
+        "candidate": "925f03602682aea645997fe11c5ac824aff27c321dba2d730796bc3b6a8dc97c"
+      },
+      "identical_frame_sha256": {
+        "q0-aisle": "39d180ca2e699884431f642165a804867570e1d7eb4f9b074196c438ae0cd881",
+        "q0-ramp": "060bc8d12849d36ad86618275660e3c543c20a2cae59b29a012e3473f2127d23",
+        "q1-aisle": "d7bb4dae1d9016c3f1b2868a01c3895ab656a9b0b1c3f0c8efd93749b28aeefe",
+        "q1-ramp": "e7a4c62bfea5e4954c2624689a1f087b1785aedbd60e2cbceb21a565ece170f5",
+        "q2-aisle": "b9e677111a99974fb84af40d8bf403059a4cb58cc323abd4ebfaee29c5469ef9",
+        "q2-ramp": "59d109bff950b6c5055ac64fe797a8d9ff887907d49dc12f40d94cdbec9fbe8c",
+        "q3-aisle": "d6de77a8f329acc65ffcdae8291ef0971b1f6e83dff1a02a5bd9b4bb0890b484",
+        "q3-ramp": "96a95eaf31778c88eef1260f56efb19aa6a480b3f02bc15a56da0747eeffb5b6"
+      }
+    }
+  }
+}

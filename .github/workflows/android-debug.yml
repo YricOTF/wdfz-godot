@@ -13,8 +13,8 @@ on:
       - 'CONTRIBUTING.md'
   workflow_dispatch:
     inputs:
-      share_fallback_images:
-        description: "Share identical embedded images in the debug recovery models"
+      audit_platforms:
+        description: Also build desktop and unsigned iOS for a same-revision size audit
         type: boolean
         default: false
 
@@ -22,14 +22,14 @@ permissions:
   contents: read
 
 concurrency:
-  group: android-debug-${{ github.ref }}-${{ inputs.share_fallback_images && 'shared' || 'normal' }}
+  group: android-debug-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   apk:
     name: Android debug APK (ARM64)
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -50,22 +50,35 @@ jobs:
         with:
           path: ~/.android/wdfz-debug.keystore
           key: wdfz-android-debug-keystore-v1
-      - name: Export and verify signed debug APK
-        env:
-          SHARE_FALLBACK_IMAGES: ${{ inputs.share_fallback_images }}
-        run: |
-          options=(--build-only)
-          if [[ "$SHARE_FALLBACK_IMAGES" == "true" ]]; then
-            options+=(--share-fallback-images)
-          fi
-          python tools/export_android.py "${options[@]}"
+      - name: Export and verify signed Low, Normal and Ultra debug APKs
+        run: python tools/export_android.py --build-only
       - uses: actions/upload-artifact@v4
         with:
-          name: wdfz-android-debug-arm64-${{ github.sha }}${{ inputs.share_fallback_images && '-shared-fallback' || '' }}
+          name: wdfz-android-debug-arm64-${{ github.sha }}-Low
           path: |
-            build/packages/wdfz-android-debug-arm64.apk
-            build/packages/wdfz-android-debug-arm64.apk.sha256
-            build/packages/wdfz-android-debug-arm64.build.json
+            build/packages/wdfz-android-debug-arm64-Low.apk
+            build/packages/wdfz-android-debug-arm64-Low.apk.sha256
+            build/packages/wdfz-android-debug-arm64-Low.build.json
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wdfz-android-debug-arm64-${{ github.sha }}-Normal
+          path: |
+            build/packages/wdfz-android-debug-arm64-Normal.apk
+            build/packages/wdfz-android-debug-arm64-Normal.apk.sha256
+            build/packages/wdfz-android-debug-arm64-Normal.build.json
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wdfz-android-debug-arm64-${{ github.sha }}-Ultra
+          path: |
+            build/packages/wdfz-android-debug-arm64-Ultra.apk
+            build/packages/wdfz-android-debug-arm64-Ultra.apk.sha256
+            build/packages/wdfz-android-debug-arm64-Ultra.build.json
           if-no-files-found: error
           compression-level: 0
           retention-days: 7
@@ -75,3 +88,40 @@ jobs:
           name: reports-android
           path: build/reports/android/
           retention-days: 14
+
+  desktop:
+    name: Build and verify Linux and Windows release
+    if: github.event_name == 'workflow_dispatch' && inputs.audit_platforms
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      LP_NUM_THREADS: '4'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-godot
+        with:
+          templates: 'true'
+      - uses: ./.github/actions/setup-vulkan
+      - name: Export and test native Wayland and X11
+        run: xvfb-run -a python tools/ci/with_wayland.py python tools/export.py --release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-audit-${{ github.sha }}
+          path: |
+            build/packages/wdfz-*-linux-x86_64.*
+            build/packages/wdfz-*-windows-x86_64.*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: reports-desktop-release-${{ github.sha }}
+          path: |
+            build/reports/export/
+            build/reports/wayland/
+          retention-days: 14
+
+  ios:
+    if: github.event_name == 'workflow_dispatch' && inputs.audit_platforms
+    uses: ./.github/workflows/ios-unsigned.yml

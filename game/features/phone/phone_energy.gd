@@ -8,7 +8,7 @@ const EPS := 1e-8
 
 
 static func fresh() -> Dictionary:
-	return {"initialized": false, "battery": 100.0, "powered": true, "warn20": false, "warn5": false, "network": false,
+	return {"cipher":"", "road_map": false, "initialized": false, "battery": 100.0, "powered": true, "warn20": false, "warn5": false, "network": false,
 		"wireless": {"status": "idle", "elapsed": 0.0, "target": 0.0}, "download": {"status": "idle", "elapsed": 0.0, "target": 60.0}}
 
 

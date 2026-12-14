@@ -8,8 +8,11 @@ const SLOTS := preload("res://game/presentation/world/campus/campus_surface_slot
 func _post_import(scene: Node) -> Object:
 	if get_source_file().get_base_dir().ends_with("/scenes"):
 		SLOTS.prepare(scene, get_source_file())
-	var nodes := scene.find_children("*", "MeshInstance3D", true, false)
 	var source := get_source_file().get_file()
+	# Parked cars are already batched. Keep their source colours, LODs and
+	# transforms, without collecting unused indoor occlusion triangles.
+	if source == "garage1.glb": return scene
+	var nodes := scene.find_children("*", "MeshInstance3D", true, false)
 	if source == "out.glb": _share_outdoor_props(nodes)
 	for node: MeshInstance3D in nodes:
 		var mesh := node.mesh as ArrayMesh

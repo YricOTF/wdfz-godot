@@ -402,7 +402,15 @@ func command(id: String, data: Dictionary) -> Dictionary:
 			spectators[id] = who
 			result = {"ok": true}
 	if room.phase == "playing" and not a.fate().over() and room.members[id]["connected"] and room.paused_left <= 0.0:
-		result = _exam_command(a, data) if exam_pending() else gameplay.command(a, data)
+		if exam_pending():
+			result = _exam_command(a, data)
+		elif data.get("action") in ["exam_start", "exam_submit", "exam_wake"] \
+				and a.entrance_exam().phase == "done" and a.entrance_exam().score >= 0:
+			# A delayed repeat may outlive the final student's wake-up snapshot.
+			# No score, time, answers or phone state may be changed after grading.
+			result = {"ok": true}
+		else:
+			result = gameplay.command(a, data)
 	if result.get("ok", false) and data.get("action") in ["interact", "item", "pickup", "drop", "give", "camera_flash", "lift_close"]:
 		a.gesture_until = room.tick + roundi(.5 * Engine.physics_ticks_per_second)
 	room.remember(id, sequence, result)
@@ -580,8 +588,8 @@ func restore(data: Dictionary) -> void:
 		if is_participating(id) and member.fate().ended not in CooperativeRoom.ENDINGS: physics.place(member)
 		else: physics.remove_actor(id)
 	inventory.restore(data["items"])
-	CampusSpace.resume_ground_items(inventory.ground, physics.space.rooms)
-	CampusSpace.resume_ground_items(inventory.stash, physics.space.rooms)
+	CampusSpace.resume_ground_items(inventory.ground, physics.space.rooms,physics.space)
+	CampusSpace.resume_ground_items(inventory.stash, physics.space.rooms,physics.space)
 	for a: CooperativeActor in actors.values(): inventory.restore_phone(a)
 	patrol.restore(data["patrol"])
 	patrol.synchronize(actors)

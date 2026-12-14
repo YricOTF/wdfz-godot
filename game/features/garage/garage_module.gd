@@ -25,6 +25,7 @@ var car_tried: Dictionary = {}
 var car_used := false
 var _highlighted := PackedStringArray()
 var _highlight_target := ""
+var debug_seed := -1
 var chase: Variant = null         # CarChaseRules state while driving
 var job: Variant = null           # {cell, x, y, t, dur}
 var events: Array = []
@@ -48,6 +49,7 @@ func state_version() -> int:
 
 
 func reset() -> void:
+	debug_seed = -1
 	roam = _fresh_roam()
 	lure = null
 	car_right = ""
@@ -85,7 +87,7 @@ func validate(data: Dictionary) -> String:
 		return "车库状态无效：车位不存在"
 	var ch: Variant = data.get("chase")
 	if ch != null:
-		if not (ch is Dictionary) or not SaveSchema.number_in(ch.get("distance"), 0, CarChaseRules.DISTANCE + 50.0) or not SaveSchema.is_integer(ch.get("hp"), 0, 3):
+		if not (ch is Dictionary) or not SaveSchema.number_in(ch.get("distance"), 0, RoadItinerary.LIMIT) or not SaveSchema.is_integer(ch.get("hp"), 0, 3):
 			return "驾驶状态无效"
 		if not SaveSchema.number_in(ch.get("lateralSpeed", 0.0), -7.0, 7.0) or not ch.get("scraping", false) is bool:
 			return "转向状态无效"
@@ -487,8 +489,9 @@ func throw_coin() -> bool:
 
 func start_chase(keep_shadow: bool = false) -> void:
 	car_used = true
-	chase = CarChaseRules.new_state()
-	chase["incidents"] = DrivingIncidents.create(_rng.randi_range(0, 2147483647), _c.get("diff") == "hard")
+	var seed_value := debug_seed if debug_seed>=0 else _rng.randi_range(0,2147483647)
+	debug_seed = -1
+	chase = CarChaseRules.itinerary(seed_value,_c.get("diff")=="hard")
 	if not keep_shadow: roam["on"] = false
 	_emit("drive")
 	_say("我：踩油门上高速。沿 G42 的里程牌走。那些多出来的字……别信。")
@@ -506,10 +509,25 @@ func reply_drive(id: int) -> bool:
 
 ## One driving step. input: {throttle, braking, steering}.
 func chase_step(dt: float, input: Dictionary) -> void:
-	if chase == null or bool(_c.get("dead", false)):
+	if chase == null or bool(_c.get("dead", false)) or dt <= 0 or not is_finite(dt):
 		return
 	var d: Dictionary = chase
+	var san := float(_c.get("san",100.0))
+	d["response"] = 1.0 if san >= 50 else (.88 if san >= 25 else .76)
 	var result := CarChaseRules.step(d, input, dt)
+	var cost := RoadItinerary.cost(d.get("route",{}), dt)
+	if not d.has("route"): cost = dt * 24.0 / (CarChaseRules.DISTANCE / 21.0 + 8)
+	for event: Dictionary in result.events:
+		match event.type:
+			"red":
+				cost += 2.0
+				_say("我：闯了红灯。车突然慢了下来。")
+			"loop", "detour":
+				cost += .75
+				_emit("drive_incident", {"incident": "road_repeat"})
+				_say("里程又退回去了。" if event.type=="loop" else "错过了匝道。还有一次机会，认准 G42。")
+			"hit", "scrape": cost += 1.0
+	_emit("road_cost", {"amount": cost})
 	for e: Dictionary in result["events"]:
 		if e["type"] == "incident":
 			_emit("drive_incident", {"incident": e["incident"]})
@@ -524,7 +542,7 @@ func chase_step(dt: float, input: Dictionary) -> void:
 			_emit("toast", {"text": "撞上路障"})
 		elif e["type"] == "scrape":
 			_emit("toast", {"text": "车身擦上护栏"})
-		elif e["type"] == "fork":
+		elif e["type"] in ["fork","loop","detour"]:
 			_emit("save")
 	if result.has("failure"):
 		var f: Dictionary = result["failure"]

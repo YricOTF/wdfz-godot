@@ -299,11 +299,23 @@ func _test_run_records() -> void:
 	log.pos = Vector2(100.5, 60.5)
 	log.now_s = 1.5
 	log.tick(0.5, {}, [])
+	var first_track: String = log.pack().track
+	check(first_track == RunTrack.encode(log.samples), "first replay checkpoint uses the canonical bytes")
 	check(log.samples.size() == 1, "a point is kept only when the player moved, turned or changed scene")
 	log.pos = Vector2(130, 60)
 	log.now_s = 2.0
 	log.tick(0.5, {}, [])
 	check(log.samples.size() == 2 and log.samples[1][2] == 65, "moving adds a point (x/2)")
+	check(log.pack().track == RunTrack.encode(log.samples) and log.pack().track.begins_with(first_track), "incremental checkpoints preserve delta encoding")
+	var loaded := RunLog.new()
+	loaded.restore("r1", log.pack())
+	loaded.scene = "lab3"
+	loaded.pos = Vector2(-450.0, 810.0)
+	loaded.now_s = 200.0
+	loaded.point(true)
+	check(loaded.pack().track == RunTrack.encode(loaded.samples), "restored delta chain crosses rooms")
+	loaded.discard()
+	check(loaded.pack().track.is_empty(), "clearing the replay drops the encoded prefix")
 	log.event("anomaly", "遭遇「雨」")
 	log.scene = "out"
 	log.tick(10.0, {"walk": true, "room": "out", "x": 400.0, "y": 200.0}, ["还活着"])

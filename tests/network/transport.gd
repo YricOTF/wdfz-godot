@@ -4,6 +4,19 @@ var checks := 0
 var failures := 0
 
 
+class HoldFirstBaseline extends LanTransport:
+	var held: Array[Dictionary] = []
+	var blocked := true
+	var repaired := false
+
+	func send_chunk(id: int, data: Dictionary, retry: bool = false) -> void:
+		if blocked and not retry:
+			held.append(data)
+			return
+		if retry: repaired = true
+		super.send_chunk(id, data, retry)
+
+
 class DropFirstSnapshotAck extends LanTransport:
 	var dropped := false
 
@@ -36,6 +49,8 @@ func free_port() -> int:
 func run() -> void:
 	await delayed_join()
 	await delayed_join(true)
+	await ready_before_loading_notice()
+	await late_fragment()
 	await reconnect_during_loading()
 	await reload_in_playing_room()
 	await input_bandwidth()
@@ -92,6 +107,64 @@ func delayed_join(reconnect: bool = false) -> void:
 	await process_frame
 
 
+func late_fragment() -> void:
+	var guest := LanSession.new()
+	root.add_child(guest)
+	guest.room = CooperativeRoom.new()
+	guest.room.epoch = "current"
+	guest._last_snapshot = 9
+	var next := {"key": "current:10", "index": 0, "count": 2, "raw": 4, "hash": "test", "bytes": "AQ=="}
+	guest._chunk(1, next)
+	check(guest._chunks.key == "current:10" and guest._chunks.received == 1, "new snapshot assembly starts")
+	for key: String in ["current:9", "current:7", "other:110", "current:bad"]:
+		var late := next.duplicate()
+		late.key = key
+		guest._chunk(1, late)
+		check(guest._chunks.key == "current:10" and guest._chunks.received == 1, "late or unrelated fragments cannot evict a partial snapshot")
+	guest.stop()
+	guest.queue_free()
+	await process_frame
+
+
+func ready_before_loading_notice() -> void:
+	var host := LanSession.new()
+	var guest := LanSession.new()
+	root.add_child(host)
+	root.add_child(guest)
+	var port := free_port()
+	check(host.host("test", "host", port).is_empty() and guest.join("127.0.0.1:%d" % port, "guest").is_empty(), "open a room for the lost loading notice")
+	var deadline := Time.get_ticks_msec() + 5000
+	while guest.room == null and Time.get_ticks_msec() < deadline: await process_frame
+	check(guest.room != null, "the guest reaches the lobby")
+	if guest.room != null:
+		var peer := guest.transport.api.get_unique_id()
+		check(guest._heartbeat_timeout() == LanSession.PLAYING_HEARTBEAT_TIMEOUT, "unready guests use normal lobby timeouts")
+		guest.ready(true, "none")
+		check(guest._heartbeat_timeout() == LanSession.LOADING_HEARTBEAT_TIMEOUT, "ready protects a lost first loading packet even before acknowledgement")
+		guest.ready(false, "none")
+		check(guest._heartbeat_timeout() == LanSession.PLAYING_HEARTBEAT_TIMEOUT, "cancel clears the pending transition")
+		guest.ready(true, "none")
+		deadline = Time.get_ticks_msec() + 5000
+		while not guest.room.can_start() and Time.get_ticks_msec() < deadline: await process_frame
+		check(guest.room.can_start() and not guest._ready_in_flight, "the server confirms readiness before the transition")
+		check(host._heartbeat_timeout(peer) == LanSession.PLAYING_HEARTBEAT_TIMEOUT, "a waiting host still detects a lost lobby guest")
+		# Host is building synchronously. No loading update has reached the guest.
+		guest._last_heard = Time.get_ticks_msec() / 1000.0 - 13.5
+		guest._process(.01)
+		check(guest.connection_stage == "joined" and guest.room != null and guest.room.phase == "lobby",
+			"ready client survives the initial host stall if its loading message is delayed")
+		guest.ready(false, "none")
+		deadline = Time.get_ticks_msec() + 5000
+		while guest.room != null and guest.room.can_start() and Time.get_ticks_msec() < deadline: await process_frame
+		check(guest.room != null and guest._heartbeat_timeout() == LanSession.PLAYING_HEARTBEAT_TIMEOUT, "confirmed unready restores the lobby timeout")
+		guest.ready(true, "none")
+	for session: LanSession in [guest, host]:
+		session.stop()
+		session.queue_free()
+	check(not guest._ready_in_flight, "leaving clears pending readiness")
+	await process_frame
+
+
 func reconnect_during_loading() -> void:
 	var host := LanSession.new()
 	var original := LanSession.new()
@@ -122,6 +195,12 @@ func reconnect_during_loading() -> void:
 		check(replacement.connection_stage == "reconnect_wait" and host.connections.has(old_peer), "a second connection waits without displacing the original player")
 		if replacement.connection_stage == "reconnect_wait":
 			var new_peer := replacement.transport.api.get_unique_id()
+			var now := Time.get_ticks_msec() / 1000.0
+			replacement._last_heard = now - 5.0
+			replacement._transport_retry_at = now - .1
+			replacement._process(.01)
+			check(replacement.connection_stage == "reconnect_wait" and replacement.transport.api.get_unique_id() == new_peer and replacement._attempts == 1,
+				"an acknowledged seat wait keeps the original socket through delayed replies")
 			var client_limit := replacement._hello_deadline
 			var host_limit := float(host._peers_waiting[new_peer].until)
 			check(client_limit - replacement._join_started >= LanSession.LOADING_HEARTBEAT_TIMEOUT and host_limit - float(host._peers_waiting[new_peer].start) >= LanSession.LOADING_HEARTBEAT_TIMEOUT, "both ends allow the old loading heartbeat to expire")
@@ -142,6 +221,9 @@ func reload_in_playing_room() -> void:
 	var original := LanSession.new()
 	var replacement := LanSession.new()
 	host.store.path = "user://lan-transport-tests/%s/room.json" % Time.get_ticks_usec()
+	var sender := HoldFirstBaseline.new()
+	host.transport.free()
+	host.transport = sender
 	var transport := DropFirstSnapshotAck.new()
 	replacement.transport.free()
 	replacement.transport = transport
@@ -162,12 +244,24 @@ func reload_in_playing_room() -> void:
 		host.room.ready(member, true, "none")
 		host.snapshot_received.connect(func(_data: Dictionary) -> void:
 			if host.room.phase == "loading": host.loaded())
-		original.snapshot_received.connect(func(_data: Dictionary) -> void:
-			if original.room.phase == "loading": original.loaded())
+		var deliveries: Array[int] = []
+		original.snapshot_received.connect(func(data: Dictionary) -> void: deliveries.append(int(data.snapshot)))
 		check(host.start().is_empty(), "start the room before reconnecting")
+		deadline = Time.get_ticks_msec() + 4500
+		while not host._baseline_received.has(old_peer) and Time.get_ticks_msec() < deadline: await process_frame
+		check(sender.repaired and not sender.held.is_empty() and deliveries.size() == 1, "a blocked initial stream is repaired on the alternate channel")
+		check(host.room.phase == "loading" and not original.is_ready(), "snapshot receipt never completes scene loading")
+		sender.blocked = false
+		for packet: Dictionary in sender.held: sender.send_chunk(old_peer, packet)
+		await create_timer(.5).timeout
+		check(deliveries.size() == 1 and not host._awaiting.has(old_peer), "late originals are acknowledged once without replay or new frozen snapshots")
+		original.loaded()
 		deadline = Time.get_ticks_msec() + 9000
 		while (host.room.phase != "playing" or original.room.phase != "playing") and Time.get_ticks_msec() < deadline: await process_frame
 		check(host.room.phase == "playing" and original.room.phase == "playing", "two initial players finish the loading barrier")
+		deadline = Time.get_ticks_msec() + 2000
+		while deliveries.size() < 2 and Time.get_ticks_msec() < deadline: await process_frame
+		check(deliveries.size() > 1 and deliveries.back() > deliveries.front(), "the first playing snapshot follows the frozen baseline")
 		host.begin_play_presentation()
 		original.begin_play_presentation()
 		check(host._heartbeat_timeout(old_peer) == LanSession.LOADING_HEARTBEAT_TIMEOUT and original._heartbeat_timeout() == LanSession.LOADING_HEARTBEAT_TIMEOUT,

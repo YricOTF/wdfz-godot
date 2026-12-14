@@ -251,6 +251,14 @@ func cast_checks() -> void:
 		avatar.advance("down",.01)
 		avatar.advance("down",1.0)
 		check(avatar.clip=="down", "collapse settles without repeating the fall")
+		for transition: String in ["sit_down", "stand_up"]:
+			avatar.animation.play(transition, 0.0)
+			avatar.animation.advance(0.0)
+			avatar.animation.seek(avatar.animation.get_animation(transition).length * .5, true)
+			avatar.skeleton.force_update_all_bone_transforms()
+			for side: String in ["L", "R"]:
+				var ankle := avatar.skeleton.get_bone_global_pose(avatar.skeleton.find_bone("Foot"+side)).origin
+				check(absf(ankle.y - float(rest["Foot"+side].y)) < .012, id+" keeps the foot on the floor during "+transition)
 		avatar.animation.play("sit", 0.0)
 		avatar.animation.advance(0.0)
 		avatar.animation.seek(.14, true)

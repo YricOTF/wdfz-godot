@@ -40,7 +40,7 @@ func build(world: String, sites_here: Array, ground: Callable) -> void:
 				scale_marks.rotation.z = PI / 2
 				_ruler(scale_marks)
 			"chalk":
-				_landing(mount, world)
+				_landing(mount, world, site.title)
 				continue
 			_:
 				_sheet(mount, site.title, site.form == "drawing")
@@ -117,13 +117,18 @@ func _sheet(mount: Node3D, title: String, drawing: bool) -> void:
 	_round(mount, 0.028, Vector3(0.092, -0.096, 0.057), RED)
 
 
-func _landing(mount: Node3D, world: String) -> void:
+func _landing(mount: Node3D, world: String, title: String) -> void:
 	if world == "stair_teach_w":
 		_box(mount, Vector3(0.23, 0.013, 0.006), Vector3(-0.05, 0.04, 0.012), SHEET).rotation.z = 0.13
 		_box(mount, Vector3(0.19, 0.014, 0.006), Vector3(-0.035, -0.012, 0.012), SHEET).rotation.z = 0.22
 		_label(mount, "又是二楼", Vector3(0.045, -0.090, 0.016), 0.00072)
 		return
 	var markings := {"stair_teach_e": "东梯", "stair_admin": "柜宽", "stair_lab": "箱顶", "stair_dormN": "↑ 巡房", "stair_dormS": "二楼补拍", "stair_garage": "积水"}
+	# The two east stair landings carry documents, not chalk abbreviations.
+	# A new landing can always use its own title without a second lookup table.
+	if not markings.has(world):
+		_sheet(mount, title, false)
+		return
 	_box(mount, Vector3(0.32, 0.009, 0.006), Vector3(0, -0.015, 0.012), SCALE)
 	_label(mount, markings[world], Vector3(-0.025, 0.046, 0.016), 0.00073)
 

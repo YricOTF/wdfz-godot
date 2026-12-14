@@ -788,31 +788,18 @@ func _build_frost_here() -> void:
 	c.put(pane,0,0,.42,root)
 	p["frost"] = pane
 	p["jacket"] = _anchor(Vector3(.1,.35,1.5))
-	var body := _fig_body("person")
+	var body := _hanging_coat()
 	if body != null:
 		var shell := MeshInstance3D.new()
 		shell.mesh = body
 		for i in body.get_surface_count():
 			var garment := (body as ArrayMesh).surface_get_name(i)
-			if garment in ["jacket","trim"]: shell.set_surface_override_material(i,_fig_cloth(Color("1d2433"),garment,.3))
-			else: shell.set_surface_override_material(i,_hidden())
+			shell.set_surface_override_material(i,_fig_cloth(Color("1d2433"),garment,.3))
 		p["jacket"].add_child(shell)
 		shell.position = Vector3(0,-1.6,0)
 		shell.rotation.y = PI
 	_rod(Vector3(0,.0,0),Vector3(0,.5,0),.006,STEEL,p["jacket"])
 	focus = p["jacket"]
-
-
-static var _hidden_material: Material
-
-## A material that draws nothing (keeps a garment's surface on the mesh but out of the picture).
-static func _hidden() -> Material:
-	if _hidden_material == null:
-		var m := StandardMaterial3D.new()
-		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		m.albedo_color = Color(0,0,0,0)
-		_hidden_material = m
-	return _hidden_material
 
 
 func _show_frost_here(t: float) -> void:

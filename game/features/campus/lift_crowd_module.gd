@@ -28,7 +28,7 @@ func validate(data: Dictionary) -> String:
 	var s: Dictionary=data["state"]
 	if s.is_empty():
 		return ""
-	if not s.get("host") in ["teach","lab"] or not SaveSchema.is_integer(s.get("floor"),1,5) or not s.get("phase") in ["full","closing","gone"]:
+	if not s.get("host") in ElevatorModule.HOSTS or not SaveSchema.is_integer(s.get("floor"),1,5) or not s.get("phase") in ["full","closing","gone"]:
 		return "满员事件地点或阶段无效"
 	if not SaveSchema.number_in(s.get("age"),0,1e12) or not SaveSchema.number_in(s.get("t"),-10,OPEN) or not s.get("said") is bool:
 		return "满员事件计时无效"

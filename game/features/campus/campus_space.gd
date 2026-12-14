@@ -7,8 +7,14 @@ const BRIDGES := ["link1_1", "link1", "link1_3", "link1_4", "link2_1", "link2", 
 const DORM_HOSTS := ["dormN", "dormS", "dormSpine"]
 ## The outdoor deck extends 12 cm below its registered walking surface.
 const BRIDGE_SLAB_MARGIN := .15
+## The orange walk was extended above the original building meshes. On these
+## floors the old rails and inner walls sit a full tile behind the facade.
+const UPPER_WALK_ROOMS := ["teach3", "teach4", "lab3", "lab4"]
+const WALK_INSET := 1.15
+const WALK_HEIGHT := 2.4
 const DORM_PASSAGES := ["dorm_link1", "dorm_link2", "dorm_link3"]
 const SEPARATE := ["dream_top", "lift_dream", "portal_tunnel"] + OtherworldBranch.WORLDS
+const SECONDARY_STAIRS := ["stair_admin_e", "stair_lab_e"]
 const RESTORE_CLEARANCE := CampusGeometry.PRAD * CampusGeometry.U2M + .02
 var frames: Dictionary = {"out": Transform3D.IDENTITY}
 var rooms: Dictionary
@@ -231,8 +237,16 @@ static func _resume_clear_of_furniture(room: Dictionary, pose: Dictionary) -> Di
 
 ## A floor item embedded in a newly fitted cabinet cannot be targeted by the
 ## pickup ray. Restore its location in place so its identity and contents stay paired.
-static func resume_ground_items(items: Array, layouts: Dictionary) -> void:
+static func resume_ground_items(items: Array, layouts: Dictionary, space: CampusSpace = null) -> void:
 	for item: Dictionary in items:
+		if item.world=="out" and space!=null:
+			var old := {"position":[item.x,item.y,item.z]}
+			var fixed := space.outdoor_resume_pose(old)
+			if not is_same(old,fixed):
+				item.x = fixed.position[0]
+				item.y = float(fixed.position[1])-.05
+				item.z = fixed.position[2]
+			continue
 		var room: Dictionary = layouts.get(item["world"], {})
 		if room.get("host") not in ["admin", "lab"]: continue
 		var at := Vector2(item.x, item.z)
@@ -282,17 +296,37 @@ func outdoor_resume_pose(pose: Dictionary) -> Dictionary:
 	var p: Array = pose["position"]
 	var at := Vector2(p[0], p[2])
 	var scale_m := float(outside["SC"]) * CampusGeometry.U2M
-	var inside_teaching_shaft := stair_bounds("stair_teach_w").has_point(at) or stair_bounds("stair_teach_e").has_point(at)
+	var blocked_host := ""
+	for stair: Dictionary in campus.stair_layout:
+		if stair.host in ["teach", "admin", "lab"] and stair_bounds(stair.id).grow(RESTORE_CLEARANCE).has_point(at):
+			blocked_host = stair.host
+	for host: String in ElevatorModule.HOSTS:
+		if frames.has("lift_" + host) and lift_bounds("lift_" + host).grow(RESTORE_CLEARANCE).has_point(at): blocked_host = host
 	for building: Dictionary in outside["objects"]:
 		if not building.id in ["gear", "admin", "lab", "teach", "dormN", "dormS", "canteen"]: continue
 		var plot := Rect2(building.x * scale_m, building.y * scale_m, building.w * scale_m, building.h * scale_m)
-		if not plot.grow(-.05).has_point(at) and not (building.id == "teach" and inside_teaching_shaft): continue
+		if not plot.grow(-.05).has_point(at) and building.id != blocked_host: continue
 		var entrance: Dictionary = building.door_world
 		var safe := pose.duplicate(true)
 		var point := Vector2(entrance.x, entrance.y) * CampusGeometry.U2M
 		safe["position"] = [point.x, CampusGeometry.outdoor_height(outside, point) + .05, point.y]
 		return safe
 	return pose
+
+
+## The exterior GLB predates the extra stairs and administrative lift.
+## Clear its full solid depth, including trim, before splitting into proxies.
+func shaft_openings() -> Array[AABB]:
+	var holes: Array[AABB] = []
+	for stair: Dictionary in campus.stair_layout:
+		if stair.id not in SECONDARY_STAIRS: continue
+		for i in stair.rooms.size():
+			holes.append(frame(stair.id) * AABB(Vector3(-.85, i * float(stair.rise) + .002, -4.2), Vector3(1.7, 2.298, 3.3)))
+	if frames.has("lift_admin"):
+		var origin := frame("lift_admin")
+		origin.origin.y = frame("admin1").origin.y
+		holes.append(origin * AABB(Vector3(-1.03, .001, -2.2), Vector3(2.06, 15.79, 3.06)))
+	return holes
 
 
 static func subtract_rect(rect: Rect2, hole: Rect2) -> Array[Rect2]:
@@ -377,5 +411,17 @@ func bridge_openings() -> Array[AABB]:
 			var b := center + side * half + outward * .28
 			var corner := a.min(b)
 			var size := (a - b).abs()
-			openings.append(frame(id) * AABB(Vector3(corner.x, -.02, corner.y), Vector3(size.x, 2.42, size.y)))
+			openings.append(frame(id) * AABB(Vector3(corner.x, -.02, corner.y), Vector3(size.x, WALK_HEIGHT + .02, size.y)))
+			if id in ["link2_3", "link2_4"] and connection.peer.room.begins_with("teach"):
+				# Keep the deck and the paving under the inset gallery rail.
+				var peer: Dictionary = connection.peer
+				var room: Dictionary = rooms[peer.room]
+				var at := CampusGeometry.to_scene(room, peer.p)
+				openings.append(frame(peer.room) * walk_opening(at, half))
 	return openings
+
+
+## Both upper walkways meet local south edges, including the rotated teaching block.
+static func walk_opening(at: Vector2, half: float) -> AABB:
+	return AABB(Vector3(at.x - half, .005, at.y - WALK_INSET),
+		Vector3(half * 2, WALK_HEIGHT - .005, WALK_INSET + .06))

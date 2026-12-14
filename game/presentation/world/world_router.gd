@@ -36,7 +36,9 @@ func switch_to(id: String, walk_through: bool = false) -> String:
 		_ensure_resident()
 		if resident.space.contains(id):
 			# Physics and rules are already present during a normal crossing.
-			var buffered := walk_through and school_ready() and resident.nearby_visuals
+			# Reuse an in-flight ticket even for a non-walking transfer. Starting
+			# the same ResourceLoader request here would stall the main thread.
+			var buffered := school_ready() and resident.nearby_visuals and (walk_through or resident.has_pending_model(id))
 			if not buffered and not resident.prepare(id).geometry_ready:
 				return "校园模型读取失败：%s。请重新进入校园。" % id
 			if id != "out" and not resident.regions.has("out"): resident.prepare("out")

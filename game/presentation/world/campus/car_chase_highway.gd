@@ -4,7 +4,12 @@ extends Node3D
 
 const FONT := preload("res://content/fonts/interface_font.tres")
 const START := -100.0
-const END := CarChaseRules.DISTANCE + 105.0
+var route: Dictionary = {}
+var _forks: Array = CarChaseRules.FORKS
+var _end := CarChaseRules.DISTANCE + 105.0
+var _signals: Array[Node3D] = []
+var _loop_faces: Array[Node3D] = []
+var _true_faces: Array[Node3D] = []
 const WRONG_END := 82.0
 
 var _asphalt: StandardMaterial3D
@@ -21,6 +26,8 @@ var _street_lights: Array[SpotLight3D] = []
 
 
 func _ready() -> void:
+	_forks = route.get("forks",CarChaseRules.FORKS)
+	_end = float(route.get("length",CarChaseRules.DISTANCE)) + 105.0
 	_asphalt = ReferenceFinishes.world_material("D03", CampusData.tier).duplicate()
 	_asphalt.roughness = 0.46
 	_asphalt.specular_mode = BaseMaterial3D.SPECULAR_SCHLICK_GGX
@@ -33,46 +40,49 @@ func _ready() -> void:
 	_red = _material("#8a2423", "#ff3527", 0.6)
 	_sign = _material("#1e483d", "#204b3b", 0.42)
 	_sign_arrow = _material("#e7ebdb", "#e7ebdb", 0.35)
-	_box(self, Vector3(0, -.38, -(START + END) * .5), Vector3(290, .45, END - START + 110), _material("#303330"))
+	_box(self, Vector3(0, -.38 - _grade((START + _end) * .5), -(START + _end) * .5), Vector3(290, .45, _end - START + 110), _material("#303330"))
 
 	var from := START
-	for i in CarChaseRules.FORKS.size():
-		var nose := float(CarChaseRules.FORKS[i][0])
-		var correct := int(CarChaseRules.FORKS[i][1])
+	for i in _forks.size():
+		var nose := float(_forks[i][0])
+		var correct := int(_forks[i][1])
 		_main_road(from, nose, i)
 		_ramp(nose, i, correct, nose + CarChaseRules.FORK_END)
 		_ramp(nose, i, -correct, nose + WRONG_END)
 		_signs(i)
 		_wrong_exit(nose + WRONG_END, i, -correct)
 		from = nose + CarChaseRules.FORK_END
-	_main_road(from, END, CarChaseRules.FORKS.size())
+	_main_road(from, _end, _forks.size())
 	_entry_and_exit()
-	_overpass(98.0, 0)
-	_overpass(518.0, 2)
-	for obstacle: Array in CarChaseRules.OBSTACLES:
+	if route.is_empty():
+		_overpass(98.0, 0)
+		_overpass(518.0, 2)
+	else:
+		_terrain()
+	for obstacle: Array in route.get("obstacles",CarChaseRules.OBSTACLES):
 		_obstacle(obstacle)
 	_verges()
 	_instance_fixtures()
 
 
 func _main_road(from: float, to: float, index: int) -> void:
-	var centre := CarChaseRules.approach_center.bind(index)
+	var centre := CarChaseRules.approach_center.bind(index, route)
 	var edge := func(s: float) -> float:
-		return maxf(CarChaseRules.HALF_WIDTH, CarChaseRules.split_at(s, index) + CarChaseRules.RAMP_HALF) if index < CarChaseRules.FORKS.size() else CarChaseRules.HALF_WIDTH
+		return maxf(CarChaseRules.HALF_WIDTH, CarChaseRules.split_at(s, index, route) + CarChaseRules.RAMP_HALF) if index < _forks.size() else CarChaseRules.HALF_WIDTH
 	var left := func(s: float) -> float: return centre.call(s) - edge.call(s)
 	var right := func(s: float) -> float: return centre.call(s) + edge.call(s)
 	_strip(from, to, left, right, 0.0, _asphalt)
 	_shoulder(from, to, left, -1)
 	_shoulder(from, to, right, 1)
 
-	var ordinary_end := to - 47.0 if index < CarChaseRules.FORKS.size() else to
+	var ordinary_end := to - 47.0 if index < _forks.size() else to
 	_dashes(from, ordinary_end, centre)
 	if ordinary_end < to:
 		for side: int in [-1, 1]:
-			var lead := func(s: float) -> float: return centre.call(s) + side * (1.62 + CarChaseRules.split_at(s, index) * .29)
+			var lead := func(s: float) -> float: return centre.call(s) + side * (1.62 + CarChaseRules.split_at(s, index, route) * .29)
 			_dashes(ordinary_end, to - 1.0, lead)
 		var fill := func(s: float) -> float:
-			return maxf(0.07, CarChaseRules.split_at(s, index) - CarChaseRules.RAMP_HALF + .23)
+			return maxf(0.07, CarChaseRules.split_at(s, index, route) - CarChaseRules.RAMP_HALF + .23)
 		var gore_left := func(s: float) -> float: return centre.call(s) - fill.call(s)
 		var gore_right := func(s: float) -> float: return centre.call(s) + fill.call(s)
 		_stripe(to - 24.0, to, gore_left, .12)
@@ -85,9 +95,9 @@ func _main_road(from: float, to: float, index: int) -> void:
 
 
 func _ramp(from: float, index: int, side: int, to: float) -> void:
-	var centre := CarChaseRules.ramp_center.bind(index, side)
-	var left := func(s: float) -> float: return centre.call(s) - CarChaseRules.ramp_half(s, index, side)
-	var right := func(s: float) -> float: return centre.call(s) + CarChaseRules.ramp_half(s, index, side)
+	var centre := CarChaseRules.ramp_center.bind(index, side, route)
+	var left := func(s: float) -> float: return centre.call(s) - CarChaseRules.ramp_half(s, index, side, route)
+	var right := func(s: float) -> float: return centre.call(s) + CarChaseRules.ramp_half(s, index, side, route)
 	_strip(from, to, left, right, 0.0, _asphalt)
 	_shoulder(from, to, left, -1)
 	_shoulder(from, to, right, 1)
@@ -95,6 +105,11 @@ func _ramp(from: float, index: int, side: int, to: float) -> void:
 
 
 func _shoulder(from: float, to: float, edge: Callable, side: int) -> void:
+	var junction := RoadItinerary.marker(route, "crossing")
+	if from < junction + 2.5 and to > junction + 14:
+		_shoulder(from, junction + 2.5, edge, side)
+		_shoulder(junction + 13.5, to, edge, side)
+		return
 	var line := func(s: float) -> float: return edge.call(s) - side * .65
 	_stripe(from, to, line, .13)
 	var tip := func(s: float) -> Vector2: return Vector2(edge.call(s), .75)
@@ -135,6 +150,7 @@ func _ribbon(from: float, to: float, left: Callable, right: Callable, material: 
 		var d: Vector2 = right.call(s0)
 		for v: Vector3 in [Vector3(a.x, a.y, -s0), Vector3(b.x, b.y, -s1),
 			Vector3(c.x, c.y, -s1), Vector3(a.x, a.y, -s0), Vector3(c.x, c.y, -s1), Vector3(d.x, d.y, -s0)]:
+			v.y += _grade(-v.z)
 			tool.set_uv(Vector2(v.x, v.z) * 0.125)
 			tool.add_vertex(v)
 	tool.generate_normals()
@@ -146,9 +162,9 @@ func _ribbon(from: float, to: float, left: Callable, right: Callable, material: 
 
 
 func _signs(index: int) -> void:
-	var fork: Array = CarChaseRules.FORKS[index]
+	var fork: Array = _forks[index]
 	var s := float(fork[0]) - 37.0
-	var x := CarChaseRules.approach_center(s, index)
+	var x := CarChaseRules.approach_center(s, index, route)
 	for side: int in [-1, 1]:
 		_box(self, Vector3(x + side * 7.0, 3.0, -s), Vector3(.28, 6.05, .35), _steel)
 		_box(self, Vector3(x + side * 7.0, .27, -s), Vector3(.69, .54, .72), _concrete)
@@ -156,15 +172,24 @@ func _signs(index: int) -> void:
 	for side: int in [-1, 1]:
 		var correct := side == int(fork[1])
 		var board := Node3D.new()
-		board.position = Vector3(x + side * 3.27, 4.63, -s + .22)
+		board.position = Vector3(x + side * 3.27, 4.63 + _grade(s), -s + .22)
 		add_child(board)
 		_panel(board, 5.85, 2.23, _sign)
+		if index == RoadItinerary.LOOP_INDEX and int(route.get("forced", 0)) > 0:
+			_true_faces.append(board)
+			var repeat := Node3D.new()
+			repeat.position = board.position
+			add_child(repeat)
+			_loop_faces.append(repeat)
+			_panel(repeat, 5.85, 2.23, _sign)
+			_text(repeat, Vector3(0, .20, .116), "G42   116 km", .011)
+			_text(repeat, Vector3(0, -.53, .116), "原路返回", .007)
 		if correct and index == 0:
 			# The sign face is empty. A separate standard route shield is still on the post.
 			_route_marker(x + side * 5.15, s + 1.0, "G42", "117")
 		elif correct:
 			_text(board, Vector3(0, .26, .116), "G42   沪蓉高速", .0092)
-			_text(board, Vector3(-.48, -.52, .116), "外环方向", .007)
+			_text(board, Vector3(-.48, -.52, .116), "外环方向" if route.is_empty() else "%d km" % (117 + index), .007)
 			_arrow(board, Vector3(1.52, -.52, .116), side)
 		elif index == 0:
 			_text(board, Vector3(0, .18, .116), "逃离！", .015, "#f3d7b5", -.05)
@@ -198,7 +223,7 @@ func _arrow(board: Node3D, at: Vector3, side: int) -> void:
 
 func _route_marker(x: float, s: float, route: String, km: String) -> void:
 	var marker := Node3D.new()
-	marker.position = Vector3(x, 1.43, -s)
+	marker.position = Vector3(x, 1.43 + _grade(s), -s)
 	add_child(marker)
 	_box(marker, Vector3(0, -.55, -.1), Vector3(.12, 1.74, .13), _steel)
 	_panel(marker, 1.48, 1.34, _sign)
@@ -227,7 +252,7 @@ func _text(parent: Node3D, at: Vector3, words: String, pixel: float, color := "#
 
 
 func _wrong_exit(s: float, index: int, side: int) -> void:
-	var x := CarChaseRules.ramp_center(s, index, side)
+	var x := CarChaseRules.ramp_center(s, index, side, route)
 	for pillar: float in [-1.0, 1.0]:
 		_batch_box(Vector3(x + pillar * 3.22, 1.84, -s), Vector3(.78, 3.68, .85), _concrete)
 		_batch_box(Vector3(x + pillar * 3.22, 3.74, -s), Vector3(.95, .22, 1.0), _steel)
@@ -236,7 +261,7 @@ func _wrong_exit(s: float, index: int, side: int) -> void:
 	for bar in range(-10, 11):
 		_batch_box(Vector3(x + bar * .28, 1.62, -s), Vector3(.073, 3.08, .082), _steel)
 	var gate := Node3D.new()
-	gate.position = Vector3(x, 3.52, -s + .2)
+	gate.position = Vector3(x, 3.52 + _grade(s), -s + .2)
 	add_child(gate)
 	_panel(gate, 5.2, 1.10, _sign)
 	_text(gate, Vector3(0, 0, .116), "武大附中", .011)
@@ -245,10 +270,10 @@ func _wrong_exit(s: float, index: int, side: int) -> void:
 
 
 func _entry_and_exit() -> void:
-	_route_marker(CarChaseRules.approach_center(27.0, 0) + 5.1, 27.0, "G42", "116")
-	var s := CarChaseRules.DISTANCE + 14.0
+	_route_marker(CarChaseRules.approach_center(27.0, 0, route) + 5.1, 27.0, "G42", "116")
+	var s := float(route.get("length",CarChaseRules.DISTANCE)) + 14.0
 	var sign := Node3D.new()
-	sign.position = Vector3(CarChaseRules.approach_center(s, CarChaseRules.FORKS.size()) + 5.5, 2.7, -s)
+	sign.position = Vector3(CarChaseRules.approach_center(s, _forks.size(), route) + 5.5, 2.7 + _grade(s), -s)
 	add_child(sign)
 	_box(sign, Vector3(0, -1.43, -.2), Vector3(.16, 2.55, .19), _steel)
 	_panel(sign, 3.5, 1.4, _sign)
@@ -258,9 +283,9 @@ func _entry_and_exit() -> void:
 
 func _obstacle(spec: Array) -> Node3D:
 	var s := float(spec[0])
-	var x := CarChaseRules.centre_at(s, CarChaseRules.FORKS.size(), 0) + float(spec[1])
+	var x := CarChaseRules.centre_at(s, _forks.size(), 0, route) + float(spec[1])
 	var obstacle := Node3D.new()
-	obstacle.position = Vector3(x, 0, -s)
+	obstacle.position = Vector3(x, _grade(s), -s)
 	add_child(obstacle)
 	var width := float(spec[2]) * 2.0
 	var length := float(spec[3]) * 2.0
@@ -298,7 +323,7 @@ func incident_prop(kind: String, distance: float, offset: float) -> Node3D:
 	if kind in ["detour", "obstruction"]:
 		return _obstacle([distance, offset, 1.3, .58, "barrier" if kind == "detour" else "debris"])
 	var root := Node3D.new()
-	root.position = Vector3(CarChaseRules.approach_center(distance, CarChaseRules.FORKS.size()), 0, -distance)
+	root.position = Vector3(CarChaseRules.approach_center(distance, _forks.size(), route), _grade(distance), -distance)
 	add_child(root)
 	if kind == "bump":
 		_box(root, Vector3(0, .04, 0), Vector3(8.4, .10, .42), _reflector)
@@ -308,7 +333,7 @@ func incident_prop(kind: String, distance: float, offset: float) -> Node3D:
 
 
 func _overpass(s: float, index: int) -> void:
-	var x := CarChaseRules.approach_center(s, index)
+	var x := CarChaseRules.approach_center(s, index, route)
 	var weathered := ReferenceFinishes.world_material("D04", CampusData.tier)
 	var plate := _material("#45494a")
 	_batch_box(Vector3(x, 6.48, -s), Vector3(57.0, .61, 8.7), weathered)
@@ -324,7 +349,7 @@ func _overpass(s: float, index: int) -> void:
 
 func _verges() -> void:
 	var rng := RandomNumberGenerator.new()
-	rng.seed = 420117
+	rng.seed = int(route.get("seed",420117))
 	var foliage := _material("#2e3936")
 	var trunks := _material("#36332d")
 	var crown := SphereMesh.new()
@@ -334,31 +359,39 @@ func _verges() -> void:
 	var hills: Array[Transform3D] = []
 	var ridge := _material("#333b3c")
 	for side: int in [-1, 1]:
-		for s in range(int(START), int(END), 17):
-			var centre := CarChaseRules.centre_at(s, CarChaseRules.FORKS.size(), 0)
-			var x := centre + side * rng.randf_range(22.0, 49.0)
+		for s in range(int(START), int(_end), 17):
+			var centre := CarChaseRules.centre_at(s, _forks.size(), 0, route)
+			var x := centre + side * rng.randf_range(47.0, 58.0)
 			var height := rng.randf_range(5.0, 9.5)
 			_batch_box(Vector3(x, height * .23, -s), Vector3(.30, height * .56, .32), trunks)
 			var size := Vector3(height * .79, height * .88, height * .81)
 			trees.append(Transform3D(Basis.from_scale(size), Vector3(x, height * .57, -s)))
 			trees.append(Transform3D(Basis.from_scale(size * .73), Vector3(x + side, height * .69, -s - 1.65)))
-		for s in range(int(START), int(END), 92):
+		for s in range(int(START), int(_end), 92):
 			var size := Vector3(rng.randf_range(34, 84), rng.randf_range(16, 40), rng.randf_range(78, 119))
-			hills.append(Transform3D(Basis.from_scale(size), Vector3(side * 73, -.7, -s)))
+			hills.append(Transform3D(Basis.from_scale(size), Vector3(side * 117, -.7, -s)))
 	_instances(crown, foliage, trees)
 	var horizon := SphereMesh.new()
 	horizon.radial_segments = 18
 	horizon.rings = 8
 	_instances(horizon, ridge, hills)
-	for s: float in [5.0, 56.0, 114.0, 170.0, 245.0, 303.0, 356.0, 380.0, 458.0, 507.0, 567.0, 605.0, 685.0, 739.0, 795.0, 852.0]:
-		var x := CarChaseRules.centre_at(s, CarChaseRules.FORKS.size(), 0)
+	var poles := [5.0, 56.0, 114.0, 170.0, 245.0, 303.0, 356.0, 380.0, 458.0, 507.0, 567.0, 605.0, 685.0, 739.0, 795.0, 852.0]
+	if not route.is_empty():
+		poles = []
+		for m in range(8, int(_end), 54):
+			var free := true
+			for fork: Array in _forks:
+				if m >= float(fork[0]) - 49 and m < float(fork[0]) + 106: free = false
+			if free: poles.append(float(m))
+	for s: float in poles:
+		var x := CarChaseRules.centre_at(s, _forks.size(), 0, route)
 		var side := 1 if int(s) % 2 == 0 else -1
 		var pole := x + side * 6.1
 		_batch_box(Vector3(pole, 3.59, -s), Vector3(.14, 7.18, .16), _steel)
 		_batch_box(Vector3(pole - side * 1.22, 7.09, -s), Vector3(2.45, .12, .14), _steel)
 		_batch_box(Vector3(pole - side * 2.35, 7.01, -s), Vector3(.42, .094, .64), _lamp_bulb)
 		var light := SpotLight3D.new()
-		light.position = Vector3(pole - side * 2.35, 6.92, -s)
+		light.position = Vector3(pole - side * 2.35, 6.92 + _grade(s), -s)
 		light.rotation.x = -PI / 2.0
 		light.light_color = Color("#ffe2b9")
 		light.light_energy = 1.2
@@ -392,7 +425,7 @@ func _box(parent: Node3D, at: Vector3, size: Vector3, material: Material) -> Mes
 	var instance := MeshInstance3D.new()
 	instance.mesh = mesh
 	instance.material_override = material
-	instance.position = at
+	instance.position = at + Vector3.UP * _grade(-at.z) if parent == self else at
 	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(instance)
 	return instance
@@ -401,6 +434,7 @@ func _box(parent: Node3D, at: Vector3, size: Vector3, material: Material) -> Mes
 func _batch_box(at: Vector3, size: Vector3, material: Material, yaw := 0.0) -> void:
 	if not _batches.has(material):
 		_batches[material] = []
+	at.y += _grade(-at.z)
 	_batches[material].append(Transform3D(Basis(Vector3.UP, yaw).scaled_local(size), at))
 
 
@@ -439,3 +473,82 @@ func _instances(mesh: Mesh, material: Material, transforms: Array[Transform3D]) 
 	instance.material_override = material
 	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(instance)
+
+func _grade(s: float) -> float:
+	return RoadItinerary.height(route, s)
+
+
+func sync_course(r: Dictionary) -> void:
+	if r.is_empty(): return
+	var locked := RoadItinerary.closed(r, RoadItinerary.LOOP_INDEX)
+	for face in _loop_faces: face.visible = locked
+	for face in _true_faces: face.visible = not locked
+	for i in _signals.size(): _signals[i].visible = i == RoadItinerary.signal_phase(r)
+
+
+func _terrain() -> void:
+	var centre := CarChaseRules.approach_center.bind(_forks.size(), route)
+	for section: Array in route.sections:
+		var s := float(section[1])
+		var x := float(centre.call(s))
+		match section[0]:
+			"tunnel", "bridge":
+				var tunnel: bool = section[0] == "tunnel"
+				var half := 5.85 if tunnel else 5.12
+				for side: int in [-1,1]:
+					var foot := func(m: float) -> Vector2: return Vector2(centre.call(m) + side*half, -.06)
+					var top := func(m: float) -> Vector2: return Vector2(centre.call(m) + side*half, 5.8 if tunnel else 1.15)
+					_ribbon(s-39, s+39, foot if side < 0 else top, top if side < 0 else foot, _concrete)
+					for offset in range(-36, 37, 9):
+						var m := s + offset
+						_batch_box(Vector3(centre.call(m) + side * (half - .15), 4.8 if tunnel else 1.19, -m),
+							Vector3(.24,.11,1.92 if tunnel else .32),_lamp_bulb if tunnel else _reflector)
+				if tunnel:
+					_strip(s-39, s+39, func(m: float) -> float: return centre.call(m)+half,
+						func(m: float) -> float: return centre.call(m)-half, 5.8, _concrete)
+				else:
+					for m in [s-33,s+33]:
+						for side: int in [-1,1]:
+							_batch_box(Vector3(centre.call(m)+side*5.4,3.1,-m),Vector3(.58,7.6,.79),_steel)
+						_batch_box(Vector3(centre.call(m),6.5,-m),Vector3(11.4,.48,.8),_steel)
+			"circle":
+				# A one-way ring around a raised central island. Only the outbound
+				# carriageway joins the approach; its inner kerb is the driving limit.
+				var center_x := x - 9.6
+				for i in 36:
+					var angle := TAU*i/36.0
+					var offset := Vector3(cos(angle),0,sin(angle))
+					_batch_box(Vector3(center_x,.16,-s) + offset*3.9,Vector3(.45,.36,.76),_reflector if i%3==0 else _concrete,-angle)
+					if offset.x > .55: continue
+					_batch_box(Vector3(center_x,-.075,-s) + offset*8.9,Vector3(9.2,.12,2.6),_asphalt,-angle)
+				_batch_box(Vector3(center_x, 1.2, -s),Vector3(.24,2.8,.24),_steel)
+				_batch_box(Vector3(center_x, 2.4, -s),Vector3(3,.76,.2),_sign)
+				for i in 3:
+					_batch_box(Vector3(center_x - 1 + i,.35,-s+2),Vector3(.38,.76,.32),_reflector)
+			"crossing":
+				_strip(s+2.5, s+13.5, func(m: float) -> float: return centre.call(m)-29,
+					func(m: float) -> float: return centre.call(m)+29, -.018, _asphalt)
+				for side: int in [-1,1]:
+					for n in 4:
+						_batch_box(Vector3(centre.call(s+8)+side*(8+n*5),.006,-s-8),Vector3(3,.023,.13),_paint)
+					for n in 5:
+						_batch_box(Vector3(centre.call(s+4+n*2)+side*4.85,.24,-s-4-n*2),Vector3(.17,.48,.17),_reflector)
+				for side: int in [-1,1]:
+					_batch_box(Vector3(x+side*5.9,2.72,-s-3),Vector3(.19,5.44,.22),_steel)
+				_batch_box(Vector3(x,5.44,-s-3),Vector3(12.2,.24,.32),_steel)
+				_batch_box(Vector3(x,4.75,-s-3),Vector3(3.6,1.34,.38),_steel)
+				_batch_box(Vector3(x,.025,-s),Vector3(9.4,.035,.46),_paint)
+				for i in 3:
+					var lens := MeshInstance3D.new()
+					var lamp := SphereMesh.new()
+					lamp.radius = .44
+					lamp.height = .88
+					lamp.radial_segments = 12
+					lamp.rings = 6
+					lens.mesh = lamp
+					var color: String = ["#ff3725","#ffb533","#49eb99"][i]
+					lens.material_override = _material(color,color,2.1)
+					lens.position = Vector3(x + (i-1)*1.1,4.75+_grade(s+3),-s-2.75)
+					add_child(lens)
+					_signals.append(lens)
+	sync_course(route)

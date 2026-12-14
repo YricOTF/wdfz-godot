@@ -22,6 +22,8 @@ const REPORTS := {
 }
 
 
+
+
 static func fnv(s: String) -> int:
 	var h := 2166136261
 	for i in s.length():
@@ -69,6 +71,7 @@ static func make(seed_value: String, attempt: int) -> Dictionary:
 			"calendar=12:50 active=125 tx=TX-noise node=%s actor=observer event=commit token=invalid" % controller,
 		"/school/services.txt": "维护协议：功能服务依次解除依赖，控制层 control 保留到提交之后，由服务器最后关闭。\n依赖关系 A -> B 表示必须先停 A 才能停 B。\n%s -> %s\n%s -> %s" % [mods[0], mods[1], mods[1], mods[2]],
 	}
+	files[WhitelistAccess.FILE] = WhitelistAccess.encoded(seed_value)
 	files.merge(REPORTS)
 	return {"files": files, "answer": {"controller": controller, "tx": tx, "token": word, "order": mods, "zone": zone, "batch": batch}}
 
@@ -286,7 +289,7 @@ static func _command(s: Dictionary, argv: Array, input: String) -> Dictionary:
 			return {"text": "\n".join(PackedStringArray(names))}
 		"cd":
 			var p := path(s, String(argv[0]) if not argv.is_empty() else "")
-			if p != "/" and p != "/school" and not (s["dirs"] as Array).has(p):
+			if p not in ["/", "/school", "/school/whitename"] and not (s["dirs"] as Array).has(p):
 				return {"error": "目录不存在。"}
 			s["cwd"] = p
 			return {"text": ""}

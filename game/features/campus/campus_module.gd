@@ -8,6 +8,7 @@ extends FeatureModule
 ## Rules only: the layout dictionaries come in through the constructor (no file access),
 ## results are returned as plain data and the app performs world switches.
 
+var office := OfficeRecord.fresh()
 const STATE_VERSION := 1
 ## Outdoor destinations from interact.js. Continuous entrances are removed when the layout is loaded.
 const ENTRY_ROOMS := {
@@ -17,7 +18,7 @@ const ENTRY_ROOMS := {
 }
 const OPEN_LINES := ["我：门开了。", "我：门开了。合页的声音拖得很长。", "我：门开了。里面比外面冷。"]
 ## Static prompts for tiles with an action; navigation markers are filtered before picking.
-const TILE_HINT := {"H": "躲进柜子", "Q": "看服务器终端", "S": "从楼梯离开", "j": "打开门", "u": "翻看日记",
+const TILE_HINT := {"?": "翻找纸篓", "H": "躲进柜子", "Q": "看服务器终端", "S": "从楼梯离开", "j": "打开门", "u": "翻看日记",
 	"X": "钻进去", "Z": "放开单摆", "C": "开离心机", "N": "看显微镜", "Y": "转地球仪", "p": "弹琴", "U": "撞钟", "A": "看供桌",
 	"x": "看挂图", "B": "隔间", "G": "隔间", "w": "洗把脸", "b": "床", "n": "用电脑", "M": "售货机", "k": "看柜台", "t": "看餐桌",
 	"V": "看车牌", "D": "使用终端", "K": "看实验台"}
@@ -74,6 +75,7 @@ func state_version() -> int:
 
 
 func reset() -> void:
+	office = OfficeRecord.fresh()
 	_open_doors.clear()
 	_line = 0
 
@@ -81,10 +83,11 @@ func reset() -> void:
 func capture() -> Dictionary:
 	var keys := _open_doors.keys()
 	keys.sort()
-	return {"open_doors": keys}
+	return {"open_doors": keys, "office":office.duplicate()}
 
 
 func validate(data: Dictionary) -> String:
+	if data.has("office") and not OfficeRecord.valid(data.office): return "校园记录无效"
 	var keys: Variant = data.get("open_doors")
 	if not keys is Array:
 		return "开门记录无效"
@@ -95,9 +98,20 @@ func validate(data: Dictionary) -> String:
 
 
 func restore(data: Dictionary) -> void:
+	office = data.get("office", OfficeRecord.fresh()).duplicate()
 	_open_doors.clear()
 	for key: String in data["open_doors"]:
 		_open_doors[key] = true
+
+
+func office_day(day: int, run_seed: String, knock: bool=false) -> String:
+	var was_open := bool(office.open)
+	var text := OfficeRecord.advance(office,day,run_seed,knock)
+	if not was_open and office.open:
+		for key: String in OfficeRecord.DOORS:
+			_open_doors[key] = true
+			door_changed.emit(key,true)
+	return text
 
 
 func knows(world_id: String) -> bool:
@@ -360,6 +374,7 @@ func aimed_door(world_id: String, pose: Dictionary, eye_height: float = CampusGe
 
 func door_hint(world_id: String, hit: Dictionary) -> String:
 	var key := CampusGeometry.door_key(_rooms[world_id], hit.c, hit.r)
+	if key in OfficeRecord.DOORS and not office.open and not is_open(key): return "敲门"
 	var locks: Dictionary = _campus.get("door_locks", {})
 	if locks.has(key) and not has_item.call(String(locks[key].item)): return "开门（锁着）"
 	return "关门" if is_open(key) else "开门"
@@ -395,6 +410,7 @@ func interaction_hit(world_id: String, pose: Dictionary) -> Dictionary:
 func _tile_actionable(hit: Dictionary, room: Dictionary) -> bool:
 	var ch := String(hit["ch"])
 	match ch:
+		"!": return room.id=="admin2" and office.open and not office.note
 		"S": return not _walk_stair_rooms.has(room.id) and room.get("exit_world") != null
 		"O": return not _exit_is_open(room, hit.w) and (room.get("exit_world") != null or int(room.get("floor", 0)) > 1)
 	return ch in ["=", "J", "P", "T"] or SEARCHABLE.contains(ch) or TILE_HINT.has(ch)
@@ -449,6 +465,7 @@ func _ordinary_hint(world_id: String, pose: Dictionary, cooperative: bool) -> St
 		return ""
 	var r: Dictionary = _rooms[world_id]
 	var ch := String(hit["ch"])
+	if ch=="!": return "取下便条"
 	if ch in ["P", "d"] and seat_query.is_valid():
 		var seat: Dictionary = seat_query.call(world_id, int(hit["c"]), int(hit["r"]))
 		if not seat.is_empty(): return "座位有人" if seat["occupied"] else ("坐到自己的座位" if seat["own"] else "坐下（队友座位）")
@@ -540,6 +557,10 @@ func interact_at(world_id: String, pose: Dictionary) -> Dictionary:
 			return {"notice": "", "seat": [hit["c"], hit["r"]]}
 		"D":
 			return {"notice": "", "terminal": true, "cell": [hit.c, hit.r]}
+		"!":
+			return {"notice":"", "office_note":true}
+		"?":
+			return {"notice":"", "paper_bin":true}
 		"X":
 			return {"notice": "", "trash": true}
 		"V":
@@ -564,6 +585,9 @@ func interact_at(world_id: String, pose: Dictionary) -> Dictionary:
 
 func _toggle_door(r: Dictionary, hit: Dictionary, me: Vector2) -> Dictionary:
 	var key := CampusGeometry.door_key(r, hit["c"], hit["r"])
+	# An old save can start inside the room. Always allow egress.
+	if key in OfficeRecord.DOORS and not office.open and not is_open(key) and CampusGeometry.to_scene(r,me).y>=5.88:
+		return {"notice":"", "office_visit":true}
 	if door_blocked.is_valid() and bool(door_blocked.call(String(r["id"]), int(hit["c"]), int(hit["r"]))):
 		return {"notice": "我：他们堵在门口。没有人让开。"}
 	var locks: Dictionary = _campus.get("door_locks", {})

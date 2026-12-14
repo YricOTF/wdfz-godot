@@ -70,6 +70,7 @@ func wrong_answers() -> int:
 
 
 ## The programming-club talent: the first wrong answer costs nothing (Talent.faceRemedy).
+var access: Dictionary = {}
 var face_remedy: Callable
 var hacked := false
 var beast_drop := false
@@ -99,6 +100,7 @@ func state_version() -> int:
 
 
 func reset() -> void:
+	access = {}
 	beast_drop = false
 	hacked = false
 	data_synced = false
@@ -116,12 +118,31 @@ func set_seed(value: int) -> void:
 	_rng.seed = value
 
 
+func bind_run(run_seed: String) -> void:
+	if access.is_empty() or access.seed != run_seed:
+		access = WhitelistAccess.fresh(run_seed)
+
+
+func collect_paper() -> void:
+	if access.is_empty(): return
+	var n := WhitelistAccess.draw(access)
+	if n >= WhitelistAccess.WIDTH:
+		_say("纸上只剩一圈水渍。" if n == 8 else "白纸。背面也是空的。")
+	else:
+		var digit := "%d:%s" % [n+1, access.code[n]]
+		_emit("record", {"id":"whitelist_%d" % n, "text":"门禁密码纸条  " + digit,
+			"record_kind":"线索", "source":"实验楼一楼 · 纸篓"})
+		_say("纸条  %s    已记录  %s" % [digit,WhitelistAccess.found(access)])
+	_emit("save")
+
+
 func capture() -> Dictionary:
-	return {"hacked": hacked, "beast_drop": beast_drop, "data": data_synced, "data_source": data_source, "face_quiz": face_quiz.duplicate(true), "clues": clues.duplicate(),
+	return {"access": access.duplicate(true), "hacked": hacked, "beast_drop": beast_drop, "data": data_synced, "data_source": data_source, "face_quiz": face_quiz.duplicate(true), "clues": clues.duplicate(),
 		"ending": ending, "delayed": _delayed.duplicate(true), "rng_seed": str(_rng.seed), "rng_state": str(_rng.state)}
 
 
 func validate(data: Dictionary) -> String:
+	if not WhitelistAccess.valid(data.get("access",{})): return "门禁记录无效"
 	if not data.get("beast_drop",false) is bool:
 		return "隔间进度无效"
 	if not data.get("hacked") is bool or not data.get("data") is bool:
@@ -146,6 +167,7 @@ func validate(data: Dictionary) -> String:
 
 
 func restore(data: Dictionary) -> void:
+	access = data.get("access",{}).duplicate(true)
 	beast_drop = bool(data.get("beast_drop",false))
 	hacked = bool(data["hacked"])
 	data_synced = bool(data["data"])
@@ -240,14 +262,21 @@ func use_data(scene: String) -> void:
 
 
 ## WhitelistSync.commit (the admin3 machine or the phone).
-func sync(source: String) -> bool:
+func sync(source: String, digits: String = "") -> bool:
 	if not hacked:
 		_say("我：得先在实验楼三楼的网络中心写入白名单。")
 		return false
 	if data_synced:
 		_emit("toast", {"text": "白名单数据已经同步"})
 		return true
+	if source not in ["terminal","phone"] or access.is_empty(): return false
+	if digits != access.code:
+		var prompt := "白名单同步    8 位数字" if digits.is_empty() else "密码不符，请重新输入"
+		_emit("access_code", {"channel":source, "text":prompt + "\n纸条  " + WhitelistAccess.found(access)
+			+ "    实验楼一楼洗手间旁，或机房 whitename 目录", "labels":["确认"]})
+		return false
 	data_synced = true
+	_emit("save")
 	data_source = source
 	if source == "terminal": _emit("hand_action", {"action": "keyboard"})
 	_emit("record", {"id": "whitelistSynced", "text": "白名单同步完成：门禁认的是学号与照片。西小门现在认得我了。", "kind": "验证", "source": "手机 · 门禁同步" if source == "phone" else "行政楼三楼 · 门禁机"})

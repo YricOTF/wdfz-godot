@@ -12,7 +12,7 @@ on:
         required: true
         type: string
       source_sha:
-        description: Full source commit SHA of the original APK
+        description: Full source commit SHA of the original APKs
         required: true
         type: string
 
@@ -26,9 +26,9 @@ concurrency:
 
 jobs:
   attach:
-    name: Attach verified APK to draft
+    name: Attach verified APKs to draft
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 30
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
@@ -67,10 +67,11 @@ jobs:
               raise SystemExit("Destination must be an existing draft targeting SOURCE_SHA")
           print(f"Verified source run {run['id']} and draft {release['id']}")
           PY
-      - name: Download original signed APK (no rebuild)
+      - name: Download original signed APKs (no rebuild)
         uses: actions/download-artifact@v4
         with:
-          name: wdfz-android-debug-arm64-${{ inputs.source_sha }}
+          pattern: wdfz-android-debug-arm64-${{ inputs.source_sha }}-*
+          merge-multiple: true
           run-id: ${{ inputs.run_id }}
           github-token: ${{ github.token }}
           path: release-assets
@@ -78,6 +79,7 @@ jobs:
         run: |
           python - <<'PY'
           import hashlib
+          import re
           import json
           import os
           import subprocess
@@ -93,27 +95,43 @@ jobs:
               return release
 
           folder = Path("release-assets")
-          apk = folder / "wdfz-android-debug-arm64.apk"
-          checksum = folder / f"{apk.name}.sha256"
-          metadata = folder / "wdfz-android-debug-arm64.build.json"
-          files = (apk, checksum, metadata)
-          if set(folder.iterdir()) != set(files) or not all(p.is_file() for p in files):
-              raise SystemExit("Expected only the original APK, SHA256 and build metadata")
-          hashes = {}
-          for path in files:
-              with path.open("rb") as source:
-                  hashes[path.name] = hashlib.file_digest(source, "sha256").hexdigest()
-          build = json.loads(metadata.read_text())
-          expected = {
-              "passed": True, "debug": True, "working_tree_dirty": False,
-              "revision": sha, "file": apk.name, "bytes": apk.stat().st_size,
-              "sha256": hashes[apk.name], "abi": "arm64-v8a",
-              "package": "org.wdfz.godot.debug",
-          }
-          if any(build.get(key) != value for key, value in expected.items()):
-              raise SystemExit("Build metadata does not match a verified clean ARM64 Debug APK")
-          if checksum.read_text().split() != [hashes[apk.name], apk.name]:
-              raise SystemExit("APK checksum mismatch")
+          variants = ("Low", "Normal", "Ultra")
+          files, hashes, builds = [], {}, []
+          for variant in variants:
+              apk = folder / f"wdfz-android-debug-arm64-{variant}.apk"
+              checksum = apk.with_suffix(".apk.sha256")
+              metadata = apk.with_suffix(".build.json")
+              for path in (apk, checksum, metadata):
+                  if not path.is_file() or path.is_symlink():
+                      raise SystemExit("Incomplete Android variant")
+                  files.append(path)
+                  with path.open("rb") as source:
+                      hashes[path.name] = hashlib.file_digest(source, "sha256").hexdigest()
+              build = json.loads(metadata.read_text())
+              expected = {
+                  "variant": variant, "passed": True, "debug": True, "working_tree_dirty": False,
+                  "revision": sha, "file": apk.name, "bytes": apk.stat().st_size,
+                  "sha256": hashes[apk.name], "abi": "arm64-v8a",
+                  "package": "org.wdfz.godot.debug",
+              }
+              if any(build.get(key) != value for key, value in expected.items()):
+                  raise SystemExit("Build metadata does not match a verified clean ARM64 Debug APK")
+              if checksum.read_text().split() != [hashes[apk.name], apk.name]:
+                  raise SystemExit("APK checksum mismatch")
+
+              builds.append(build)
+          if set(folder.iterdir()) != set(files):
+              raise SystemExit("Unexpected files in Android artifacts")
+          for key in ("signing_certificate_sha256", "base_apk_sha256", "logical_sha256"):
+              values = {build.get(key, "") for build in builds}
+              if len(values) != 1 or not re.fullmatch("[a-f0-9]{64}", values.pop()):
+                  raise SystemExit(f"Invalid or inconsistent {key}")
+          low, normal, ultra = builds
+          if not (0 < low["bytes"] < normal["bytes"] < ultra["bytes"]
+                  and low["shared_fallback_images"]["models_shared"] > 0
+                  and low["compressed_entries"] > 0 and normal["compressed_entries"] > 0
+                  and ultra["compressed_entries"] == 0):
+              raise SystemExit("Unexpected Android compression profile")
 
           def matches(asset, path):
               return (asset["state"] == "uploaded" and asset["size"] == path.stat().st_size
@@ -136,8 +154,8 @@ jobs:
           for path in files:
               if path.name not in assets or not matches(assets[path.name], path):
                   raise SystemExit(f"Uploaded asset verification failed: {path.name}")
-          summary = (f"APK attached to [draft Release]({release['html_url']}).\n\n"
-                     f"Source: `{sha}`\n\nAPK SHA256: `{hashes[apk.name]}`\n\n"
+          summary = (f"Low, Normal and Ultra attached to [draft Release]({release['html_url']}).\n\n"
+                     f"Source: `{sha}`\n\n"
                      "The Release remains a draft; nothing was published.\n")
           print(summary)
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as output:

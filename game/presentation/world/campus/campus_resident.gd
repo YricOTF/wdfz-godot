@@ -2,24 +2,30 @@ class_name CampusResident
 extends Node3D
 ## The World3D and collision stay live through every ordinary campus crossing.
 const INDOOR_VIEW_DISTANCE := 10.0
-const GARAGE_PREFETCH_DISTANCE := 27.0
+# From the courtyard there is time to mount a small interior first. Start the
+# final pass well before a doorway can reveal it (also for sprinting players).
+const PREVIEW_DISTANCE := 64.0
+const PROMOTE_DISTANCE := 32.0
+const GARAGE_PREFETCH_DISTANCE := 54.0
 const PORTAL_TRANSITION_DISTANCE := 2.0
 const PORTAL_VIEW_HEIGHT := 1.5
 const MODEL_RETRY_MS := 10000
 const EVICTION_INTERVAL_MS := 400
+const VISUAL_BUDGET_USEC := 2300
 const DETAIL_LIMIT := 12
 const MOBILE_DETAIL_LIMIT := 4
 const MEMORY_PROBE_INTERVAL_MS := 10000
 const ANDROID_TRIM_PRESSURE := 2
 
 var regions: Dictionary = {}
+var _collision_boxes: Dictionary[Vector3, BoxShape3D] = {}
 var space: CampusSpace
 var configure: Callable
 var active := ""
 var builds := 0
 ## Direct joins and cold teleports use the same nearby visual set as menu loads.
 var nearby_visuals := true
-var mobile_streaming := OS.get_name() == "Android"
+var mobile_streaming := OS.get_name() == "Android" or OS.has_feature("web")
 var _low_memory := false
 var _memory_events: Object
 var _next_memory_probe := 0
@@ -32,18 +38,37 @@ var _retry_after: Dictionary = {}
 var _worker: Thread
 var _staging: CampusWorld
 var _staging_tier := -1
+var _requested_quality := -1
+var _previews := {}
 var _reading_raw_exterior := false
+var _loaded: PackedScene
+var _candidate: Node3D
+var _surfaces: SceneMaterials.MaterialPass
+var _openings: CampusShell.OpeningWork
+var _phase := -1
+var _generation := 0
+var _request_generation := 0
+var _read_started := 0
+var _measure := {}
+var last_visual_costs := {}
+var cancelled_requests := 0
+var _figure_reader: Thread
+var _figure_resource: PackedScene
+var _figure_path := ""
+var _figure_requested := ""
+var _motion := Vector3.ZERO
 var _lift_landing := ""
 var _view_at := Vector3.ZERO
 var _shelter := -1.0
 var _evict_at := 0
+var _prefetch_after := -1
 var _light_time := 0.0
 var _overcast := 0.0
 
 
 func _ready() -> void:
 	_portals = CampusConnections.resident_portals(space)
-	if mobile_streaming and CampusEntryLog.available():
+	if OS.get_name() == "Android" and CampusEntryLog.available():
 		_memory_events = Engine.get_singleton("WdfzEntryDiagnostics")
 		_memory_events.connect("memory_trim_requested", _consume_android_trim, CONNECT_DEFERRED)
 		_consume_android_trim()
@@ -54,6 +79,7 @@ func _make(id: String) -> CampusWorld:
 	world.name = id
 	world.scene_id = id
 	world.resident = true
+	world.collision_boxes = _collision_boxes
 	world.streamed_detail = nearby_visuals and not permanent_model(id)
 	world.space = space
 	if configure.is_valid(): configure.call(world)
@@ -85,10 +111,22 @@ func prepare(id: String, with_model: bool = true) -> CampusWorld:
 
 
 func warm_entry_models(ids: PackedStringArray) -> void:
+	_warm_figure()
 	_entry_models.clear()
 	for id: String in ids:
-		if not regions[id].geometry_ready:
+		if not _current(regions[id]):
 			_entry_models.append(id)
+
+
+func has_pending_model(id: String) -> bool:
+	return _staging != null and _staging.scene_id == id and _valid_request()
+
+
+func waiting_region() -> String:
+	if active.is_empty() or not visible or not nearby_visuals or not _entry_models.is_empty(): return ""
+	if Time.get_ticks_msec() < int(_retry_after.get(active, 0)): return ""
+	var current := regions.get(active) as CampusWorld
+	return active if current != null and not current.geometry_ready else ""
 
 
 func entry_models_left() -> int:
@@ -96,12 +134,52 @@ func entry_models_left() -> int:
 
 
 func cancel_entry_models() -> void:
+	_generation += 1
 	_entry_models.clear()
+	_retry_after.clear()
+	_drop_detached()
+
+
+func _desired_tier(id: String) -> int:
+	if id == active or id == _lift_landing or _entry_models.has(id) or _visible_neighbours.has(id):
+		return CampusData.tier
+	return 0 if _previews.has(id) else CampusData.tier
+
+
+func _current(world: CampusWorld) -> bool:
+	if not world.geometry_ready: return false
+	# Keep an already promoted neighbour at its current quality when backing away.
+	return world.visual_tier == CampusData.tier or (world.visual_tier == 0 and _desired_tier(world.scene_id) == 0)
+
+
+func _warm_figure() -> void:
+	if OS.has_feature("web") or CampusStream.uses_dummy_renderer() or _low_memory: return
+	_figure_path = CampusWorld.PATROL_FIGURE
+	if _figure_reader != null or _figure_path == _figure_requested: return
+	_figure_resource = null
+	if not ResourceLoader.exists(_figure_path, "PackedScene"): return
+	_figure_requested = _figure_path
+	_figure_reader = Thread.new()
+	if _figure_reader.start(ResourceLoader.load.bind(_figure_requested, "PackedScene"), Thread.PRIORITY_LOW) != OK:
+		_figure_reader = null
+		_figure_requested = ""
+
+
+func _poll_figure() -> void:
+	if _figure_reader == null or _figure_reader.is_alive(): return
+	var result := _figure_reader.wait_to_finish() as PackedScene
+	_figure_reader = null
+	if _figure_path.is_empty() or _low_memory: return
+	if _figure_path == _figure_requested:
+		_figure_resource = result
+	else:
+		_warm_figure()
 
 
 func select(id: String, ready_only: bool = false) -> CampusWorld:
 	var previous := regions.get(active) as CampusWorld
 	var world := prepare(id, not ready_only)
+	if _figure_requested.is_empty(): _warm_figure()
 	if previous != null and id != active:
 		_light_time = previous.lighting.time
 		_overcast = previous.lighting.overcast
@@ -119,10 +197,20 @@ func select(id: String, ready_only: bool = false) -> CampusWorld:
 	if changed:
 		world.lighting.time = _light_time
 		world.lighting.overcast = _overcast
+		if ready_only and previous != null and nearby_visuals:
+			# The old view can still point at a different building this frame.
+			# Dispatch the actual destination before the first draw, but do not
+			# speculate until we have observed a frame in the new coordinate space.
+			_prefetch_after = Engine.get_process_frames() + 1
+			if not OS.has_feature("web") and not CampusStream.uses_dummy_renderer(): _request_active()
 	return world
 
 
 func suspend() -> void:
+	cancel_entry_models()
+	_figure_resource = null
+	_figure_path = ""
+	_figure_requested = ""
 	var previous := regions.get(active) as CampusWorld
 	if previous != null:
 		_light_time = previous.lighting.time
@@ -157,6 +245,9 @@ func near_view(id: String, at: Vector3, focus: String, margin: float = 0.0) -> b
 
 func update_view(at: Vector3) -> void:
 	if active.is_empty(): return
+	var displacement := at - _view_at
+	if displacement.length_squared() > 0.002:
+		_motion = displacement.normalized() if displacement.length_squared() < 36.0 else Vector3.ZERO
 	_view_at = at
 	var nearby_portals: Array[Dictionary] = []
 	var thresholds: Array[Dictionary] = []
@@ -189,13 +280,52 @@ func update_view(at: Vector3) -> void:
 
 
 func _set_wanted_models(prefetch: bool) -> void:
+	_previews.clear()
 	_wanted = PackedStringArray([active])
 	if not _lift_landing.is_empty(): _wanted.append(_lift_landing)
 	_wanted.append_array(_visible_neighbours)
 	if prefetch:
 		_prefetch_garage()
+		if active == "out": _approach_entrances()
 		var local := space.frame(active).affine_inverse() * _view_at
-		_wanted.append_array(CampusConnections.nearby(active, local))
+		var ahead := space.frame(active).basis.inverse() * _motion * 3.5
+		for id: String in CampusConnections.nearby(active, local + ahead):
+			if _wanted.has(id): continue
+			if mobile_streaming and _detail_count() >= MOBILE_DETAIL_LIMIT: break
+			_wanted.append(id)
+	for id: String in ["out", "link1", "link2"]:
+		if regions.has(id) and not _current(regions[id]) and not _wanted.has(id): _wanted.append(id)
+
+
+func _approach_entrances() -> void:
+	# Use real thresholds in the resident frame, including multiple doors to
+	# one building. Do not allocate regions or contact the physics server here.
+	var nearest := {}
+	for portal: Dictionary in _portals:
+		if portal.a != "out" or not regions.has(portal.b) or _wanted.has(portal.b): continue
+		var offset: Vector3 = portal.at - _view_at
+		if absf(offset.y) > 5.0: continue
+		var distance := offset.length()
+		if distance > PREVIEW_DISTANCE: continue
+		var id := String(portal.b)
+		var lead := clampf(_motion.dot(offset.normalized()), 0.0, 1.0) * 8.0
+		nearest[id] = minf(float(nearest.get(id, INF)), distance - lead)
+	# Keep the budget bounded. A nearby door always wins over a distant preview.
+	var ordered := nearest.keys()
+	ordered.sort_custom(func(a: String, b: String) -> bool: return nearest[a] < nearest[b])
+	for id: String in ordered:
+		if mobile_streaming and _detail_count() >= MOBILE_DETAIL_LIMIT: break
+		if float(nearest[id]) > PROMOTE_DISTANCE:
+			if _previews.size() >= (1 if mobile_streaming else 2): break
+			_previews[id] = true
+		_wanted.append(id)
+
+
+func _detail_count() -> int:
+	var seen := {}
+	for id: String in _wanted:
+		if not permanent_model(id): seen[id] = true
+	return seen.size()
 
 
 func _prefetch_garage() -> void:
@@ -203,9 +333,14 @@ func _prefetch_garage() -> void:
 	for portal: Dictionary in _portals:
 		if portal["a"] not in ["garage1", "stair_garage"] and portal["b"] not in ["garage1", "stair_garage"]: continue
 		var offset: Vector3 = _view_at - portal["at"]
-		if absf(offset.y) > 5.0 or Vector2(offset.x, offset.z).length() > GARAGE_PREFETCH_DISTANCE: continue
+		var distance := Vector2(offset.x, offset.z).length()
+		if absf(offset.y) > 5.0 or distance > GARAGE_PREFETCH_DISTANCE: continue
 		for id: String in ["stair_garage", "garage1"]:
-			if id != active and not _wanted.has(id): _wanted.append(id)
+			if id == active or _wanted.has(id) or not regions.has(id): continue
+			if mobile_streaming and _detail_count() >= MOBILE_DETAIL_LIMIT: break
+			_wanted.append(id)
+			if active == "out" and id == "garage1" and distance > PROMOTE_DISTANCE:
+				_previews[id] = true
 		return
 
 
@@ -216,7 +351,11 @@ func _consume_android_trim() -> void:
 
 
 func trim_memory(pressure: bool) -> void:
+	if pressure: SchoolObjectModels.release_catalogues()
 	_low_memory = _low_memory or pressure
+	_figure_resource = null
+	_figure_path = ""
+	_figure_requested = ""
 	if not active.is_empty(): _set_wanted_models(false)
 	var released := 0
 	for id: String in regions:
@@ -333,31 +472,88 @@ func _refresh_visibility() -> void:
 		if facade.visible != show_facade: facade.visible = show_facade
 
 
+func _request_active() -> bool:
+	if _staging != null or not _entry_models.is_empty() or active.is_empty() or not nearby_visuals: return false
+	if _current(regions[active]) or Time.get_ticks_msec() < int(_retry_after.get(active, 0)): return false
+	_start_model(active)
+	return true
+
+
 func _process(_delta: float) -> void:
+	_poll_figure()
 	if _worker != null:
 		if _worker.is_alive(): return
-		var result: Variant = _worker.wait_to_finish()
+		_loaded = _worker.wait_to_finish() as PackedScene
 		_worker = null
-		if _staging.scene_id == "out" or mobile_streaming:
-			_accept_model(_prepare_loaded_scene(result as PackedScene))
-		else:
-			_accept_model(result as Node3D)
-		# Dispatch the next detached load now. A synchronous exterior still
-		# gets its own frame, as do normal gameplay adoptions and evictions.
-		if _entry_models.is_empty() or _entry_models[0] == "out": return
-	if not _entry_models.is_empty():
-		_start_model(_entry_models[0])
-		return
+		_measure["read_wall"] = Time.get_ticks_usec() - _read_started
+	if _staging != null:
+		if not _valid_request():
+			_drop_detached()
+			# A stale read may have consumed the last frame. Reuse the single
+			# reader immediately rather than spending another tick on eviction.
+			_request_active()
+			return
+		var before := Time.get_ticks_usec()
+		var phase := "instantiate"
+		if _phase >= CampusWorld.VISUAL_PHASES.size(): phase = "mount"
+		elif _phase >= 0: phase = CampusWorld.VISUAL_PHASES[_phase]
+		_advance_model()
+		var elapsed := Time.get_ticks_usec() - before
+		if elapsed > int(_measure.get("longest_step", 0)):
+			_measure.longest_step = elapsed
+			_measure.longest_step_from = phase
+		# A new background read does not consume the visual budget. Dispatch
+		# immediately after mounting so short tasks do not add empty frames.
+		if _staging != null or _entry_models.is_empty() or CampusStream.uses_dummy_renderer(): return
+	while not _entry_models.is_empty():
+		var first := _entry_models[0]
+		if not _current(regions[first]):
+			_start_model(first)
+			# The dummy backend cannot render or share RIDs across threads.
+			# Complete one entry ticket per tick as on the old headless route.
+			if CampusStream.uses_dummy_renderer():
+				while _staging != null and _valid_request(): _advance_model()
+			return
+		_entry_models.remove_at(0)
 	if active.is_empty() or not nearby_visuals: return
+	if _request_active(): return
+	if Engine.get_process_frames() <= _prefetch_after: return
 	if _release_distant_model(): return
 	for id: String in _wanted:
 		var world := regions.get(id) as CampusWorld
-		if world == null or world.geometry_ready or Time.get_ticks_msec() < int(_retry_after.get(id, 0)): continue
+		if world == null or _current(world) or Time.get_ticks_msec() < int(_retry_after.get(id, 0)): continue
 		_start_model(id)
 		return
 
 
+func _valid_request() -> bool:
+	if _request_generation != _generation or _requested_quality != CampusData.tier: return false
+	var id := _staging.scene_id
+	if not regions.has(id) or _current(regions[id]): return false
+	if not _entry_models.is_empty(): return _entry_models[0] == id
+	# A cold destination takes precedence over the old speculative neighbour.
+	if active.is_empty() or not _wanted.has(id): return false
+	return id == active or _current(regions[active]) or Time.get_ticks_msec() < int(_retry_after.get(active, 0))
+
+
+func _drop_detached() -> void:
+	# Never wait on a rendering worker from a cancellation or a crossing.
+	if _worker != null or _staging == null: return
+	if _openings != null:
+		if _openings.busy(): return
+		_openings.join()
+		_openings = null
+	if _candidate != null: _candidate.free()
+	_candidate = null
+	_surfaces = null
+	_loaded = null
+	_staging.free()
+	_staging = null
+	cancelled_requests += 1
+
+
 func _start_model(id: String) -> void:
+	if _staging != null: return
 	if _memory_events != null and not _low_memory and Time.get_ticks_msec() >= _next_memory_probe:
 		_next_memory_probe = Time.get_ticks_msec() + MEMORY_PROBE_INTERVAL_MS
 		if _memory_events.systemMemoryLow():
@@ -365,45 +561,86 @@ func _start_model(id: String) -> void:
 			if not _entry_models.has(id) and not _wanted.has(id): return
 	_staging = _make(id)
 	_staging.layout = regions[id].layout
-	_staging_tier = CampusData.tier
-	# Deserializing a cold PackedScene allocates mesh RIDs before instantiate().
-	# The dummy mesh store cannot allocate while another thread edits the exterior.
-	if CampusStream.uses_dummy_renderer():
-		_accept_model(_staging._prepare_visual(_staging_tier))
+	_requested_quality = CampusData.tier
+	_staging_tier = _desired_tier(id)
+	_request_generation = _generation
+	_measure = {"id": id, "tier": _staging_tier}
+	_phase = -1
+	var path := CampusWorld.BakedExterior.PATH % _staging_tier
+	_reading_raw_exterior = id != "out" or not CampusBatches.enabled or not ResourceLoader.exists(path)
+	_read_scene()
+
+
+func _read_scene() -> void:
+	var task := CampusData.load_scene.bind(_staging.scene_id, _staging_tier)
+	if not _reading_raw_exterior:
+		task = ResourceLoader.load.bind(CampusWorld.BakedExterior.PATH % _staging_tier, "PackedScene")
+	_read_started = Time.get_ticks_usec()
+	if OS.has_feature("web") or CampusStream.uses_dummy_renderer():
+		# Dummy RID storage is not thread-safe. Keep the same main-thread phase boundaries.
+		_loaded = task.call()
+		_measure["read_wall"] = Time.get_ticks_usec() - _read_started
 		return
-	var task := _staging._prepare_visual.bind(_staging_tier)
-	if id == "out":
-		var path := CampusWorld.BakedExterior.PATH % _staging_tier
-		if _entry_models.is_empty() and not mobile_streaming:
-			_accept_model(_staging._prepare_visual(_staging_tier))
-			return
-		# Source checkouts have no baked exterior. Reading the full imported mesh
-		# on the main thread can stall the first Vulkan frame.
-		_reading_raw_exterior = not CampusBatches.enabled or not ResourceLoader.exists(path)
-		if _reading_raw_exterior:
-			task = CampusData.load_scene.bind("out", _staging_tier)
-		else:
-			task = ResourceLoader.load.bind(path, "PackedScene")
-	elif mobile_streaming:
-		# On Android the worker reads imported resources only. Instances, shared
-		# materials and mesh buffers belong to the main rendering thread.
-		task = CampusData.load_scene.bind(id, _staging_tier)
 	_worker = Thread.new()
 	if _worker.start(task, Thread.PRIORITY_LOW) != OK:
 		_worker = null
-		_accept_model(_staging._prepare_visual(_staging_tier))
+		# Surface a failed ticket instead of blocking play on another cold read.
+		_accept_model(null)
 
 
-func _prepare_loaded_scene(scene: PackedScene) -> Node3D:
-	var id := _staging.scene_id
-	if _staging_tier != CampusData.tier or regions[id].geometry_ready or (not _entry_models.has(id) and not _wanted.has(id)):
-		return null
-	if id == "out" and not _reading_raw_exterior:
-		var baked := CampusWorld.BakedExterior.restore(scene)
-		if baked != null: return baked
-		scene = CampusData.load_scene(id, _staging_tier)
-	var raw := CampusData.instantiate_loaded_model(scene, id, _staging_tier)
-	return _staging._prepare_visual(_staging_tier, raw) if raw != null else null
+func _advance_model() -> void:
+	var start := Time.get_ticks_usec()
+	if _phase < 0:
+		if not _reading_raw_exterior:
+			_candidate = CampusWorld.BakedExterior.restore(_loaded)
+			if _candidate == null:
+				_loaded = null
+				_reading_raw_exterior = true
+				_read_scene()
+				return
+		else:
+			_candidate = CampusData.instantiate_loaded_model(_loaded, _staging.scene_id, _staging_tier)
+		_loaded = null
+		if _candidate == null:
+			_accept_model(null)
+			return
+		_measure["instantiate"] = Time.get_ticks_usec() - start
+		_phase = 0
+		# Keep an explicit handoff point before mutating any materials.
+		return
+	if _phase < CampusWorld.VISUAL_PHASES.size():
+		while _phase < CampusWorld.VISUAL_PHASES.size():
+			var phase: String = CampusWorld.VISUAL_PHASES[_phase]
+			var before := Time.get_ticks_usec()
+			var prepared := phase == "materials"
+			# Dummy entry tickets complete synchronously. Once playing, both
+			# backends can send just the triangle arrays to a CPU worker.
+			if phase in ["clip", "landings"] and (_entry_models.is_empty() or not CampusStream.uses_dummy_renderer()):
+				if _openings == null: _openings = _staging.start_openings(_candidate, phase)
+				if _openings != null:
+					if not _openings.apply(_candidate, start + VISUAL_BUDGET_USEC):
+						_measure[phase] = int(_measure.get(phase, 0)) + Time.get_ticks_usec() - before
+						return
+					_measure[phase + "_wall"] = _openings.wall_usec
+					_openings = null
+					prepared = true
+			if phase == "materials":
+				if _surfaces == null: _surfaces = SceneMaterials.collect(_candidate)
+				var cutoff := 0 if not _entry_models.is_empty() and CampusStream.uses_dummy_renderer() else start + VISUAL_BUDGET_USEC
+				if not SceneMaterials.advance(_surfaces, _staging.material_quality(), cutoff):
+					_measure[phase] = int(_measure.get(phase, 0)) + Time.get_ticks_usec() - before
+					return
+				_surfaces = null
+			_candidate = _staging.advance_visual(_candidate, _staging_tier, phase, prepared)
+			_measure[phase] = int(_measure.get(phase, 0)) + Time.get_ticks_usec() - before
+			_phase += 1
+			if Time.get_ticks_usec() - start >= VISUAL_BUDGET_USEC: return
+		start = Time.get_ticks_usec()
+	var model := _candidate
+	_candidate = null
+	_accept_model(model)
+	_measure["mount"] = Time.get_ticks_usec() - start
+	last_visual_costs = _measure
 
 
 func _accept_model(model: Node3D) -> void:
@@ -411,7 +648,7 @@ func _accept_model(model: Node3D) -> void:
 	var entry := _entry_models.has(id)
 	_staging.free()
 	_staging = null
-	if _staging_tier != CampusData.tier:
+	if _requested_quality != CampusData.tier:
 		if model != null: model.free()
 		return # An entry ticket stays pending until its current detail tier is ready.
 	if entry: _entry_models.erase(id)
@@ -419,11 +656,12 @@ func _accept_model(model: Node3D) -> void:
 		if entry or _wanted.has(id): _retry_after[id] = Time.get_ticks_msec() + MODEL_RETRY_MS
 		return
 	var world: CampusWorld = regions[id]
-	if world.geometry_ready or (not entry and not _wanted.has(id)):
+	if _current(world) or (not entry and not _wanted.has(id)):
 		model.free()
 		return
 	# Bind just before attaching: doors and the lift may have moved during the load.
 	model.visible = id == active or _visible_neighbours.has(id)
+	_retry_after.erase(id)
 	world._install_model(model, _staging_tier)
 	world.geometry_ready = true
 	if not active.is_empty(): _refresh_visibility()
@@ -433,15 +671,16 @@ func _exit_tree() -> void:
 	if _memory_events != null:
 		_memory_events.disconnect("memory_trim_requested", _consume_android_trim)
 		_memory_events = null
-	if _worker == null: return
-	while _worker.is_alive():
-		RenderingServer.force_sync()
-		OS.delay_usec(100)
-	var model := _worker.wait_to_finish() as Node3D
-	if model != null: model.free()
-	_staging.free()
-	_staging = null
+	for thread: Thread in [_worker, _figure_reader]:
+		if thread == null: continue
+		while thread.is_alive():
+			RenderingServer.force_sync()
+			OS.delay_usec(100)
+		thread.wait_to_finish()
 	_worker = null
+	_figure_reader = null
+	if _openings != null: _openings.join()
+	_drop_detached()
 
 
 func update_lifts(lifts: ElevatorModule) -> void:
@@ -451,7 +690,7 @@ func update_lifts(lifts: ElevatorModule) -> void:
 		_lift_landing = "%s%d" % [lifts.ride.host, int(lifts.ride.get("target", 0))]
 	for world: CampusWorld in regions.values():
 		if not world._lift_bodies.is_empty() or not world._lift_leaves.is_empty(): world.apply_lift_doors(lifts)
-	for id: String in ["lift_teach", "lift_lab"]:
+	for id: String in ElevatorModule.CARS:
 		var cabin := regions.get(id) as CampusWorld
 		var frame := space.frame(id)
 		if cabin != null and cabin.transform != frame:
@@ -464,7 +703,17 @@ func apply_doors(doors: Dictionary) -> void:
 
 
 func configure_graphics(options: Dictionary, camera: Camera3D) -> void:
+	if _staging != null and (_requested_quality != CampusData.tier or _staging.render_options != options):
+		_generation += 1
+		_retry_after.clear()
+		_drop_detached()
+	if not active.is_empty() or not _entry_models.is_empty(): _warm_figure()
 	for world: CampusWorld in regions.values():
-		world.configure_rendering(options, camera)
-		if world.geometry_ready and world.visual_tier != CampusData.tier: world.reload_models(world.to_local(camera.global_position))
+		var replacing := world.geometry_ready and not _current(world)
+		world.configure_rendering(options, camera, replacing)
+		if not replacing: continue
+		if not nearby_visuals or CampusStream.uses_dummy_renderer():
+			world.reload_models(world.to_local(camera.global_position))
+		elif world.scene_id != active and not permanent_model(world.scene_id) and not _visible_neighbours.has(world.scene_id):
+			world.discard_resident_model()
 	update_view(camera.global_position)

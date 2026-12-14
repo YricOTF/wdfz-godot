@@ -12,6 +12,7 @@ static func partition(model: Node3D, space: CampusSpace) -> Dictionary:
 	# Link 2's enclosed ground-floor corridor still uses its original street proxy.
 	var holes := space.bridge_volumes(CampusSpace.BRIDGES.filter(func(id: String) -> bool: return id != "link2_1"))
 	holes.append_array(space.bridge_openings())
+	holes.append_array(space.shaft_openings())
 	for opening in space.garage_openings():
 		# The exported kiosk has a solid front across the upper landing. Clear
 		# the same doorway and flights as the paving, up to the doorway header.
@@ -44,7 +45,7 @@ static func partition(model: Node3D, space: CampusSpace) -> Dictionary:
 		group.name = "Facade_" + id
 		groups[id] = group
 		footprints.push_front({"rect": space.stair_bounds(id).grow(.15), "floors": [id]})
-	for id: String in ["lift_teach", "lift_lab"]:
+	for id: String in ElevatorModule.CARS:
 		var group := Node3D.new()
 		group.name = "Facade_" + id
 		groups[id] = group
@@ -320,6 +321,10 @@ static func carve_boxes(model: Node3D, holes: Array[AABB]) -> void:
 		var xf := _transform(node, model)
 		var cuts := _overlapping_holes(xf * node.mesh.get_aabb(), holes)
 		if not cuts.is_empty(): node.mesh = _subtract_holes(node.mesh, xf, cuts)
+	_carve_instances(model, holes)
+
+
+static func _carve_instances(model: Node3D, holes: Array[AABB]) -> void:
 	for node: MultiMeshInstance3D in model.find_children("*", "MultiMeshInstance3D", true, false):
 		var parent := _transform(node, model)
 		var source := node.multimesh
@@ -359,6 +364,16 @@ static func _subtract(mesh: Mesh, xf: Transform3D, box: AABB) -> ArrayMesh:
 ## once so that a door across campus cannot repeatedly copy and clip the whole mesh.
 static func _subtract_holes(mesh: Mesh, xf: Transform3D, holes: Array[AABB]) -> ArrayMesh:
 	var result := ArrayMesh.new()
+	var cuts := _planes(xf, holes)
+	for slot in mesh.get_surface_count():
+		var arrays := _cut_surface(mesh.surface_get_arrays(slot), cuts)
+		if arrays.is_empty(): continue
+		result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		result.surface_set_material(result.get_surface_count() - 1, mesh.surface_get_material(slot))
+	return result
+
+
+static func _planes(xf: Transform3D, holes: Array[AABB]) -> Array[Dictionary]:
 	var inverse := xf.affine_inverse()
 	var cuts: Array[Dictionary] = []
 	for box in holes:
@@ -368,39 +383,133 @@ static func _subtract_holes(mesh: Mesh, xf: Transform3D, holes: Array[AABB]) -> 
 			Plane(Vector3.FORWARD,-box.position.z), Plane(Vector3.BACK,box.end.z)]:
 			planes.append(inverse * plane)
 		cuts.append({"bounds": (inverse * box).grow(.0001), "planes": planes})
-	for surface in mesh.get_surface_count():
-		var arrays := mesh.surface_get_arrays(surface)
-		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-		var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX] if arrays[Mesh.ARRAY_INDEX] != null else PackedInt32Array()
-		if indices.is_empty(): indices = PackedInt32Array(range(vertices.size()))
-		var cells := {}
-		for i in range(0,indices.size(),3):
-			var a := vertices[indices[i]]
-			var b := vertices[indices[i+1]]
-			var c := vertices[indices[i+2]]
-			var cell := Vector3i(((a+b+c)/(3.0*16.0)).floor())
-			if not cells.has(cell): cells[cell] = {"bounds":AABB(a,Vector3.ZERO), "indices":PackedInt32Array()}
-			var batch: Dictionary = cells[cell]
-			var bounds: AABB = batch.bounds
-			batch.bounds = bounds.expand(a).expand(b).expand(c)
-			for j in 3: batch.indices.append(indices[i+j])
-		var outside := PackedInt32Array()
-		for batch: Dictionary in cells.values():
-			var kept: PackedInt32Array = batch.indices
-			for cut: Dictionary in cuts:
-				if kept.is_empty() or not cut.bounds.intersects(batch.bounds): continue
-				var inside := kept
-				kept = PackedInt32Array()
-				for plane: Plane in cut.planes:
-					if inside.is_empty(): break
-					kept.append_array(CampusPreview.clip_triangles(arrays, inside, plane))
-					inside = CampusPreview.clip_triangles(arrays, inside, Plane(-plane.normal,-plane.d))
-			outside.append_array(kept)
-		# Each input material has one output surface, even after dozens of holes.
-		if outside.is_empty(): continue
-		result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, _compact(arrays, outside))
-		result.surface_set_material(result.get_surface_count() - 1, mesh.surface_get_material(surface))
-	return result
+	return cuts
+
+
+## Pure CPU work. This function receives private surface arrays and numerical
+## clipping planes only. Keep node traversal, RIDs and material binding on main.
+static func _cut_surface(arrays: Array, cuts: Array[Dictionary]) -> Array:
+	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX] if arrays[Mesh.ARRAY_INDEX] != null else PackedInt32Array()
+	if indices.is_empty(): indices = PackedInt32Array(range(vertices.size()))
+	var cells := {}
+	for i in range(0,indices.size(),3):
+		var a := vertices[indices[i]]
+		var b := vertices[indices[i+1]]
+		var c := vertices[indices[i+2]]
+		var cell := Vector3i(((a+b+c)/(3.0*16.0)).floor())
+		if not cells.has(cell): cells[cell] = {"bounds":AABB(a,Vector3.ZERO), "indices":PackedInt32Array()}
+		var batch: Dictionary = cells[cell]
+		var bounds: AABB = batch.bounds
+		batch.bounds = bounds.expand(a).expand(b).expand(c)
+		for j in 3: batch.indices.append(indices[i+j])
+	var outside := PackedInt32Array()
+	for batch: Dictionary in cells.values():
+		var kept: PackedInt32Array = batch.indices
+		for cut: Dictionary in cuts:
+			if kept.is_empty() or not cut.bounds.intersects(batch.bounds): continue
+			var inside := kept
+			kept = PackedInt32Array()
+			for plane: Plane in cut.planes:
+				if inside.is_empty(): break
+				kept.append_array(CampusPreview.clip_triangles(arrays, inside, plane))
+				inside = CampusPreview.clip_triangles(arrays, inside, Plane(-plane.normal,-plane.d))
+		outside.append_array(kept)
+	return [] if outside.is_empty() else _compact(arrays, outside)
+
+
+static func _cut_surfaces(inputs: Array) -> Array:
+	for part: Array in inputs:
+		var arrays: Array = part[0]
+		for i in arrays.size():
+			arrays[i] = _cut_surface(arrays[i], part[1])
+	return inputs
+
+
+## At most one detached room job per resident. Its targets never enter the worker.
+class OpeningWork:
+	var thread: Thread
+	var holes: Array[AABB]
+	var targets: Array[MeshInstance3D] = []
+	var parts := []
+	var reading := true
+	var started := 0
+	var index := 0
+	var slot := 0
+	var building: ArrayMesh
+	var wall_usec := 0
+
+	func busy() -> bool:
+		return thread != null and thread.is_alive()
+
+	func join() -> void:
+		if thread == null: return
+		parts = thread.wait_to_finish()
+		thread = null
+		wall_usec = Time.get_ticks_usec() - started
+
+	# The render server owns both ends of a cut. Read one surface at a
+	# time, then hand only the detached arrays to a single CPU worker.
+	func _read(deadline: int) -> bool:
+		while index < targets.size():
+			var source := targets[index].mesh
+			var arrays: Array = parts[index][0]
+			while arrays.size() < source.get_surface_count():
+				arrays.append(source.surface_get_arrays(arrays.size()))
+				if Time.get_ticks_usec() >= deadline: return false
+			index += 1
+		reading = false
+		index = 0
+		if parts.is_empty(): return true
+		started = Time.get_ticks_usec()
+		if OS.has_feature("web"):
+			parts = CampusShell._cut_surfaces(parts)
+			wall_usec = Time.get_ticks_usec() - started
+			return true
+		thread = Thread.new()
+		if thread.start(CampusShell._cut_surfaces.bind(parts), Thread.PRIORITY_LOW) != OK:
+			thread = null
+			parts = CampusShell._cut_surfaces(parts)
+			wall_usec = Time.get_ticks_usec() - started
+		return true
+
+	func apply(model: Node3D, deadline: int) -> bool:
+		if reading and not _read(deadline): return false
+		if busy(): return false
+		join()
+		while index < targets.size():
+			var node := targets[index]
+			if building == null: building = ArrayMesh.new()
+			var surfaces: Array = parts[index][0]
+			while slot < surfaces.size():
+				if not surfaces[slot].is_empty():
+					building.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, surfaces[slot])
+					building.surface_set_material(building.get_surface_count() - 1, node.mesh.surface_get_material(slot))
+				surfaces[slot] = null
+				slot += 1
+				if Time.get_ticks_usec() >= deadline: return false
+			# Keep the old mesh intact until the last material has been bound.
+			node.mesh = building
+			building = null
+			slot = 0
+			parts[index] = null
+			index += 1
+			if Time.get_ticks_usec() >= deadline: return false
+		CampusShell._carve_instances(model, holes)
+		return true
+
+
+static func start_openings(model: Node3D, holes: Array[AABB]) -> OpeningWork:
+	var work := OpeningWork.new()
+	work.holes = holes
+	for node: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+		if node.mesh == null: continue
+		var xf := _transform(node, model)
+		var cuts := _overlapping_holes(xf * node.mesh.get_aabb(), holes)
+		if cuts.is_empty(): continue
+		work.targets.append(node)
+		work.parts.append([[], _planes(xf, cuts)])
+	return work
 
 
 static func _compact(arrays: Array, indices: PackedInt32Array) -> Array:

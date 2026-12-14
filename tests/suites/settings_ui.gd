@@ -72,9 +72,9 @@ func test_editor() -> void:
 	await _tap(panel._nav_buttons["画面"])
 	await _tap(panel._graphics_buttons["细节"])
 	var extended := panel.find_child("ExtendedModelsStatus", true, false) as Label
-	check(extended != null and extended.visible and extended.text.contains("拓展模型")
-			and extended.text.contains("「精细」或「高」") and extended.text.contains("低和标准保留原模型"),
-		"the model preview identifies both expansion and original detail levels")
+	check(extended != null and extended.visible and extended.text.contains("新版人物 · 全档启用")
+			and extended.text.contains("精细和高启用拓展道具") and not extended.text.contains("原模型"),
+		"the model preview distinguishes always-on characters from detail-dependent props")
 	await _tap(panel.controls["quality"][1])
 	check(app.settings.get_int("quality") == 1 and panel._quality_note.text.contains("600p") and panel._quality_note.text.contains("三盏"), "quality selection shows the active tier and its tradeoff")
 	for size: Vector2i in [Vector2i(960,540),Vector2i(1280,800),Vector2i(2340,1080)]:

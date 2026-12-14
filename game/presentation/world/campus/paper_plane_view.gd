@@ -6,6 +6,8 @@ var plane: MeshInstance3D
 var hand: Node3D
 var camera: Camera3D
 var _previous: Camera3D
+var marker: Label
+var _landing_y := .07
 
 func _material(color: String, emission: String) -> StandardMaterial3D:
 	var mat := StandardMaterial3D.new()
@@ -33,6 +35,8 @@ func build() -> void:
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
 	plane.mesh = mesh
 	var paper := ReferenceFinishes.material("J01", CampusData.tier).duplicate() as StandardMaterial3D
+	paper.emission_enabled = true
+	paper.emission = Color("aca283")
 	paper.cull_mode = BaseMaterial3D.CULL_DISABLED
 	RenderMaterials.set_override(plane, paper)
 	add_child(plane)
@@ -49,20 +53,53 @@ func build() -> void:
 		if i>0: part.position = Vector3(-.033+(i-1)*.022,.09,0)
 		hand.add_child(part)
 
-func show_event(event: Dictionary, room: Dictionary, window: Dictionary, source_camera: Camera3D) -> void:
+	marker = Label.new()
+	marker.name = "PlaneDirection"
+	marker.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	marker.theme = preload("res://content/ui/theme.tres")
+	marker.add_theme_font_size_override("font_size", 24)
+	marker.add_theme_constant_override("outline_size", 6)
+	marker.add_theme_color_override("font_outline_color", Color("100f0e"))
+	marker.add_theme_color_override("font_color", Color("ffdfac"))
+	add_child(marker)
+
+
+func _guide(cam: Camera3D, target: Vector3, text: String) -> void:
+	# Keep the cue in the safe centre of a wide phone even if the player turned around.
+	var viewport := cam.get_viewport().get_visible_rect().size
+	var point := to_global(target)
+	var side := cam.to_local(point)
+	var screen := cam.unproject_position(point) if side.z < -.01 else Vector2(-1 if side.x < 0 else viewport.x + 1, viewport.y * .5)
+	if screen.x < 0: text = "← " + text
+	elif screen.x > viewport.x: text += " →"
+	elif screen.y > viewport.y * .78: text += " ↓"
+	elif screen.y < viewport.y * .18: text += " ↑"
+	else: text += " ◇"
+	marker.text = text
+	marker.reset_size()
+	marker.position = (screen - Vector2(marker.size.x * .5, marker.size.y + 48)).clamp(
+		viewport * Vector2(.12,.22), viewport * Vector2(.86,.76) - marker.size)
+
+
+func show_event(event: Dictionary, room: Dictionary, window: Dictionary, source_camera: Camera3D, remaining: float = 0.0) -> void:
 	var wp := CampusGeometry.to_scene(room,window["p"])
 	var lp := CampusGeometry.to_scene(room,Vector2(event["lx"],event["ly"]))
 	var phase := String(event["phase"])
+	if not has_meta("sampled_floor"):
+		var world := get_parent() as CampusWorld
+		if world != null:
+			_landing_y += clampf(world.visual_ground.height(lp.x, lp.y), 0.0, 1.2)
+		set_meta("sampled_floor", true)
 	hand.visible = event["kind"]=="danger" and phase!="ground"
 	hand.position = Vector3(wp.x+.3,1.55,wp.y+window["nz"]*.14)
 	plane.visible = phase in ["fly","ground","wait","flight"]
 	if phase=="fly":
 		var k := minf(1,float(event["t"])/PaperPlaneModule.FLY_IN)
-		plane.position = Vector3(lerpf(wp.x,lp.x,k),1.7-k*k+.3*sin(k*PI)-.67*k,lerpf(wp.y,lp.y,k))
+		plane.position = Vector3(lerpf(wp.x,lp.x,k),1.7-k*k+.3*sin(k*PI)+(_landing_y-.7)*k,lerpf(wp.y,lp.y,k))
 		plane.rotation_order = EULER_ORDER_XYZ
 		plane.rotation = Vector3(0,atan2(lp.x-wp.x,lp.y-wp.y),.3*sin(k*9))
 	elif phase in ["ground","wait"]:
-		plane.position = Vector3(lp.x,.03,lp.y)
+		plane.position = Vector3(lp.x,_landing_y,lp.y)
 		plane.rotation_order = EULER_ORDER_XYZ
 		plane.rotation = Vector3(0,.6,.1)
 	elif phase=="flight":
@@ -84,6 +121,12 @@ func show_event(event: Dictionary, room: Dictionary, window: Dictionary, source_
 		camera.position = plane.position-direction*.9+Vector3(0,.28,0)
 		camera.look_at(to_global(plane.position+direction*2+Vector3(0,sin(f["pitch"])*2,0)))
 	if phase!="flight": cancel_camera()
+	marker.visible = phase in ["fly", "ground", "wait", "aim"] and is_instance_valid(source_camera)
+	if marker.visible:
+		var caption := "纸飞机"
+		if phase == "wait": caption = "捡起或离开  %d 秒" % ceili(remaining)
+		if phase == "aim": caption = "原窗  %d 秒" % ceili(remaining)
+		_guide(source_camera, hand.position if phase == "aim" else plane.position, caption)
 
 func cancel_camera() -> void:
 	if not is_instance_valid(camera): return

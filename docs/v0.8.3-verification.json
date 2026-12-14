@@ -1,0 +1,2281 @@
+{
+  "engine": "Godot 4.7.2 stable ed1daf0bf",
+  "hardware": "Linux x86_64 X11 Vulkan llvmpipe (LLVM 19.1.7), 4 logical cores quota, 960x540, Q0. Headless uses dummy driver.",
+  "code": "2eb5d720d778569e35675a33ce8cabc819f895b8",
+  "sources": {
+    "files": 3415,
+    "asset_and_content_files": 3077,
+    "literal": 1588,
+    "pattern_only": 1203,
+    "unclassified": 286,
+    "raster_sources": 1747,
+    "external_glb_image_refs": 4655,
+    "embedded": 475,
+    "alpha_used": 268,
+    "distinct_encoded_images": 1446,
+    "same_bytes_groups": 284,
+    "same_pixels_different_files_groups": 0,
+    "manifest_sha256": "c62910f499a00895eaf7ab54d4ffea6f1716cf0f3b15b1ebbc36f6586300e5fb",
+    "usage": "Direct and pattern edges are separate. No removal is authorized by an inventory result."
+  },
+  "mesh_inventory": {
+    "scene_files": {
+      "Q0": 50,
+      "Q1": 50,
+      "Q2": 50,
+      "Q3": 50
+    },
+    "cross_tier_geometry_groups": 996,
+    "cross_tier_accessor_groups": 3175,
+    "estimated_repeated_source_bytes": 184158244
+  },
+  "mesh_experiments": {
+    "teach1": {
+      "bank_bytes": 428337,
+      "baseline_bytes": 5444264,
+      "baseline_pck_bytes": 5444804,
+      "candidate_pck_bytes": 4993668,
+      "failures": 0,
+      "identical_geometries": 10,
+      "saved_bytes": 452714,
+      "scene_bytes": 4563213,
+      "total_bytes": 4991550,
+      "cameras": 8,
+      "diff": []
+    },
+    "admin1": {
+      "bank_bytes": 575305,
+      "baseline_bytes": 3334026,
+      "baseline_pck_bytes": 3334532,
+      "candidate_pck_bytes": 2841252,
+      "failures": 0,
+      "identical_geometries": 8,
+      "room": "admin1",
+      "saved_bytes": 494565,
+      "scene_bytes": 2264156,
+      "total_bytes": 2839461,
+      "cameras": 8,
+      "diff": [
+        "Frame differs at Q3 office (4 pixels)"
+      ]
+    },
+    "lab2": {
+      "bank_bytes": 511711,
+      "baseline_bytes": 3067060,
+      "baseline_pck_bytes": 3067572,
+      "candidate_pck_bytes": 2551176,
+      "failures": 0,
+      "identical_geometries": 7,
+      "room": "lab2",
+      "saved_bytes": 517504,
+      "scene_bytes": 2037845,
+      "total_bytes": 2549556,
+      "cameras": 8,
+      "diff": [
+        "Frame differs at Q1 corridor (10 pixels)",
+        "Frame differs at Q2 corridor (10 pixels)",
+        "Frame differs at Q3 corridor (10 pixels)"
+      ]
+    },
+    "dorm1": {
+      "bank_bytes": 329198,
+      "baseline_bytes": 3533299,
+      "baseline_pck_bytes": 3533780,
+      "candidate_pck_bytes": 3280176,
+      "failures": 0,
+      "identical_geometries": 5,
+      "room": "dorm1",
+      "saved_bytes": 254368,
+      "scene_bytes": 2949733,
+      "total_bytes": 3278931,
+      "cameras": 8,
+      "diff": []
+    },
+    "garage1": {
+      "bank_bytes": 0,
+      "baseline_bytes": 6431003,
+      "baseline_pck_bytes": 6431492,
+      "candidate_pck_bytes": 6431492,
+      "failures": 0,
+      "identical_geometries": 0,
+      "room": "garage1",
+      "saved_bytes": 0,
+      "scene_bytes": 6431003,
+      "total_bytes": 6431003,
+      "cameras": 8,
+      "diff": []
+    }
+  },
+  "route": {
+    "outbound": {
+      "count": 230,
+      "cold": 110,
+      "over_33": 174,
+      "switch_ms": {
+        "median": 5.346,
+        "max": 72.092,
+        "min": 1.721
+      },
+      "worst_frame_ms": {
+        "median": 28.943,
+        "max": 385.401,
+        "min": 5.717
+      },
+      "model_ms": {
+        "median": 61.334,
+        "max": 814.213,
+        "min": 5.717
+      }
+    },
+    "inbound": {
+      "count": 220,
+      "cold": 38,
+      "over_33": 67,
+      "switch_ms": {
+        "median": 3.983,
+        "max": 32.292,
+        "min": 1.395
+      },
+      "worst_frame_ms": {
+        "median": 20.591,
+        "max": 431.018,
+        "min": 5.341
+      },
+      "model_ms": {
+        "median": 21.66,
+        "max": 741.133,
+        "min": 5.341
+      }
+    },
+    "admin1": {
+      "count": 40,
+      "cold": 12,
+      "switch_ms": {
+        "median": 4.852,
+        "max": 15.489,
+        "min": 2.33
+      },
+      "cold_model_ms": {
+        "median": 313.864,
+        "max": 652.988,
+        "min": 160.091
+      },
+      "worst_frame_ms": {
+        "median": 20.901,
+        "max": 385.007,
+        "min": 11.006
+      },
+      "main_cut_ms": {
+        "median": 9.342,
+        "max": 21.436,
+        "min": 6.339
+      }
+    },
+    "admin2": {
+      "count": 30,
+      "cold": 12,
+      "switch_ms": {
+        "median": 3.574,
+        "max": 55.647,
+        "min": 1.721
+      },
+      "cold_model_ms": {
+        "median": 247.983,
+        "max": 592.264,
+        "min": 146.481
+      },
+      "worst_frame_ms": {
+        "median": 22.141,
+        "max": 385.401,
+        "min": 10.322
+      },
+      "main_cut_ms": {
+        "median": 10.869,
+        "max": 13.134,
+        "min": 9.028
+      }
+    },
+    "dorm1": {
+      "count": 20,
+      "cold": 20,
+      "switch_ms": {
+        "median": 9.329,
+        "max": 32.292,
+        "min": 5.815
+      },
+      "cold_model_ms": {
+        "median": 104.692,
+        "max": 206.491,
+        "min": 71.289
+      },
+      "worst_frame_ms": {
+        "median": 28.591,
+        "max": 110.115,
+        "min": 18.457
+      },
+      "main_cut_ms": {
+        "median": 0.262,
+        "max": 0.416,
+        "min": 0.201
+      }
+    },
+    "garage1": {
+      "count": 20,
+      "cold": 20,
+      "switch_ms": {
+        "median": 6.482,
+        "max": 28.537,
+        "min": 5.54
+      },
+      "cold_model_ms": {
+        "median": 310.714,
+        "max": 776.072,
+        "min": 155.842
+      },
+      "worst_frame_ms": {
+        "median": 126.136,
+        "max": 284.842,
+        "min": 78.103
+      },
+      "main_cut_ms": {
+        "median": 0.287,
+        "max": 0.52,
+        "min": 0.207
+      }
+    },
+    "lab2": {
+      "count": 40,
+      "cold": 10,
+      "switch_ms": {
+        "median": 4.921,
+        "max": 18.176,
+        "min": 3.323
+      },
+      "cold_model_ms": {
+        "median": 333.791,
+        "max": 814.213,
+        "min": 248.357
+      },
+      "worst_frame_ms": {
+        "median": 20.72,
+        "max": 159.638,
+        "min": 13.849
+      },
+      "main_cut_ms": {
+        "median": 18.191,
+        "max": 49.417,
+        "min": 10.407
+      }
+    },
+    "lab3": {
+      "count": 20,
+      "cold": 10,
+      "switch_ms": {
+        "median": 5.471,
+        "max": 10.399,
+        "min": 3.919
+      },
+      "cold_model_ms": {
+        "median": 209.33,
+        "max": 690.305,
+        "min": 144.228
+      },
+      "worst_frame_ms": {
+        "median": 23.089,
+        "max": 337.281,
+        "min": 15.78
+      },
+      "main_cut_ms": {
+        "median": 9.794,
+        "max": 24.534,
+        "min": 6.318
+      }
+    },
+    "lift_admin": {
+      "count": 20,
+      "cold": 10,
+      "switch_ms": {
+        "median": 3.288,
+        "max": 6.331,
+        "min": 2.034
+      },
+      "cold_model_ms": {
+        "median": 83.913,
+        "max": 147.61,
+        "min": 81.465
+      },
+      "worst_frame_ms": {
+        "median": 20.457,
+        "max": 66.983,
+        "min": 9.869
+      },
+      "main_cut_ms": {
+        "median": 11.011,
+        "max": 27.574,
+        "min": 9.408
+      }
+    },
+    "link1": {
+      "count": 20,
+      "cold": 0,
+      "switch_ms": {
+        "median": 2.661,
+        "max": 29.535,
+        "min": 1.395
+      },
+      "cold_model_ms": null,
+      "worst_frame_ms": {
+        "median": 15.087,
+        "max": 157.615,
+        "min": 9.128
+      },
+      "main_cut_ms": null
+    },
+    "link2": {
+      "count": 20,
+      "cold": 0,
+      "switch_ms": {
+        "median": 3.154,
+        "max": 19.12,
+        "min": 1.778
+      },
+      "cold_model_ms": null,
+      "worst_frame_ms": {
+        "median": 17.468,
+        "max": 36.13,
+        "min": 10.867
+      },
+      "main_cut_ms": null
+    },
+    "out": {
+      "count": 60,
+      "cold": 0,
+      "switch_ms": {
+        "median": 4.413,
+        "max": 24.561,
+        "min": 2.246
+      },
+      "cold_model_ms": null,
+      "worst_frame_ms": {
+        "median": 32.611,
+        "max": 431.018,
+        "min": 19.092
+      },
+      "main_cut_ms": null
+    },
+    "stair_admin": {
+      "count": 20,
+      "cold": 15,
+      "switch_ms": {
+        "median": 3.545,
+        "max": 12.307,
+        "min": 2.882
+      },
+      "cold_model_ms": {
+        "median": 66.532,
+        "max": 104.264,
+        "min": 51.217
+      },
+      "worst_frame_ms": {
+        "median": 20.596,
+        "max": 47.318,
+        "min": 13.64
+      },
+      "main_cut_ms": {
+        "median": 3.924,
+        "max": 6.47,
+        "min": 3.088
+      }
+    },
+    "stair_garage": {
+      "count": 40,
+      "cold": 20,
+      "switch_ms": {
+        "median": 3.729,
+        "max": 72.092,
+        "min": 2.799
+      },
+      "cold_model_ms": {
+        "median": 64.261,
+        "max": 493.583,
+        "min": 43.521
+      },
+      "worst_frame_ms": {
+        "median": 16.722,
+        "max": 195.531,
+        "min": 5.341
+      },
+      "main_cut_ms": {
+        "median": 1.376,
+        "max": 6.546,
+        "min": 1.142
+      }
+    },
+    "stair_lab": {
+      "count": 20,
+      "cold": 0,
+      "switch_ms": {
+        "median": 4.535,
+        "max": 8.105,
+        "min": 2.508
+      },
+      "cold_model_ms": null,
+      "worst_frame_ms": {
+        "median": 18.458,
+        "max": 46.841,
+        "min": 5.349
+      },
+      "main_cut_ms": null
+    },
+    "stair_lab_e": {
+      "count": 20,
+      "cold": 0,
+      "switch_ms": {
+        "median": 3.361,
+        "max": 15.686,
+        "min": 2.648
+      },
+      "cold_model_ms": null,
+      "worst_frame_ms": {
+        "median": 20.599,
+        "max": 159.14,
+        "min": 8.791
+      },
+      "main_cut_ms": null
+    },
+    "stair_teach_e": {
+      "count": 20,
+      "cold": 9,
+      "switch_ms": {
+        "median": 4.556,
+        "max": 6.834,
+        "min": 3.335
+      },
+      "cold_model_ms": {
+        "median": 60.912,
+        "max": 74.61,
+        "min": 49.15
+      },
+      "worst_frame_ms": {
+        "median": 19.404,
+        "max": 40.122,
+        "min": 9.998
+      },
+      "main_cut_ms": {
+        "median": 4.22,
+        "max": 10.6,
+        "min": 3.065
+      }
+    },
+    "teach1": {
+      "count": 20,
+      "cold": 2,
+      "switch_ms": {
+        "median": 12.297,
+        "max": 33.033,
+        "min": 9.227
+      },
+      "cold_model_ms": {
+        "median": 255.874,
+        "max": 274.929,
+        "min": 236.819
+      },
+      "worst_frame_ms": {
+        "median": 42.737,
+        "max": 131.93,
+        "min": 27.171
+      },
+      "main_cut_ms": {
+        "median": 5.806,
+        "max": 6.168,
+        "min": 5.443
+      }
+    },
+    "teach2": {
+      "count": 20,
+      "cold": 8,
+      "switch_ms": {
+        "median": 5.79,
+        "max": 27.017,
+        "min": 3.531
+      },
+      "cold_model_ms": {
+        "median": 318.526,
+        "max": 526.233,
+        "min": 287.39
+      },
+      "worst_frame_ms": {
+        "median": 34.322,
+        "max": 239.987,
+        "min": 20.351
+      },
+      "main_cut_ms": {
+        "median": 9.652,
+        "max": 14.646,
+        "min": 5.522
+      }
+    }
+  },
+  "network": {
+    "four_players_host_tick_p95_ms": {
+      "median": 13.756,
+      "max": 17.127,
+      "min": 8.972
+    },
+    "four_players_last_ready_seconds": {
+      "median": 10.043,
+      "max": 12.701,
+      "min": 6.396
+    },
+    "checks": {
+      "slow2": 26,
+      "1": 38,
+      "repeat": 38,
+      "restore": 23,
+      "combined4": 38,
+      "combined5": 38,
+      "group1": 34,
+      "group2": 34,
+      "group3": 34,
+      "group4": 34,
+      "group5": 34,
+      "soak": 27
+    },
+    "soak_host": {
+      "bytes_received": 21826894,
+      "bytes_sent": 278485804,
+      "checks": 9,
+      "elapsed_seconds": 1800.00906477668,
+      "failures": 0,
+      "memory_baseline": 388076689,
+      "memory_end": 409329518,
+      "memory_peak": 411855270,
+      "motions": 35293,
+      "nodes_peak": 12109,
+      "regions_peak": 6,
+      "role": "host",
+      "snapshots": 8310,
+      "soak": true,
+      "tick_p95_ms": 11.821,
+      "ready_seconds": 7.233
+    },
+    "slow_faults_attempts": [
+      {
+        "round": 1,
+        "result": "passed",
+        "checks": 38
+      },
+      {
+        "round": 2,
+        "result": "guest 1 timeout",
+        "checks": null
+      },
+      {
+        "round": 3,
+        "result": "passed",
+        "checks": 38
+      },
+      {
+        "round": 4,
+        "result": "passed",
+        "checks": 38
+      },
+      {
+        "round": 5,
+        "result": "passed",
+        "checks": 38
+      }
+    ],
+    "slow_faults_timeout_seconds": 93,
+    "notes": "soak 9119ad01, remaining cases 2eb5d720, manual four-player slow+faults case passed four times and timed out once before guest 1 returned a final report"
+  },
+  "timings": {
+    "mobile_before_cut_worker": {
+      "new": {
+        "pairs": 5,
+        "playable_ms": {
+          "median": 183193.265,
+          "max": 212419.251,
+          "min": 177423.479
+        },
+        "loading_complete_ms": {
+          "median": 154460.969,
+          "max": 184157.529,
+          "min": 149556.836
+        },
+        "doorway_ms": {
+          "median": 1369.679,
+          "max": 1438.704,
+          "min": 526.683
+        },
+        "entry_worst_frame_ms": {
+          "median": 119150.293,
+          "max": 138334.421,
+          "min": 113550.429
+        },
+        "sampled_peak_pss_kib": {
+          "median": 3785617,
+          "max": 3898289,
+          "min": 3746287
+        },
+        "render_cpu_ms": {
+          "p50": {
+            "median": 0.31,
+            "max": 0.317,
+            "min": 0.288
+          },
+          "p95": {
+            "median": 1.854,
+            "max": 2.146,
+            "min": 1.791
+          },
+          "p99": {
+            "median": 8.281,
+            "max": 9.365,
+            "min": 5.603
+          },
+          "one_percent_low_fps": {
+            "median": 5.127,
+            "max": 7.867,
+            "min": 4.41
+          },
+          "max": {
+            "median": 1264.59,
+            "max": 1447.328,
+            "min": 813.788
+          },
+          "over_33_ms": {
+            "median": 1,
+            "max": 2,
+            "min": 1
+          }
+        },
+        "render_gpu_ms": {
+          "p50": {
+            "median": 8.09,
+            "max": 11.474,
+            "min": 7.608
+          },
+          "p95": {
+            "median": 26.147,
+            "max": 41.714,
+            "min": 22.586
+          },
+          "p99": {
+            "median": 1102.318,
+            "max": 1646.946,
+            "min": 1062.665
+          },
+          "one_percent_low_fps": {
+            "median": 0.055,
+            "max": 0.059,
+            "min": 0.047
+          },
+          "max": {
+            "median": 115909.797,
+            "max": 133802.359,
+            "min": 109857.352
+          },
+          "over_33_ms": {
+            "median": 30,
+            "max": 45,
+            "min": 28
+          }
+        },
+        "entry_frames_ms": {
+          "p50": {
+            "median": 16.678,
+            "max": 19.565,
+            "min": 16.67
+          },
+          "p95": {
+            "median": 142.372,
+            "max": 165.96,
+            "min": 126.372
+          },
+          "p99": {
+            "median": 1280.945,
+            "max": 1865.569,
+            "min": 1129.279
+          },
+          "one_percent_low_fps": {
+            "median": 0.045,
+            "max": 0.047,
+            "min": 0.039
+          },
+          "max": {
+            "median": 119150.293,
+            "max": 138334.421,
+            "min": 113550.429
+          },
+          "over_33_ms": {
+            "median": 107,
+            "max": 149,
+            "min": 100
+          }
+        }
+      },
+      "continue": {
+        "pairs": 5,
+        "playable_ms": {
+          "median": 27102.378,
+          "max": 39452.736,
+          "min": 22334.917
+        },
+        "loading_complete_ms": {
+          "median": 21360.404,
+          "max": 35342.513,
+          "min": 20686.913
+        },
+        "doorway_ms": {
+          "median": 300.787,
+          "max": 463.167,
+          "min": 212.514
+        },
+        "entry_worst_frame_ms": {
+          "median": 4113.722,
+          "max": 5742.865,
+          "min": 2291.503
+        },
+        "sampled_peak_pss_kib": {
+          "median": 3019198,
+          "max": 3118838,
+          "min": 2980273
+        },
+        "render_cpu_ms": {
+          "p50": {
+            "median": 0.295,
+            "max": 0.314,
+            "min": 0.288
+          },
+          "p95": {
+            "median": 2.191,
+            "max": 4.614,
+            "min": 1.708
+          },
+          "p99": {
+            "median": 9.413,
+            "max": 16.017,
+            "min": 7.594
+          },
+          "one_percent_low_fps": {
+            "median": 6.268,
+            "max": 11.734,
+            "min": 4.825
+          },
+          "max": {
+            "median": 841.43,
+            "max": 1171.378,
+            "min": 465.082
+          },
+          "over_33_ms": {
+            "median": 3,
+            "max": 3,
+            "min": 2
+          }
+        },
+        "render_gpu_ms": {
+          "p50": {
+            "median": 7.717,
+            "max": 14.201,
+            "min": 6.134
+          },
+          "p95": {
+            "median": 21.09,
+            "max": 52.94,
+            "min": 18.174
+          },
+          "p99": {
+            "median": 144.897,
+            "max": 334.596,
+            "min": 122.948
+          },
+          "one_percent_low_fps": {
+            "median": 2.709,
+            "max": 3.265,
+            "min": 1.549
+          },
+          "max": {
+            "median": 1654.04,
+            "max": 2164.841,
+            "min": 1299.703
+          },
+          "over_33_ms": {
+            "median": 24,
+            "max": 73,
+            "min": 23
+          }
+        },
+        "entry_frames_ms": {
+          "p50": {
+            "median": 16.669,
+            "max": 26.106,
+            "min": 16.666
+          },
+          "p95": {
+            "median": 102.852,
+            "max": 146.048,
+            "min": 78.964
+          },
+          "p99": {
+            "median": 210.823,
+            "max": 432.004,
+            "min": 189.768
+          },
+          "one_percent_low_fps": {
+            "median": 0.652,
+            "max": 1.175,
+            "min": 0.563
+          },
+          "max": {
+            "median": 4113.722,
+            "max": 5742.865,
+            "min": 2291.503
+          },
+          "over_33_ms": {
+            "median": 97,
+            "max": 259,
+            "min": 89
+          }
+        }
+      }
+    },
+    "headless_9119ad01": {
+      "new": {
+        "pairs": 5,
+        "playable_ms": {
+          "median": 2079.45,
+          "max": 2142.41,
+          "min": 1896.593
+        },
+        "loading_complete_ms": {
+          "median": 1703.494,
+          "max": 1777.989,
+          "min": 1531.295
+        },
+        "doorway_ms": {
+          "median": 130.357,
+          "max": 278.702,
+          "min": 112.056
+        },
+        "entry_worst_frame_ms": {
+          "median": 528.075,
+          "max": 592.887,
+          "min": 502.767
+        },
+        "sampled_peak_pss_kib": {
+          "median": 645901,
+          "max": 646416,
+          "min": 645437
+        },
+        "render_cpu_ms": {
+          "p50": null,
+          "p95": null,
+          "p99": null,
+          "one_percent_low_fps": null,
+          "max": null,
+          "over_33_ms": null
+        },
+        "render_gpu_ms": {
+          "p50": null,
+          "p95": null,
+          "p99": null,
+          "one_percent_low_fps": null,
+          "max": null,
+          "over_33_ms": null
+        },
+        "entry_frames_ms": {
+          "p50": {
+            "median": 16.653,
+            "max": 16.664,
+            "min": 16.651
+          },
+          "p95": {
+            "median": 209.859,
+            "max": 269.805,
+            "min": 205.691
+          },
+          "p99": {
+            "median": 528.075,
+            "max": 592.887,
+            "min": 502.767
+          },
+          "one_percent_low_fps": {
+            "median": 1.894,
+            "max": 1.989,
+            "min": 1.687
+          },
+          "max": {
+            "median": 528.075,
+            "max": 592.887,
+            "min": 502.767
+          },
+          "over_33_ms": {
+            "median": 6,
+            "max": 6,
+            "min": 5
+          }
+        }
+      },
+      "continue": {
+        "pairs": 5,
+        "playable_ms": {
+          "median": 2003.183,
+          "max": 2118.373,
+          "min": 1714.936
+        },
+        "loading_complete_ms": {
+          "median": 1468.871,
+          "max": 1543.406,
+          "min": 1207.546
+        },
+        "doorway_ms": {
+          "median": 11.157,
+          "max": 11.481,
+          "min": 9.465
+        },
+        "entry_worst_frame_ms": {
+          "median": 468.747,
+          "max": 479.198,
+          "min": 395.101
+        },
+        "sampled_peak_pss_kib": {
+          "median": 629264,
+          "max": 629446,
+          "min": 629086
+        },
+        "render_cpu_ms": {
+          "p50": null,
+          "p95": null,
+          "p99": null,
+          "one_percent_low_fps": null,
+          "max": null,
+          "over_33_ms": null
+        },
+        "render_gpu_ms": {
+          "p50": null,
+          "p95": null,
+          "p99": null,
+          "one_percent_low_fps": null,
+          "max": null,
+          "over_33_ms": null
+        },
+        "entry_frames_ms": {
+          "p50": {
+            "median": 16.655,
+            "max": 16.658,
+            "min": 16.613
+          },
+          "p95": {
+            "median": 245.592,
+            "max": 278.855,
+            "min": 211.692
+          },
+          "p99": {
+            "median": 468.747,
+            "max": 479.198,
+            "min": 395.101
+          },
+          "one_percent_low_fps": {
+            "median": 2.133,
+            "max": 2.531,
+            "min": 2.087
+          },
+          "max": {
+            "median": 468.747,
+            "max": 479.198,
+            "min": 395.101
+          },
+          "over_33_ms": {
+            "median": 6,
+            "max": 7,
+            "min": 5
+          }
+        }
+      }
+    },
+    "headless_2eb5d720": {
+      "new": {
+        "pairs": 5,
+        "playable_ms": {
+          "median": 1824.668,
+          "max": 2091.426,
+          "min": 1704.964
+        },
+        "loading_complete_ms": {
+          "median": 1443.954,
+          "max": 1714.159,
+          "min": 1368.461
+        },
+        "doorway_ms": {
+          "median": 17.414,
+          "max": 20.076,
+          "min": 14.604
+        },
+        "entry_worst_frame_ms": {
+          "median": 414.322,
+          "max": 440.319,
+          "min": 321.42
+        },
+        "sampled_peak_pss_kib": {
+          "median": 620182,
+          "max": 620374,
+          "min": 619614
+        },
+        "render_cpu_ms": {
+          "p50": null,
+          "p95": null,
+          "p99": null,
+          "one_percent_low_fps": null,
+          "max": null,
+          "over_33_ms": null
+        },
+        "render_gpu_ms": {
+          "p50": null,
+          "p95": null,
+          "p99": null,
+          "one_percent_low_fps": null,
+          "max": null,
+          "over_33_ms": null
+        },
+        "entry_frames_ms": {
+          "p50": {
+            "median": 16.663,
+            "max": 16.669,
+            "min": 16.633
+          },
+          "p95": {
+            "median": 203.077,
+            "max": 248.98,
+            "min": 190.255
+          },
+          "p99": {
+            "median": 414.322,
+            "max": 440.319,
+            "min": 321.42
+          },
+          "one_percent_low_fps": {
+            "median": 2.414,
+            "max": 3.111,
+            "min": 2.271
+          },
+          "max": {
+            "median": 414.322,
+            "max": 440.319,
+            "min": 321.42
+          },
+          "over_33_ms": {
+            "median": 5,
+            "max": 7,
+            "min": 4
+          }
+        }
+      },
+      "continue": {
+        "pairs": 5,
+        "playable_ms": {
+          "median": 1842.143,
+          "max": 2043.853,
+          "min": 1629.859
+        },
+        "loading_complete_ms": {
+          "median": 1368.943,
+          "max": 1497.867,
+          "min": 1177.426
+        },
+        "doorway_ms": {
+          "median": 12.825,
+          "max": 20.168,
+          "min": 9.175
+        },
+        "entry_worst_frame_ms": {
+          "median": 500.872,
+          "max": 535.953,
+          "min": 307.676
+        },
+        "sampled_peak_pss_kib": {
+          "median": 603710,
+          "max": 604042,
+          "min": 603108
+        },
+        "render_cpu_ms": {
+          "p50": null,
+          "p95": null,
+          "p99": null,
+          "one_percent_low_fps": null,
+          "max": null,
+          "over_33_ms": null
+        },
+        "render_gpu_ms": {
+          "p50": null,
+          "p95": null,
+          "p99": null,
+          "one_percent_low_fps": null,
+          "max": null,
+          "over_33_ms": null
+        },
+        "entry_frames_ms": {
+          "p50": {
+            "median": 16.661,
+            "max": 16.681,
+            "min": 16.647
+          },
+          "p95": {
+            "median": 226.598,
+            "max": 271.606,
+            "min": 188.094
+          },
+          "p99": {
+            "median": 500.872,
+            "max": 535.953,
+            "min": 307.676
+          },
+          "one_percent_low_fps": {
+            "median": 1.997,
+            "max": 3.25,
+            "min": 1.866
+          },
+          "max": {
+            "median": 500.872,
+            "max": 535.953,
+            "min": 307.676
+          },
+          "over_33_ms": {
+            "median": 5,
+            "max": 6,
+            "min": 5
+          }
+        }
+      }
+    },
+    "mobile_2eb5d720": {
+      "new": {
+        "pairs": 1,
+        "playable_ms": {
+          "median": 170367.698,
+          "max": 170367.698,
+          "min": 170367.698
+        },
+        "loading_complete_ms": {
+          "median": 142699.606,
+          "max": 142699.606,
+          "min": 142699.606
+        },
+        "doorway_ms": {
+          "median": 1312.56,
+          "max": 1312.56,
+          "min": 1312.56
+        },
+        "entry_worst_frame_ms": {
+          "median": 109624.184,
+          "max": 109624.184,
+          "min": 109624.184
+        },
+        "sampled_peak_pss_kib": {
+          "median": 3841577,
+          "max": 3841577,
+          "min": 3841577
+        },
+        "render_cpu_ms": {
+          "p50": {
+            "median": 0.305,
+            "max": 0.305,
+            "min": 0.305
+          },
+          "p95": {
+            "median": 1.25,
+            "max": 1.25,
+            "min": 1.25
+          },
+          "p99": {
+            "median": 4.44,
+            "max": 4.44,
+            "min": 4.44
+          },
+          "one_percent_low_fps": {
+            "median": 8.039,
+            "max": 8.039,
+            "min": 8.039
+          },
+          "max": {
+            "median": 828.158,
+            "max": 828.158,
+            "min": 828.158
+          },
+          "over_33_ms": {
+            "median": 1,
+            "max": 1,
+            "min": 1
+          }
+        },
+        "render_gpu_ms": {
+          "p50": {
+            "median": 6.08,
+            "max": 6.08,
+            "min": 6.08
+          },
+          "p95": {
+            "median": 20.082,
+            "max": 20.082,
+            "min": 20.082
+          },
+          "p99": {
+            "median": 1034.009,
+            "max": 1034.009,
+            "min": 1034.009
+          },
+          "one_percent_low_fps": {
+            "median": 0.06,
+            "max": 0.06,
+            "min": 0.06
+          },
+          "max": {
+            "median": 106514.539,
+            "max": 106514.539,
+            "min": 106514.539
+          },
+          "over_33_ms": {
+            "median": 25,
+            "max": 25,
+            "min": 25
+          }
+        },
+        "entry_frames_ms": {
+          "p50": {
+            "median": 16.665,
+            "max": 16.665,
+            "min": 16.665
+          },
+          "p95": {
+            "median": 103.384,
+            "max": 103.384,
+            "min": 103.384
+          },
+          "p99": {
+            "median": 1056.008,
+            "max": 1056.008,
+            "min": 1056.008
+          },
+          "one_percent_low_fps": {
+            "median": 0.048,
+            "max": 0.048,
+            "min": 0.048
+          },
+          "max": {
+            "median": 109624.184,
+            "max": 109624.184,
+            "min": 109624.184
+          },
+          "over_33_ms": {
+            "median": 95,
+            "max": 95,
+            "min": 95
+          }
+        }
+      },
+      "continue": {
+        "pairs": 1,
+        "playable_ms": {
+          "median": 23731.766,
+          "max": 23731.766,
+          "min": 23731.766
+        },
+        "loading_complete_ms": {
+          "median": 19490.798,
+          "max": 19490.798,
+          "min": 19490.798
+        },
+        "doorway_ms": {
+          "median": 250.142,
+          "max": 250.142,
+          "min": 250.142
+        },
+        "entry_worst_frame_ms": {
+          "median": 4242.753,
+          "max": 4242.753,
+          "min": 4242.753
+        },
+        "sampled_peak_pss_kib": {
+          "median": 3042449,
+          "max": 3042449,
+          "min": 3042449
+        },
+        "render_cpu_ms": {
+          "p50": {
+            "median": 0.297,
+            "max": 0.297,
+            "min": 0.297
+          },
+          "p95": {
+            "median": 1.914,
+            "max": 1.914,
+            "min": 1.914
+          },
+          "p99": {
+            "median": 13.276,
+            "max": 13.276,
+            "min": 13.276
+          },
+          "one_percent_low_fps": {
+            "median": 8.123,
+            "max": 8.123,
+            "min": 8.123
+          },
+          "max": {
+            "median": 535.175,
+            "max": 535.175,
+            "min": 535.175
+          },
+          "over_33_ms": {
+            "median": 3,
+            "max": 3,
+            "min": 3
+          }
+        },
+        "render_gpu_ms": {
+          "p50": {
+            "median": 6.077,
+            "max": 6.077,
+            "min": 6.077
+          },
+          "p95": {
+            "median": 19.038,
+            "max": 19.038,
+            "min": 19.038
+          },
+          "p99": {
+            "median": 127.433,
+            "max": 127.433,
+            "min": 127.433
+          },
+          "one_percent_low_fps": {
+            "median": 3.804,
+            "max": 3.804,
+            "min": 3.804
+          },
+          "max": {
+            "median": 942.629,
+            "max": 942.629,
+            "min": 942.629
+          },
+          "over_33_ms": {
+            "median": 22,
+            "max": 22,
+            "min": 22
+          }
+        },
+        "entry_frames_ms": {
+          "p50": {
+            "median": 16.668,
+            "max": 16.668,
+            "min": 16.668
+          },
+          "p95": {
+            "median": 104.093,
+            "max": 104.093,
+            "min": 104.093
+          },
+          "p99": {
+            "median": 262.337,
+            "max": 262.337,
+            "min": 262.337
+          },
+          "one_percent_low_fps": {
+            "median": 0.882,
+            "max": 0.882,
+            "min": 0.882
+          },
+          "max": {
+            "median": 4242.753,
+            "max": 4242.753,
+            "min": 4242.753
+          },
+          "over_33_ms": {
+            "median": 86,
+            "max": 86,
+            "min": 86
+          }
+        }
+      }
+    }
+  },
+  "release_history": {
+    "v0.7.1": {
+      "revision": "6eedd88c64fa44ccc217f0e2ce7b3e079461e1a4",
+      "version": "0.7.1",
+      "bytes": 383599729,
+      "sha256": "87266c517df45885f685862451df8afc8de6b1ea4576ef0a90da156e743885fa",
+      "engine": "4.7.2.stable.official.ed1daf0bf",
+      "abi": "arm64-v8a",
+      "debug": false,
+      "signed": null,
+      "stream_verified": true
+    },
+    "v0.7.2": {
+      "revision": "1bf6a9db977b223f665a1ef7bbe43773f9816c66",
+      "version": "0.7.2",
+      "bytes": 529323345,
+      "sha256": "f047a9d8cb17adfc00c547d4ad584e1ee678c90a2b10d866f10ee4c9e5a0224b",
+      "engine": "4.7.2.stable.official.ed1daf0bf",
+      "abi": "arm64-v8a",
+      "debug": false,
+      "signed": null,
+      "stream_verified": true
+    },
+    "v0.7.6": {
+      "revision": "860b4b96646e6420609d6a5c489975905fb25a01",
+      "version": "0.7.6",
+      "bytes": 542755297,
+      "sha256": "f47d9516a4e289a5c572593c19871c689366947b70bcb7e0754732e88e18d6ec",
+      "engine": "4.7.2.stable.official.ed1daf0bf",
+      "abi": "arm64-v8a",
+      "debug": false,
+      "signed": null,
+      "stream_verified": true
+    }
+  },
+  "packages": {
+    "baseline": {
+      "Low": {
+        "file": "wdfz-android-debug-arm64-Low.apk",
+        "sha256": "3e89e872c44ee78e5105b9710d8c91afc9ce311fba78413d974179ead48784ab",
+        "revision": "f9be8dbbdb0c34e8834858f6b3ca7f6e842cf76d",
+        "container": 791549828,
+        "stored": 790245644,
+        "overhead": 1304184,
+        "imports": 3003,
+        "textures": 1044,
+        "duplicates": 9,
+        "duplicate_bytes": 5055,
+        "stored_by_category": {
+          "audio": 4760451,
+          "cooperation": 7779993,
+          "fonts": 1723627,
+          "godot_scenes": 391478839,
+          "godot_textures": 136850182,
+          "interface": 476192,
+          "native_binaries": 77555944,
+          "original_model_fallback": 129180562,
+          "other": 14430583,
+          "resident_exterior": 26009271
+        },
+        "optimizer": {
+          "scenes": 328,
+          "scene_bytes_after": 391441541,
+          "unique_textures": 1003,
+          "texture_bytes_after": 123171338,
+          "exterior_bytes": 26009271
+        },
+        "exteriors": [
+          4076648,
+          5324532,
+          7681793,
+          8926298
+        ],
+        "asset_paths": 2782,
+        "excluded": 295,
+        "lossless_verified": 328,
+        "abi": "arm64-v8a",
+        "logical_sha256": "fd2acf903d5db9bf6926fc9696261412d97b1be673add4fc7cd240f2bb9dc233",
+        "signing_certificate_sha256": "d3e57f2a3c3b8f64df50899bedd4717a218277ba3450947eae64852090031114",
+        "base_apk_sha256": "8b0002198e1d6f756358fe21881dbc6ae6546792617e9fa6d491d624d80be158",
+        "compressed_entries": 4177,
+        "fallback_glb_zip_bytes": 128816682,
+        "page_alignment": 16384,
+        "savings": {
+          "scene_bytes_after": 43196375,
+          "exterior_bytes": 8174721
+        }
+      },
+      "Normal": {
+        "file": "wdfz-android-debug-arm64-Normal.apk",
+        "sha256": "8b0002198e1d6f756358fe21881dbc6ae6546792617e9fa6d491d624d80be158",
+        "revision": "f9be8dbbdb0c34e8834858f6b3ca7f6e842cf76d",
+        "container": 856285388,
+        "stored": 855012227,
+        "overhead": 1273161,
+        "imports": 3003,
+        "textures": 1044,
+        "duplicates": 9,
+        "duplicate_bytes": 5055,
+        "stored_by_category": {
+          "audio": 4849208,
+          "cooperation": 7782051,
+          "fonts": 1723841,
+          "godot_scenes": 434675214,
+          "godot_textures": 136850182,
+          "interface": 477422,
+          "native_binaries": 77555944,
+          "original_model_fallback": 141975751,
+          "other": 14938622,
+          "resident_exterior": 34183992
+        },
+        "optimizer": {
+          "scenes": 328,
+          "scene_bytes_after": 434637916,
+          "unique_textures": 1003,
+          "texture_bytes_after": 123171338,
+          "exterior_bytes": 34183992
+        },
+        "exteriors": [
+          5469560,
+          6997521,
+          9998565,
+          11718346
+        ],
+        "asset_paths": 2782,
+        "excluded": 295,
+        "lossless_verified": 328,
+        "abi": "arm64-v8a",
+        "logical_sha256": "fd2acf903d5db9bf6926fc9696261412d97b1be673add4fc7cd240f2bb9dc233",
+        "signing_certificate_sha256": "d3e57f2a3c3b8f64df50899bedd4717a218277ba3450947eae64852090031114",
+        "base_apk_sha256": "8b0002198e1d6f756358fe21881dbc6ae6546792617e9fa6d491d624d80be158",
+        "compressed_entries": 4432,
+        "fallback_glb_zip_bytes": 141612373,
+        "page_alignment": 16384,
+        "savings": {}
+      },
+      "Ultra": {
+        "file": "wdfz-android-debug-arm64-Ultra.apk",
+        "sha256": "117084406ff6c33dbdd979eb4a47843433587f4cd82830120934378a69739575",
+        "revision": "f9be8dbbdb0c34e8834858f6b3ca7f6e842cf76d",
+        "container": 978356948,
+        "stored": 977034268,
+        "overhead": 1322680,
+        "imports": 3003,
+        "textures": 1044,
+        "duplicates": 9,
+        "duplicate_bytes": 5055,
+        "stored_by_category": {
+          "audio": 5640532,
+          "cooperation": 7803056,
+          "fonts": 1726585,
+          "godot_scenes": 434675214,
+          "godot_textures": 136850182,
+          "interface": 516693,
+          "native_binaries": 77555944,
+          "original_model_fallback": 256909870,
+          "other": 21172200,
+          "resident_exterior": 34183992
+        },
+        "optimizer": {
+          "scenes": 328,
+          "scene_bytes_after": 434637916,
+          "unique_textures": 1003,
+          "texture_bytes_after": 123171338,
+          "exterior_bytes": 34183992
+        },
+        "exteriors": [
+          5469560,
+          6997521,
+          9998565,
+          11718346
+        ],
+        "asset_paths": 2782,
+        "excluded": 295,
+        "lossless_verified": 328,
+        "abi": "arm64-v8a",
+        "logical_sha256": "fd2acf903d5db9bf6926fc9696261412d97b1be673add4fc7cd240f2bb9dc233",
+        "signing_certificate_sha256": "d3e57f2a3c3b8f64df50899bedd4717a218277ba3450947eae64852090031114",
+        "base_apk_sha256": "8b0002198e1d6f756358fe21881dbc6ae6546792617e9fa6d491d624d80be158",
+        "compressed_entries": 0,
+        "fallback_glb_zip_bytes": 256539944,
+        "page_alignment": 16384,
+        "savings": {}
+      },
+      "ios": {
+        "file": "wdfz-0.8.3-ios-arm64-unsigned.ipa",
+        "sha256": "f1414e402fd6103d3015733dab54a217cf83acaccc24de3a693eb0279f9b6226",
+        "revision": "f9be8dbbdb0c34e8834858f6b3ca7f6e842cf76d",
+        "container": 609840737,
+        "stored": 609837095,
+        "overhead": 3642,
+        "imports": 2997,
+        "textures": 1038,
+        "duplicates": 2,
+        "duplicate_bytes": 450,
+        "stored_by_category": {
+          "audio": 5640532,
+          "fonts": 1726486,
+          "godot_scenes": 434701341,
+          "godot_textures": 110064474,
+          "interface": 516693,
+          "other": 5500938,
+          "resident_exterior": 34184667
+        },
+        "optimizer": {
+          "scenes": 328,
+          "scene_bytes_after": 434664043,
+          "unique_textures": 1033,
+          "texture_bytes_after": 110063366,
+          "exterior_bytes": 34184667
+        },
+        "exteriors": [
+          5484867,
+          6994370,
+          9995685,
+          11709745
+        ],
+        "asset_paths": 2776,
+        "excluded": 301,
+        "lossless_verified": 328,
+        "pck_bytes": 592940632,
+        "pck_sha256": null,
+        "pck_overhead": 605501
+      },
+      "linux": {
+        "file": "wdfz-0.8.3-linux-x86_64.zip",
+        "sha256": "893ca6eaef92bda317a35ad03c4cb1c8af8ca723c576575d62d99a90491a18b9",
+        "revision": "f9be8dbbdb0c34e8834858f6b3ca7f6e842cf76d",
+        "container": 644080499,
+        "stored": 644079333,
+        "overhead": 1166,
+        "imports": 3003,
+        "textures": 1044,
+        "duplicates": 2,
+        "duplicate_bytes": 450,
+        "stored_by_category": {
+          "audio": 5640532,
+          "fonts": 1726585,
+          "godot_scenes": 434675236,
+          "godot_textures": 136850182,
+          "interface": 516693,
+          "other": 5504361,
+          "resident_exterior": 34183979
+        },
+        "optimizer": {
+          "scenes": 328,
+          "scene_bytes_after": 434637938,
+          "unique_textures": 1003,
+          "texture_bytes_after": 123171338,
+          "exterior_bytes": 34183979
+        },
+        "exteriors": [
+          5469558,
+          6997499,
+          9998549,
+          11718373
+        ],
+        "asset_paths": 2782,
+        "excluded": 295,
+        "lossless_verified": 328,
+        "pck_bytes": 619703852,
+        "pck_sha256": null,
+        "pck_overhead": 606284
+      },
+      "windows": {
+        "file": "wdfz-0.8.3-windows-x86_64.zip",
+        "sha256": "85d9d228dee68d0b97854fb9ba24c4ba2ac079b677e90a4d646ab9e70993e063",
+        "revision": "f9be8dbbdb0c34e8834858f6b3ca7f6e842cf76d",
+        "container": 651703137,
+        "stored": 651701777,
+        "overhead": 1360,
+        "imports": 3003,
+        "textures": 1044,
+        "duplicates": 2,
+        "duplicate_bytes": 450,
+        "stored_by_category": {
+          "audio": 5640532,
+          "fonts": 1726585,
+          "godot_scenes": 434675236,
+          "godot_textures": 136850182,
+          "interface": 516693,
+          "other": 5504361,
+          "resident_exterior": 34184083
+        },
+        "optimizer": {
+          "scenes": 328,
+          "scene_bytes_after": 434637938,
+          "unique_textures": 1003,
+          "texture_bytes_after": 123171338,
+          "exterior_bytes": 34184083
+        },
+        "exteriors": [
+          5469625,
+          6997546,
+          9998565,
+          11718347
+        ],
+        "asset_paths": 2782,
+        "excluded": 295,
+        "lossless_verified": 328,
+        "pck_bytes": 619703948,
+        "pck_sha256": null,
+        "pck_overhead": 606276
+      }
+    },
+    "candidate": {
+      "Low": {
+        "file": "wdfz-android-debug-arm64-Low.apk",
+        "sha256": "6ea9d8a2b44629e8f2ecda384f319b48fb9e01b2573ad32c637e504fa7717645",
+        "revision": "2eb5d720d778569e35675a33ce8cabc819f895b8",
+        "container": 791566212,
+        "stored": 790262152,
+        "overhead": 1304060,
+        "imports": 3003,
+        "textures": 1044,
+        "duplicates": 9,
+        "duplicate_bytes": 5055,
+        "stored_by_category": {
+          "audio": 4760451,
+          "cooperation": 7779993,
+          "fonts": 1723627,
+          "godot_scenes": 391479388,
+          "godot_textures": 136850182,
+          "interface": 479525,
+          "native_binaries": 77555944,
+          "original_model_fallback": 129180562,
+          "other": 14443154,
+          "resident_exterior": 26009326
+        },
+        "optimizer": {
+          "scenes": 328,
+          "scene_bytes_after": 391442090,
+          "unique_textures": 1003,
+          "texture_bytes_after": 123171338,
+          "exterior_bytes": 26009326
+        },
+        "exteriors": [
+          4076681,
+          5323993,
+          7682316,
+          8926336
+        ],
+        "asset_paths": 2782,
+        "excluded": 295,
+        "lossless_verified": 328,
+        "abi": "arm64-v8a",
+        "logical_sha256": "f1a879cd08147e508afb0f1305933711aa2da49057578f48e1fd779a4b82884d",
+        "signing_certificate_sha256": "d3e57f2a3c3b8f64df50899bedd4717a218277ba3450947eae64852090031114",
+        "base_apk_sha256": "7faa7d1cccc2a41c1dfa5b04ef1ae4d1ee7e5404c5aa4d9ba8bef9f526e6d57b",
+        "compressed_entries": 4178,
+        "fallback_glb_zip_bytes": 128816682,
+        "page_alignment": 16384,
+        "savings": {
+          "scene_bytes_after": 43195658,
+          "exterior_bytes": 8174812
+        },
+        "delta": 16384,
+        "budget": {
+          "status": "within",
+          "warning_bytes": 7915498,
+          "blocking_bytes": 23746494
+        },
+        "top_deltas": [
+          5122,
+          2309,
+          2169,
+          1430,
+          994
+        ]
+      },
+      "Normal": {
+        "file": "wdfz-android-debug-arm64-Normal.apk",
+        "sha256": "7faa7d1cccc2a41c1dfa5b04ef1ae4d1ee7e5404c5aa4d9ba8bef9f526e6d57b",
+        "revision": "2eb5d720d778569e35675a33ce8cabc819f895b8",
+        "container": 856301032,
+        "stored": 855027933,
+        "overhead": 1273099,
+        "imports": 3003,
+        "textures": 1044,
+        "duplicates": 9,
+        "duplicate_bytes": 5055,
+        "stored_by_category": {
+          "audio": 4849208,
+          "cooperation": 7782051,
+          "fonts": 1723841,
+          "godot_scenes": 434675046,
+          "godot_textures": 136850182,
+          "interface": 480769,
+          "native_binaries": 77555944,
+          "original_model_fallback": 141975751,
+          "other": 14951003,
+          "resident_exterior": 34184138
+        },
+        "optimizer": {
+          "scenes": 328,
+          "scene_bytes_after": 434637748,
+          "unique_textures": 1003,
+          "texture_bytes_after": 123171338,
+          "exterior_bytes": 34184138
+        },
+        "exteriors": [
+          5469550,
+          6997614,
+          9998557,
+          11718417
+        ],
+        "asset_paths": 2782,
+        "excluded": 295,
+        "lossless_verified": 328,
+        "abi": "arm64-v8a",
+        "logical_sha256": "f1a879cd08147e508afb0f1305933711aa2da49057578f48e1fd779a4b82884d",
+        "signing_certificate_sha256": "d3e57f2a3c3b8f64df50899bedd4717a218277ba3450947eae64852090031114",
+        "base_apk_sha256": "7faa7d1cccc2a41c1dfa5b04ef1ae4d1ee7e5404c5aa4d9ba8bef9f526e6d57b",
+        "compressed_entries": 4432,
+        "fallback_glb_zip_bytes": 141612373,
+        "page_alignment": 16384,
+        "savings": {},
+        "delta": 15644,
+        "budget": {
+          "status": "within",
+          "warning_bytes": 8562853,
+          "blocking_bytes": 25688561
+        },
+        "top_deltas": [
+          5120,
+          2305,
+          2156,
+          1434,
+          976
+        ]
+      },
+      "Ultra": {
+        "file": "wdfz-android-debug-arm64-Ultra.apk",
+        "sha256": "1083409e201a3282927cf405ba8f1c4a3097f2e19ac5f0f9a0482c8c792d8fbd",
+        "revision": "2eb5d720d778569e35675a33ce8cabc819f895b8",
+        "container": 978373332,
+        "stored": 977050737,
+        "overhead": 1322595,
+        "imports": 3003,
+        "textures": 1044,
+        "duplicates": 9,
+        "duplicate_bytes": 5055,
+        "stored_by_category": {
+          "audio": 5640532,
+          "cooperation": 7803056,
+          "fonts": 1726585,
+          "godot_scenes": 434675046,
+          "godot_textures": 136850182,
+          "interface": 520782,
+          "native_binaries": 77555944,
+          "original_model_fallback": 256909870,
+          "other": 21184602,
+          "resident_exterior": 34184138
+        },
+        "optimizer": {
+          "scenes": 328,
+          "scene_bytes_after": 434637748,
+          "unique_textures": 1003,
+          "texture_bytes_after": 123171338,
+          "exterior_bytes": 34184138
+        },
+        "exteriors": [
+          5469550,
+          6997614,
+          9998557,
+          11718417
+        ],
+        "asset_paths": 2782,
+        "excluded": 295,
+        "lossless_verified": 328,
+        "abi": "arm64-v8a",
+        "logical_sha256": "f1a879cd08147e508afb0f1305933711aa2da49057578f48e1fd779a4b82884d",
+        "signing_certificate_sha256": "d3e57f2a3c3b8f64df50899bedd4717a218277ba3450947eae64852090031114",
+        "base_apk_sha256": "7faa7d1cccc2a41c1dfa5b04ef1ae4d1ee7e5404c5aa4d9ba8bef9f526e6d57b",
+        "compressed_entries": 0,
+        "fallback_glb_zip_bytes": 256539944,
+        "page_alignment": 16384,
+        "savings": {},
+        "delta": 16384,
+        "budget": {
+          "status": "within",
+          "warning_bytes": 9783569,
+          "blocking_bytes": 29350708
+        },
+        "top_deltas": [
+          5094,
+          2294,
+          2268,
+          1443,
+          1093
+        ]
+      },
+      "ios": {
+        "file": "wdfz-0.8.3-ios-arm64-unsigned.ipa",
+        "sha256": "6c7df9970cdebb3bed6609bec63b7ffc4574e9e6fffb12378e5f763dd58dbc10",
+        "revision": "2eb5d720d778569e35675a33ce8cabc819f895b8",
+        "container": 609856700,
+        "stored": 609853058,
+        "overhead": 3642,
+        "imports": 2997,
+        "textures": 1038,
+        "duplicates": 2,
+        "duplicate_bytes": 450,
+        "stored_by_category": {
+          "audio": 5640532,
+          "fonts": 1726486,
+          "godot_scenes": 434701358,
+          "godot_textures": 110064474,
+          "interface": 520782,
+          "other": 5513340,
+          "resident_exterior": 34184578
+        },
+        "optimizer": {
+          "scenes": 328,
+          "scene_bytes_after": 434664060,
+          "unique_textures": 1033,
+          "texture_bytes_after": 110063366,
+          "exterior_bytes": 34184578
+        },
+        "exteriors": [
+          5484864,
+          6994329,
+          9995655,
+          11709730
+        ],
+        "asset_paths": 2776,
+        "excluded": 301,
+        "lossless_verified": 328,
+        "pck_bytes": 592957064,
+        "pck_sha256": "94a3b5d0a2c8ec082aae07e283a3a542f8e4386d9cce09eb24f7463de3b07f40",
+        "pck_overhead": 605514,
+        "delta": 15963,
+        "budget": {
+          "status": "within",
+          "warning_bytes": 6098407,
+          "blocking_bytes": 18295222
+        },
+        "top_deltas": [
+          15963
+        ]
+      },
+      "linux": {
+        "file": "wdfz-0.8.3-linux-x86_64.zip",
+        "sha256": "53fd56bfaecec1394909d69d26d6389382bbde08bd7166765a607e4fd492d505",
+        "revision": "2eb5d720d778569e35675a33ce8cabc819f895b8",
+        "container": 644096147,
+        "stored": 644094981,
+        "overhead": 1166,
+        "imports": 3003,
+        "textures": 1044,
+        "duplicates": 2,
+        "duplicate_bytes": 450,
+        "stored_by_category": {
+          "audio": 5640532,
+          "fonts": 1726585,
+          "godot_scenes": 434675294,
+          "godot_textures": 136850182,
+          "interface": 520782,
+          "other": 5516763,
+          "resident_exterior": 34183956
+        },
+        "optimizer": {
+          "scenes": 328,
+          "scene_bytes_after": 434637996,
+          "unique_textures": 1003,
+          "texture_bytes_after": 123171338,
+          "exterior_bytes": 34183956
+        },
+        "exteriors": [
+          5469551,
+          6997517,
+          9998548,
+          11718340
+        ],
+        "asset_paths": 2782,
+        "excluded": 295,
+        "lossless_verified": 328,
+        "pck_bytes": 619720460,
+        "pck_sha256": "81c567ff0deaf3ccd0cdaeb454c37535abdef8a2dacba953396df7f928f3566a",
+        "pck_overhead": 606366,
+        "delta": 15648,
+        "budget": {
+          "status": "within",
+          "warning_bytes": 6440804,
+          "blocking_bytes": 19322414
+        },
+        "top_deltas": [
+          15647,
+          1
+        ]
+      },
+      "windows": {
+        "file": "wdfz-0.8.3-windows-x86_64.zip",
+        "sha256": "1193306a38c2fe3b036cfdd18f259188ffca85338655634634644ca5a7766588",
+        "revision": "2eb5d720d778569e35675a33ce8cabc819f895b8",
+        "container": 651717794,
+        "stored": 651716434,
+        "overhead": 1360,
+        "imports": 3003,
+        "textures": 1044,
+        "duplicates": 2,
+        "duplicate_bytes": 450,
+        "stored_by_category": {
+          "audio": 5640532,
+          "fonts": 1726585,
+          "godot_scenes": 434675294,
+          "godot_textures": 136850182,
+          "interface": 520782,
+          "other": 5516763,
+          "resident_exterior": 34183972
+        },
+        "optimizer": {
+          "scenes": 328,
+          "scene_bytes_after": 434637996,
+          "unique_textures": 1003,
+          "texture_bytes_after": 123171338,
+          "exterior_bytes": 34183972
+        },
+        "exteriors": [
+          5469567,
+          6997512,
+          9998555,
+          11718338
+        ],
+        "asset_paths": 2782,
+        "excluded": 295,
+        "lossless_verified": 328,
+        "pck_bytes": 619720476,
+        "pck_sha256": "329400ee8d6ef0af95b066aa5b08625e65e8c10ca08dee9a86f487116cb080d3",
+        "pck_overhead": 606366,
+        "delta": 14657,
+        "budget": {
+          "status": "within",
+          "warning_bytes": 6517031,
+          "blocking_bytes": 19551094
+        },
+        "top_deltas": [
+          14656,
+          1
+        ]
+      }
+    },
+    "notes": "f9be8dbb vs same-class debug APK and desktop/iOS export tests. PCK hashes added after baseline. No publication or device run."
+  },
+  "isolated_fallback": {
+    "actors": {
+      "normal_payload_bytes": 27502735,
+      "kept": {
+        "cost_ms": 1623.542,
+        "engine_peak_bytes": 177021913,
+        "native": 11,
+        "recovered": 11,
+        "sources": 11,
+        "total": 11,
+        "sampled_peak_pss_kib": 228115
+      },
+      "omitted": {
+        "cost_ms": 645.326,
+        "engine_peak_bytes": 88838892,
+        "native": 11,
+        "recovered": 0,
+        "sources": 0,
+        "total": 11,
+        "sampled_peak_pss_kib": 112968
+      }
+    },
+    "extended_actors": {
+      "normal_payload_bytes": 35682158,
+      "kept": {
+        "cost_ms": 2305.871,
+        "engine_peak_bytes": 88838892,
+        "native": 13,
+        "recovered": 13,
+        "sources": 13,
+        "total": 13,
+        "sampled_peak_pss_kib": 118628
+      },
+      "omitted": {
+        "cost_ms": 2342.204,
+        "engine_peak_bytes": 88838892,
+        "native": 13,
+        "recovered": 13,
+        "sources": 0,
+        "total": 13,
+        "sampled_peak_pss_kib": 118630
+      }
+    },
+    "extended_students": {
+      "normal_payload_bytes": 32374453,
+      "kept": {
+        "cost_ms": 2876.624,
+        "engine_peak_bytes": 88838892,
+        "native": 8,
+        "recovered": 8,
+        "sources": 8,
+        "total": 8,
+        "sampled_peak_pss_kib": 139894
+      },
+      "omitted": {
+        "cost_ms": 2874.799,
+        "engine_peak_bytes": 88838892,
+        "native": 8,
+        "recovered": 8,
+        "sources": 0,
+        "total": 8,
+        "sampled_peak_pss_kib": 139894
+      }
+    },
+    "hands": {
+      "normal_payload_bytes": 2611962,
+      "kept": {
+        "cost_ms": 314.875,
+        "engine_peak_bytes": 88838892,
+        "native": 9,
+        "recovered": 9,
+        "sources": 9,
+        "total": 9,
+        "sampled_peak_pss_kib": 127960
+      },
+      "omitted": {
+        "cost_ms": 156.955,
+        "engine_peak_bytes": 88838892,
+        "native": 9,
+        "recovered": 0,
+        "sources": 0,
+        "total": 9,
+        "sampled_peak_pss_kib": 111051
+      }
+    },
+    "props": {
+      "normal_payload_bytes": 1984012,
+      "kept": {
+        "cost_ms": 73.812,
+        "engine_peak_bytes": 88838892,
+        "native": 2,
+        "recovered": 2,
+        "sources": 2,
+        "total": 2,
+        "sampled_peak_pss_kib": 116331
+      },
+      "omitted": {
+        "cost_ms": 16.905,
+        "engine_peak_bytes": 88838892,
+        "native": 2,
+        "recovered": 0,
+        "sources": 0,
+        "total": 2,
+        "sampled_peak_pss_kib": 108129
+      }
+    },
+    "scenes": {
+      "normal_payload_bytes": 11548312,
+      "kept": {
+        "cost_ms": 1778.867,
+        "engine_peak_bytes": 105689779,
+        "native": 50,
+        "recovered": 50,
+        "sources": 50,
+        "total": 50,
+        "sampled_peak_pss_kib": 166438
+      },
+      "omitted": {
+        "cost_ms": 704.676,
+        "engine_peak_bytes": 88838892,
+        "native": 50,
+        "recovered": 0,
+        "sources": 0,
+        "total": 50,
+        "sampled_peak_pss_kib": 123378
+      }
+    },
+    "students": {
+      "normal_payload_bytes": 29908741,
+      "kept": {
+        "cost_ms": 2317.881,
+        "engine_peak_bytes": 290656161,
+        "native": 8,
+        "recovered": 8,
+        "sources": 8,
+        "total": 8,
+        "sampled_peak_pss_kib": 335325
+      },
+      "omitted": {
+        "cost_ms": 1038.473,
+        "engine_peak_bytes": 88838892,
+        "native": 8,
+        "recovered": 0,
+        "sources": 0,
+        "total": 8,
+        "sampled_peak_pss_kib": 126242
+      }
+    }
+  },
+  "recaptures": {
+    "admin1": {
+      "packs": {
+        "baseline": "2def5a888bdddc96d94c98a0233452750465f25885a16b5e8680521109369521",
+        "candidate": "df717bdd5181d25004a84d7f71dd4cc5245bffeb4c80d44fb67399aba36f1131"
+      },
+      "each_comparison": 8,
+      "changed_pixels": {
+        "A1_A2": {},
+        "B1_B2": {},
+        "A1_B1": {
+          "q3-office": 4
+        },
+        "A2_B2": {
+          "q3-office": 4
+        }
+      },
+      "one_tier_per_process": {
+        "q3-corridor": {
+          "isolated_a_b": 0,
+          "isolated_a_vs_sequence_a": 19,
+          "isolated_b_vs_sequence_b": 19
+        },
+        "q3-office": {
+          "isolated_a_b": 0,
+          "isolated_a_vs_sequence_a": 20,
+          "isolated_b_vs_sequence_b": 20
+        }
+      }
+    },
+    "lab2": {
+      "packs": {
+        "baseline": "1389aac5c7846b9662789dfde06142ad7f3e5b8833b02a0e52057585e56f235e",
+        "candidate": "6ad982b16629c7b9a7eba984b3bb3073b7bb5b837095acd91f6942312d296d27"
+      },
+      "each_comparison": 8,
+      "changed_pixels": {
+        "A1_A2": {},
+        "B1_B2": {},
+        "A1_B1": {
+          "q1-corridor": 10,
+          "q2-corridor": 10,
+          "q3-corridor": 10
+        },
+        "A2_B2": {
+          "q1-corridor": 10,
+          "q2-corridor": 10,
+          "q3-corridor": 10
+        }
+      },
+      "one_tier_per_process": {
+        "q1-corridor": {
+          "isolated_a_b": 0,
+          "isolated_a_vs_sequence_a": 10,
+          "isolated_b_vs_sequence_b": 0
+        },
+        "q1-lab": {
+          "isolated_a_b": 0,
+          "isolated_a_vs_sequence_a": 0,
+          "isolated_b_vs_sequence_b": 0
+        },
+        "q2-corridor": {
+          "isolated_a_b": 0,
+          "isolated_a_vs_sequence_a": 10,
+          "isolated_b_vs_sequence_b": 0
+        },
+        "q2-lab": {
+          "isolated_a_b": 0,
+          "isolated_a_vs_sequence_a": 0,
+          "isolated_b_vs_sequence_b": 0
+        },
+        "q3-corridor": {
+          "isolated_a_b": 0,
+          "isolated_a_vs_sequence_a": 10,
+          "isolated_b_vs_sequence_b": 0
+        },
+        "q3-lab": {
+          "isolated_a_b": 0,
+          "isolated_a_vs_sequence_a": 0,
+          "isolated_b_vs_sequence_b": 0
+        }
+      }
+    }
+  },
+  "sample_note": "Failure injection used a separate Linux Godot project. Per-category compressed payload is from the real Normal APK. PSS from smaps_rollup sampled every 15 ms. Missing assets may cause an earlier exit from loading. Repeated rendering A = baseline, B = shared. Every sequential comparison has eight views. Only changed views are listed under changed_pixels. Isolated captures cover two views per selected tier.",
+  "timing_notes": "XDG profiles are renewed per pair, with OS cache unmanaged. mobile_before_cut_worker uses b717e6d6 components (first pair launched before east-stair label update). llvmpipe is CPU-based."
+}

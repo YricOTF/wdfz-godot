@@ -4,6 +4,7 @@ extends RefCounted
 
 const PATH := "res://assets/campus/resident/out_%d.scn"
 const FACADES := &"resident_facade_paths"
+const BRIDGE_SOURCE := &"resident_bridge_source"
 const GEOMETRY := &"resident_geometry_counts"
 
 

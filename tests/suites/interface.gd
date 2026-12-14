@@ -62,6 +62,43 @@ func test_theme_and_clock() -> void:
 	root.content_scale_size = old_scale
 
 
+func test_access_keypad() -> void:
+	var ui: GameUI = preload("res://game/presentation/ui/game_ui.tscn").instantiate()
+	var old_size := root.size
+	var old_scale := root.content_scale_size
+	root.add_child(ui)
+	await _frames(3)
+	ui.set_mode("play")
+	ui.set_touch_enabled(true)
+	var confirmed := []
+	ui.choice_selected.connect(func(n: int) -> void: confirmed.append(n))
+	for size: Vector2i in [Vector2i(720, 360), Vector2i(1024, 768), Vector2i(1280, 576)]:
+		root.size = size
+		await _frames(5)
+		for scale: int in [100, 150]:
+			ui.apply_text_scale(scale)
+			ui.show_keypad("白名单同步    8 位数字\n纸条  ·2···5··    实验楼一楼洗手间旁，或机房 whitename 目录")
+			await _frames(5)
+			var pad: GridContainer = ui._choice_box.get_child(0)
+			check(root.get_visible_rect().encloses(ui.choice_panel.get_global_rect()), "keypad fits %s at %d%%" % [size, scale])
+			check(ui._choice_scroll.get_global_rect().encloses(pad.get_global_rect()), "all twelve keys fit without scrolling")
+			var before := confirmed.size()
+			for key: int in [7, 7, 6, 3, 11, 0, 1, 2, 4, 5, 6, 11]:
+				for down: bool in [true, false]:
+					var tap := InputEventScreenTouch.new()
+					tap.position = pad.get_child(key).get_global_rect().get_center()
+					tap.pressed = down
+					root.push_input(tap, true)
+					await process_frame
+			check(ui.access_digits == "00123456" and confirmed.size() == before + 1 and confirmed.back() == 0,
+				"touch keypad handles leading zeroes, backspace, early confirmation and submit")
+			ui.hide_choice()
+	ui.queue_free()
+	await _frames(2)
+	root.size = old_size
+	root.content_scale_size = old_scale
+
+
 func test_records_layout() -> void:
 	test_record_timestamps()
 	var ui: GameUI = preload("res://game/presentation/ui/game_ui.tscn").instantiate()

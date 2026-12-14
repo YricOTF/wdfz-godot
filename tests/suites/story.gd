@@ -345,6 +345,7 @@ func _test_paper_rules() -> void:
 	for _i in 25:
 		p.tick(0.1)
 	check(p.phase() == "ground", "and lands")
+	check(p.near_paper() and not p.protects_from_patrol(), "peaceful paper lands within reach and does not mask the player")
 	var e: Dictionary = p.s["ev"]
 	ctx["x"] = float(e["lx"])
 	ctx["y"] = float(e["ly"])
@@ -376,6 +377,7 @@ func _test_paper_rules() -> void:
 	for _i in 25:
 		d.tick(0.1)
 	check(d.phase() == "wait", "a dangerous plane waits to be picked up")
+	check(d.near_paper() and d.protects_from_patrol() and d.remaining() > 7.8, "the full countdown starts within reach, with no overlapping patrol capture")
 	for _i in 81:
 		d.tick(0.1)
 	check(d.phase() == "hunt" and _notices(d.take_events())[1].begins_with("我：我没有去捡那架纸飞机。"), "not picking it up within 8 s brings footsteps")
@@ -412,7 +414,7 @@ func _test_paper_rules() -> void:
 	dctx["ang"] = atan2(to.y, to.x)
 	ok.set_context(dctx)
 	ok.use_here()
-	check(ok.phase() == "flight", "thrown at the window it flies")
+	check(ok.phase() == "flight" and ok.protects_from_patrol(), "flight remains protected while the camera follows the plane")
 	var result := ""
 	for _i in 400:
 		var f: Dictionary = ok.s["ev"]["f"] if ok.s["ev"] != null and ok.s["ev"].has("f") else {}
@@ -559,7 +561,10 @@ func _test_routes_rules() -> void:
 	check(rt.take_events().is_empty(), "the reminder waits 5.2 s")
 	rt.tick(0.3)
 	check(_notices(rt.take_events()).has("我：还得去行政楼三楼，把数据同步过去。"), "then the admin3 reminder is said")
+	rt.bind_run("exam")
 	rt.use_data("admin3")
+	check(not rt.data_synced and rt.take_events()[0].kind == "access_code","terminal requires code")
+	rt.sync("terminal", rt.access.code)
 	check(rt.data_synced and _notices(rt.take_events()).has("我：同步完成。照片底下写着：已登记。西小门现在认得我了。"), "the admin3 machine syncs the whitelist")
 	rt.use_data("admin3")
 	check(rt.take_events()[0]["kind"] == "toast", "syncing twice only reports it")

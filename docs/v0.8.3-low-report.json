@@ -1,0 +1,50 @@
+{
+  "revision": "2a49274d4763d47b33529130f710db1a48839239",
+  "run_id": 49107774828,
+  "packages": {
+    "Low": {
+      "file": "wdfz-android-debug-arm64-Low.apk",
+      "sha256": "3cac91e979624b0868d021c4a2d77bc67baa29c958b57cba4a8ab8289956b994",
+      "container": 748935316,
+      "baseline_00acb498": 789739396,
+      "delta_vs_00acb498": -40804080,
+      "stored": 747577490,
+      "overhead": 1357826,
+      "imports": 3003,
+      "texture_headers": 1044,
+      "pck_bytes": null,
+      "lossless_scenes": 328
+    },
+    "Normal": {
+      "file": "wdfz-android-debug-arm64-Normal.apk",
+      "sha256": "d72691727b21ce8027a9061c0bf0fbcf8315cfd5427160a3dfa6a89260b0d5af",
+      "container": 822853224,
+      "baseline_00acb498": 853890472,
+      "delta_vs_00acb498": -31037248,
+      "stored": 821580110,
+      "overhead": 1273114,
+      "imports": 3003,
+      "texture_headers": 1044,
+      "pck_bytes": null,
+      "lossless_scenes": 328
+    },
+    "Ultra": {
+      "file": "wdfz-android-debug-arm64-Ultra.apk",
+      "sha256": "6f164e21a05a2063e4e4287a5fe71b7010a4dead0a00724d73924776ffff5024",
+      "container": 944925396,
+      "baseline_00acb498": 975960788,
+      "delta_vs_00acb498": -31035392,
+      "stored": 943603223,
+      "overhead": 1322173,
+      "imports": 3003,
+      "texture_headers": 1044,
+      "pck_bytes": null,
+      "lossless_scenes": 328
+    }
+  },
+  "debug_android": {
+    "base_apk_sha256": "d72691727b21ce8027a9061c0bf0fbcf8315cfd5427160a3dfa6a89260b0d5af",
+    "logical_sha256": "433ead3edfddb9c089f499a4d581e7d94e8bee8fea12cebd04f3e27c83537400",
+    "signing_certificate_sha256": "d3e57f2a3c3b8f64df50899bedd4717a218277ba3450947eae64852090031114"
+  }
+}

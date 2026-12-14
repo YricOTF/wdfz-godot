@@ -16,7 +16,7 @@ static func has_vertex_palette(mesh: ArrayMesh, surface: int) -> bool:
 ## Both the old world builder and the new metric models supply object-local UVs.
 ## The source UV period varies by family. Keep the mapping fixed to a moving
 ## door, chair, or lift instead of projecting textures in stationary world space.
-static func _reference(old: BaseMaterial3D, quality: int) -> BaseMaterial3D:
+static func _reference(old: BaseMaterial3D, quality: int, sources: Dictionary) -> BaseMaterial3D:
 	var id: String = old.get_meta(SLOTS.SLOT, "")
 	var name := old.resource_name
 	if name.begins_with("WDFZ_SLOT_"): id = name.trim_prefix("WDFZ_SLOT_")
@@ -33,7 +33,10 @@ static func _reference(old: BaseMaterial3D, quality: int) -> BaseMaterial3D:
 	id = id.trim_suffix("_flake")
 	var detail := FINISHES.detail_level(quality)
 	if old.get_meta(&"campus_material_detail", -1) == detail: return old
-	var reference := FINISHES.material(id, quality)
+	# Derived variants duplicate the source. Keep one strong reference per
+	# finish during this job so adjacent surfaces do not reload the same file.
+	if not sources.has(id): sources[id] = FINISHES.material(id, quality)
+	var reference := sources[id] as StandardMaterial3D
 	if reference == null: return null
 	var period := float(old.get_meta(SLOTS.PERIOD, 1.0))
 	if name.begins_with("wdfz_live:"):
@@ -104,9 +107,18 @@ static func _reference(old: BaseMaterial3D, quality: int) -> BaseMaterial3D:
 
 ## Imported resources are shared with streaming previews. All tiers use the same
 ## response, and repeat applications never rewrite a live material.
-static func apply(model: Node, quality: int) -> int:
-	if model == null:
-		return 0
+class MaterialPass:
+	var meshes: Array = []
+	var index := 0
+	var surface := 0
+	var palettes: Dictionary[BaseMaterial3D, bool] = {}
+	var sources := {}
+	var changed := 0
+
+
+static func collect(model: Node) -> MaterialPass:
+	var job := MaterialPass.new()
+	if model == null: return job
 	var meshes := {}
 	for n: Node in model.find_children("*", "MeshInstance3D", true, false):
 		if (n as MeshInstance3D).mesh != null:
@@ -115,24 +127,39 @@ static func apply(model: Node, quality: int) -> int:
 		var mm := (n as MultiMeshInstance3D).multimesh
 		if mm != null and mm.mesh != null:
 			meshes[mm.mesh] = true
+	job.meshes = meshes.keys()
+	return job
+
+
+static func apply(model: Node, quality: int) -> int:
+	var job := collect(model)
+	advance(job, quality, 0)
+	return job.changed
+
+
+static func advance(job: MaterialPass, quality: int, deadline: int) -> bool:
 	# A glTF material may be shared by surfaces with and without COLOR_0.
 	# Include the authored colour whenever any surface supplies it. This also
 	# repairs imports where the colours survived but their material flag did not.
-	var palettes: Dictionary[BaseMaterial3D, bool] = {}
-	var changed := 0
-	for mesh: Mesh in meshes:
+	var palettes := job.palettes
+	while job.index < job.meshes.size():
+		var mesh := job.meshes[job.index] as Mesh
 		var array_mesh := mesh as ArrayMesh
-		for i in mesh.get_surface_count():
+		while job.surface < mesh.get_surface_count():
+			var i := job.surface
+			job.surface += 1
 			var mat := mesh.surface_get_material(i) as BaseMaterial3D
 			if mat == null: continue
-			var finish := _reference(mat, quality)
+			var finish := _reference(mat, quality, job.sources)
 			if finish:
 				if finish != mat:
 					mesh.surface_set_material(i, finish)
-					changed += 1
-				continue
-			if not palettes.get(mat, false):
+					job.changed += 1
+			elif not palettes.get(mat, false):
 				palettes[mat] = mat.vertex_color_use_as_albedo or has_vertex_palette(array_mesh, i)
+			if deadline > 0 and Time.get_ticks_usec() >= deadline: return false
+		job.index += 1
+		job.surface = 0
 	for mat: BaseMaterial3D in palettes:
 		var restore_color := palettes[mat] and not mat.vertex_color_use_as_albedo
 		var matte := mat.shading_mode != BaseMaterial3D.SHADING_MODE_UNSHADED and (
@@ -144,5 +171,5 @@ static func apply(model: Node, quality: int) -> int:
 			mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
 			mat.metallic = 0.0
 			mat.roughness = MATTE
-		if restore_color or matte: changed += 1
-	return changed
+		if restore_color or matte: job.changed += 1
+	return true

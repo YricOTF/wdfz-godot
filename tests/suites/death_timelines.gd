@@ -30,11 +30,18 @@ func compare(actual: Variant, expected: Variant, label: String, errors: Array) -
 	if not near(actual.position,expected["p"]): errors.append(label+" position")
 	if actual.basis.x.distance_to(basis.x)>.0002 or actual.basis.y.distance_to(basis.y)>.0002 or actual.basis.z.distance_to(basis.z)>.0002: errors.append(label+" rotation/scale")
 	if actual.visible!=expected["visible"]: errors.append(label+" visibility")
-	var figure_colors := []
-	for figure: Node in actual.find_children("Figure_*","Node3D",true,false):
-		for part: MeshInstance3D in figure.find_children("*","MeshInstance3D",true,false):
-			figure_colors.append(part.material_override.vertex_color_use_as_albedo)
-	if not same_json(figure_colors,expected["figureColors"]): errors.append(label+" figure vertex tint")
+	# One reference tint per actor. The approved body, uniform and face are
+	# separate meshes. Each piece must carry that same tint on every frame.
+	var figures: Array[Node] = actual.find_children("Figure_*","Node3D",true,false)
+	var colors: Array = expected["figureColors"]
+	if figures.size() != colors.size(): errors.append(label+" figure count")
+	for i in mini(figures.size(), colors.size()):
+		var parts: Array[Node] = figures[i].find_children("*","MeshInstance3D",true,false)
+		if parts.is_empty(): errors.append(label+" missing figure geometry")
+		for part: MeshInstance3D in parts:
+			var tint := part.material_override as BaseMaterial3D
+			if tint == null or tint.vertex_color_use_as_albedo != colors[i]:
+				errors.append(label+" figure vertex tint "+str(part.name))
 	if expected.has("alpha"):
 		var material := actual.material_override as BaseMaterial3D
 		if material==null or absf(material.albedo_color.a-float(expected["alpha"]))>.00001: errors.append(label+" alpha")

@@ -13,6 +13,8 @@ const MAX_PAT := 7200
 
 var run := ""
 var scenes: Array = []
+var _encoded := ""
+var _encoded_count := 0
 var samples: Array = []
 var pat: Array = []          # [t, scene index, x/2, y/2]
 var clock: Array = []        # [t, day, tsec]
@@ -43,6 +45,8 @@ func begin(run_id: String) -> void:
 	run = run_id
 	scenes = []
 	samples = []
+	_encoded = ""
+	_encoded_count = 0
 	pat = []
 	clock = []
 	events = []
@@ -60,6 +64,8 @@ func discard() -> void:
 	run = ""
 	scenes = []
 	samples = []
+	_encoded = ""
+	_encoded_count = 0
 	pat = []
 	clock = []
 	events = []
@@ -150,7 +156,12 @@ func tick(dt: float, patrol_state: Dictionary, fresh_ach: Array) -> bool:
 
 
 func pack() -> Dictionary:
-	return {"v": 1, "map_version": SaveSchema.MAP_VERSION, "run": run, "scenes": scenes.duplicate(), "track": RunTrack.encode(samples), "pat": pat.duplicate(true), "clock": clock.duplicate(true),
+	# Samples are append-only within one run. Rebuild once after restore,
+	# including when the saved track ended in a truncated character.
+	if _encoded_count < samples.size():
+		_encoded += RunTrack.encode(samples, _encoded_count)
+		_encoded_count = samples.size()
+	return {"v": 1, "map_version": SaveSchema.MAP_VERSION, "run": run, "scenes": scenes.duplicate(), "track": _encoded, "pat": pat.duplicate(true), "clock": clock.duplicate(true),
 		"events": events.duplicate(true), "start": start, "partial": partial}
 
 

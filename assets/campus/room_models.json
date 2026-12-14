@@ -1,4 +1,7 @@
 {
   "link2_3": "link2",
-  "link2_4": "link2"
+  "link2_4": "link2",
+  "lift_admin": "lift_lab",
+  "stair_admin_e": "stair_admin",
+  "stair_lab_e": "stair_lab"
 }

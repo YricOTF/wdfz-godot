@@ -17,6 +17,8 @@ const MIN_RUN := 150.0
 const NEAR := 3.0
 const FAR := 14.0
 const FLY_IN := 2.4
+const LAND_DISTANCE := 1.12
+const PICKUP_RANGE := 1.75
 const WAIT := 8.0
 const READ := 8.0
 const AIM := 4.0
@@ -135,9 +137,12 @@ func start(kind: String) -> bool:
 		return false
 	var land := Vector2.INF
 	var can: Callable = _c.get("can_stand", Callable())
-	for a: float in [0.0, 0.5, -0.5, 1.0, -1.0, 1.6, -1.6]:
+	var room: Dictionary = _rooms[scene]
+	for a: float in [0.0, 0.25, -0.25, 0.48, -0.48]:
 		var ang := float(_c.get("ang", 0.0)) + a
-		var p := _me() + Vector2(cos(ang), sin(ang)) * (1.4 / U2M)
+		var p := _me() + Vector2(cos(ang), sin(ang)) * (LAND_DISTANCE / U2M)
+		# Defer delivery in a cramped row instead of landing under a desk or behind a door.
+		if _solid(room, p, 0.0) or _solid(room, _me().lerp(p, .55), 0.0): continue
 		if not can.is_valid() or bool(can.call(p)):
 			land = p
 			break
@@ -151,7 +156,7 @@ func start(kind: String) -> bool:
 		var replacement: Variant=text_override.call(kind)
 		if replacement is String: s["ev"]["text"]=replacement
 	_emit("fact", {"what": "delivery", "kind": kind})
-	_say("（窗那边 · 两下拍窗）那只手一直朝屋里摊着。我现在还能走。要是留下，就得把纸送回去。" if kind == "danger" else "（纸擦过地面的轻响）")
+	_say("纸飞机飞进来了。现在离开，或捡起来送回原窗。" if kind == "danger" else "（纸擦过地面的轻响）")
 	return true
 
 
@@ -163,7 +168,20 @@ func _end(why: String) -> void:
 
 func near_paper() -> bool:
 	var e: Variant = s["ev"]
-	return e != null and e["phase"] in ["ground", "wait"] and String(_c.get("scene", "")) == e["room"] and _me().distance_to(Vector2(float(e["lx"]), float(e["ly"]))) * U2M < 1.3
+	return e != null and e["phase"] in ["ground", "wait"] and String(_c.get("scene", "")) == e["room"] and _me().distance_to(Vector2(float(e["lx"]), float(e["ly"]))) * U2M <= PICKUP_RANGE
+
+
+func protects_from_patrol() -> bool:
+	# A peaceful note can stay on the ground indefinitely. It cannot grant immunity.
+	var e: Variant = s.get("ev")
+	return e != null and e["kind"] == "danger" and e["phase"] in ["fly", "wait", "read", "aim", "flight", "hunt"]
+
+
+func remaining() -> float:
+	var e: Variant = s.get("ev")
+	if e == null: return 0.0
+	var limit := AIM if e["phase"] == "aim" else WAIT
+	return maxf(0, limit * float(_c.get("reaction_window_mul", 1.0)) - float(e["t"]))
 
 
 func hint() -> String:

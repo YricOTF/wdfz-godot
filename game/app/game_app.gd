@@ -90,7 +90,7 @@ func _ready() -> void:
 	var exit_flow := ApplicationExit.new()
 	add_child(exit_flow)
 	ui.quit_requested.connect(exit_flow.request)
-	settings.load_file(DisplayServer.is_touchscreen_available())
+	settings.load_file(DisplayServer.is_touchscreen_available() or OS.has_feature("web"))
 	settings.apply_bindings()
 	ui.interact_key = settings.key_text("interact").get_slice(" / ", 0)
 	ui.set_keys_hint("%s 移动 · 鼠标环视\n%s 交互 · Esc 暂停" % ["".join([settings.key_text("move_forward").get_slice(" / ", 0), settings.key_text("move_left").get_slice(" / ", 0), settings.key_text("move_back").get_slice(" / ", 0), settings.key_text("move_right").get_slice(" / ", 0)]), ui.interact_key])
@@ -115,6 +115,7 @@ func _ready() -> void:
 		settings.save_file()
 		ui.apply_touch_scale(settings.get_int("touch_size"),settings.touch_layout))
 	ui.manual_requested.connect(_open_manual)
+	ui.primary_requested.connect(_touch_primary)
 	ui.torch_requested.connect(_touch_torch)
 	ui.hot_requested.connect(_touch_hot)
 	ui.glass.state.handprint_recorded.connect(_remember_window_marks)
@@ -174,6 +175,7 @@ func _ready() -> void:
 		_hint_cooldown = 0.0
 		if not player.network_driven: _refresh_interaction_prompt())
 	player.interaction_requested.connect(_interact)
+	player.priority_interaction = _plane_interactable
 	player.free_interaction_requested.connect(_campus_interact)
 	ui.choice_selected.connect(_choice_made)
 	ui.lift_close_requested.connect(_lift_close)
@@ -483,7 +485,7 @@ func _opening_done(_skipped: bool) -> void:
 	if session == null:
 		return
 	player.enabled = true
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if ui.touch_enabled() else Input.MOUSE_MODE_CAPTURED
+	_resume_mouse()
 	speedrun.start()
 	fact({"kind": "opening"})
 	ui.show_notice(OpeningStory.handover(session.character_id))
@@ -652,6 +654,14 @@ func _load_then(world_id: String, work: Callable, entry_pose: Variant = null, ho
 	CampusEntryLog.mark("activate " + world_id)
 	work.call()
 	if generation != _load_generation: return
+	# Build the first visible objects during entry. Neither action advances
+	# gameplay or consumes a network snapshot. A cancelled load owns no work.
+	var spawn := _campus_world() if session != null else null
+	if spawn != null and spawn.resident and not hold_for_team:
+		if spawn.mirror_view != null and tales() != null and spawn.mirror_view.count() == 0:
+			spawn.mirror_view.build(spawn.layout, tales().mirrors(session.world_id))
+		if items() != null and not lan.playing():
+			_ground_step(items())
 	if not hold_for_team:
 		ui.set_loading(0.98)
 		if DisplayServer.get_name() != "headless": await RenderingServer.frame_post_draw
@@ -890,6 +900,7 @@ func _install_session(candidate: GameSession, pose: Dictionary) -> void:
 		_unwire(session)
 		session.stop()
 	session = candidate
+	if routes()!=null and phone()!=null: routes().bind_run(phone().run_seed)
 	var mark_file:=_window_mark_file()
 	ui.glass.state.restore_limiter(_read_side(mark_file) if not mark_file.is_empty() else null)
 	_map_route = ""
@@ -1041,7 +1052,7 @@ func _resume_pose(world_id: String, pose: Dictionary) -> Dictionary:
 func _restore_loaded_world() -> void:
 	var bag := items()
 	if bag != null:
-		CampusSpace.resume_ground_items(bag.ground, CampusData.rooms())
+		CampusSpace.resume_ground_items(bag.ground, CampusData.rooms(),router.resident.space if is_instance_valid(router.resident) else null)
 	if bag != null and bag.is_bound("phone") and not bag.has("phone"):
 		var found := bag.ground.find_custom(func(entry: Dictionary) -> bool: return entry["id"] == "phone")
 		if found >= 0: bag.ground.remove_at(found)
@@ -1118,7 +1129,7 @@ func resume_game() -> void:
 	player.enabled = not driving() and not knife_flow.captured() and not _paper_owns_input()
 	player.clear_input()
 	ui.set_mode("play")
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if ui.touch_enabled() else Input.MOUSE_MODE_CAPTURED
+	_resume_mouse()
 
 
 func _cancel_dream_wake() -> void:
@@ -1309,12 +1320,19 @@ func _update_campus_lighting(world: CampusWorld, delta: float, senses_enabled: b
 	var outside_fog := exposed and climate.active == "fog"
 	if outside_fog: mods["fog"] = maxf(2.8, float(mods.get("fog", 1.0)))
 	if exposed and climate.active in ["snow", "frost"]: mods["cold"] = minf(0.78, float(mods.get("cold", 1.0)))
-	post.weather(float(exposed and climate.active == "snow"), climate.exposure / CampusWeather.COLD_SECONDS if exposed else 0.0, float(outside_fog))
+	var yard := world if world.scene_id == "out" else null
+	if yard == null and world.resident and is_instance_valid(router.resident):
+		yard = router.resident.regions.get("out") as CampusWorld
+	if yard != null:
+		yard.display_snow(player.camera.global_position,climate.snow_level(school().day,school().tsec),CampusData.tier)
+	post.weather(climate.exposure / CampusWeather.COLD_SECONDS if exposed else 0.0, float(outside_fog))
 	var lamp_scene := String(atmosphere.scene_event().get("room", "")) if atmosphere != null else ""
 	var watcher := patrol()
 	var weird := anomaly()
 	var flicker := watcher.flick if watcher != null else 0.0
 	var red := watcher.red if watcher != null else 0.0
+	if not flash_reduced and phone()!=null and (weird==null or not weird.is_active()):
+		red = maxf(red, phone().warning_light())
 	var blackout := weird != null and weird.blackout_now()
 	var weather := weird.overcast_target() if weird != null else 0.0
 	var regions: Array[CampusWorld] = [world]
@@ -1411,7 +1429,7 @@ func _campus_step(delta: float) -> void:
 		if router.stream.automatic() and not router.warm(String(crossing["world"])):
 			router.prepare(String(crossing["world"]))
 		else:
-			travel(crossing["world"], crossing["pose"], crossing.get("seamless", true))
+			travel(crossing["world"], crossing["pose"], crossing.get("seamless", true), true)
 	_refresh_interaction_prompt(delta)
 
 
@@ -1437,6 +1455,9 @@ func _refresh_interaction_prompt(delta: float = 0.0) -> void:
 		return
 	if anomaly() != null and anomaly().near_roster():
 		_show_immediate_prompt("那张名单")
+		return
+	if _plane_interactable():
+		_show_immediate_prompt(paper().hint())
 		return
 	if _targeting_pack(_ground_target) and (player.seated or not player.has_focus()):
 		_show_immediate_prompt(items().ground_prompt(_ground_target))
@@ -1464,9 +1485,6 @@ func _refresh_interaction_prompt(delta: float = 0.0) -> void:
 		if radio_hint == "" and body() != null:
 			body().set_context(_body_context())
 			radio_hint = body().hint()
-		if radio_hint == "" and paper() != null:
-			paper().set_context(_paper_context())
-			radio_hint = paper().hint()
 		if radio_hint == "" and tales() != null:
 			tales().set_context(_tales_context())
 			radio_hint = tales().hint()
@@ -1518,7 +1536,18 @@ func _lift_crowd_events() -> void:
 					fact({"kind":"anomaly","phase":"end","id":"crowd","name":"满员","survived":false,"saved":true,"public":false})
 
 
+func _plane_interactable() -> bool:
+	var plane := paper()
+	if plane == null or plane.phase() not in ["ground", "wait", "aim"] or player.seated or player.hiding: return false
+	plane.set_context(_paper_context())
+	return not plane.hint().is_empty()
+
+
 func _campus_interact() -> void:
+	if session != null and not get_tree().paused and _plane_interactable():
+		if is_instance_valid(lan) and lan.playing(): lan.send("interact")
+		elif paper().use_here(): _apply_paper_events()
+		return
 	if is_instance_valid(lan) and lan.playing():
 		var ground_index := _ground_pick_index()
 		if _targeting_pack(ground_index) and not player.hiding and (anomaly() == null or not anomaly().near_roster()):
@@ -1580,12 +1609,6 @@ func _campus_interact() -> void:
 		limbs.set_context(_body_context())
 		if limbs.ask_vault() or limbs.use_clinic():
 			_apply_body_events()
-			return
-	var plane := paper()
-	if plane != null:
-		plane.set_context(_paper_context())
-		if plane.use_here():
-			_apply_paper_events()
 			return
 	var tale := tales()
 	if tale != null:
@@ -1655,6 +1678,18 @@ func _apply_result(result: Dictionary, unit: int = 0) -> void:
 	if result.has("podium") and items() != null:
 		var said := items().podium(session.world_id, int(result["podium"][0]), int(result["podium"][1]))
 		text = String(said.get("notice", text))
+	if result.has("office_visit"):
+		_office_day(true)
+		return
+	if result.has("office_note") and campus().office.open:
+		campus().office.note = true
+		ui.show_notice("收起了《写有 SSH 信息的纸条》。背面写着：回机房。")
+		save_game(true)
+		return
+	if result.has("paper_bin"):
+		routes().collect_paper()
+		_apply_route_events(routes())
+		return
 	if result.has("identity_gap"):
 		items().search_identity("gap")
 		_record_identity_cards()
@@ -1681,7 +1716,7 @@ func _apply_result(result: Dictionary, unit: int = 0) -> void:
 		var lab: Dictionary = campus().room("lab3")
 		var tile := CampusGeometry.tile_center(lab, int(result["facility"][1]), int(result["facility"][2]))
 		phone().set_context(_phone_context())
-		phone().computer_menu(tile.x, tile.y)
+		phone().computer_menu(tile.x, tile.y, campus().office)
 		_apply_phone_events()
 		return
 	if result.has("phone") and phone() != null:
@@ -2148,6 +2183,19 @@ func _read_seat_card() -> void:
 	ui.show_choice(offer["text"], offer["labels"], false)
 
 
+func _touch_primary(action: String) -> void:
+	if session == null or ui._mode != "play" or ui.loading() or opening_busy() or story().over(): return
+	if is_instance_valid(debug_flow) and debug_flow.blocks_simulation(): return
+	if ui.choice_open() or ui.bag_open() or ui.notes_open() or phone_open(): return
+	if action == "bag" and (player.enabled or knife_flow.captured()):
+		_open_bag()
+	elif action == "lesson" and player.enabled and not player.editing_text() and days() != null:
+		if not school().seated and days().waiting == null:
+			ui.show_notice("上课时回到自己的座位，再进行课堂互动。")
+			return
+		_lesson_press()
+
+
 func _open_manual() -> void:
 	if is_instance_valid(debug_flow) and debug_flow.blocks_simulation(): return
 	if knife_flow.captured() and not story().over():
@@ -2244,7 +2292,7 @@ func _close_bag() -> void:
 	ui.hide_bag()
 	if session != null and session.running and not get_tree().paused:
 		player.enabled = not driving() and not knife_flow.captured() and not _paper_owns_input()
-		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if ui.touch_enabled() else Input.MOUSE_MODE_CAPTURED
+		_resume_mouse()
 
 
 func _use_item(id: String) -> void:
@@ -2611,7 +2659,7 @@ func kill(msg: String, fx: String, source: String, retargeted: bool = false) -> 
 	if not result.get("dead", false):
 		return
 	_set_device_brightness(-1)
-	if source == "car_chase" or source in CarChaseRules.DEATHS:
+	if driving() or source == "car_chase" or source in CarChaseRules.DEATHS:
 		audio.stop_owned("car_engine")
 		audio.drive_pursuit(0.0, 0.0, 0.0)
 		audio.stop_owned("car_radio")
@@ -2813,14 +2861,14 @@ func _finish_death() -> void:
 		if items() != null:
 			items().snack_t = 0.0
 		var seated := school().start_seated("teach1")
-		travel("teach1", seated, false)
+		travel("teach1", seated, false, true)
 		player.seated = true
 		player.enabled = false
 		ui.hide_death()
 		if keep_exam_charge: save_game(true)
 		_present_dream_wake(left)
 		return
-	if fate.death_source == "car_chase" or fate.death_source in CarChaseRules.DEATHS:
+	if _drive_view != null or fate.death_source == "car_chase" or fate.death_source in CarChaseRules.DEATHS:
 		garage().cancel_chase()
 		_leave_drive()
 	_death_phase = "card"
@@ -2847,6 +2895,7 @@ func _patrol_context(room: Variant, pose: Dictionary) -> Dictionary:
 		"playing": true, "inspection_room": String(cur.get("room", "")) if not cur.is_empty() else "",
 		"calm": float(day_rules.inspection.get("calm", 0.0)) if day_rules != null else 0.0, "calm_room": String(day_rules.inspection.get("calm_room", "")) if day_rules != null else "",
 		"has_seal": bag != null and bag.has("seal"), "exposed_pack": day_rules != null and day_rules.pack_exposed(),
+		"handling_plane": paper() != null and paper().protects_from_patrol(),
 		"active_seconds": day_rules.active_seconds if day_rules != null else 0.0, "car_chase": false}
 
 
@@ -3282,7 +3331,7 @@ func _facility_travel(e: Dictionary) -> void:
 		pose = {"position": [s.x, 0.05, s.y], "yaw": CampusGeometry.yaw_from_ang(float(e["ang"])), "pitch": 0.0}
 	else:
 		pose = campus().default_spawn(world)
-	travel(world, pose, false)
+	travel(world, pose, false, true)
 
 
 # ---- the low-SAN picture (game/features/school/sensory_rules.gd) ----
@@ -3654,7 +3703,7 @@ func _configure_world_rendering(world: Node3D) -> void:
 
 ## Resize the 3D buffer only. No scene, collision or streaming rebuild on rotation/window resize.
 func _resize_render_target() -> void:
-	RenderQuality.apply_resolution(get_viewport(), RenderingServer.get_current_rendering_method() == "mobile", settings.graphics())
+	RenderQuality.apply_resolution(get_viewport(), RenderingServer.get_current_rendering_method() in ["mobile", "gl_compatibility"], settings.graphics())
 
 
 func _apply_graphics() -> void:
@@ -3664,16 +3713,20 @@ func _apply_graphics() -> void:
 	router.stream.clear()
 	var model:=int(options.model_detail)
 	var q:=int(options.lighting_detail)
+	if model != CampusData.selected_model_detail:
+		SchoolObjectModels.release_catalogues()
 	CampusData.selected_model_detail = model
 	CampusData.tier=model if CampusData.tiers_available().has(model) else CampusData.DEFAULT_TIER
 	CampusLighting.quality=q
 	CampusLighting.shadows_on=options.sun_shadows==1
-	CampusLighting.mobile_renderer=RenderingServer.get_current_rendering_method()=="mobile"
+	CampusLighting.mobile_renderer=RenderingServer.get_current_rendering_method() in ["mobile", "gl_compatibility"]
 	RenderQuality.apply(get_viewport(),q,CampusLighting.mobile_renderer,options)
 	_apply_torch_quality(q,options)
 	var cw:=_campus_world()
 	if is_instance_valid(router.resident): router.resident.configure_graphics(options, player.camera)
-	if cw!=null:
+	# Resident regions (including the active room) already received the
+	# settings above. Let their streaming queue commit a complete replacement.
+	if cw!=null and not cw.resident:
 		cw.configure_rendering(options,player.camera)
 		if cw.visual_tier!=CampusData.tier:
 			cw.reload_models(player.position)
@@ -3937,7 +3990,7 @@ func _show_notes(query: String = "") -> void:
 		background = OpeningStory.background(session.character_id, is_instance_valid(lan) and lan.playing())
 	var actions: Array = []
 	if ui._mode == "play":
-		actions = [["bag", "背包"], ["map", "地图"], ["lesson", "课堂互动"], ["think", "逃生思路"]]
+		actions = [["map", "地图"], ["think", "逃生思路"]]
 		if school().at_card_seat(): actions.append(["seat_card", "查看名牌"])
 	ui.show_notes({"actions": actions, "goal": inv.goal(), "focus": focus, "routes": routes, "recent": listing["recent"], "groups": listing["groups"],
 		"progress": inv.progress(), "found": listing["found"], "query": query, "recollection": recollection.view(),
@@ -3996,7 +4049,7 @@ func _close_document() -> void:
 		elif session.running and not get_tree().paused:
 			player.enabled = not driving() and not knife_flow.captured() and not _paper_owns_input()
 		if player.enabled:
-			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if ui.touch_enabled() else Input.MOUSE_MODE_CAPTURED
+			_resume_mouse()
 
 
 func _explore_step(delta: float) -> void:
@@ -4181,7 +4234,7 @@ func _close_phone(dark: bool = false) -> void:
 		ui.show_notice("我：屏幕一下子黑了。我抬起头。")
 	if session != null and session.running and not get_tree().paused and not story().dead and not ui.choice_open() and not ui.terminal_open():
 		player.enabled = true
-		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if ui.touch_enabled() else Input.MOUSE_MODE_CAPTURED
+		_resume_mouse()
 
 
 func _phone_danger() -> bool:
@@ -4213,6 +4266,8 @@ func _phone_action(action: String) -> void:
 			net.toggle_wireless()
 		"download":
 			net.toggle_download()
+		"navigation":
+			if not net.download_map(): ui.show_notice("下载需要校园网络及充足电量")
 		"sync":
 			net.set_context(_phone_context())
 			if not net.available() or not bool(net.device["network"]):
@@ -4302,6 +4357,9 @@ func _phone_copy() -> String:
 	var w: Dictionary = d["wireless"]
 	var copy := ""
 	match net.page:
+		"xor": copy = net.xor_screen()
+		"navigation":
+			copy = "已下载离线地图。驾驶时显示里程、方向、前方路口与警告。没电时请看路牌。" if d.get("road_map",false) else "接入校园网后下载公路地图，消耗 1% 电量。断网后仍可导航。"
 		"home":
 			copy = "工具查看时不能移动，世界仍在运行。收起手机后，后台任务继续。原教室的充电速度比机房接线快，运行无线任务会增加耗电。"
 		"wireless":
@@ -4354,6 +4412,10 @@ func _phone_paint() -> void:
 	var label := ""
 	var disabled := false
 	match net.page:
+		"navigation":
+			action = "navigation"
+			disabled = d.get("road_map",false) or not d.network or d.battery <= 1
+			label = "已下载" if d.get("road_map",false) else ("下载离线地图" if d.network else "等待联网")
 		"wireless":
 			var ws := String(d["wireless"]["status"])
 			action = "wireless"
@@ -4444,7 +4506,7 @@ func _stop_snake(cancelled: bool = false) -> void:
 		ui.show_notice("游戏结束 · 得分 %d" % score)
 	if session != null and session.running and not get_tree().paused and not story().dead:
 		player.enabled = true
-		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if ui.touch_enabled() else Input.MOUSE_MODE_CAPTURED
+		_resume_mouse()
 
 
 func _snake_step(delta: float) -> void:
@@ -4561,7 +4623,24 @@ func _score_step(delta: float) -> void:
 ## Only an ordinary run owns the checkpoint used to resume an ordinary save.
 func _persist_replay_checkpoint(clear: bool = false) -> void:
 	if speedrun.run.is_empty():
-		_write_side("runlog_cur.json", null if clear else _runlog.pack())
+		if clear:
+			_write_side("runlog_cur.json", null)
+		else:
+			# Preserve the last replay if storage fills or the app is interrupted.
+			var path := saves.side_path("runlog_cur.json")
+			var temporary := path + ".tmp"
+			DirAccess.make_dir_recursive_absolute(path.get_base_dir())
+			var file := FileAccess.open(temporary, FileAccess.WRITE)
+			if file == null:
+				push_warning("无法写入本局回放，已保留上次进度。")
+				return
+			file.store_string(JSON.stringify(_runlog.pack(), "", false))
+			file.flush()
+			var error := file.get_error()
+			file.close()
+			if error != OK or DirAccess.rename_absolute(temporary, path) != OK:
+				DirAccess.remove_absolute(temporary)
+				push_warning("回放保存失败，已保留上次进度。")
 
 
 ## Everything the ending's score needs from the other modules.
@@ -4959,7 +5038,7 @@ func _paper_context() -> Dictionary:
 	var weird := anomaly()
 	return {"scene": session.world_id, "x": w.x, "y": w.y, "ang": CampusGeometry.ang_from_yaw(float(pose["yaw"])), "now": session.clock.active_seconds,
 		"reaction_window_mul": wuda_kid().reaction_window_mul(), "dead": story().dead, "can_stand": _can_stand.bind(room, float(p[1])),
-		"busy": (weird != null and weird.is_active()) or phone_open() or player.hiding or school().seated or school().inspection_pending() or school().inspection_upcoming()
+		"busy": (weird != null and weird.is_active()) or phone_open() or ui.choice_open() or ui.bag_open() or ui.terminal_open() or player.hiding or school().seated or school().inspection_pending() or school().inspection_upcoming()
 			or (patrol() != null and patrol().local_chase()) or (gaze() != null and not gaze().current().is_empty()),
 		"steer": _paper_steer()}
 
@@ -5034,7 +5113,7 @@ func _show_plane(plane: PaperPlaneModule) -> void:
 	_plane_was_flying = flying
 	ui.set_paper_flight(flying)
 	_set_paper_input(_paper_owns_input())
-	_plane_nodes.show_event(e,campus().room(session.world_id),window,player.camera)
+	_plane_nodes.show_event(e,campus().room(session.world_id),window,player.camera,plane.remaining())
 	if e["phase"] == "read" and ui.choice_open():
 		ui.show_paper_time(plane.read_window() - float(e["t"]), plane.read_window())
 
@@ -5465,9 +5544,7 @@ func _body_step(delta: float) -> void:
 	_update_player_view(delta)
 	if limbs.fall != null:
 		player.enabled = false
-	var cap := school().stamina_max() - limbs.stamina_cap_drop()
-	if school().stam > cap:
-		school().stam = maxf(0.0, cap)
+	school().apply_injury_cap(limbs.stamina_cap_drop())
 	_apply_body_events()
 
 
@@ -5670,7 +5747,7 @@ func _terminal_closed() -> void:
 		phone().terminal_open = false
 	if session != null and not story().over() and not story().dead:
 		player.enabled = true
-		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if not ui.touch_enabled() else Input.MOUSE_MODE_VISIBLE
+		_resume_mouse()
 
 
 func _apply_phone_events() -> void:
@@ -5682,6 +5759,16 @@ func _apply_phone_events() -> void:
 			"hand_action": _play_hand_action(e.action, e.get("item", ""), e.get("contact", {}))
 			"record":
 				_record(e)
+			"warning":
+				if not _dread_context().busy and dread().allow(1):
+					net.warned_wave = e.wave
+					dread().note("radio",1)
+					audio.play("dread.radio",{"k":.4+float(e.stage)*.15})
+					ui.show_notice(e.text)
+			"sweep":
+				if net.consume_warning(e.wave) and patrol()!=null and not _dread_context().busy:
+					patrol().set_context(_patrol_context(campus().room(session.world_id),player.capture_pose()))
+					patrol().reveal_wireless()
 			"toast", "notice":
 				ui.show_notice(String(e["text"]))
 			"save":
@@ -5718,6 +5805,10 @@ func _apply_phone_events() -> void:
 					n.set_context(_phone_context())
 					if menu == "phone":
 						n.phone_choose(index)
+					elif menu=="office":
+						if index>=0: n.office_choose(campus().office,cx,cy,index)
+					elif index==5:
+						n.office_choose(campus().office,cx,cy)
 					else:
 						n.computer_choose(index, cx, cy)
 					_apply_phone_events()
@@ -5842,7 +5933,7 @@ func _close_mic() -> void:
 	ui.show_search(0.0)
 	if was and session != null and session.running and not get_tree().paused and not story().dead and not ui.choice_open():
 		player.enabled = true
-		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if ui.touch_enabled() else Input.MOUSE_MODE_CAPTURED
+		_resume_mouse()
 
 
 func _apply_broadcast_events() -> void:
@@ -5915,7 +6006,7 @@ func _garage_context() -> Dictionary:
 	var weird := anomaly()
 	var bag := items()
 	return {"scene": session.world_id, "x": w.x, "y": w.y, "ang": CampusGeometry.ang_from_yaw(float(pose["yaw"])),
-		"pitch": pose["pitch"], "eye_y": player.scene_camera_transform().origin.y, "run": player.sprinting,
+		"pitch": pose["pitch"], "eye_y": player.scene_camera_transform().origin.y, "san": school().san, "run": player.sprinting,
 		"operation_duration_mul": wuda_kid().factor(-0.15), "diff": story().diff,
 		"torch": bag != null and bag.torch_on, "has_key": bag != null and bag.has("key"), "hotwire": talent() != null and talent().has("drive"), "dead": story().dead, "enter_cool": _enter_cool,
 		"busy": (weird != null and weird.is_active()) or (school() != null and school().inspection_pending()),
@@ -5968,14 +6059,18 @@ func _apply_garage_events() -> void:
 		return
 	for e: Dictionary in cars.take_events():
 		match e["kind"]:
+			"road_cost", "san":
+				var amount := -float(e.amount) if e.kind == "road_cost" else float(e.amount)
+				school().change_san(amount, float(e.get("min", 0.0)))
+				if school().san <= 0 and _drive_view != null:
+					kill("我认不出路，也想不起握着方向盘的是谁。", "vignette", "san")
+					return
 			"drive_incident": _drive_incident(String(e["incident"]))
 			"hand_action": _play_hand_action(e.action, e.get("item", ""))
 			"record":
 				_record(e)
 			"notice", "toast":
 				ui.show_notice(String(e["text"]))
-			"san":
-				school().change_san(float(e["amount"]), float(e.get("min", -INF)))
 			"step":
 				var room: Variant = campus().room(session.world_id)
 				var s := CampusGeometry.to_scene(room, Vector2(float(e["x"]), float(e["y"])))
@@ -6058,6 +6153,7 @@ func _show_drive(driver: bool) -> void:
 	if _drive_view != null: return
 	_clear_talent_view()
 	_drive_view = CarChaseView.new()
+	if garage().chase is Dictionary: _drive_view.initial_road = garage().chase.get("route", {})
 	_drive_view.name = "CarChaseView"
 	_drive_view.position = CarChaseView.STAGE_ORIGIN
 	add_child(_drive_view)
@@ -6101,7 +6197,9 @@ func driving() -> bool:
 
 func _drive_step(delta: float) -> void:
 	var cars := garage()
+	if get_tree().paused or delta <= 0 or story().dead: return
 	cars.set_context(_garage_context())
+	phone().navigation_tick(delta, items().has("phone"))
 	cars.chase_step(delta, _drive_input())
 	_apply_garage_events()
 	if cars.chase != null and not story().dead:
@@ -6136,6 +6234,7 @@ func _drive_incident(kind: String) -> void:
 	if settings.get_int("horror_audio") != 0:
 		match kind:
 			"windscreen": audio.play("world.creak", {"k": .42})
+			"road_repeat": audio.play("dread.radio", {"k": .24, "owner":"car_radio"})
 			"rear_tap": audio.play("dread.knock", {"k": .48, "pan": -.36})
 			"rear_breath", "reply_missed": audio.play("threat.breath", {"k": .46, "pan": .48})
 			"bump_contact": audio.play("step.garage", {"k": .40})
@@ -6145,16 +6244,22 @@ func _drive_incident(kind: String) -> void:
 func _present_drive(chase: Dictionary, role: String = "") -> void:
 	_drive_view.horror_enabled = settings.get_int("horror_visual") != 0
 	_drive_view.update(chase)
+	_drive_view.focus_sanity(school().san, settings.get_int("distortion"), settings.get_int("reduce_flash") == 1)
 	var incident: Dictionary = chase.get("incidents", {}).get("active", {})
 	var reply: bool = incident.get("kind") == "rear_breath"
-	var prompt := "后座有人。等待驾驶员应答。" if reply and not _at_wheel else DrivingIncidents.prompt(incident)
+	var prompt := "后座有人。等待驾驶员应答。" if reply and not _at_wheel else DrivingIncidents.prompt(incident, chase)
+	if prompt.is_empty(): prompt = RoadItinerary.guidance(chase, phone().navigating(items().has("phone")))
 	ui.show_drive_incident(prompt, _at_wheel and reply)
 	ui.show_pressure(school().san, false)
-	ui.show_status("校外高速" + role, "%d km/h · 车况 %d/3 · %d%%" % [roundi(float(chase["speed"]) * 3.6), int(chase["hp"]), roundi(float(chase["distance"]) / CarChaseRules.DISTANCE * 100.0)], "warn" if CarChaseRules.shadow_gap(chase) < 16.0 else "", "")
+	ui.show_status("校外高速" + role, "%d km/h · 车况 %d/3 · %d%%" % [roundi(float(chase["speed"]) * 3.6), int(chase["hp"]), roundi(float(chase["distance"]) / CarChaseRules.length_m(chase) * 100.0)], "warn" if CarChaseRules.shadow_gap(chase) < 16.0 else "", "")
 
 
 func _open_admin_form() -> void:
 	var form := session.modules.get_module(&"school.admin_form") as AdminForm
+	if form.day == school().day and form.phase == "graded" and form.score >= AdminForm.PASS:
+		routes().use_data("admin3")
+		_apply_route_events(routes())
+		return
 	if not form.begin(school().day, phone().run_seed):
 		ui.show_notice("今天两次录入都没通过。")
 		return
@@ -6176,7 +6281,17 @@ func _open_admin_form() -> void:
 
 
 ## Escape routes: delayed lines, terminals, gates, the face quiz and endings.
+func _office_day(knock: bool) -> void:
+	var line := campus().office_day(school().day,phone().run_seed,knock)
+	if not line.is_empty():
+		audio.play("dread.radio" if campus().office.open else "ui.click")
+		ui.show_notice(line)
+	save_game(true)
+
+
 func _routes_step(delta: float) -> void:
+	if campus().office.total>=3 and not campus().office.open and campus().office.day < school().day:
+		_office_day(false)
 	var route := routes()
 	if route == null:
 		return
@@ -6196,6 +6311,18 @@ func _apply_route_events(route: RoutesModule, hand_contact: Dictionary = {}) -> 
 	for e: Dictionary in route.take_events():
 		match e["kind"]:
 			"hand_action": _play_hand_action(e.action, e.get("item", ""), (e.get("contact", {}) as Dictionary).merged(hand_contact))
+			"access_code":
+				_close_phone()
+				_choice_handler = func(index: int) -> void:
+					if index != 0 or route != routes() or _dead(): return
+					if e.channel == "terminal" and session.world_id != "admin3": return
+					if e.channel == "phone":
+						phone().set_context(_phone_context())
+						if not phone().available() or not phone().device.network: return
+					route.sync(e.channel,ui.access_digits)
+					_apply_route_events(route)
+				_lock_document()
+				ui.show_keypad(e.text)
 			"gate_chime":
 				var world := _campus_world()
 				if world != null: world.show_west_trial(school().seat_card.trial_stage())
@@ -6552,7 +6679,7 @@ func _choice_made(index: int) -> void:
 	_choice_handler = Callable()
 	if session != null and session.running and not get_tree().paused:
 		player.enabled = true
-		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if ui.touch_enabled() else Input.MOUSE_MODE_CAPTURED
+		_resume_mouse()
 	if handler.is_valid():
 		handler.call(index)
 
@@ -6741,6 +6868,10 @@ var _stream_tick := 0.0
 
 
 func _process(delta: float) -> void:
+	var crossing := ""
+	if session != null and not get_tree().paused and is_instance_valid(router.resident):
+		crossing = router.resident.waiting_region()
+	ui.step_crossing(crossing, delta)
 	atmosphere_view.step(self, delta)
 	if session != null and not get_tree().paused:
 		_atmos_join_grace = maxf(0.0, _atmos_join_grace - delta)
@@ -6858,6 +6989,12 @@ func _playtest_state() -> Dictionary:
 	return {"day": school().day, "gameMinutes": school().tsec, "room": session.world_id, "san": school().san}
 
 
+func _resume_mouse() -> void:
+	# Browsers require a fresh click for pointer lock after an async scene change.
+	# PlayerController receives that click directly during gameplay.
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if ui.touch_enabled() or OS.has_feature("web") else Input.MOUSE_MODE_CAPTURED
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if ui.loading() or exam_flow.panel_visible(): return
 	if driving() and ui._mode == "play" and event.is_action_pressed("interact") and not event.is_echo():
@@ -6892,6 +7029,9 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _notification(what: int) -> void:
+	if what == NOTIFICATION_OS_MEMORY_WARNING and is_node_ready():
+		if is_instance_valid(router.resident): router.resident.trim_memory(true)
+		else: SchoolObjectModels.release_catalogues()
 	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED] and is_node_ready():
 		_set_device_brightness(-1)
 		if _death_phase == "dream_wake":

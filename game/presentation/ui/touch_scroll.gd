@@ -55,6 +55,9 @@ func _gui_input(event: InputEvent) -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if _finger >= 0 and get_mouse_filter_with_override() == Control.MOUSE_FILTER_IGNORE:
+		stop_motion()
+		return
 	if _finger == -1 or not is_visible_in_tree():
 		return
 	# Godot may dispatch the emulated mouse-up BEFORE its ScreenTouch, whose

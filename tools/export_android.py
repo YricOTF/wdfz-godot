@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Export and verify Android APKs with Godot's official Gradle template and prebuilt engine."""
 import argparse
-import hashlib
 import json
 import os
 from pathlib import Path
@@ -12,16 +11,16 @@ import subprocess
 import sys
 import tempfile
 import zipfile
-from ci import fallback_sources, quality, package_budget
-from ci.common import ENGINE, ROOT, check_version, run
+from ci import android_variants, fallback_sources, quality, package_budget
+from ci.common import ENGINE, ROOT, check_version, file_digest, run
 from ci import terracotta_android
 import terracotta
 
 BUILD_TOOLS = "36.1.0"
 PACKAGE = "org.wdfz.godot.debug"
 RELEASE_PACKAGE = "org.wdfz.godot"
-RELEASE_VERSION = "0.8.1"
-RELEASE_VERSION_CODE = 24
+RELEASE_VERSION = "0.8.3"
+RELEASE_VERSION_CODE = 26
 
 
 def configure_streamed_assets(gradle):
@@ -47,7 +46,7 @@ def verify_campus_assets(archive):
         try:
             return archive.read(f"assets/{fallback_sources.CHUNKS}/{name}")
         except KeyError as error:
-            raise ValueError(f"APK is missing a shared fallback image: {name}") from error
+            raise ValueError(f"APK is missing a shared fallback chunk: {name}") from error
 
     for source in sources:
         name = "assets/" + source.relative_to(ROOT).as_posix()
@@ -194,6 +193,143 @@ def verify_vulkan_manifest(tree):
             "vulkan_version_encoded": int(version[1], 16)}
 
 
+def sign_apk(source, apk, reports, build_tools, keystore, env):
+    aligned = source.with_suffix(".aligned.apk")
+    run("align", [str(build_tools / "zipalign"), "-f", "-P", "16", "4", str(source), str(aligned)], reports)
+    # All packages require API 24 or newer. V2+ keeps signatures outside the ZIP entries.
+    run("sign", [str(build_tools / "apksigner"), "sign", "--ks", str(keystore),
+        "--ks-key-alias", env["ANDROID_KEY_ALIAS"], "--ks-pass", "env:ANDROID_KEY_PASSWORD",
+        "--key-pass", "env:ANDROID_KEY_PASSWORD", "--v1-signing-enabled", "false",
+        "--v4-signing-enabled", "false", "--out", str(apk), str(aligned)], reports, env=env)
+    aligned.unlink()
+
+
+def verify_apk(apk, reports, build_tools, release, summary):
+    signer = build_tools / "apksigner"
+    signature = run("signature", [str(signer), "verify", "--verbose", "--print-certs", str(apk)], reports)
+    match = re.search(r"Signer #1 certificate SHA-256 digest: ([0-9a-fA-F]{64})", signature)
+    if not match:
+        raise RuntimeError("Android signature certificate digest is missing")
+    summary["signing_certificate_sha256"] = match[1].lower()
+    if release:
+        summary.update(version=RELEASE_VERSION, version_code=RELEASE_VERSION_CODE)
+    run("alignment", [str(build_tools / "zipalign"), "-c", "-P", "16", "-v", "4", str(apk)], reports)
+    manifest = run("manifest", [str(build_tools / "aapt"), "dump", "badging", str(apk)], reports)
+    verify_manifest(manifest, release)
+    manifest_tree = run("manifest-tree", [str(build_tools / "aapt"), "dump", "xmltree", str(apk), "AndroidManifest.xml"], reports)
+    summary["launch_orientation"] = verify_launcher_orientation(manifest_tree)
+    summary.update(verify_vulkan_manifest(manifest_tree))
+    with zipfile.ZipFile(apk) as archive:
+        summary["compressed_entries"] = android_variants.verify_storage(archive, summary["variant"])
+        summary["logical_sha256"] = android_variants.logical_digest(archive)
+        package_budget.verify_apk(archive)
+        shared_models = verify_campus_assets(archive)
+        if shared_models != summary.get("shared_fallback_images", {}).get("models_shared", 0):
+            raise RuntimeError("Android exported shared fallback count differs from staging")
+        source_entries = [entry for entry in archive.infolist() if entry.filename.endswith(".glb.source")
+                          or entry.filename.startswith(f"assets/{fallback_sources.CHUNKS}/")]
+        summary["fallback_glb_zip_bytes"] = sum(entry.compress_size for entry in source_entries)
+        summary['fullscreen_forced'] = verify_fullscreen_launch(archive.read('assets/_cl_'))
+        names = archive.namelist()
+        terracotta_android.verify(manifest_tree, names)
+        entries = set(names)
+        if archive.testzip() is not None:
+            raise RuntimeError("APK contains a corrupt ZIP entry")
+        for required in ("lib/arm64-v8a/libgodot_android.so", "assets/project.binary", "assets/assets/audio/index.json"):
+            if required not in names:
+                raise RuntimeError(f"APK is missing {required}")
+        if any(name.startswith(tuple("assets/" + folder + "/" for folder in ("tests", "tools", "docs", "pictures"))) for name in names):
+            raise RuntimeError("APK includes development files")
+        # Vulkan also supports portable lossless textures. Check the exported
+        # remaps instead of incorrectly requiring every image to be ETC2/ASTC.
+        remaps = 0
+        for name in names:
+            if not name.endswith((".import", ".remap")):
+                continue
+            text = archive.read(name).decode("utf-8").rstrip("\0")
+            for ref in re.findall(r'^path(?:\.\w+)?="res://([^"\n]+)"', text, re.M):
+                if "assets/" + ref not in entries:
+                    raise RuntimeError(f"APK import points to a missing resource: {ref}")
+                if ref.endswith((".s3tc.ctex", ".bptc.ctex")):
+                    raise RuntimeError(f"APK references a desktop-only texture: {ref}")
+                remaps += 1
+        textures = sum(name.endswith(".ctex") for name in names)
+        if not remaps or not textures:
+            raise RuntimeError("APK is missing imported runtime resources")
+        # ZIP alignment alone does not establish 16 KB support: validate the
+        # ELF load segments too, including libraries compressed in the APK.
+        libraries = [name for name in names if name.startswith("lib/arm64-v8a/") and name.endswith(".so")]
+        for name in libraries:
+            with archive.open(name) as source:
+                header = source.read(64)
+                if header[:6] != b"\x7fELF\x02\x01" or struct.unpack_from("<H", header, 18)[0] != 183:
+                    raise RuntimeError(f"Not an ARM64 little-endian ELF library: {name}")
+                offset = struct.unpack_from("<Q", header, 32)[0]
+                size, count = struct.unpack_from("<HH", header, 54)
+                source.seek(offset)
+                segments = source.read(size * count)
+                loads = 0
+                for index in range(count):
+                    at = index * size
+                    if struct.unpack_from("<I", segments, at)[0] != 1:
+                        continue
+                    loads += 1
+                    file_offset, address = struct.unpack_from("<QQ", segments, at + 8)
+                    alignment = struct.unpack_from("<Q", segments, at + 48)[0]
+                    if alignment < 16384 or (address - file_offset) % 16384:
+                        raise RuntimeError(f"Native library is not 16 KB page compatible: {name}")
+                if not loads:
+                    raise RuntimeError(f"Native library has no loadable segments: {name}")
+        summary.update(imported_resources=remaps, textures=textures, native_libraries=len(libraries), page_alignment=16384)
+    revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+    dirty = bool(subprocess.check_output(["git", "status", "--porcelain"], cwd=ROOT, text=True).strip())
+    digest = file_digest(apk)
+    summary.update(revision=revision, working_tree_dirty=dirty, file=apk.name,
+                   bytes=apk.stat().st_size, sha256=digest, abi="arm64-v8a", min_sdk=24, target_sdk=36, debug=not release)
+    package_budget.record_size_report(apk, summary, reports)
+    summary["passed"] = True
+    apk.with_suffix(".apk.sha256").write_text(f"{digest}  {apk.name}\n")
+    apk.with_suffix(".build.json").write_text(json.dumps(summary, indent=2) + "\n")
+    print(f"ANDROID {'RELEASE' if release else 'DEBUG'}: verified {apk.relative_to(ROOT)} ({apk.stat().st_size / 1024 / 1024:.1f} MiB)", flush=True)
+
+
+def package_variants(base, prefix, reports, build_tools, keystore, env, release, summary):
+    summary["base_apk_sha256"] = file_digest(base)
+    if not release:
+        env = {**env, "ANDROID_KEY_ALIAS": "androiddebugkey", "ANDROID_KEY_PASSWORD": "android"}
+    results = []
+    with tempfile.TemporaryDirectory(prefix="android-apks-", dir=ROOT / "build") as directory:
+        work = Path(directory)
+        for variant in android_variants.PROFILES:
+            report = reports / variant
+            info = dict(summary, variant=variant)
+            apk = work / f"{prefix}-{variant}.apk"
+            source = base
+            if variant != "Normal":
+                staged = None
+                if variant == "Low":
+                    staged = work / "fallback"
+                    # Preserve the existing report key and allow image-only staging for comparison.
+                    info["shared_fallback_images"] = fallback_sources.stage(
+                        ROOT, staged, include_buffers=env.get("WDFZ_FALLBACK_IMAGES_ONLY") != "1")
+                source = work / "unsigned.apk"
+                info["scene_bytes_saved"] = android_variants.repack(base, source, variant, staged)
+            if variant == "Normal" and not release:
+                # Gradle already signed and aligned the debug base with the same key.
+                os.link(base, apk)
+            else:
+                sign_apk(source, apk, report, build_tools, keystore, env)
+            if source != base:
+                source.unlink()
+            verify_apk(apk, report, build_tools, release, info)
+            results.append(info)
+        android_variants.verify_set(results)
+        for apk in work.glob("*.apk"):
+            for path in (apk, apk.with_suffix(".apk.sha256"), apk.with_suffix(".build.json")):
+                path.replace(base.parent / path.name)
+    summary.update(passed=True, variants=results)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--sdk", default=os.environ.get("ANDROID_HOME") or os.environ.get("ANDROID_SDK_ROOT"))
@@ -201,12 +337,9 @@ def main():
     parser.add_argument("--keystore", type=Path)
     parser.add_argument("--release", action="store_true", help="sign with ANDROID_KEY_ALIAS / ANDROID_KEY_PASSWORD and --keystore")
     parser.add_argument("--build-only", action="store_true", help="Debug export only; skip independent tooling and network tests, retain package verification")
-    parser.add_argument("--share-fallback-images", action="store_true", help="Debug export with byte-identical shared GLB image data")
     args = parser.parse_args()
     if args.build_only and args.release:
         parser.error("--build-only is forbidden for formal or snapshot release packages")
-    if args.share_fallback_images and args.release:
-        parser.error("Shared GLB image staging is available for Android debug exports")
     if not sys.platform.startswith("linux"):
         raise RuntimeError("This automation runs on Linux; use the Android Debug preset in Godot on other systems")
     if not args.sdk:
@@ -263,9 +396,9 @@ def main():
         run("import", [ENGINE, "--headless", "--path", str(ROOT), "--editor", "--import"], reports, timeout=900, env=env)
         packages = ROOT / "build/packages"
         packages.mkdir(parents=True, exist_ok=True)
-        apk = packages / (f"wdfz-{RELEASE_VERSION}-android-arm64.apk" if args.release else "wdfz-android-debug-arm64.apk")
-        apk.unlink(missing_ok=True)
-        unsigned = packages / ".release-unsigned.apk" if args.release else apk
+        prefix = f"wdfz-{RELEASE_VERSION}-android-arm64" if args.release else "wdfz-android-debug-arm64"
+        unsigned = packages / ".android-base.apk"
+        unsigned.unlink(missing_ok=True)
         # The 4.6.3 non-Gradle exporter writes Vulkan feature booleans/versions as
         # strings. Use Android's manifest compiler rather than weaken validation.
         template = ROOT / "build/android-project"
@@ -284,110 +417,12 @@ def main():
         export_args = [ENGINE, "--headless", "--path", str(ROOT), "--export-release" if args.release else "--export-debug",
                        "Android Release" if args.release else "Android Debug", str(unsigned)]
         env.pop("WDFZ_STAGED_FALLBACK", None)
-        if args.share_fallback_images:
-            with tempfile.TemporaryDirectory(prefix="fallback-sources-", dir=ROOT / "build") as directory:
-                summary["shared_fallback_images"] = fallback_sources.stage(ROOT, Path(directory))
-                env["WDFZ_STAGED_FALLBACK"] = directory
-                run("export-android", export_args, reports, timeout=900, env=env)
-                env.pop("WDFZ_STAGED_FALLBACK")
-        else:
-            run("export-android", export_args, reports, timeout=900, env=env)
+        run("export-android", export_args, reports, timeout=900, env=env)
         summary['package_optimization'] = package_budget.read_report(ROOT, unsigned)
-        signer = build_tools / ("apksigner.bat" if os.name == "nt" else "apksigner")
-        if args.release:
-            aligned = packages / ".release-aligned.apk"
-            run("align-release", [str(build_tools / "zipalign"), "-f", "-P", "16", "4", str(unsigned), str(aligned)], reports)
-            # Passwords stay in the environment, never in arguments, preset files or build reports.
-            run("sign-release", [str(signer), "sign", "--ks", str(keystore), "--ks-key-alias", env["ANDROID_KEY_ALIAS"],
-                "--ks-pass", "env:ANDROID_KEY_PASSWORD", "--key-pass", "env:ANDROID_KEY_PASSWORD", "--v4-signing-enabled", "false", "--out", str(apk), str(aligned)], reports, env=env)
-            unsigned.unlink()
-            aligned.unlink()
-        signature = run("signature", [str(signer), "verify", "--verbose", "--print-certs", str(apk)], reports, env=env)
-        if args.release:
-            match = re.search(r"Signer #1 certificate SHA-256 digest: ([0-9a-fA-F]{64})", signature)
-            if not match:
-                raise RuntimeError("Release signature certificate digest is missing")
-            summary.update(version=RELEASE_VERSION, version_code=RELEASE_VERSION_CODE, signing_certificate_sha256=match[1].lower())
-        run("alignment", [str(build_tools / ("zipalign" + suffix)), "-c", "-P", "16", "-v", "4", str(apk)], reports)
-        manifest = run("manifest", [str(build_tools / ("aapt" + suffix)), "dump", "badging", str(apk)], reports)
-        verify_manifest(manifest,args.release)
-        manifest_tree = run("manifest-tree", [str(build_tools / ("aapt" + suffix)), "dump", "xmltree", str(apk), "AndroidManifest.xml"], reports)
-        summary["launch_orientation"] = verify_launcher_orientation(manifest_tree)
-        summary.update(verify_vulkan_manifest(manifest_tree))
-        with zipfile.ZipFile(apk) as archive:
-            package_budget.verify_apk(archive)
-            shared_models = verify_campus_assets(archive)
-            if shared_models != summary.get("shared_fallback_images", {}).get("models_shared", 0):
-                raise RuntimeError("Android exported shared fallback count differs from staging")
-            source_entries = [entry for entry in archive.infolist() if entry.filename.endswith(".glb.source")
-                              or entry.filename.startswith(f"assets/{fallback_sources.CHUNKS}/")]
-            summary["fallback_glb_zip_bytes"] = sum(entry.compress_size for entry in source_entries)
-            summary['fullscreen_forced'] = verify_fullscreen_launch(archive.read('assets/_cl_'))
-            names = archive.namelist()
-            terracotta_android.verify(manifest_tree, names)
-            entries = set(names)
-            if archive.testzip() is not None:
-                raise RuntimeError("APK contains a corrupt ZIP entry")
-            for required in ("lib/arm64-v8a/libgodot_android.so", "assets/project.binary", "assets/assets/audio/index.json"):
-                if required not in names:
-                    raise RuntimeError(f"APK is missing {required}")
-            if any(name.startswith(tuple("assets/" + folder + "/" for folder in ("tests", "tools", "docs", "pictures"))) for name in names):
-                raise RuntimeError("APK includes development files")
-            # Vulkan also supports portable lossless textures. Check the exported
-            # remaps instead of incorrectly requiring every image to be ETC2/ASTC.
-            remaps = 0
-            for name in names:
-                if not name.endswith((".import", ".remap")):
-                    continue
-                text = archive.read(name).decode("utf-8").rstrip("\0")
-                for ref in re.findall(r'^path(?:\.\w+)?="res://([^"\n]+)"', text, re.M):
-                    if "assets/" + ref not in entries:
-                        raise RuntimeError(f"APK import points to a missing resource: {ref}")
-                    if ref.endswith((".s3tc.ctex", ".bptc.ctex")):
-                        raise RuntimeError(f"APK references a desktop-only texture: {ref}")
-                    remaps += 1
-            textures = sum(name.endswith(".ctex") for name in names)
-            if not remaps or not textures:
-                raise RuntimeError("APK is missing imported runtime resources")
-            # ZIP alignment alone does not establish 16 KB support: validate the
-            # ELF load segments too, including libraries compressed in the APK.
-            libraries = [name for name in names if name.startswith("lib/arm64-v8a/") and name.endswith(".so")]
-            for name in libraries:
-                with archive.open(name) as source:
-                    header = source.read(64)
-                    if header[:6] != b"\x7fELF\x02\x01" or struct.unpack_from("<H", header, 18)[0] != 183:
-                        raise RuntimeError(f"Not an ARM64 little-endian ELF library: {name}")
-                    offset = struct.unpack_from("<Q", header, 32)[0]
-                    size, count = struct.unpack_from("<HH", header, 54)
-                    source.seek(offset)
-                    segments = source.read(size * count)
-                    loads = 0
-                    for index in range(count):
-                        at = index * size
-                        if struct.unpack_from("<I", segments, at)[0] != 1:
-                            continue
-                        loads += 1
-                        file_offset, address = struct.unpack_from("<QQ", segments, at + 8)
-                        alignment = struct.unpack_from("<Q", segments, at + 48)[0]
-                        if alignment < 16384 or (address - file_offset) % 16384:
-                            raise RuntimeError(f"Native library is not 16 KB page compatible: {name}")
-                    if not loads:
-                        raise RuntimeError(f"Native library has no loadable segments: {name}")
-            summary.update(imported_resources=remaps, textures=textures, native_libraries=len(libraries), page_alignment=16384)
-        revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
-        dirty = bool(subprocess.check_output(["git", "status", "--porcelain"], cwd=ROOT, text=True).strip())
-        sha = hashlib.sha256()
-        with apk.open("rb") as source:
-            for block in iter(lambda: source.read(1024 * 1024), b""):
-                sha.update(block)
-        digest = sha.hexdigest()
-        summary.update(revision=revision, working_tree_dirty=dirty, file=apk.name,
-                       bytes=apk.stat().st_size, sha256=digest, abi="arm64-v8a", min_sdk=24, target_sdk=36, debug=not args.release)
-        package_budget.record_size_report(apk, summary, reports)
-        summary["passed"] = True
-        apk.with_suffix(".apk.sha256").write_text(f"{digest}  {apk.name}\n")
-        apk.with_suffix(".build.json").write_text(json.dumps(summary, indent=2) + "\n")
-        print(f"ANDROID {'RELEASE' if args.release else 'DEBUG'}: verified {apk.relative_to(ROOT)} ({apk.stat().st_size / 1024 / 1024:.1f} MiB)", flush=True)
+        try:
+            package_variants(unsigned, prefix, reports, build_tools, keystore, env, args.release, summary)
+        finally:
+            unsigned.unlink(missing_ok=True)
     finally:
         (reports / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
 

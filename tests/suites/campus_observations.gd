@@ -1,6 +1,6 @@
 extends "res://tests/support/test_suite.gd"
 
-const SPECIAL := ["lift_lab", "lift_teach", "dream_top", "lift_dream"]
+const SPECIAL := ElevatorModule.CARS + [ "dream_top", "lift_dream"]
 
 
 static func reading_pose(site: Dictionary, distance: float = 1.08) -> Dictionary:
@@ -25,6 +25,14 @@ func test_sites() -> void:
 			check(sites.is_empty(), world + " is a transit or special space without a separate collectible")
 			continue
 		check(not sites.is_empty(), world + " has an observation")
+		if CampusObservations.LANDINGS.has(world):
+			var landing := ObservationProps.new()
+			landing.build(world, sites, Callable())
+			var labels := landing.find_children("*", "Label3D", true, false)
+			check(labels.size() == 1 and not labels[0].text.is_empty(), world + " has a rendered landing label")
+			if world in ["stair_admin_e", "stair_lab_e"]:
+				check(not labels.is_empty() and labels[0].text == sites[0].title, world + " east landing matches interaction")
+			landing.free()
 		for site: Dictionary in sites:
 			check(not ids.has(site.id), "unique physical observation " + site.id)
 			ids[site.id] = true

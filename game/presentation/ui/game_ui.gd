@@ -53,6 +53,7 @@ signal touch_layout_changed(layout: Dictionary)
 signal binding_changed(action: String, slot: int, key: int)
 signal binding_cleared(action: String, slot: int)
 signal bindings_reset(action: String)
+signal primary_requested(action: String)
 signal manual_requested
 signal torch_requested
 signal hot_requested(index: int)
@@ -78,6 +79,8 @@ var fullscreen_toggle_allowed := GameSettings.can_toggle_fullscreen()
 var choice_panel: PanelContainer
 var selection_panel: SelectionPanel
 var lift_close_button: Button
+var access_digits := ""
+var _keypad_prompt := ""
 var _choice_box: VBoxContainer
 var _choice_scroll: TouchScroll
 var _choice_text: Label
@@ -401,6 +404,36 @@ func _add_menu_sheet(sheet: Control) -> void:
 	_sync_menu_sheets()
 
 
+## Remember each covered layer independently. A third page must not overwrite
+## the focus or scroll position that belongs to the first one.
+func _block_layer(layer: Control, blocked: bool) -> void:
+	if blocked and not layer.has_meta(&"modal_return"):
+		var state := {"scrolls": []}
+		var focus := get_viewport().gui_get_focus_owner()
+		if focus != null and (layer == focus or layer.is_ancestor_of(focus)):
+			state["focus"] = weakref(focus)
+		for scroll: ScrollContainer in layer.find_children("*", "ScrollContainer", true, false):
+			if not scroll.is_visible_in_tree(): continue
+			if scroll is TouchScroll: scroll.stop_motion()
+			state.scrolls.append([weakref(scroll), scroll.scroll_horizontal, scroll.scroll_vertical])
+		layer.set_meta(&"modal_return", state)
+	layer.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_DISABLED if blocked else Control.MOUSE_BEHAVIOR_INHERITED
+	layer.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_DISABLED if blocked else Control.FOCUS_BEHAVIOR_INHERITED
+	if blocked or not layer.has_meta(&"modal_return"): return
+	var restore: Dictionary = layer.get_meta(&"modal_return")
+	layer.remove_meta(&"modal_return")
+	if not layer.is_visible_in_tree(): return
+	if restore.has("focus"):
+		var target := restore.focus.get_ref() as Control
+		if is_instance_valid(target) and target.is_visible_in_tree() and (target == layer or layer.is_ancestor_of(target)):
+			target.grab_focus()
+	for row: Array in restore.scrolls:
+		var scroll := row[0].get_ref() as ScrollContainer
+		if is_instance_valid(scroll) and scroll.is_visible_in_tree():
+			scroll.scroll_horizontal = row[1]
+			scroll.scroll_vertical = row[2]
+
+
 var _world_sheets: Array[Control] = []
 var _world_shade: ColorRect
 var _world_blur: ColorRect
@@ -415,7 +448,9 @@ func add_world_sheet(sheet: Control) -> void:
 	$Root.add_child(sheet)
 	_world_sheets.append(sheet)
 	sheet.visibility_changed.connect(_sync_world_sheets)
-	sheet.tree_exited.connect(func() -> void: _world_sheets.erase(sheet))
+	sheet.tree_exited.connect(func() -> void:
+		_world_sheets.erase(sheet)
+		_sync_world_sheets.call_deferred())
 	_sync_world_sheets()
 
 
@@ -432,8 +467,7 @@ func _sync_world_sheets() -> void:
 		if not is_instance_valid(sheet): continue
 		var has_modal: bool = (sheet == bag_panel and is_instance_valid(_bag_transfer_panel)) or (sheet is PhonePanel and sheet.photo_open())
 		var covered: bool = (visible_sheets.has(sheet) and sheet != top) or has_modal
-		sheet.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_DISABLED if covered else Control.MOUSE_BEHAVIOR_INHERITED
-		sheet.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_DISABLED if covered else Control.FOCUS_BEHAVIOR_INHERITED
+		_block_layer(sheet, covered)
 	_world_shade.visible = visible_sheets.size() == 1
 	_world_blur.visible = visible_sheets.size() >= 2
 	if top != null:
@@ -444,7 +478,7 @@ func _sync_world_sheets() -> void:
 
 func _sync_menu_sheets() -> void:
 	if not is_instance_valid(pause_screen) or not is_instance_valid(_sheet_shade) or not is_inside_tree(): return
-	var sheets: Array = [choice_panel, ach_panel, _import_panel, records_panel, results_panel, settings_panel, _layout_editor]
+	var sheets: Array = [choice_panel, selection_panel, ach_panel, _import_panel, records_panel, results_panel, settings_panel, _layout_editor]
 	var top: Control
 	if menu.visible or pause_panel.visible:
 		for sheet: Variant in sheets:
@@ -456,13 +490,11 @@ func _sync_menu_sheets() -> void:
 		_sheet_return_focus = weakref(focus)
 	_menu_covered = covered
 	for base: Control in [menu_screen, pause_screen]:
-		base.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_DISABLED if covered else Control.FOCUS_BEHAVIOR_INHERITED
-		base.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_DISABLED if covered else Control.MOUSE_BEHAVIOR_INHERITED
+		_block_layer(base, covered and base.is_visible_in_tree())
 	for sheet: Variant in sheets:
 		if not is_instance_valid(sheet): continue
 		var blocked: bool = covered and sheet != top and sheet.is_visible_in_tree()
-		sheet.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_DISABLED if blocked else Control.FOCUS_BEHAVIOR_INHERITED
-		sheet.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_DISABLED if blocked else Control.MOUSE_BEHAVIOR_INHERITED
+		_block_layer(sheet, blocked)
 	_sheet_shade.visible = covered
 	if covered:
 		var insertion := top.get_index() - int(_sheet_shade.get_index() < top.get_index())
@@ -535,7 +567,41 @@ var _loading_overlay: CanvasLayer
 
 
 ## The loading screen before a run (loading_screen.gd); on top of everything until it fades out.
+var _crossing_veil: ColorRect
+var _crossing_id := ""
+var _crossing_elapsed := 0.0
+
+
+## This veil only covers the scene. It never captures input, the HUD or the simulation.
+func step_crossing(id: String, delta: float) -> void:
+	if _mode != "play" or loading() or _cut_active or not hud.visible: id = ""
+	if id != _crossing_id:
+		_crossing_id = id
+		_crossing_elapsed = 0.0
+		if is_instance_valid(_crossing_veil): _crossing_veil.hide()
+	if id.is_empty(): return
+	_crossing_elapsed += minf(delta, 0.05)
+	var elapsed := _crossing_elapsed - 0.14
+	if elapsed <= 0.0: return
+	if not is_instance_valid(_crossing_veil):
+		_crossing_veil = UISkin.shade($Root, 1.0, Color.WHITE)
+		_crossing_veil.name = "CrossingOil"
+		$Root.move_child(_crossing_veil, hud.get_index())
+		var surface := ShaderMaterial.new()
+		surface.shader = LoadingScreen.OIL
+		surface.set_shader_parameter("crossing", true)
+		_crossing_veil.material = surface
+	var oil := _crossing_veil.material as ShaderMaterial
+	var view := get_viewport().get_visible_rect().size
+	oil.set_shader_parameter("aspect", view.x / maxf(1.0, view.y))
+	oil.set_shader_parameter("flow_time", 0.0 if reduce_motion else elapsed)
+	oil.set_shader_parameter("level", 0.12 if reduce_motion else lerpf(-0.06, 0.29, 1.0 - exp(-elapsed * 2.0)))
+	_crossing_veil.modulate.a = smoothstep(0.0, 0.18, elapsed) * (0.40 if reduce_motion else 0.68)
+	_crossing_veil.show()
+
+
 func show_loading() -> LoadingScreen:
+	step_crossing("", 0.0)
 	if loading() and not loading_screen.finishing():
 		return loading_screen
 	hide_loading()
@@ -886,7 +952,8 @@ func show_status(place: String, period: String, state: String, clock: String) ->
 	_status_on = true
 	_clock_text = "时间不明" if clock.strip_edges().is_empty() else clock
 	_status_line.visible = true
-	_status_line.text = "%s  ·  %s" % [place, period]
+	var line := "%s  ·  %s" % [place, period]
+	if _status_line.text != line: _status_line.text = line
 	var color := UISkin.WARM if state == "warn" else (UISkin.DANGER if state == "exam" else UISkin.MUTED)
 	if _status_line.get_theme_color("font_color") != color:
 		_status_line.add_theme_color_override("font_color", color)
@@ -1608,8 +1675,7 @@ func choose_bag_target(labels: Array[String], selected: Callable) -> void:
 	_close_bag_transfer()
 	var page := UISkin.modal_shade($Root, 0.42)
 	_bag_transfer_panel = page
-	bag_panel.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_DISABLED
-	bag_panel.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_DISABLED
+	_block_layer(bag_panel, true)
 	var box := PanelContainer.new()
 	box.add_theme_stylebox_override("panel", UISkin.bag_panel(16))
 	page.add_child(box)
@@ -1652,8 +1718,7 @@ func _close_bag_transfer() -> void:
 	_bag_transfer_panel.hide()
 	_bag_transfer_panel.queue_free()
 	_bag_transfer_panel = null
-	bag_panel.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_INHERITED
-	bag_panel.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_INHERITED
+	_block_layer(bag_panel, false)
 	var transfer := bag_panel.find_child("BagTransfer", true, false) as Button
 	if is_instance_valid(transfer) and transfer.is_visible_in_tree(): transfer.grab_focus()
 
@@ -1690,7 +1755,14 @@ func select_hud_slot(index: int) -> void:
 			button.queue_redraw()
 
 
+var _cached_hot_ids: Array = []
+var _cached_hot_names: Array = []
+
+
 func show_hot(text: String, ids: Array = [], names: Array = []) -> void:
+	if text == _hot_label.text and ids == _cached_hot_ids and names == _cached_hot_names: return
+	_cached_hot_ids = ids.duplicate()
+	_cached_hot_names = names.duplicate()
 	_hot_label.text = text
 	for i in 2:
 		var id := String(ids[i]) if i < ids.size() and ids[i] != null else ""
@@ -2512,7 +2584,7 @@ const TOP_TOUCH_IDS := ["tasks", "map", "pause"]
 
 
 func _build_touch_tools() -> void:
-	for id: String in ["manual", "torch", "hot1", "hot2", "tasks", "map"]:
+	for id: String in ["manual", "torch", "hot1", "hot2", "tasks", "map", "bag", "lesson"]:
 		var button := TouchActionButton.new()
 		button.name = id.capitalize()
 		button.text = TouchLayout.LABELS[id]
@@ -2535,6 +2607,9 @@ func _build_touch_tools() -> void:
 
 func _touch_action(id: String) -> void:
 	match id:
+		"bag", "lesson":
+			if touch_controls.is_visible_in_tree() and not _menu_covered and not choice_open():
+				primary_requested.emit(id)
 		"manual": manual_requested.emit()
 		"torch": torch_requested.emit()
 		"hot1", "hot2":
@@ -3298,7 +3373,43 @@ func flash_hurt(strength: float) -> void:
 var _choice_cancellable := true
 
 
+func show_keypad(prompt: String) -> void:
+	show_choice(prompt, [])
+	_keypad_prompt = prompt
+	access_digits = ""
+	var pad := GridContainer.new()
+	pad.columns = 4
+	pad.add_theme_constant_override("h_separation", 8)
+	pad.add_theme_constant_override("v_separation", 6)
+	_choice_box.add_child(pad)
+	for key: String in ["1","2","3","退格","4","5","6","0","7","8","9","确认"]:
+		var b := Button.new()
+		b.text = key
+		b.focus_mode = Control.FOCUS_NONE
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.custom_minimum_size.y = 48
+		if key=="确认": b.theme_type_variation = "PrimaryButton"
+		b.pressed.connect(keypad_press.bind(key))
+		pad.add_child(b)
+	keypad_press("")
+	_fit_choice()
+
+
+func keypad_press(key: String) -> void:
+	if _keypad_prompt.is_empty(): return
+	if key == "确认":
+		if access_digits.length() == 8: choice_selected.emit(0)
+		return
+	if key == "退格":
+		access_digits = access_digits.left(maxi(0,access_digits.length()-1))
+	elif key.length()==1 and key in "0123456789" and access_digits.length()<8:
+		access_digits += key
+	var shown := access_digits.rpad(8,"_")
+	_choice_text.text = _keypad_prompt + "\n" + shown.left(4) + "    " + shown.right(4)
+
+
 func show_choice(text: String, labels: Array, cancellable: bool = true, illustrations: Array = []) -> void:
+	_keypad_prompt = ""
 	glass.set_overlay(true)
 	if notes_open(): notes_panel.hide()
 	if is_instance_valid(map_panel): map_panel.hide()
@@ -3372,6 +3483,7 @@ func _refit_choice_later() -> void:
 
 
 func hide_choice() -> void:
+	_keypad_prompt = ""
 	glass.set_overlay(false)
 	choice_panel.visible = false
 	if is_instance_valid(selection_panel): selection_panel.hide()
@@ -3388,7 +3500,7 @@ func show_selection(title: String, mode: String, entries: Array) -> void:
 	if not is_instance_valid(selection_panel):
 		selection_panel = SelectionPanel.new()
 		selection_panel.reduce_motion = reduce_motion
-		$Root.add_child(selection_panel)
+		_add_menu_sheet(selection_panel)
 		selection_panel.confirmed.connect(choice_selected.emit)
 		selection_panel.canceled.connect(_selection_canceled)
 	selection_panel.open(title, mode, entries)
@@ -3449,6 +3561,13 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if not choice_open() or not event is InputEventKey or not event.pressed or event.echo:
 		return
 	var key := (event as InputEventKey).physical_keycode
+	if not _keypad_prompt.is_empty() and key != KEY_ESCAPE:
+		if key >= KEY_0 and key <= KEY_9: keypad_press(str(key-KEY_0))
+		elif key >= KEY_KP_0 and key <= KEY_KP_9: keypad_press(str(key-KEY_KP_0))
+		elif key in [KEY_ENTER,KEY_KP_ENTER]: keypad_press("确认")
+		elif key == KEY_BACKSPACE: keypad_press("退格")
+		get_viewport().set_input_as_handled()
+		return
 	if _paper_read and key in [KEY_E,KEY_ENTER,KEY_KP_ENTER]:
 		choice_selected.emit(0)
 		get_viewport().set_input_as_handled()
@@ -3735,6 +3854,7 @@ func _update_sprint_label() -> void:
 
 
 func set_mode(mode: String) -> void:
+	if mode != "play": step_crossing("", 0.0)
 	glass.set_mode(mode)
 	var changed := _mode != mode
 	if changed:

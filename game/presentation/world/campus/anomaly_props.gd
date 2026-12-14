@@ -83,7 +83,10 @@ func _figure_horror(hex: String, p: Vector3, type: String, size: float, opts: Di
 	var model:=FigureModel.make(type,Color(hex),true,size)
 	model.rotation.y=PI # FigureModel adapts to Godot -Z; these original prop groups face +Z.
 	var spec: Array=FIG_NECK[type]
-	HorrorKit.dress(model,HorrorKit.figure_skin(Color(hex),0.0,float(spec[0])))
+	# The reviewed mesh has a detachable face. The cinematic head replaces it.
+	var actor := model.get_child(0) as OtherworldFigure
+	if actor != null: actor.face.hide()
+	HorrorKit.dress(model,HorrorKit.figure_skin(Color(hex)))
 	n.add_child(model)
 	var tone:="wax"
 	var head_opts:={"tone":tone,"mouth":"none","eyes":"hollow","quality":_tier,"socket":.7}

@@ -28,8 +28,8 @@ func side_path(name: String) -> String:
 func write(data: Dictionary) -> String:
 	if not SaveSchema.is_json_value(data):
 		return "存档包含无法保存的临时对象或非有限数值"
-	var payload := JSON.stringify(data, "\t", true, true)
-	if payload.to_utf8_buffer().size() > MAX_BYTES:
+	var payload := JSON.stringify(data, "", false, true).to_utf8_buffer()
+	if payload.size() > MAX_BYTES:
 		return "存档超过 1 MiB 限制"
 	var directory_error := DirAccess.make_dir_recursive_absolute(path.get_base_dir())
 	if directory_error != OK:
@@ -38,7 +38,7 @@ func write(data: Dictionary) -> String:
 	var file := FileAccess.open(temporary, FileAccess.WRITE)
 	if file == null:
 		return "无法写入临时存档：%s" % error_string(FileAccess.get_open_error())
-	file.store_string(payload)
+	file.store_buffer(payload)
 	file.flush()
 	var write_error := file.get_error()
 	file.close()

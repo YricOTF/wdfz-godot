@@ -12,7 +12,11 @@ func material(fig: Node3D) -> StandardMaterial3D:
 	return fig.find_children("*","MeshInstance3D",true,false)[0].material_override
 
 func appearance(fig: Node3D, old: Dictionary) -> void:
-	check(fig.get_child(0).scene_file_path.ends_with("/"+String(old["kind"])+".glb") and fig.scale.distance_to(v3(old["scale"]))<.00001,"original person asset and scale: %s / %s" % [fig.get_child(0).scene_file_path,fig.scale])
+	var actor := fig.get_child(0) as OtherworldFigure
+	var role := "corridor" if old["kind"] == "tall" else String(old["kind"])
+	var asset := "res://assets/campus/figures/otherworld/approved/" + role + ".glb"
+	check(actor != null and actor.get_child_count() > 0 and actor.get_child(0).scene_file_path == asset
+		and fig.scale.distance_to(v3(old["scale"])) < .00001, "approved %s body and original scale" % role)
 	var mat := material(fig)
 	check(mat.albedo_color.is_equal_approx(Color(old["color"])) and (mat.shading_mode==BaseMaterial3D.SHADING_MODE_UNSHADED)==old["unlit"] and mat.disable_fog==not old["fog"] and mat.vertex_color_use_as_albedo==old["vertexColors"],"original colour, lighting, fog and vertex tint flag")
 	if old["emission"]!=null:

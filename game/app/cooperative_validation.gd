@@ -192,7 +192,9 @@ static func _runtime(a: Dictionary) -> String:
 		if not CampusData.rooms().has(job.get("room")) or not SaveSchema.is_integer(job.get("c"), 0, 1000) or not SaveSchema.is_integer(job.get("r"), 0, 1000) or not SaveSchema.number_in(job.get("t"), 0, InventoryModule.SEARCH_SECONDS) or not SaveSchema.number_in(job.get("x"), -100000, 100000) or not SaveSchema.number_in(job.get("y"), -100000, 100000): return "搜索进度无效。"
 	var choice: Dictionary = a["choice"]
 	if not choice.is_empty():
-		if choice.get("source") not in ["lift", "seat_card", "paper_gate", "pack_transfer", "battery", "boss_offer", "boss_abandon", "admin_form"] and not CooperativeGameplay.SOURCES.has(choice.get("source")): return "选择来源无效。"
+		if choice.get("source") not in ["lift", "seat_card", "paper_gate", "pack_transfer", "battery", "boss_offer", "boss_abandon", "admin_form", "access_code"] and not CooperativeGameplay.SOURCES.has(choice.get("source")): return "选择来源无效。"
+		if choice.get("source") == "access_code" and choice.get("channel") not in ["phone", "terminal"]:
+			return "门禁同步来源无效。"
 		if choice.get("source") == "pack_transfer" and (not choice.get("owner") is String or not choice.get("pack_uid") is String): return "书包转让内容无效。"
 		if choice.get("source") == "paper_gate" and not choice.get("reference") is String: return "底联凭据无效。"
 		if choice.get("source") == "seat_card" and choice.has("target"):
@@ -256,6 +258,7 @@ static func _gameplay(g: Dictionary, actors: Dictionary) -> String:
 	if not SaveSchema.is_integer(g.get("anomaly_round"), 0, 2147483647): return "合作异象序列无效。"
 	var lift := ElevatorModule.new(CampusData.rooms())
 	for host: String in ElevatorModule.HOSTS:
+		if host == "admin" and not g.lift_engines.has(host) and not g.lifts.get("lifts", {}).has(host): continue
 		if not g["lift_engines"].get(host) is Dictionary or not lift.validate(g["lift_engines"][host]).is_empty(): return "合作电梯无效。"
 	var extra: Dictionary = g["extra"]
 	for key: String in ["radio", "escort_lag", "escort_lost"]:

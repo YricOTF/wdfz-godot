@@ -1,39 +1,53 @@
 class_name FigureModel
 extends RefCounted
-## The old build's human figure (model/figure.js figMesh), exported by tools/export_scenes (--only figures):
-## head, neck, torso, arms with hands, legs, shoes. Feet at y = 0, front towards -z (Godot's forward; the old build faced +z, turned here). Kinds: tall (the figure
-## in an anomaly, about 2.5 m), roam (the one in the garage), person (an ordinary passer-by), teacher,
-## neck (the wrong neck over the fence), sit (seated, hands on the desk).
-
-const KINDS := ["tall", "roam", "person", "teacher", "neck", "sit"]
-static var _cache: Dictionary = {}
+## Alternate lighting and height for scripted apparitions. Use the same
+## approved bodies and walk animations as the hallway. Only the painted
+## shadow on the window has no volume.
+const ROLES := {"tall":"corridor", "roam":"roam", "person":"person", "teacher":"teacher", "neck":"perimeter", "sit":"sit"}
+const HEIGHTS := {"tall":2.55, "roam":2.63, "person":1.85, "teacher":2.49, "neck":2.96, "sit":1.35}
+const SHADOW := "res://assets/campus/figures/window_shadow.glb"
+static var _sizes := {}
 
 
 static func available(kind: String) -> bool:
-	return KINDS.has(kind) and ResourceLoader.exists("res://assets/campus/figures/%s.glb" % kind)
+	return ROLES.has(kind) and ResourceLoader.exists(CampusData.actor_key("figure/" + String(ROLES[kind])), "PackedScene")
 
 
-## A figure of the kind, tinted; scale multiplies the old size (1 = as built). unlit = the dark, unlit
-## silhouette used by the anomalies. Returns an empty Node3D when the model is missing.
+static func _extent(role: String) -> Vector2:
+	if _sizes.has(role): return _sizes[role]
+	var scene := CampusData.actor_scene("figure/" + role)
+	if scene == null: return Vector2(0.0,1.0)
+	var rest := scene.instantiate()
+	var lo := INF
+	var hi := -INF
+	for part: MeshInstance3D in rest.find_children("*","MeshInstance3D",true,false):
+		var box := part.transform * part.get_aabb()
+		lo = minf(lo, box.position.y)
+		hi = maxf(hi, box.end.y)
+	rest.free()
+	_sizes[role] = Vector2(lo, maxf(.01, hi-lo))
+	return _sizes[role]
+
+
 static func make(kind: String, color: Color, unlit: bool = false, scale: float = 1.0, emission: Color = Color.BLACK, fog_enabled: bool = true, flat_shadow: bool = false, shared_material: StandardMaterial3D = null, articulated: bool = false) -> Node3D:
 	var root := Node3D.new()
 	root.name = "Figure_" + kind
-	if not available(kind):
-		return root
-	# A projected window silhouette is a fixed shape, not a standing 3D character.
-	# Keep its original outline while ordinary and uncanny people use the new mesh.
-	var key := "window_shadow" if flat_shadow and kind == "person" else kind
-	var path := FigureGait.DIRECTORY % kind if articulated else "res://assets/campus/figures/%s.glb" % key
-	if articulated: key += "_mobile"
-	if not _cache.has(key):
-		_cache[key] = load(path)
-	var inst := (_cache[key] as PackedScene).instantiate() as Node3D
-	inst.rotation.y = PI
+	if not available(kind): return root
+	var inst: Node3D
+	if flat_shadow and kind == "person":
+		inst = (load(SHADOW) as PackedScene).instantiate()
+		inst.rotation.y = PI
+	else:
+		var role := String(ROLES[kind])
+		inst = OtherworldFigure.make(role, null, 0, false)
+		var bounds := _extent(role)
+		inst.scale = Vector3.ONE * height(kind) / bounds.y
+		inst.position.y = -bounds.x * inst.scale.y
 	root.add_child(inst)
 	var mat := shared_material if shared_material != null else material(color, unlit, emission, fog_enabled)
-	for mi: Node in inst.find_children("*", "MeshInstance3D", true, false):
-		RenderMaterials.set_override((mi as MeshInstance3D), mat)
-		(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if unlit else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	for mi: MeshInstance3D in inst.find_children("*", "MeshInstance3D", true, false):
+		RenderMaterials.set_override(mi, mat)
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if unlit else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	if articulated: FigureGait.attach(root)
 	root.scale = Vector3.ONE * scale
 	return root
@@ -54,19 +68,5 @@ static func material(color: Color, unlit: bool = false, emission: Color = Color.
 	return mat
 
 
-## The dressed variant of a kind (tools/remodel/dress.py): the same body with clothes laid over it, one
-## mesh per garment named "dressed_<kind>_<garment>" (skin, jacket, trim, zip, trousers, shoes, shirt). Only the
-## death stages use it, for close shots; people in the campus keep the plain figure. null when missing.
-const DRESSED := ["person", "sit", "teacher", "roam"]
-
-static func dressed(kind: String) -> PackedScene:
-	var path := "res://assets/campus/figures/dressed/%s.glb" % kind
-	if not DRESSED.has(kind) or not ResourceLoader.exists(path): return null
-	var key := "dressed|" + kind
-	if not _cache.has(key): _cache[key] = load(path)
-	return _cache[key]
-
-
-## The standing height of a kind in metres (hip + torso + neck + head, from FIG_SPEC).
 static func height(kind: String) -> float:
-	return {"tall": 2.55, "roam": 2.63, "person": 1.85, "teacher": 2.49, "neck": 2.96, "sit": 1.35}.get(kind, 1.8)
+	return HEIGHTS.get(kind,1.8)

@@ -426,7 +426,9 @@ func send(action: String, fields: Dictionary = {}) -> void:
 
 
 func choice(index: int) -> void:
-	send("choice", {"index": index})
+	var fields := {"index": index}
+	if current.get("choice",{}).get("source")=="access_code": fields["digits"] = app.ui.access_digits
+	send("choice", fields)
 	app.ui.hide_choice()
 	app._close_document()
 
@@ -901,9 +903,11 @@ func _sync_modals() -> void:
 		app.phone().set_context(app._phone_context())
 		app._paint_terminal()
 		return
+	if data.get("source") == "access_code" and app.phone_open(): app._close_phone()
 	if data.is_empty() or int(data["id"]) == _shown_choice or app.phone_open() or app.ui.bag_open() or app.ui.notes_open() or app.snake_open(): return
 	_shown_choice = int(data["id"])
-	app.ui.show_choice(String(data.get("text", "请选择")), data.get("labels", []), true)
+	if data.source == "access_code": app.ui.show_keypad(data.text)
+	else: app.ui.show_choice(String(data.get("text", "请选择")), data.get("labels", []), true)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 

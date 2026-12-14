@@ -66,7 +66,7 @@ func _export_file(path: String, type: String, features: PackedStringArray) -> vo
 	# FileAccess can read these even if a device cannot instantiate an imported scene.
 	if "android" in features:
 		var entry_model := (path.begins_with("res://assets/campus_q0/scenes/") or path.begins_with("res://assets/characters/")
-			or path.begins_with("res://assets/campus/figures/otherworld/") or path.begins_with("res://assets/campus/hands/articulated/")
+			or path.begins_with("res://assets/campus/figures/otherworld/") or path.begins_with("res://assets/campus/hands/approved/")
 			or path in ENTRY_PROPS)
 		if entry_model and path.ends_with(".glb"):
 			var source := path

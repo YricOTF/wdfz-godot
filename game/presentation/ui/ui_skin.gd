@@ -111,6 +111,10 @@ static func modal_shade(parent: Control, opacity: float) -> ColorRect:
 	backdrop.mouse_filter = Control.MOUSE_FILTER_STOP
 	var material := ShaderMaterial.new()
 	material.shader = preload("res://content/ui/modal_blur.gdshader")
+	var update_budget := func() -> void:
+		material.set_shader_parameter("economical", CampusLighting.quality <= 1)
+	backdrop.visibility_changed.connect(update_budget)
+	update_budget.call()
 	backdrop.material = material
 	var copy := BackBufferCopy.new()
 	copy.copy_mode = BackBufferCopy.COPY_MODE_VIEWPORT

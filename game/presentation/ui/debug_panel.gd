@@ -349,6 +349,22 @@ func _make_pages(parent: VBoxContainer) -> VBoxContainer:
 	var sr:=_row(status)
 	_button(sr,"应用数值","DevSetStat",func() -> void: _send("stat",{"key":stats.get_item_text(stats.selected),"value":value.text}))
 	_button(sr,"恢复 SAN / 体力","DevHeal",_send.bind("heal",{}))
+	var route_tools: VBoxContainer = _pages["工具"]
+	_label(route_tools,"下次驾驶种子（强制圈数会向后查找第一个匹配的种子）")
+	var road := _row(route_tools)
+	var seed_box := LineEdit.new()
+	seed_box.custom_minimum_size.x = 154
+	seed_box.text = "42"
+	road.add_child(seed_box)
+	var laps := OptionButton.new()
+	for label: String in ["使用指定种子","无循环","强制 1 圈","强制 2 圈","强制 3 圈"]: laps.add_item(label)
+	road.add_child(laps)
+	_button(road,"指定路线","DevRoad",func() -> void: _send("road_seed",{"value":seed_box.text,"laps":laps.selected-1}))
+	var clues := _row(route_tools)
+	var count := OptionButton.new()
+	for i in 9: count.add_item("已知 %d 位" % i)
+	clues.add_child(count)
+	_button(clues,"设置门禁纸条","DevClues",func() -> void: _send("road_clues",{"count":count.selected}))
 	var time:=LineEdit.new()
 	time.name="DevClock"
 	time.placeholder_text="HH:MM · 07:20–次日 00:59"

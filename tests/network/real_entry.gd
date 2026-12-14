@@ -9,6 +9,8 @@ func run() -> void:
 	await fresh()
 	portal_entry()
 	await fresh()
+	internal_entry()
+	await fresh()
 	cyber_entry()
 	await fresh()
 	dismissal_entry()
@@ -67,13 +69,13 @@ func car_entry() -> void:
 	var b := sim.actor("b")
 	command(b, "interact")
 	check(b.vehicle and not sim.actor("c").vehicle, "car: nearby passenger boards using a normal interaction")
-	for i in 2800:
+	for i in 6000:
 		if garage.chase == null: break
 		var d: Dictionary = garage.chase
 		var axis: Vector2 = preload("res://tests/support/chase_driver.gd").axis(d)
 		sim.input(a.id, {"epoch": sim.room.epoch, "scene": a.scene_version, "seq": i, "x": axis.x, "y": axis.y, "yaw": 0, "pitch": 0, "run": false})
 		sim.tick(1.0 / 60.0)
-	check(a.fate().ended == "car" and b.fate().ended == "car", "car: driving through all three forks settles the occupants")
+	check(a.fate().ended == "car" and b.fate().ended == "car", "car: driving through all generated forks settles the occupants")
 	check(sim.room.phase == "playing" and not sim.actor("c").fate().over(), "car: a teammate outside the car keeps playing")
 
 func whitelist_entry() -> void:
@@ -93,6 +95,10 @@ func whitelist_entry() -> void:
 		if form.current_index() != index: return
 		check(command(b, "choice", {"index": form.option_order(index).find(0)}).get("ok", false),
 			"the host accepts the current admin verification answer")
+	check(b.choice.get("source")=="access_code","the authority requires a code")
+	command(b,"choice",{"index":0,"digits":"0"})
+	check(b.choice.get("source")=="access_code","bad code keeps the prompt open")
+	command(b,"choice",{"index":0,"digits":(a.feature(&"story.routes") as RoutesModule).access.code})
 	check(route.data_synced, "whitelist: teammate completes synchronization")
 	var west := CampusLandmarks.point(CampusData.layout("out"), CampusData.campus(), "westgate") / CampusGeometry.U2M
 	check(route.gate_at(west) == "w", "whitelist: the walkable map approach reaches the west reader")
@@ -228,3 +234,35 @@ func international_entry() -> void:
 		if sim.room.phase == "ended": break
 	check(sim.room.phase == "ended" and sim.room.ending == "international", "international: each follower finishes the route at the escort destination")
 	check(visit.at(visit.route_length()).p.distance_to(CampusGeometry.gate_center(CampusData.campus(), "n")) * CampusGeometry.U2M < 2.0, "international: the escort finishes beside the relocated north gate")
+
+
+func internal_entry() -> void:
+	var a := sim.actor("a")
+	var b := sim.actor("b")
+	var campus := sim.campus()
+	var room := CampusData.layout("admin2")
+	point(a,"admin2",CampusGeometry.tile_center(room,21,17))
+	for i in 3: command(a,"interact")
+	check(campus.office.total==2,"C01")
+	for day in range(2,20):
+		a.school().day=day
+		command(a,"interact")
+		if campus.office.open: break
+	check(campus.office.open,"C02")
+	point(b,"admin2",CampusGeometry.tile_center(room,20,2))
+	command(b,"interact")
+	check(campus.office.note,"C03")
+	check(tile(b,"lab3","n"),"C04")
+	command(b,"interact")
+	command(b,"choice",{"index":5})
+	check(b.choice.get("menu")=="office","C04")
+	if b.choice.is_empty(): return
+	command(b,"choice",{"index":int(campus.office.slot)})
+	var net := b.feature(&"phone.network") as PhoneModule
+	check(net.termination.status=="accepted","C04")
+	for n in 100: sim.gameplay.shared_tick(.5)
+	var data := saved("C05")
+	sim.restore(data)
+	check(net.termination.remaining==550,"C05")
+	for n in 1100: sim.gameplay.shared_tick(.5)
+	check(a.fate().ended=="cyber" and b.fate().ended=="cyber","C05")

@@ -29,7 +29,7 @@ jobs:
           compression-level: 0
           retention-days: 14
       - uses: actions/upload-artifact@v4
-        if: failure()
+        if: always()
         with:
           name: ios-export-logs-${{ github.run_id }}-${{ github.run_attempt }}
           path: build/reports/ios/

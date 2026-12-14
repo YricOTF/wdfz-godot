@@ -25,7 +25,7 @@ func _ready() -> void:
 	name = "CharacterPicker"
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = MOUSE_FILTER_STOP
-	UISkin.shade(self, .97, UISkin.SHADE)
+	UISkin.modal_shade(self, .65)
 	_scene_box = MarginContainer.new()
 	_scene_box.mouse_filter = MOUSE_FILTER_IGNORE
 	add_child(_scene_box)

@@ -29,7 +29,16 @@ func test_original_frames() -> void:
 		view.show_event(frame["e"],room,window,camera)
 		var spec: Dictionary = frame["snapshot"]
 		check(view.plane.visible==spec["plane"]["visible"] and view.hand.visible==spec["hand"]["visible"],"original visibility by phase")
-		check(view.plane.position.distance_to(v3(spec["plane"]["p"]))<.00001 and view.plane.rotation.distance_to(v3(spec["plane"]["rotation"]))<.00001,"original arrival arc, roll, landing and flight attitude")
+		# The fold clears the floor by 7 cm instead of 3 cm. Interpolate the
+		# extra clearance only on arrival, keeping the return path unchanged.
+		var position := v3(spec["plane"]["p"])
+		var phase := String(frame["e"]["phase"])
+		if phase == "fly":
+			position.y += .04 * clampf(float(frame["e"]["t"]) / 2.4, 0.0, 1.0)
+		elif phase in ["ground", "wait", "read", "aim"]:
+			position.y += .04
+		check(view.plane.position.distance_to(position)<.00001 and view.plane.rotation.distance_to(v3(spec["plane"]["rotation"]))<.00001,"arrival arc and floor clearance, original roll and return flight")
+		check(view.marker.visible == (phase in ["fly","ground","wait","aim"]), "guidance only while the plane or original window is relevant")
 		check(view.hand.position.distance_to(v3(spec["hand"]["p"]))<.00001,"original hand stays at the window")
 		if frame["e"]["phase"]=="flight":
 			check(view.camera.position.distance_to(v3(spec["camera"]["p"]))<.00001 and (-view.camera.basis.z).distance_to(v3(spec["camera"]["direction"]))<.00001,"independent follow camera matches the original camera path")

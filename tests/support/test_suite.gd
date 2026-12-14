@@ -380,3 +380,11 @@ func _skip_opening(app: GameApp) -> void:
 		await _frames(2)
 	check(not app.opening_busy() and not paused and app.player.enabled,
 		"Escape hands control back from a live or text opening")
+
+
+## The exporter records bridge sources before it flattens scene instances.
+func bridge_source(exterior: CampusWorld, facade: Node3D) -> String:
+	if facade == null: return ""
+	if exterior.get_node("Model").has_meta(CampusWorld.BakedExterior.FACADES):
+		return facade.get_meta(CampusWorld.BakedExterior.BRIDGE_SOURCE, "")
+	return facade.scene_file_path

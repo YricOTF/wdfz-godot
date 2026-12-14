@@ -243,7 +243,10 @@ static func add_courtyard(model: Node3D, resident: bool, quality: int = 2, space
 			facades[id] = proxy
 	else:
 		# Resident worlds do this in CampusShell.partition and display the actual bridge regions.
-		CampusShell.carve_boxes(model, space.bridge_volumes())
+		var openings := space.bridge_volumes()
+		openings.append_array(space.bridge_openings())
+		openings.append_array(space.shaft_openings())
+		CampusShell.carve_boxes(model, openings)
 		for id: String in CampusSpace.BRIDGES:
 			var bridge := CampusData.instantiate_model(id) if id == "link2_1" else _bridge_model(id)
 			if bridge == null: continue
@@ -263,7 +266,9 @@ static func add_courtyard(model: Node3D, resident: bool, quality: int = 2, space
 		cuts.append(space.frame(stair.id) * AABB(
 			Vector3(-half, -.03, CampusPortals.ENTRY_START),
 			Vector3(half * 2.0, height + .03, CampusPortals.SHAFT_BACK - CampusPortals.ENTRY_START)))
+	cuts.append_array(space.shaft_openings())
 	CampusShell.carve_boxes(courtyard, cuts)
+	StairLining.towers(model, space)
 	SceneMaterials.apply(courtyard, quality)
 	model.add_child(courtyard)
 	set_tree_bark(model, CampusData.tier, quality)

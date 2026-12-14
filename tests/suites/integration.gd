@@ -440,7 +440,12 @@ func _test_whitelist_route(app: GameApp) -> void:
 		if form.current_index() != index: return
 		app._choice_made(form.option_order(index).find(0))
 		await _frames(2)
-	check(app.routes().data_synced, "passing the admin verification syncs the whitelist")
+	check(not app.routes().data_synced and app.ui.choice_open(), "verification then requires the eight digits")
+	app.ui.keypad_press("0")
+	app.ui.keypad_press("退格")
+	for digit in app.routes().access.code: app.ui.keypad_press(digit)
+	app.ui.keypad_press("确认")
+	check(app.routes().data_synced, "verified code syncs the whitelist")
 	var gate := CampusGeometry.to_scene(null, (CampusGeometry.gate_center(CampusData.campus(), "w") + Vector2(1,2)))
 	app.travel("out", {"position": [gate.x, 0.05, gate.y], "yaw": 0.0, "pitch": 0.0}, false)
 	await _frames(3)
@@ -606,7 +611,7 @@ func _test_car_route(app: GameApp) -> void:
 	app.set_physics_process(false)
 	_drive_app_until(app, 1000, -1, true)
 	var ramp: Dictionary = app.garage().chase
-	check(ramp["branch"] == CarChaseRules.FORKS[0][1], "normal controls enter the correct ramp after reading the first gantry")
+	check(ramp["branch"] == CarChaseRules.forks(ramp)[0][1], "normal controls enter the correct ramp after reading the first gantry")
 	app.save_game(true)
 	var mid_ramp := app.saves.read()
 	app.load_game()
@@ -614,16 +619,16 @@ func _test_car_route(app: GameApp) -> void:
 	check(app.driving() and app.garage().chase["branch"] == ramp["branch"]
 		and is_equal_approx(app.garage().chase["distance"], ramp["distance"])
 		and app._drive_view.camera.current and not app.player.enabled, "saving on a ramp restores its exact branch, distance and driving camera")
-	_drive_app_until(app, 2800)
+	_drive_app_until(app, 6000)
 	app.set_physics_process(live_physics)
 	await _skip_cut(app)
-	check(app.story().ended == "car" and app.ui.ending_panel.visible and not app.driving() and app._drive_view == null, "all three correct forks settle at the 《闸门》 ending and release the cabin")
+	check(app.story().ended == "car" and app.ui.ending_panel.visible and not app.driving() and app._drive_view == null, "all correct forks settle at the 《闸门》 ending and release the cabin")
 	check(app.achievements().unlocked.has("e.end_car") and not app.achievements().unlocked.has("e.firstcar"), "the escape grants the ending achievement and keeps the first-try condition")
 
 	app._load_save_result(mid_ramp)
 	app.set_physics_process(false)
 	app.school().day = 2
-	_drive_app_until(app, 1800, 1)
+	_drive_app_until(app, 3500, 2)
 	check(app.story().dead and app.story().death_source == "drive_return_school" and app.story().death_msg.contains("闸门"), "the wrong ramp drives back toward school before the fatal result")
 	check(not app.audio._pool.any(func(voice: AudioStreamPlayer) -> bool:
 		return voice.playing and voice.get_meta("sound_owner", "") == "car_engine"), "a fatal route stops the looping engine during the death scene")
@@ -633,7 +638,9 @@ func _test_car_route(app: GameApp) -> void:
 	app._load_save_result(mid_ramp)
 	app.set_physics_process(false)
 	Input.action_press("move_back")
-	for i in 720:
+	# At full speed allow three seconds to brake, then ten for a 76 m gap
+	# to close to 2.8 m at the slower pursuit speed (10.5 * 0.71 m/s).
+	for i in 13 * 60:
 		if app.story().dead: break
 		app._drive_step(1.0 / 60.0)
 	Input.action_release("move_back")

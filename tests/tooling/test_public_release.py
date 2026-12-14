@@ -21,20 +21,24 @@ class PublicReleaseTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.folder = Path(self.temp.name)
-        self.apk = self.folder / f"wdfz-{RELEASE_VERSION}-android-arm64.apk"
-        self.apk.write_bytes(b"synthetic checksum fixture")
-        self.sha = "1" * 40
-        digest = hashlib.sha256(self.apk.read_bytes()).hexdigest()
-        self.info = {"passed": True, "debug": False, "working_tree_dirty": False, "revision": self.sha,
-                     "package": "org.wdfz.godot", "version": RELEASE_VERSION, "version_code": RELEASE_VERSION_CODE,
-                     "abi": "arm64-v8a", "min_sdk": 24, "target_sdk": 36, "page_alignment": 16384,
-                     "launch_orientation": "userLandscape", "file": self.apk.name,
-                     "rendering_driver": "vulkan", "rendering_method": "mobile", "vulkan_required": True,
-                     "fullscreen_forced": True, "build_system": "gradle", "terracotta": terracotta.VERSION,
-                     "signing_certificate_sha256": "2"*64, "sha256": digest, "bytes": self.apk.stat().st_size}
-        self.meta = self.apk.with_suffix(".build.json")
-        self.meta.write_text(json.dumps(self.info))
-        self.apk.with_suffix(".apk.sha256").write_text(f"{digest}  {self.apk.name}\n")
+        for profile, copies in (("Low", 1), ("Ultra", 3), ("Normal", 2)):
+            self.apk = self.folder / f"wdfz-{RELEASE_VERSION}-android-arm64-{profile}.apk"
+            self.apk.write_bytes(b"synthetic checksum fixture" * copies)
+            self.sha = "1" * 40
+            digest = hashlib.sha256(self.apk.read_bytes()).hexdigest()
+            self.info = {"variant": profile, "base_apk_sha256": "4" * 64, "logical_sha256": "5" * 64,
+                         "compressed_entries": 0 if profile == "Ultra" else 1,
+                         "shared_fallback_images": {"models_shared": int(profile == "Low")},
+                         "passed": True, "debug": False, "working_tree_dirty": False, "revision": self.sha,
+                         "package": "org.wdfz.godot", "version": RELEASE_VERSION, "version_code": RELEASE_VERSION_CODE,
+                         "abi": "arm64-v8a", "min_sdk": 24, "target_sdk": 36, "page_alignment": 16384,
+                         "launch_orientation": "userLandscape", "file": self.apk.name,
+                         "rendering_driver": "vulkan", "rendering_method": "mobile", "vulkan_required": True,
+                         "fullscreen_forced": True, "build_system": "gradle", "terracotta": terracotta.VERSION,
+                         "signing_certificate_sha256": "2"*64, "sha256": digest, "bytes": self.apk.stat().st_size}
+            self.meta = self.apk.with_suffix(".build.json")
+            self.meta.write_text(json.dumps(self.info))
+            self.apk.with_suffix(".apk.sha256").write_text(f"{digest}  {self.apk.name}\n")
         self.add_ios()
 
     def add_ios(self, *, platform=2, cpu=0x0100000C, signature=False, extra=None, pack=b"GDPCfixture", metal=True):
@@ -106,7 +110,7 @@ class PublicReleaseTests(unittest.TestCase):
                     validate_ios(self.folder, self.sha)
 
     def test_all_three_verified_files_are_selected(self):
-        self.assertEqual(len(validate_bundle(self.folder,self.sha)), 3)
+        self.assertEqual(len(validate_bundle(self.folder,self.sha)), 9)
 
     def test_unverified_or_debug_sources_are_rejected(self):
         for key, value in {"passed": False, "debug": True, "working_tree_dirty": True, "revision": "3"*40,
@@ -114,6 +118,17 @@ class PublicReleaseTests(unittest.TestCase):
             with self.subTest(key=key):
                 self.meta.write_text(json.dumps({**self.info,key:value}))
                 with self.assertRaises(ValueError): validate_bundle(self.folder,self.sha)
+
+    def test_mixed_or_incomplete_android_downloads_are_rejected(self):
+        for key, value in (("variant", "Ultra"), ("signing_certificate_sha256", "7" * 64),
+                           ("base_apk_sha256", "9" * 64), ("compressed_entries", 0)):
+            self.meta.write_text(json.dumps(dict(self.info, **{key: value})))
+            with self.assertRaises(ValueError):
+                validate_bundle(self.folder, self.sha)
+        self.meta.write_text(json.dumps(self.info))
+        self.apk.with_name(self.apk.name.replace("Normal", "Ultra")).unlink()
+        with self.assertRaises(FileNotFoundError):
+            validate_bundle(self.folder, self.sha)
 
     def test_modified_apk_is_rejected_before_upload(self):
         self.apk.write_bytes(b"modified after verification")
@@ -158,7 +173,7 @@ class PublicReleaseTests(unittest.TestCase):
         self.add_desktop("windows")
         with self.assertRaises(FileNotFoundError): validate_all(self.folder, self.sha)
         self.add_desktop("linux")
-        self.assertEqual(len(validate_all(self.folder, self.sha)), 12)
+        self.assertEqual(len(validate_all(self.folder, self.sha)), 18)
         self.add_ios().unlink()
         with self.assertRaises(FileNotFoundError): validate_all(self.folder, self.sha)
 

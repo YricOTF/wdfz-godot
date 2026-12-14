@@ -1,8 +1,8 @@
 class_name ElevatorModule
 extends FeatureModule
-## The two elevators (teach, lab), ported from the Web version's elevator.js (reference
+## The three elevators (teach, lab, admin), ported from the Web version's elevator.js (reference
 ## wd-fz.github.io@0bf508a). All waiting, door motion and travel use simulation seconds.
-## The floor region owns boarding rules until departure; lift_teach / lift_lab then
+## The floor region owns boarding rules until departure; the respective lift_* car then
 ## own the ride rules, and the destination floor owns them on arrival. CampusSpace
 ## keeps the same physical cabin under those local-coordinate state transitions.
 ##
@@ -12,8 +12,9 @@ extends FeatureModule
 const STATE_VERSION := 1
 const CFG := {"wait": 3.0, "travel": 2.0, "per_floor": 0.7, "rare_chance": 0.08, "dream_san": 5, "open": 0.9, "close": 1.0, "hold": 4.0}
 const GEO := {"landing": 0.40, "car": -0.47, "inner": -0.5, "back": -1.95, "half": 0.47, "cabin_half": 0.75, "outer": 0.80, "depth": 2.05}
-const HOSTS := ["teach", "lab"]
-const RIDE_ROOMS := ["lift_teach", "lift_lab", "lift_dream"]
+const HOSTS := ["teach", "lab", "admin"]
+const CARS := ["lift_teach", "lift_lab", "lift_admin"]
+const RIDE_ROOMS := CARS + ["lift_dream"]
 const PRAD_M := CampusGeometry.PRAD * CampusGeometry.U2M
 ## Original 8 % wrong-elevator roll; both displayed buttons enter the playable maze.
 
@@ -67,6 +68,7 @@ func validate(data: Dictionary) -> String:
 	if not data.get("lifts") is Dictionary or not data.get("ride") is Dictionary:
 		return "电梯状态无效"
 	for host: String in HOSTS:
+		if host == "admin" and not data.lifts.has(host): continue # pre-snapshot save
 		var lift: Variant = data["lifts"].get(host)
 		if not lift is Dictionary:
 			return "电梯状态缺少 %s" % host
@@ -87,6 +89,7 @@ func validate(data: Dictionary) -> String:
 
 func restore(data: Dictionary) -> void:
 	lifts = data["lifts"].duplicate(true)
+	if not lifts.has("admin"): lifts.admin = _fresh_lift()
 	for host: String in HOSTS:
 		for key: String in ["floor", "target", "dir"]:
 			lifts[host][key] = int(lifts[host][key])
@@ -275,7 +278,7 @@ func _close(host: String) -> void:
 func use_at(room_id: String, w: Vector2) -> Dictionary:
 	if room_id == "lift_dream":
 		return {} # Only a nearby, grounded maze exit can leave this space.
-	if room_id in ["lift_teach", "lift_lab"]:
+	if room_id in CARS:
 		return controls(room_id, w)
 	var hf := _host_floor(room_id)
 	if hf.is_empty():
@@ -307,7 +310,7 @@ func controls(room_id: String, w: Vector2) -> Dictionary:
 	if crowd != null and crowd.active():
 		return {"notice":"〔操纵盘〕按下去没有反应。显示屏上还是「满员」。"}
 	if ride.is_empty():
-		ride = {"host": "lab" if room_id == "lift_lab" else "teach", "origin": 1, "target": 1, "phase": "dream" if room_id == "lift_dream" else "cabin", "rare": false, "remaining": 0.0, "pending": null}
+		ride = {"host": room_id.trim_prefix("lift_") if room_id in CARS else "teach", "origin": 1, "target": 1, "phase": "dream" if room_id == "lift_dream" else "cabin", "rare": false, "remaining": 0.0, "pending": null}
 	if ride["phase"] == "moving":
 		return {"notice": "我：电梯还在运行。"}
 	var host: String = ride["host"]
@@ -324,6 +327,7 @@ func controls(room_id: String, w: Vector2) -> Dictionary:
 			labels.append("%d 层%s" % [f, "（开门）" if f == int(ride["origin"]) else ""])
 			values.append(f)
 	var caption := "面板旁贴着教学楼的旧楼层表。常用的数字磨掉了一半，下面的按钮还能按。" if host == "teach" else "实验楼的按钮旁有一份运送仪器的旧表，逐层记过轿门净宽。"
+	if host == "admin": caption = "行政楼　%02d F　｜　请选择楼层" % int(ride.origin)
 	if ride.get("rare", false):
 		caption = "检修表只印到五楼。金属板上原来五个按钮的位置还摸得出来，亮起来的只有 67 和 89。"
 	return {"choice": {"text": caption, "labels": labels, "values": values}}
@@ -507,7 +511,7 @@ func step(delta: float, room_id: String, pose: Dictionary) -> Dictionary:
 			var l: Variant = local(room_id, here_w)
 			if l != null and l.x > GEO["landing"] + 0.05:
 				ride = {}
-	if not ride.is_empty() and ride["phase"] == "moving" and room_id in ["lift_teach", "lift_lab"]:
+	if not ride.is_empty() and ride["phase"] == "moving" and room_id in CARS:
 		ride["remaining"] = maxf(0.0, float(ride["remaining"]) - delta)
 		if float(ride["remaining"]) == 0.0:
 			return _arrive(int(ride["target"]), pose, false)

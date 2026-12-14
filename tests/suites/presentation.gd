@@ -208,6 +208,14 @@ func _test_chase_dash() -> void:
 	d["pursuit"] = 17.0
 	view.update(d)
 	view._process(1.0 / 60.0)
+	var saved_quality := CampusLighting.quality
+	CampusLighting.quality = 0
+	view._mirror_wait = 0.0
+	var passes := 0
+	for frame in 60:
+		view._process(1.0 / 60.0)
+		if view._mirror.render_target_update_mode != SubViewport.UPDATE_DISABLED: passes += 1
+	check(passes == 30, "low quality halves distant rear-view passes at 60 Hz")
 	var first: OtherworldFigure = view._shades[0]
 	var far := view._rear.global_position.distance_to(first.global_position)
 	var idle_needle := view._speed_needle.rotation.z
@@ -216,6 +224,10 @@ func _test_chase_dash() -> void:
 	view.update(d)
 	view._process(1.0 / 60.0)
 	var near := view._rear.global_position.distance_to(first.global_position)
+	view._process(1.0 / 60.0)
+	check(view._mirror.render_target_update_mode == SubViewport.UPDATE_WHEN_VISIBLE,
+		"close pursuit immediately restores a live rear view on low quality")
+	CampusLighting.quality = saved_quality
 	check(view._mirror.get_camera_3d() == view._rear and view._mirror.world_3d == view.get_world_3d(), "the left door mirror renders the actual highway")
 	check(far > 55.0 and near < 10.0, "pursuers close the physical gap behind the mirror camera")
 	check(view._speed_needle.rotation.z < idle_needle, "speed moves the dashboard needle")
@@ -306,19 +318,20 @@ func test_opening_asset_recovery() -> void:
 	var uniforms := ClassmatesView._uniforms
 	var key := ClassmatesView._seat_key
 	ClassmatesView._uniforms = []
-	ClassmatesView._seat_key = CampusData.actor_key("res://assets/characters/classmates.glb")
+	ClassmatesView._seat_key = CampusData.actor_key("cast/classmates")
 	view._show_mode({"actor": actor, "node": view, "kind": "sit", "teacher": false, "seat": 4, "civilian": null})
 	check(actor.visible, "an unreadable uniform library leaves the pupil visible without indexing an empty array")
 	ClassmatesView._uniforms = uniforms
 	ClassmatesView._seat_key = key
 	view.free()
-	var paths := PackedStringArray(["res://assets/characters/classmates.glb",
-			"res://assets/characters/teacher.glb", OtherworldFigure.DIRECTORY % "sit"])
+	var paths := PackedStringArray(["cast/classmates",
+			"cast/teacher", OtherworldFigure.DIRECTORY % "sit"])
 	for id: String in StudentCast.IDS:
-		paths.append("res://assets/characters/%s.glb" % id)
-	for path: String in paths:
+		paths.append("cast/%s" % id)
+	for base: String in paths:
+		var path := CampusData.actor_key(base)
 		var scene := CampusData.decode_actor(FileAccess.get_file_as_bytes(path), path)
-		check(scene != null and scene.can_instantiate(), "the original cast model can be decoded and packed: " + path)
+		check(scene != null and scene.can_instantiate(), "the reviewed cast model can be decoded and packed: " + path)
 		if scene == null or not scene.can_instantiate(): continue
 		var rebuilt := scene.instantiate()
 		check(not rebuilt.find_children("*", "MeshInstance3D", true, false).is_empty(), "recovered pupils and opening actors retain their meshes: " + path)
@@ -387,7 +400,7 @@ func _test_phantoms() -> void:
 	var cam := Vector3(17.3, 1.7, 1.4)
 	var stand := func(_w: Vector2) -> bool: return true
 	ph.hallucinate(1.0, true, 80.0, cam, 0.0, room, 0.0, stand)
-	check(not ph.hallu_visible(), "no hallucination while SAN is above 32")
+	check(not ph.hallu_visible() and ph._hallu == null, "no hidden mesh is built while SAN is above 32")
 	var seen := false
 	for i in 120:
 		ph.hallucinate(1.0, true, 10.0, cam, 0.0, room, 0.0, stand)
@@ -399,7 +412,7 @@ func _test_phantoms() -> void:
 	ph.hallucinate(0.01, true, 10.0, cam, a_to, room, 0.0, stand)
 	check(not ph.hallu_visible(), "looking at it makes it gone")
 	ph.apparition(1.0, false, true, false, 50.0, cam, 0.0, room, 0.0, stand, func(_a: Vector2, _b: Vector2) -> bool: return true)
-	check(not ph.appar_visible(), "no apparition when something else is going on")
+	check(not ph.appar_visible() and ph._appar == null, "no invisible corridor rig allocated on entry")
 	var shown := false
 	for i in 200:
 		ph.apparition(1.0, true, true, false, 50.0, cam, 0.0, room, 0.0, stand, func(_a: Vector2, _b: Vector2) -> bool: return true)
@@ -512,7 +525,7 @@ func _test_portal_device() -> void:
 	dev.free()
 	for prop_name: String in ["server_rack", "server_console", "speaker_box", "locker_bank_4", "window_in_150", "desk_computer", "chair_office"]:
 		check(ResourceLoader.exists("res://assets/campus/props/%s.glb" % prop_name), "the cyber ending's prop %s is exported" % prop_name)
-	check(ResourceLoader.exists(OtherworldFigure.DIRECTORY % "patroller"), "the current patroller's model is exported for the corridor")
+	check(ResourceLoader.exists(CampusData.actor_key(OtherworldFigure.DIRECTORY % "patroller")), "the current patroller's model is exported for the corridor")
 
 
 func _test_ending_cut() -> void:

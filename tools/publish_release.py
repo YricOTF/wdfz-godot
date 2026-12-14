@@ -7,7 +7,7 @@ from pathlib import Path
 import re
 import subprocess
 import zipfile
-from ci import ios_bundle
+from ci import android_variants, ios_bundle
 from ci.common import file_digest
 from export_android import RELEASE_PACKAGE, RELEASE_VERSION, RELEASE_VERSION_CODE
 import terracotta
@@ -16,13 +16,23 @@ import terracotta
 def validate_android(folder, revision):
     if not re.fullmatch(r"[0-9a-f]{40}", revision):
         raise ValueError("Expected a full source commit")
-    name = f"wdfz-{RELEASE_VERSION}-android-arm64"
+    files, builds = [], []
+    for profile in android_variants.PROFILES:
+        package, build = validate_android_variant(folder, revision, profile)
+        files.extend(package)
+        builds.append(build)
+    android_variants.verify_set(builds)
+    return files
+
+
+def validate_android_variant(folder, revision, profile):
+    name = f"wdfz-{RELEASE_VERSION}-android-arm64-{profile}"
     apk = folder / f"{name}.apk"
     checksum = folder / f"{name}.apk.sha256"
     metadata = folder / f"{name}.build.json"
     info = json.loads(metadata.read_text())
     expected = {"passed": True, "debug": False, "working_tree_dirty": False, "revision": revision,
-                "package": RELEASE_PACKAGE, "version": RELEASE_VERSION, "version_code": RELEASE_VERSION_CODE,
+                "variant": profile, "package": RELEASE_PACKAGE, "version": RELEASE_VERSION, "version_code": RELEASE_VERSION_CODE,
                 "abi": "arm64-v8a", "min_sdk": 24, "target_sdk": 36, "page_alignment": 16384,
                 "launch_orientation": "userLandscape", "file": apk.name,
                 "rendering_driver": "vulkan", "rendering_method": "mobile", "vulkan_required": True,
@@ -35,7 +45,7 @@ def validate_android(folder, revision):
     if (digest != info.get("sha256") or apk.stat().st_size != info.get("bytes")
             or checksum.read_text().strip() != f"{digest}  {apk.name}"):
         raise ValueError("APK, metadata and checksum do not agree")
-    return [apk, checksum, metadata]
+    return [apk, checksum, metadata], info
 
 
 

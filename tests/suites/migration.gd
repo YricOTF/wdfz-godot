@@ -53,6 +53,11 @@ func test_reference_collision() -> void:
 	query.margin = 0.0
 	var total := 0
 	var adjusted_total := 0
+	var open_samples := 0
+	# Floor-local probe centres in the newly opened shafts. Keep the raw
+	# fixture and its earlier adjustments intact, including adjacent jambs.
+	var admin_open := [Vector2(-15.32,9.72), Vector2(-15,10.5), Vector2(21.68,9.72), Vector2(21,10.5), Vector2(22,10.5)]
+	var lab_open := [Vector2(7.18,8.72), Vector2(6.5,9.5), Vector2(7.5,9.5)]
 	for scene: Dictionary in data["scenes"]:
 		# Load the production collision adapter without its visual models. Attach its actual
 		# bodies to the physics world, so this tests shapes rather than another rectangle formula.
@@ -70,6 +75,10 @@ func test_reference_collision() -> void:
 		var changed := {}
 		for index: float in adjustments["changed_samples"].get(scene["id"], []):
 			changed[int(index)] = true
+		var openings: Array = []
+		match scene["id"]:
+			"admin1", "admin2", "admin3", "admin4", "admin5": openings = admin_open
+			"lab1", "lab2", "lab3", "lab4", "lab5": openings = lab_open
 		for index in scene["points"].size():
 			var sample: Array = scene["points"][index]
 			var expected := bool(sample[2])
@@ -77,6 +86,10 @@ func test_reference_collision() -> void:
 				expected = not expected
 				adjusted_total += 1
 			var xy := Vector2(float(sample[0]), float(sample[1]))
+			if xy in openings:
+				check(expected, "%s %s originally blocked at the new east stair or administrative lift" % [scene.id,xy])
+				expected = false
+				open_samples += 1
 			var base := CampusGeometry.outdoor_height(CampusData.layout("out"), xy) if scene.id == "out" else 0.0
 			query.transform = Transform3D(Basis.IDENTITY, Vector3(xy.x, base + 1.0, xy.y))
 			var blocked := not root.world_3d.direct_space_state.intersect_shape(query, 1).is_empty()
@@ -89,7 +102,8 @@ func test_reference_collision() -> void:
 			node.queue_free()
 		await _frames(2)
 	check(data["scenes"].size() == 34 and total == 55954, "collision comparison covers 34 planar scenes and 55,954 original-game samples")
-	check(adjusted_total == 6464, "all expected collision changes remain under test")
+	check(adjusted_total == 6464, "all previous collision adjustments remain under test")
+	check(open_samples == 40, "five floors each of two east stairs and the administrative lift must now be traversable")
 
 
 func test_camera_lifecycle() -> void:

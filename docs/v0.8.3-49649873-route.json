@@ -1,0 +1,3989 @@
+{
+  "revision": "49649873bbfab3684323896865e21d6886073370",
+  "limit_ms": 30000,
+  "suitable_for_release": false,
+  "observations": "Diagnostic capture continues recording after a failed crossing. First deadline violation remains a failure. Separate from the unmodified route below.",
+  "separate_stop_on_failure": {
+    "cold496": [
+      "CAMPUS LOAD READY 167630.192 ms",
+      "CAMPUS LOAD PLAYABLE 197393.967 ms",
+      "ROUTE WAIT outbound out -> admin1 ms=26308.04 frames=2 switch_ms=1640.299 { \"world\": \"admin1\", \"active\": \"admin1\", \"reading\": false, \"ticket\": \"admin1\", \"phase\": -1, \"ready\": false, \"tier\": -1, \"target_tier\": 0, \"collision_intact\": true, \"has_model\": false, \"paused\": false } pipelines={ \"canvas\": 9, \"mesh\": 88, \"surface\": 47, \"draw\": 0, \"specialization\": 91 } -> { \"canvas\": 9, \"mesh\": 103, \"surface\": 48, \"draw\": 0, \"specialization\": 109 }",
+      "Route timeout outbound out -> admin1 ms=30650.776 switch_ms=1640.299 { \"samples\": 4, \"p50\": 2149.659, \"p95\": 24158.381, \"p99\": 24158.381, \"max\": 24158.381, \"over_33_ms\": 4, \"one_percent_low_fps\": 0.0413935023212 } { \"world\": \"admin1\", \"active\": \"admin1\", \"reading\": false, \"ticket\": \"admin1\", \"phase\": 2, \"ready\": false, \"tier\": -1, \"target_tier\": 0, \"collision_intact\": true, \"has_model\": false, \"paused\": false } pipelines={ \"canvas\": 9, \"mesh\": 88, \"surface\": 47, \"draw\": 0, \"specialization\": 91 } -> { \"canvas\": 9, \"mesh\": 103, \"surface\": 48, \"draw\": 0, \"specialization\": 109 } last_phases_usec={ \"id\": \"lift_teach\", \"tier\": 0, \"read_wall\": 315623, \"instantiate\": 154, &\"longest_step\": 17225, &\"longest_step_from\": \"refit\", \"refit\": 33, \"instances\": 28, \"clip\": 17154, \"landings\": 75, \"materials\": 4159, \"batches\": 5, \"facades\": 2, \"cells\": 2, \"occlusion\": 3, \"mount\": 146 }",
+      "CAMPUS LOAD FAILED: buffered region route failed",
+      "RUNNER sampled_peak_pss_kib=4031988 exit_code=1"
+    ]
+  },
+  "diagnostic": [
+    {
+      "sample": 1,
+      "classroom": {
+        "collision_shapes": 621,
+        "mesh_nodes": 149
+      },
+      "device": "llvmpipe (LLVM 19.1.7, 256 bits)",
+      "display": "X11",
+      "doorway_ms": 1012.628,
+      "driver": "vulkan",
+      "engine": "4.7.2-stable (official)",
+      "entry_collision_shapes": 11590,
+      "entry_frames_ms": {
+        "max": 142648.787,
+        "one_percent_low_fps": 0.0420703151256971,
+        "over_33_ms": 90,
+        "p50": 16.668,
+        "p95": 107.283,
+        "p99": 1331.476,
+        "samples": 749
+      },
+      "entry_model_regions": [
+        "bell1",
+        "lift_teach",
+        "link1",
+        "link2",
+        "out",
+        "stair_lab",
+        "stair_lab_e",
+        "stair_teach_e",
+        "stair_teach_w",
+        "teach1",
+        "teach2"
+      ],
+      "entry_worst_frame_ms": 142648.787,
+      "graphics": {
+        "fxaa": 0,
+        "grain_strength": 100,
+        "lighting_detail": 0,
+        "lod_detail": 0,
+        "model_detail": 0,
+        "msaa": 0,
+        "particle_detail": 0,
+        "post_detail": 0,
+        "render_budget": 6,
+        "render_scale": 100,
+        "shadow_filter": 0,
+        "shadow_resolution": 0,
+        "sun_shadow_detail": 0,
+        "sun_shadows": 0,
+        "torch_shadows": 0,
+        "upscaler": 0
+      },
+      "loading_complete_ms": 182022.593,
+      "model_tier": 0,
+      "outside": {
+        "collision_shapes": 245,
+        "mesh_nodes": 957
+      },
+      "playable_ms": 214687.354,
+      "quality": 0,
+      "regions_usec": {
+        "bell1": {
+          "batches": 6,
+          "cells": 2,
+          "clip": 83,
+          "facades": 3,
+          "id": "bell1",
+          "instances": 32,
+          "instantiate": 154,
+          "landings": 80,
+          "longest_step": 2328,
+          "longest_step_from": "refit",
+          "materials": 1932,
+          "mount": 131,
+          "occlusion": 3,
+          "read_wall": 44887,
+          "refit": 41,
+          "tier": 0
+        },
+        "lift_teach": {
+          "batches": 7,
+          "cells": 2,
+          "clip": 16427,
+          "facades": 2,
+          "id": "lift_teach",
+          "instances": 28,
+          "instantiate": 125,
+          "landings": 90,
+          "longest_step": 16498,
+          "longest_step_from": "refit",
+          "materials": 5261,
+          "mount": 140,
+          "occlusion": 2,
+          "read_wall": 334977,
+          "refit": 34,
+          "tier": 0
+        },
+        "link1": {
+          "batches": 20,
+          "cells": 36889,
+          "clip": 83,
+          "facades": 3,
+          "id": "link1",
+          "instances": 34,
+          "instantiate": 200,
+          "landings": 65,
+          "longest_step": 38697,
+          "longest_step_from": "instances",
+          "materials": 1589,
+          "mount": 152,
+          "occlusion": 9375,
+          "read_wall": 1075318,
+          "refit": 8393,
+          "tier": 0
+        },
+        "link2": {
+          "batches": 31,
+          "cells": 63,
+          "clip": 71,
+          "facades": 3,
+          "id": "link2",
+          "instances": 73,
+          "instantiate": 111,
+          "landings": 64,
+          "longest_step": 28828,
+          "longest_step_from": "refit",
+          "materials": 965,
+          "mount": 188,
+          "occlusion": 8662,
+          "read_wall": 868431,
+          "refit": 28820,
+          "tier": 0
+        },
+        "out": {
+          "batches": 2,
+          "cells": 1,
+          "clip": 10,
+          "facades": 1,
+          "id": "out",
+          "instances": 1,
+          "instantiate": 12582,
+          "landings": 2,
+          "longest_step": 17777,
+          "longest_step_from": "materials",
+          "materials": 58760,
+          "mount": 2937,
+          "occlusion": 1,
+          "read_wall": 4333234,
+          "refit": 12,
+          "tier": 0
+        },
+        "stair_lab": {
+          "batches": 6,
+          "cells": 2,
+          "clip": 5267,
+          "facades": 2,
+          "id": "stair_lab",
+          "instances": 27,
+          "instantiate": 110,
+          "landings": 1565,
+          "longest_step": 5337,
+          "longest_step_from": "refit",
+          "materials": 1524,
+          "mount": 159,
+          "occlusion": 2,
+          "read_wall": 309769,
+          "refit": 33,
+          "tier": 0
+        },
+        "stair_lab_e": {
+          "batches": 5,
+          "cells": 2,
+          "clip": 5006,
+          "facades": 2,
+          "id": "stair_lab_e",
+          "instances": 25,
+          "instantiate": 142,
+          "landings": 3186,
+          "longest_step": 5073,
+          "longest_step_from": "refit",
+          "materials": 869,
+          "mount": 120,
+          "occlusion": 3,
+          "read_wall": 15953,
+          "refit": 32,
+          "tier": 0
+        },
+        "stair_teach_e": {
+          "batches": 5,
+          "cells": 2,
+          "clip": 3786,
+          "facades": 2,
+          "id": "stair_teach_e",
+          "instances": 24,
+          "instantiate": 133,
+          "landings": 2016,
+          "longest_step": 3851,
+          "longest_step_from": "refit",
+          "materials": 1608,
+          "mount": 117,
+          "occlusion": 2,
+          "read_wall": 355143,
+          "refit": 32,
+          "tier": 0
+        },
+        "stair_teach_w": {
+          "batches": 6,
+          "cells": 2,
+          "clip": 4259,
+          "facades": 2,
+          "id": "stair_teach_w",
+          "instances": 32,
+          "instantiate": 123,
+          "landings": 1248,
+          "longest_step": 6405,
+          "longest_step_from": "landings",
+          "materials": 9482,
+          "mount": 144,
+          "occlusion": 2,
+          "read_wall": 298719,
+          "refit": 33,
+          "tier": 0
+        },
+        "teach1": {
+          "batches": 4317,
+          "cells": 4,
+          "clip": 21863,
+          "clip_wall": 82181,
+          "facades": 24,
+          "id": "teach1",
+          "instances": 1066,
+          "instantiate": 3001,
+          "landings": 2896,
+          "longest_step": 103915,
+          "longest_step_from": "materials",
+          "materials": 324007,
+          "mount": 825,
+          "occlusion": 4,
+          "read_wall": 4092295,
+          "refit": 2871,
+          "tier": 0
+        },
+        "teach2": {
+          "batches": 4723,
+          "cells": 2,
+          "clip": 10758,
+          "clip_wall": 82498,
+          "facades": 17,
+          "id": "teach2",
+          "instances": 1685,
+          "instantiate": 753,
+          "landings": 5791,
+          "longest_step": 5799,
+          "longest_step_from": "landings",
+          "materials": 9915,
+          "mount": 836,
+          "occlusion": 4,
+          "read_wall": 1937934,
+          "refit": 4640,
+          "tier": 0
+        }
+      },
+      "render_cpu_ms": {
+        "max": 1419.06604003906,
+        "one_percent_low_fps": 5.3640764992712,
+        "over_33_ms": 1,
+        "p50": 0.335999995470047,
+        "p95": 1.76199996471405,
+        "p99": 5.44700002670288,
+        "samples": 747
+      },
+      "render_gpu_ms": {
+        "max": 138517.734375,
+        "one_percent_low_fps": 0.0518653249031562,
+        "over_33_ms": 24,
+        "p50": 4.02299976348877,
+        "p95": 14.8579998016357,
+        "p99": 1079.48901367188,
+        "samples": 747
+      },
+      "render_scale": 1.0,
+      "renderer": "mobile",
+      "resolution": [
+        640,
+        360
+      ],
+      "route": [
+        {
+          "cached": false,
+          "direction": "outbound",
+          "frames_ms": {
+            "max": 30128.13,
+            "one_percent_low_fps": 0.0331915721287714,
+            "over_33_ms": 16,
+            "p50": 226.643,
+            "p95": 30128.13,
+            "p99": 30128.13,
+            "samples": 16
+          },
+          "from": "out",
+          "model_ms": 55636.654,
+          "phases_usec": {
+            "batches": 5,
+            "cells": 1,
+            "clip": 2867,
+            "clip_wall": 2095835,
+            "facades": 2,
+            "id": "admin1",
+            "instances": 1565,
+            "instantiate": 732,
+            "landings": 22058,
+            "landings_wall": 127260,
+            "longest_step": 18893,
+            "longest_step_from": "materials",
+            "materials": 36754,
+            "mount": 2209,
+            "occlusion": 2,
+            "read_wall": 35926494,
+            "refit": 22,
+            "tier": 0
+          },
+          "pipelines_after": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 103,
+            "specialization": 121,
+            "surface": 59
+          },
+          "pipelines_before": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 88,
+            "specialization": 91,
+            "surface": 47
+          },
+          "switch_ms": 1998.928,
+          "to": "admin1",
+          "over_budget": true,
+          "step": 1
+        },
+        {
+          "cached": false,
+          "direction": "outbound",
+          "frames_ms": {
+            "max": 1042.482,
+            "one_percent_low_fps": 0.959249176484582,
+            "over_33_ms": 5,
+            "p50": 130.956,
+            "p95": 1042.482,
+            "p99": 1042.482,
+            "samples": 5
+          },
+          "from": "admin1",
+          "model_ms": 1876.33,
+          "phases_usec": {
+            "batches": 4,
+            "cells": 2,
+            "clip": 5615,
+            "facades": 2,
+            "id": "stair_admin",
+            "instances": 26,
+            "instantiate": 157,
+            "landings": 1768,
+            "longest_step": 5671,
+            "longest_step_from": "refit",
+            "materials": 1361,
+            "mount": 1900,
+            "occlusion": 2,
+            "read_wall": 474253,
+            "refit": 22,
+            "tier": 0
+          },
+          "pipelines_after": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 104,
+            "specialization": 125,
+            "surface": 59
+          },
+          "pipelines_before": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 103,
+            "specialization": 121,
+            "surface": 59
+          },
+          "switch_ms": 12.091,
+          "to": "stair_admin",
+          "over_budget": false,
+          "step": 2
+        },
+        {
+          "cached": false,
+          "direction": "outbound",
+          "frames_ms": {
+            "max": 1153.433,
+            "one_percent_low_fps": 0.866977102267752,
+            "over_33_ms": 17,
+            "p50": 149.817,
+            "p95": 1153.433,
+            "p99": 1153.433,
+            "samples": 17
+          },
+          "from": "stair_admin",
+          "model_ms": 3789.508,
+          "phases_usec": {
+            "batches": 5,
+            "cells": 2,
+            "clip": 625,
+            "clip_wall": 0,
+            "facades": 2,
+            "id": "admin2",
+            "instances": 1830,
+            "instantiate": 626,
+            "landings": 39458,
+            "landings_wall": 137674,
+            "longest_step": 33598,
+            "longest_step_from": "landings",
+            "materials": 6220,
+            "mount": 2092,
+            "occlusion": 2,
+            "read_wall": 1314706,
+            "refit": 19,
+            "tier": 0
+          },
+          "pipelines_after": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 111,
+            "specialization": 126,
+            "surface": 68
+          },
+          "pipelines_before": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 104,
+            "specialization": 125,
+            "surface": 59
+          },
+          "switch_ms": 47.926,
+          "to": "admin2",
+          "over_budget": false,
+          "step": 3
+        },
+        {
+          "cached": false,
+          "direction": "outbound",
+          "frames_ms": {
+            "max": 257.809,
+            "one_percent_low_fps": 3.87884053698668,
+            "over_33_ms": 6,
+            "p50": 141.968,
+            "p95": 257.809,
+            "p99": 257.809,
+            "samples": 6
+          },
+          "from": "admin2",
+          "model_ms": 955.201,
+          "phases_usec": {
+            "batches": 4,
+            "cells": 2,
+            "clip": 14045,
+            "facades": 2,
+            "id": "lift_admin",
+            "instances": 24,
+            "instantiate": 131,
+            "landings": 79,
+            "longest_step": 14094,
+            "longest_step_from": "refit",
+            "materials": 2110,
+            "mount": 937,
+            "occlusion": 2,
+            "read_wall": 547975,
+            "refit": 18,
+            "tier": 0
+          },
+          "pipelines_after": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 112,
+            "specialization": 128,
+            "surface": 68
+          },
+          "pipelines_before": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 111,
+            "specialization": 126,
+            "surface": 68
+          },
+          "switch_ms": 6.066,
+          "to": "lift_admin",
+          "over_budget": false,
+          "step": 4
+        },
+        {
+          "cached": true,
+          "direction": "outbound",
+          "frames_ms": {
+            "max": 2037.826,
+            "one_percent_low_fps": 0.490719030967315,
+            "over_33_ms": 1,
+            "p50": 2037.826,
+            "p95": 2037.826,
+            "p99": 2037.826,
+            "samples": 1
+          },
+          "from": "lift_admin",
+          "model_ms": 2037.826,
+          "phases_usec": {},
+          "pipelines_after": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 112,
+            "specialization": 135,
+            "surface": 68
+          },
+          "pipelines_before": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 112,
+            "specialization": 128,
+            "surface": 68
+          },
+          "switch_ms": 21.608,
+          "to": "admin1",
+          "over_budget": false,
+          "step": 5
+        },
+        {
+          "cached": true,
+          "direction": "outbound",
+          "frames_ms": {
+            "max": 1868.371,
+            "one_percent_low_fps": 0.535225605621153,
+            "over_33_ms": 1,
+            "p50": 1868.371,
+            "p95": 1868.371,
+            "p99": 1868.371,
+            "samples": 1
+          },
+          "from": "admin1",
+          "model_ms": 1868.371,
+          "phases_usec": {},
+          "pipelines_after": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 112,
+            "specialization": 135,
+            "surface": 69
+          },
+          "pipelines_before": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 112,
+            "specialization": 135,
+            "surface": 68
+          },
+          "switch_ms": 12.758,
+          "to": "out",
+          "over_budget": false,
+          "step": 6
+        },
+        {
+          "cached": false,
+          "direction": "outbound",
+          "frames_ms": {
+            "max": 1545.683,
+            "one_percent_low_fps": 0.646963187147688,
+            "over_33_ms": 14,
+            "p50": 131.542,
+            "p95": 1545.683,
+            "p99": 1545.683,
+            "samples": 14
+          },
+          "from": "out",
+          "model_ms": 4118.435,
+          "phases_usec": {
+            "batches": 2961,
+            "cells": 3,
+            "clip": 36,
+            "facades": 12,
+            "id": "dorm1",
+            "instances": 195,
+            "instantiate": 765,
+            "landings": 1932,
+            "longest_step": 4120,
+            "longest_step_from": "refit",
+            "materials": 11454,
+            "mount": 1657,
+            "occlusion": 2,
+            "read_wall": 1673937,
+            "refit": 1948,
+            "tier": 0
+          },
+          "pipelines_after": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 119,
+            "specialization": 137,
+            "surface": 70
+          },
+          "pipelines_before": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 112,
+            "specialization": 135,
+            "surface": 69
+          },
+          "switch_ms": 29.68,
+          "to": "dorm1",
+          "over_budget": false,
+          "step": 7
+        },
+        {
+          "cached": true,
+          "direction": "outbound",
+          "frames_ms": {
+            "max": 152.705,
+            "one_percent_low_fps": 6.54857404800105,
+            "over_33_ms": 1,
+            "p50": 152.705,
+            "p95": 152.705,
+            "p99": 152.705,
+            "samples": 1
+          },
+          "from": "dorm1",
+          "model_ms": 152.705,
+          "phases_usec": {},
+          "pipelines_after": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 119,
+            "specialization": 137,
+            "surface": 71
+          },
+          "pipelines_before": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 119,
+            "specialization": 137,
+            "surface": 70
+          },
+          "switch_ms": 19.228,
+          "to": "out",
+          "over_budget": false,
+          "step": 8
+        },
+        {
+          "cached": false,
+          "direction": "outbound",
+          "frames_ms": {
+            "max": 743.958,
+            "one_percent_low_fps": 1.34416190161273,
+            "over_33_ms": 8,
+            "p50": 87.465,
+            "p95": 743.958,
+            "p99": 743.958,
+            "samples": 8
+          },
+          "from": "out",
+          "model_ms": 1343.075,
+          "phases_usec": {
+            "batches": 5,
+            "cells": 2,
+            "clip": 1763,
+            "facades": 2,
+            "id": "stair_garage",
+            "instances": 18,
+            "instantiate": 99,
+            "landings": 734,
+            "longest_step": 2543,
+            "longest_step_from": "refit",
+            "materials": 1253,
+            "mount": 611,
+            "occlusion": 2,
+            "read_wall": 1142855,
+            "refit": 17,
+            "tier": 0
+          },
+          "pipelines_after": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 120,
+            "specialization": 138,
+            "surface": 71
+          },
+          "pipelines_before": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 119,
+            "specialization": 137,
+            "surface": 71
+          },
+          "switch_ms": 6.229,
+          "to": "stair_garage",
+          "over_budget": false,
+          "step": 9
+        },
+        {
+          "cached": false,
+          "direction": "outbound",
+          "frames_ms": {
+            "max": 26290.69,
+            "one_percent_low_fps": 0.0380362782414611,
+            "over_33_ms": 9,
+            "p50": 384.677,
+            "p95": 26290.69,
+            "p99": 26290.69,
+            "samples": 9
+          },
+          "from": "stair_garage",
+          "model_ms": 38825.811,
+          "phases_usec": {
+            "batches": 16,
+            "cells": 2,
+            "clip": 39,
+            "facades": 2,
+            "id": "garage1",
+            "instances": 757,
+            "instantiate": 286,
+            "landings": 2292,
+            "longest_step": 274701,
+            "longest_step_from": "materials",
+            "materials": 286373,
+            "mount": 1396,
+            "occlusion": 2,
+            "read_wall": 11192501,
+            "refit": 18,
+            "tier": 0
+          },
+          "pipelines_after": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 128,
+            "specialization": 148,
+            "surface": 78
+          },
+          "pipelines_before": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 120,
+            "specialization": 138,
+            "surface": 71
+          },
+          "switch_ms": 41.153,
+          "to": "garage1",
+          "over_budget": true,
+          "step": 10
+        },
+        {
+          "cached": true,
+          "direction": "outbound",
+          "frames_ms": {
+            "max": 116.582,
+            "one_percent_low_fps": 8.57765349710933,
+            "over_33_ms": 1,
+            "p50": 116.582,
+            "p95": 116.582,
+            "p99": 116.582,
+            "samples": 1
+          },
+          "from": "garage1",
+          "model_ms": 116.582,
+          "phases_usec": {},
+          "pipelines_after": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 128,
+            "specialization": 148,
+            "surface": 78
+          },
+          "pipelines_before": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 128,
+            "specialization": 148,
+            "surface": 78
+          },
+          "switch_ms": 28.179,
+          "to": "stair_garage",
+          "over_budget": false,
+          "step": 11
+        },
+        {
+          "cached": true,
+          "direction": "outbound",
+          "frames_ms": {
+            "max": 91.348,
+            "one_percent_low_fps": 10.9471471734466,
+            "over_33_ms": 1,
+            "p50": 91.348,
+            "p95": 91.348,
+            "p99": 91.348,
+            "samples": 1
+          },
+          "from": "stair_garage",
+          "model_ms": 91.348,
+          "phases_usec": {},
+          "pipelines_after": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 128,
+            "specialization": 148,
+            "surface": 79
+          },
+          "pipelines_before": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 128,
+            "specialization": 148,
+            "surface": 78
+          },
+          "switch_ms": 10.892,
+          "to": "out",
+          "over_budget": false,
+          "step": 12
+        },
+        {
+          "cached": true,
+          "direction": "outbound",
+          "frames_ms": {
+            "max": 2869.657,
+            "one_percent_low_fps": 0.34847370260627,
+            "over_33_ms": 1,
+            "p50": 2869.657,
+            "p95": 2869.657,
+            "p99": 2869.657,
+            "samples": 1
+          },
+          "from": "out",
+          "model_ms": 2869.657,
+          "phases_usec": {},
+          "pipelines_after": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 128,
+            "specialization": 150,
+            "surface": 81
+          },
+          "pipelines_before": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 128,
+            "specialization": 148,
+            "surface": 79
+          },
+          "switch_ms": 20.689,
+          "to": "teach1",
+          "over_budget": false,
+          "step": 13
+        },
+        {
+          "cached": true,
+          "direction": "outbound",
+          "frames_ms": {
+            "max": 279.393,
+            "one_percent_low_fps": 3.57918773913448,
+            "over_33_ms": 1,
+            "p50": 279.393,
+            "p95": 279.393,
+            "p99": 279.393,
+            "samples": 1
+          },
+          "from": "teach1",
+          "model_ms": 279.393,
+          "phases_usec": {},
+          "pipelines_after": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 128,
+            "specialization": 151,
+            "surface": 81
+          },
+          "pipelines_before": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 128,
+            "specialization": 150,
+            "surface": 81
+          },
+          "switch_ms": 7.403,
+          "to": "stair_teach_e",
+          "over_budget": false,
+          "step": 14
+        },
+        {
+          "cached": true,
+          "direction": "outbound",
+          "frames_ms": {
+            "max": 176.791,
+            "one_percent_low_fps": 5.65639653602276,
+            "over_33_ms": 1,
+            "p50": 176.791,
+            "p95": 176.791,
+            "p99": 176.791,
+            "samples": 1
+          },
+          "from": "stair_teach_e",
+          "model_ms": 176.791,
+          "phases_usec": {},
+          "pipelines_after": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 128,
+            "specialization": 151,
+            "surface": 83
+          },
+          "pipelines_before": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 128,
+            "specialization": 151,
+            "surface": 81
+          },
+          "switch_ms": 16.475,
+          "to": "teach2",
+          "over_budget": false,
+          "step": 15
+        },
+        {
+          "cached": true,
+          "direction": "outbound",
+          "frames_ms": {
+            "max": 172.662,
+            "one_percent_low_fps": 5.79166232291992,
+            "over_33_ms": 1,
+            "p50": 172.662,
+            "p95": 172.662,
+            "p99": 172.662,
+            "samples": 1
+          },
+          "from": "teach2",
+          "model_ms": 172.662,
+          "phases_usec": {},
+          "pipelines_after": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 128,
+            "specialization": 151,
+            "surface": 83
+          },
+          "pipelines_before": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 128,
+            "specialization": 151,
+            "surface": 83
+          },
+          "switch_ms": 7.287,
+          "to": "link2",
+          "over_budget": false,
+          "step": 16
+        },
+        {
+          "cached": false,
+          "direction": "outbound",
+          "frames_ms": {
+            "max": 10269.554,
+            "one_percent_low_fps": 0.0973752122049312,
+            "over_33_ms": 25,
+            "p50": 115.105,
+            "p95": 335.711,
+            "p99": 10269.554,
+            "samples": 25
+          },
+          "from": "link2",
+          "model_ms": 13483.477,
+          "phases_usec": {
+            "batches": 22,
+            "cells": 1,
+            "clip": 7393,
+            "clip_wall": 113653,
+            "facades": 2,
+            "id": "lab2",
+            "instances": 754,
+            "instantiate": 411,
+            "landings": 38001,
+            "landings_wall": 99026,
+            "longest_step": 32990,
+            "longest_step_from": "landings",
+            "materials": 16703,
+            "mount": 1302,
+            "occlusion": 2,
+            "read_wall": 1752577,
+            "refit": 16,
+            "tier": 0
+          },
+          "pipelines_after": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 139,
+            "specialization": 158,
+            "surface": 95
+          },
+          "pipelines_before": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 128,
+            "specialization": 151,
+            "surface": 83
+          },
+          "switch_ms": 17.79,
+          "to": "lab2",
+          "over_budget": false,
+          "step": 17
+        },
+        {
+          "cached": true,
+          "direction": "outbound",
+          "frames_ms": {
+            "max": 205.277,
+            "one_percent_low_fps": 4.87146636008905,
+            "over_33_ms": 1,
+            "p50": 205.277,
+            "p95": 205.277,
+            "p99": 205.277,
+            "samples": 1
+          },
+          "from": "lab2",
+          "model_ms": 205.277,
+          "phases_usec": {},
+          "pipelines_after": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 139,
+            "specialization": 158,
+            "surface": 95
+          },
+          "pipelines_before": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 139,
+            "specialization": 158,
+            "surface": 95
+          },
+          "switch_ms": 30.078,
+          "to": "stair_lab",
+          "over_budget": false,
+          "step": 18
+        },
+        {
+          "cached": false,
+          "direction": "outbound",
+          "frames_ms": {
+            "max": 221.872,
+            "one_percent_low_fps": 4.50710319463474,
+            "over_33_ms": 26,
+            "p50": 137.824,
+            "p95": 178.472,
+            "p99": 221.872,
+            "samples": 26
+          },
+          "from": "stair_lab",
+          "model_ms": 3690.368,
+          "phases_usec": {
+            "batches": 2130,
+            "cells": 2,
+            "clip": 5504,
+            "clip_wall": 129941,
+            "facades": 9,
+            "id": "lab3",
+            "instances": 1751,
+            "instantiate": 420,
+            "landings": 45646,
+            "landings_wall": 138062,
+            "longest_step": 34600,
+            "longest_step_from": "landings",
+            "materials": 24857,
+            "mount": 1439,
+            "occlusion": 2,
+            "read_wall": 1933454,
+            "refit": 5092,
+            "tier": 0
+          },
+          "pipelines_after": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 150,
+            "specialization": 162,
+            "surface": 101
+          },
+          "pipelines_before": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 139,
+            "specialization": 158,
+            "surface": 95
+          },
+          "switch_ms": 17.595,
+          "to": "lab3",
+          "over_budget": false,
+          "step": 19
+        },
+        {
+          "cached": true,
+          "direction": "outbound",
+          "frames_ms": {
+            "max": 108.804,
+            "one_percent_low_fps": 9.19083857211132,
+            "over_33_ms": 1,
+            "p50": 108.804,
+            "p95": 108.804,
+            "p99": 108.804,
+            "samples": 1
+          },
+          "from": "lab3",
+          "model_ms": 108.804,
+          "phases_usec": {},
+          "pipelines_after": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 150,
+            "specialization": 162,
+            "surface": 101
+          },
+          "pipelines_before": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 150,
+            "specialization": 162,
+            "surface": 101
+          },
+          "switch_ms": 5.6,
+          "to": "stair_lab_e",
+          "over_budget": false,
+          "step": 20
+        },
+        {
+          "cached": true,
+          "direction": "outbound",
+          "frames_ms": {
+            "max": 1759.227,
+            "one_percent_low_fps": 0.5684314758698,
+            "over_33_ms": 1,
+            "p50": 1759.227,
+            "p95": 1759.227,
+            "p99": 1759.227,
+            "samples": 1
+          },
+          "from": "stair_lab_e",
+          "model_ms": 1759.227,
+          "phases_usec": {},
+          "pipelines_after": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 150,
+            "specialization": 168,
+            "surface": 106
+          },
+          "pipelines_before": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 150,
+            "specialization": 162,
+            "surface": 101
+          },
+          "switch_ms": 17.462,
+          "to": "lab2",
+          "over_budget": false,
+          "step": 21
+        },
+        {
+          "cached": true,
+          "direction": "outbound",
+          "frames_ms": {
+            "max": 277.997,
+            "one_percent_low_fps": 3.59716112044375,
+            "over_33_ms": 1,
+            "p50": 277.997,
+            "p95": 277.997,
+            "p99": 277.997,
+            "samples": 1
+          },
+          "from": "lab2",
+          "model_ms": 277.997,
+          "phases_usec": {},
+          "pipelines_after": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 150,
+            "specialization": 168,
+            "surface": 106
+          },
+          "pipelines_before": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 150,
+            "specialization": 168,
+            "surface": 106
+          },
+          "switch_ms": 12.649,
+          "to": "link1",
+          "over_budget": false,
+          "step": 22
+        },
+        {
+          "cached": true,
+          "direction": "outbound",
+          "frames_ms": {
+            "max": 145.4,
+            "one_percent_low_fps": 6.87757909215956,
+            "over_33_ms": 1,
+            "p50": 145.4,
+            "p95": 145.4,
+            "p99": 145.4,
+            "samples": 1
+          },
+          "from": "link1",
+          "model_ms": 145.4,
+          "phases_usec": {},
+          "pipelines_after": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 150,
+            "specialization": 168,
+            "surface": 106
+          },
+          "pipelines_before": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 150,
+            "specialization": 168,
+            "surface": 106
+          },
+          "switch_ms": 2.567,
+          "to": "admin2",
+          "over_budget": false,
+          "step": 23
+        },
+        {
+          "cached": true,
+          "direction": "inbound",
+          "frames_ms": {
+            "max": 128.453,
+            "one_percent_low_fps": 7.78494858041463,
+            "over_33_ms": 1,
+            "p50": 128.453,
+            "p95": 128.453,
+            "p99": 128.453,
+            "samples": 1
+          },
+          "from": "admin2",
+          "model_ms": 128.453,
+          "phases_usec": {},
+          "pipelines_after": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 150,
+            "specialization": 168,
+            "surface": 106
+          },
+          "pipelines_before": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 150,
+            "specialization": 168,
+            "surface": 106
+          },
+          "switch_ms": 2.289,
+          "to": "link1",
+          "over_budget": false,
+          "step": 24
+        },
+        {
+          "cached": true,
+          "direction": "inbound",
+          "frames_ms": {
+            "max": 800.129,
+            "one_percent_low_fps": 1.24979846999671,
+            "over_33_ms": 1,
+            "p50": 800.129,
+            "p95": 800.129,
+            "p99": 800.129,
+            "samples": 1
+          },
+          "from": "link1",
+          "model_ms": 800.129,
+          "phases_usec": {},
+          "pipelines_after": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 150,
+            "specialization": 172,
+            "surface": 108
+          },
+          "pipelines_before": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 150,
+            "specialization": 168,
+            "surface": 106
+          },
+          "switch_ms": 16.732,
+          "to": "lab2",
+          "over_budget": false,
+          "step": 25
+        },
+        {
+          "cached": true,
+          "direction": "inbound",
+          "frames_ms": {
+            "max": 147.706,
+            "one_percent_low_fps": 6.77020567884852,
+            "over_33_ms": 1,
+            "p50": 147.706,
+            "p95": 147.706,
+            "p99": 147.706,
+            "samples": 1
+          },
+          "from": "lab2",
+          "model_ms": 147.706,
+          "phases_usec": {},
+          "pipelines_after": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 150,
+            "specialization": 172,
+            "surface": 108
+          },
+          "pipelines_before": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 150,
+            "specialization": 172,
+            "surface": 108
+          },
+          "switch_ms": 4.149,
+          "to": "stair_lab_e",
+          "over_budget": false,
+          "step": 26
+        },
+        {
+          "cached": true,
+          "direction": "inbound",
+          "frames_ms": {
+            "max": 784.911,
+            "one_percent_low_fps": 1.27402979446077,
+            "over_33_ms": 1,
+            "p50": 784.911,
+            "p95": 784.911,
+            "p99": 784.911,
+            "samples": 1
+          },
+          "from": "stair_lab_e",
+          "model_ms": 784.911,
+          "phases_usec": {},
+          "pipelines_after": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 150,
+            "specialization": 174,
+            "surface": 110
+          },
+          "pipelines_before": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 150,
+            "specialization": 172,
+            "surface": 108
+          },
+          "switch_ms": 17.281,
+          "to": "lab3",
+          "over_budget": false,
+          "step": 27
+        },
+        {
+          "cached": true,
+          "direction": "inbound",
+          "frames_ms": {
+            "max": 165.721,
+            "one_percent_low_fps": 6.03423826793225,
+            "over_33_ms": 1,
+            "p50": 165.721,
+            "p95": 165.721,
+            "p99": 165.721,
+            "samples": 1
+          },
+          "from": "lab3",
+          "model_ms": 165.721,
+          "phases_usec": {},
+          "pipelines_after": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 150,
+            "specialization": 174,
+            "surface": 110
+          },
+          "pipelines_before": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 150,
+            "specialization": 174,
+            "surface": 110
+          },
+          "switch_ms": 8.841,
+          "to": "stair_lab",
+          "over_budget": false,
+          "step": 28
+        },
+        {
+          "cached": true,
+          "direction": "inbound",
+          "frames_ms": {
+            "max": 183.977,
+            "one_percent_low_fps": 5.43546204145083,
+            "over_33_ms": 1,
+            "p50": 183.977,
+            "p95": 183.977,
+            "p99": 183.977,
+            "samples": 1
+          },
+          "from": "stair_lab",
+          "model_ms": 183.977,
+          "phases_usec": {},
+          "pipelines_after": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 150,
+            "specialization": 179,
+            "surface": 112
+          },
+          "pipelines_before": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 150,
+            "specialization": 174,
+            "surface": 110
+          },
+          "switch_ms": 16.926,
+          "to": "lab2",
+          "over_budget": false,
+          "step": 29
+        },
+        {
+          "cached": true,
+          "direction": "inbound",
+          "frames_ms": {
+            "max": 134.97,
+            "one_percent_low_fps": 7.40905386382159,
+            "over_33_ms": 1,
+            "p50": 134.97,
+            "p95": 134.97,
+            "p99": 134.97,
+            "samples": 1
+          },
+          "from": "lab2",
+          "model_ms": 134.97,
+          "phases_usec": {},
+          "pipelines_after": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 150,
+            "specialization": 179,
+            "surface": 112
+          },
+          "pipelines_before": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 150,
+            "specialization": 179,
+            "surface": 112
+          },
+          "switch_ms": 3.773,
+          "to": "link2",
+          "over_budget": false,
+          "step": 30
+        },
+        {
+          "cached": true,
+          "direction": "inbound",
+          "frames_ms": {
+            "max": 363.196,
+            "one_percent_low_fps": 2.75333428782255,
+            "over_33_ms": 1,
+            "p50": 363.196,
+            "p95": 363.196,
+            "p99": 363.196,
+            "samples": 1
+          },
+          "from": "link2",
+          "model_ms": 363.196,
+          "phases_usec": {},
+          "pipelines_after": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 150,
+            "specialization": 179,
+            "surface": 114
+          },
+          "pipelines_before": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 150,
+            "specialization": 179,
+            "surface": 112
+          },
+          "switch_ms": 17.357,
+          "to": "teach2",
+          "over_budget": false,
+          "step": 31
+        },
+        {
+          "cached": true,
+          "direction": "inbound",
+          "frames_ms": {
+            "max": 141.558,
+            "one_percent_low_fps": 7.0642422187372,
+            "over_33_ms": 1,
+            "p50": 141.558,
+            "p95": 141.558,
+            "p99": 141.558,
+            "samples": 1
+          },
+          "from": "teach2",
+          "model_ms": 141.558,
+          "phases_usec": {},
+          "pipelines_after": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 150,
+            "specialization": 179,
+            "surface": 114
+          },
+          "pipelines_before": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 150,
+            "specialization": 179,
+            "surface": 114
+          },
+          "switch_ms": 6.811,
+          "to": "stair_teach_e",
+          "over_budget": false,
+          "step": 32
+        },
+        {
+          "cached": true,
+          "direction": "inbound",
+          "frames_ms": {
+            "max": 911.845,
+            "one_percent_low_fps": 1.09667761516486,
+            "over_33_ms": 1,
+            "p50": 911.845,
+            "p95": 911.845,
+            "p99": 911.845,
+            "samples": 1
+          },
+          "from": "stair_teach_e",
+          "model_ms": 911.845,
+          "phases_usec": {},
+          "pipelines_after": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 150,
+            "specialization": 179,
+            "surface": 116
+          },
+          "pipelines_before": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 150,
+            "specialization": 179,
+            "surface": 114
+          },
+          "switch_ms": 23.16,
+          "to": "teach1",
+          "over_budget": false,
+          "step": 33
+        },
+        {
+          "cached": true,
+          "direction": "inbound",
+          "frames_ms": {
+            "max": 129.012,
+            "one_percent_low_fps": 7.75121694105975,
+            "over_33_ms": 1,
+            "p50": 129.012,
+            "p95": 129.012,
+            "p99": 129.012,
+            "samples": 1
+          },
+          "from": "teach1",
+          "model_ms": 129.012,
+          "phases_usec": {},
+          "pipelines_after": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 150,
+            "specialization": 179,
+            "surface": 117
+          },
+          "pipelines_before": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 150,
+            "specialization": 179,
+            "surface": 116
+          },
+          "switch_ms": 14.023,
+          "to": "out",
+          "over_budget": false,
+          "step": 34
+        },
+        {
+          "cached": true,
+          "direction": "inbound",
+          "frames_ms": {
+            "max": 124.832,
+            "one_percent_low_fps": 8.01076647013586,
+            "over_33_ms": 1,
+            "p50": 124.832,
+            "p95": 124.832,
+            "p99": 124.832,
+            "samples": 1
+          },
+          "from": "out",
+          "model_ms": 124.832,
+          "phases_usec": {},
+          "pipelines_after": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 150,
+            "specialization": 179,
+            "surface": 117
+          },
+          "pipelines_before": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 150,
+            "specialization": 179,
+            "surface": 117
+          },
+          "switch_ms": 3.575,
+          "to": "stair_garage",
+          "over_budget": false,
+          "step": 35
+        },
+        {
+          "cached": true,
+          "direction": "inbound",
+          "frames_ms": {
+            "max": 2520.77,
+            "one_percent_low_fps": 0.396704181658779,
+            "over_33_ms": 1,
+            "p50": 2520.77,
+            "p95": 2520.77,
+            "p99": 2520.77,
+            "samples": 1
+          },
+          "from": "stair_garage",
+          "model_ms": 2520.77,
+          "phases_usec": {},
+          "pipelines_after": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 150,
+            "specialization": 181,
+            "surface": 118
+          },
+          "pipelines_before": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 150,
+            "specialization": 179,
+            "surface": 117
+          },
+          "switch_ms": 13.608,
+          "to": "garage1",
+          "over_budget": false,
+          "step": 36
+        },
+        {
+          "cached": true,
+          "direction": "inbound",
+          "frames_ms": {
+            "max": 126.849,
+            "one_percent_low_fps": 7.88338891122516,
+            "over_33_ms": 1,
+            "p50": 126.849,
+            "p95": 126.849,
+            "p99": 126.849,
+            "samples": 1
+          },
+          "from": "garage1",
+          "model_ms": 126.849,
+          "phases_usec": {},
+          "pipelines_after": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 150,
+            "specialization": 181,
+            "surface": 118
+          },
+          "pipelines_before": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 150,
+            "specialization": 181,
+            "surface": 118
+          },
+          "switch_ms": 7.091,
+          "to": "stair_garage",
+          "over_budget": false,
+          "step": 37
+        },
+        {
+          "cached": true,
+          "direction": "inbound",
+          "frames_ms": {
+            "max": 122.659,
+            "one_percent_low_fps": 8.15268345575946,
+            "over_33_ms": 1,
+            "p50": 122.659,
+            "p95": 122.659,
+            "p99": 122.659,
+            "samples": 1
+          },
+          "from": "stair_garage",
+          "model_ms": 122.659,
+          "phases_usec": {},
+          "pipelines_after": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 150,
+            "specialization": 181,
+            "surface": 119
+          },
+          "pipelines_before": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 150,
+            "specialization": 181,
+            "surface": 118
+          },
+          "switch_ms": 16.706,
+          "to": "out",
+          "over_budget": false,
+          "step": 38
+        },
+        {
+          "cached": true,
+          "direction": "inbound",
+          "frames_ms": {
+            "max": 213.636,
+            "one_percent_low_fps": 4.68085903124942,
+            "over_33_ms": 1,
+            "p50": 213.636,
+            "p95": 213.636,
+            "p99": 213.636,
+            "samples": 1
+          },
+          "from": "out",
+          "model_ms": 213.636,
+          "phases_usec": {},
+          "pipelines_after": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 150,
+            "specialization": 182,
+            "surface": 120
+          },
+          "pipelines_before": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 150,
+            "specialization": 181,
+            "surface": 119
+          },
+          "switch_ms": 13.006,
+          "to": "dorm1",
+          "over_budget": false,
+          "step": 39
+        },
+        {
+          "cached": true,
+          "direction": "inbound",
+          "frames_ms": {
+            "max": 135.226,
+            "one_percent_low_fps": 7.39502758345289,
+            "over_33_ms": 1,
+            "p50": 135.226,
+            "p95": 135.226,
+            "p99": 135.226,
+            "samples": 1
+          },
+          "from": "dorm1",
+          "model_ms": 135.226,
+          "phases_usec": {},
+          "pipelines_after": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 150,
+            "specialization": 182,
+            "surface": 121
+          },
+          "pipelines_before": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 150,
+            "specialization": 182,
+            "surface": 120
+          },
+          "switch_ms": 11.298,
+          "to": "out",
+          "over_budget": false,
+          "step": 40
+        },
+        {
+          "cached": true,
+          "direction": "inbound",
+          "frames_ms": {
+            "max": 131.713,
+            "one_percent_low_fps": 7.59226500041757,
+            "over_33_ms": 1,
+            "p50": 131.713,
+            "p95": 131.713,
+            "p99": 131.713,
+            "samples": 1
+          },
+          "from": "out",
+          "model_ms": 131.713,
+          "phases_usec": {},
+          "pipelines_after": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 150,
+            "specialization": 182,
+            "surface": 121
+          },
+          "pipelines_before": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 150,
+            "specialization": 182,
+            "surface": 121
+          },
+          "switch_ms": 4.102,
+          "to": "admin1",
+          "over_budget": false,
+          "step": 41
+        },
+        {
+          "cached": true,
+          "direction": "inbound",
+          "frames_ms": {
+            "max": 192.399,
+            "one_percent_low_fps": 5.19753221170588,
+            "over_33_ms": 1,
+            "p50": 192.399,
+            "p95": 192.399,
+            "p99": 192.399,
+            "samples": 1
+          },
+          "from": "admin1",
+          "model_ms": 192.399,
+          "phases_usec": {},
+          "pipelines_after": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 150,
+            "specialization": 182,
+            "surface": 121
+          },
+          "pipelines_before": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 150,
+            "specialization": 182,
+            "surface": 121
+          },
+          "switch_ms": 3.009,
+          "to": "lift_admin",
+          "over_budget": false,
+          "step": 42
+        },
+        {
+          "cached": true,
+          "direction": "inbound",
+          "frames_ms": {
+            "max": 143.448,
+            "one_percent_low_fps": 6.97116725224472,
+            "over_33_ms": 1,
+            "p50": 143.448,
+            "p95": 143.448,
+            "p99": 143.448,
+            "samples": 1
+          },
+          "from": "lift_admin",
+          "model_ms": 143.448,
+          "phases_usec": {},
+          "pipelines_after": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 150,
+            "specialization": 182,
+            "surface": 121
+          },
+          "pipelines_before": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 150,
+            "specialization": 182,
+            "surface": 121
+          },
+          "switch_ms": 4.297,
+          "to": "admin2",
+          "over_budget": false,
+          "step": 43
+        },
+        {
+          "cached": true,
+          "direction": "inbound",
+          "frames_ms": {
+            "max": 153.475,
+            "one_percent_low_fps": 6.51571917250367,
+            "over_33_ms": 1,
+            "p50": 153.475,
+            "p95": 153.475,
+            "p99": 153.475,
+            "samples": 1
+          },
+          "from": "admin2",
+          "model_ms": 153.475,
+          "phases_usec": {},
+          "pipelines_after": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 150,
+            "specialization": 182,
+            "surface": 121
+          },
+          "pipelines_before": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 150,
+            "specialization": 182,
+            "surface": 121
+          },
+          "switch_ms": 4.172,
+          "to": "stair_admin",
+          "over_budget": false,
+          "step": 44
+        },
+        {
+          "cached": true,
+          "direction": "inbound",
+          "frames_ms": {
+            "max": 143.876,
+            "one_percent_low_fps": 6.95042953654536,
+            "over_33_ms": 1,
+            "p50": 143.876,
+            "p95": 143.876,
+            "p99": 143.876,
+            "samples": 1
+          },
+          "from": "stair_admin",
+          "model_ms": 143.876,
+          "phases_usec": {},
+          "pipelines_after": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 150,
+            "specialization": 182,
+            "surface": 121
+          },
+          "pipelines_before": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 150,
+            "specialization": 182,
+            "surface": 121
+          },
+          "switch_ms": 4.091,
+          "to": "admin1",
+          "over_budget": false,
+          "step": 45
+        }
+      ],
+      "scenario": "new",
+      "sampled_peak_pss_kib": 4839064,
+      "failed_crossings": [
+        1,
+        10
+      ]
+    },
+    {
+      "sample": 1,
+      "classroom": {
+        "collision_shapes": 621,
+        "mesh_nodes": 149
+      },
+      "device": "llvmpipe (LLVM 19.1.7, 256 bits)",
+      "display": "X11",
+      "doorway_ms": 175.201,
+      "driver": "vulkan",
+      "engine": "4.7.2-stable (official)",
+      "entry_collision_shapes": 11590,
+      "entry_frames_ms": {
+        "max": 2133.323,
+        "one_percent_low_fps": 1.65742411017561,
+        "over_33_ms": 86,
+        "p50": 16.673,
+        "p95": 62.367,
+        "p99": 175.416,
+        "samples": 730
+      },
+      "entry_model_regions": [
+        "bell1",
+        "lift_teach",
+        "link1",
+        "link2",
+        "out",
+        "stair_lab",
+        "stair_lab_e",
+        "stair_teach_e",
+        "stair_teach_w",
+        "teach1",
+        "teach2"
+      ],
+      "entry_worst_frame_ms": 2133.323,
+      "graphics": {
+        "fxaa": 0,
+        "grain_strength": 100,
+        "lighting_detail": 0,
+        "lod_detail": 0,
+        "model_detail": 0,
+        "msaa": 0,
+        "particle_detail": 0,
+        "post_detail": 0,
+        "render_budget": 6,
+        "render_scale": 100,
+        "shadow_filter": 0,
+        "shadow_resolution": 0,
+        "sun_shadow_detail": 0,
+        "sun_shadows": 0,
+        "torch_shadows": 0,
+        "upscaler": 0
+      },
+      "loading_complete_ms": 20115.912,
+      "model_tier": 0,
+      "outside": {
+        "collision_shapes": 245,
+        "mesh_nodes": 957
+      },
+      "playable_ms": 20963.798,
+      "quality": 0,
+      "regions_usec": {
+        "bell1": {
+          "batches": 6,
+          "cells": 3,
+          "clip": 624,
+          "facades": 2,
+          "id": "bell1",
+          "instances": 44,
+          "instantiate": 136,
+          "landings": 239,
+          "longest_step": 2722,
+          "longest_step_from": "refit",
+          "materials": 2352,
+          "mount": 364,
+          "occlusion": 4,
+          "read_wall": 47002,
+          "refit": 1160,
+          "tier": 0
+        },
+        "lift_teach": {
+          "batches": 134,
+          "cells": 1,
+          "clip": 23652,
+          "facades": 2,
+          "id": "lift_teach",
+          "instances": 142,
+          "instantiate": 754,
+          "landings": 589,
+          "longest_step": 24346,
+          "longest_step_from": "refit",
+          "materials": 6880,
+          "mount": 524,
+          "occlusion": 2,
+          "read_wall": 354525,
+          "refit": 490,
+          "tier": 0
+        },
+        "link1": {
+          "batches": 19,
+          "cells": 25313,
+          "clip": 156,
+          "facades": 2,
+          "id": "link1",
+          "instances": 30,
+          "instantiate": 119,
+          "landings": 64,
+          "longest_step": 27098,
+          "longest_step_from": "instances",
+          "materials": 1503,
+          "mount": 117,
+          "occlusion": 6079,
+          "read_wall": 870028,
+          "refit": 4327,
+          "tier": 0
+        },
+        "link2": {
+          "batches": 89,
+          "cells": 56,
+          "clip": 308,
+          "facades": 3,
+          "id": "link2",
+          "instances": 101,
+          "instantiate": 644,
+          "landings": 338,
+          "longest_step": 38511,
+          "longest_step_from": "refit",
+          "materials": 2565,
+          "mount": 290,
+          "occlusion": 4451,
+          "read_wall": 885297,
+          "refit": 38505,
+          "tier": 0
+        },
+        "out": {
+          "batches": 2,
+          "cells": 1,
+          "clip": 95,
+          "facades": 1,
+          "id": "out",
+          "instances": 3,
+          "instantiate": 19013,
+          "landings": 3,
+          "longest_step": 28635,
+          "longest_step_from": "materials",
+          "materials": 83513,
+          "mount": 7636,
+          "occlusion": 1,
+          "read_wall": 3803631,
+          "refit": 156,
+          "tier": 0
+        },
+        "stair_lab": {
+          "batches": 5,
+          "cells": 2,
+          "clip": 3949,
+          "facades": 2,
+          "id": "stair_lab",
+          "instances": 26,
+          "instantiate": 109,
+          "landings": 1732,
+          "longest_step": 4010,
+          "longest_step_from": "refit",
+          "materials": 1524,
+          "mount": 177,
+          "occlusion": 2,
+          "read_wall": 299141,
+          "refit": 27,
+          "tier": 0
+        },
+        "stair_lab_e": {
+          "batches": 6,
+          "cells": 2,
+          "clip": 5501,
+          "facades": 2,
+          "id": "stair_lab_e",
+          "instances": 26,
+          "instantiate": 93,
+          "landings": 1508,
+          "longest_step": 5571,
+          "longest_step_from": "refit",
+          "materials": 952,
+          "mount": 118,
+          "occlusion": 3,
+          "read_wall": 15777,
+          "refit": 33,
+          "tier": 0
+        },
+        "stair_teach_e": {
+          "batches": 6,
+          "cells": 2,
+          "clip": 3611,
+          "facades": 2,
+          "id": "stair_teach_e",
+          "instances": 25,
+          "instantiate": 114,
+          "landings": 1721,
+          "longest_step": 3690,
+          "longest_step_from": "refit",
+          "materials": 1427,
+          "mount": 99,
+          "occlusion": 2,
+          "read_wall": 314657,
+          "refit": 27,
+          "tier": 0
+        },
+        "stair_teach_w": {
+          "batches": 10,
+          "cells": 2,
+          "clip": 4734,
+          "facades": 3,
+          "id": "stair_teach_w",
+          "instances": 73,
+          "instantiate": 116,
+          "landings": 4622,
+          "longest_step": 4851,
+          "longest_step_from": "refit",
+          "materials": 8378,
+          "mount": 241,
+          "occlusion": 4,
+          "read_wall": 335045,
+          "refit": 32,
+          "tier": 0
+        },
+        "teach1": {
+          "batches": 7793,
+          "cells": 3,
+          "clip": 14052,
+          "clip_wall": 64549,
+          "facades": 19,
+          "id": "teach1",
+          "instances": 1328,
+          "instantiate": 1074,
+          "landings": 2550,
+          "longest_step": 35254,
+          "longest_step_from": "materials",
+          "materials": 194100,
+          "mount": 5712,
+          "occlusion": 3,
+          "read_wall": 3200264,
+          "refit": 4435,
+          "tier": 0
+        },
+        "teach2": {
+          "batches": 6429,
+          "cells": 3,
+          "clip": 12168,
+          "clip_wall": 81920,
+          "facades": 16,
+          "id": "teach2",
+          "instances": 1360,
+          "instantiate": 1604,
+          "landings": 3637,
+          "longest_step": 7558,
+          "longest_step_from": "refit",
+          "materials": 13408,
+          "mount": 939,
+          "occlusion": 3,
+          "read_wall": 2030957,
+          "refit": 7477,
+          "tier": 0
+        }
+      },
+      "render_cpu_ms": {
+        "max": 749.752014160156,
+        "one_percent_low_fps": 9.11402540926279,
+        "over_33_ms": 2,
+        "p50": 0.331000000238419,
+        "p95": 2.01600003242493,
+        "p99": 8.98499965667725,
+        "samples": 728
+      },
+      "render_gpu_ms": {
+        "max": 967.549987792969,
+        "one_percent_low_fps": 3.97702276553641,
+        "over_33_ms": 24,
+        "p50": 3.99399995803833,
+        "p95": 12.8809995651245,
+        "p99": 133.225006103516,
+        "samples": 728
+      },
+      "render_scale": 1.0,
+      "renderer": "mobile",
+      "resolution": [
+        640,
+        360
+      ],
+      "route": [
+        {
+          "cached": false,
+          "direction": "outbound",
+          "frames_ms": {
+            "max": 1563.465,
+            "one_percent_low_fps": 0.639604979964374,
+            "over_33_ms": 16,
+            "p50": 135.79,
+            "p95": 1563.465,
+            "p99": 1563.465,
+            "samples": 16
+          },
+          "from": "out",
+          "model_ms": 5010.591,
+          "phases_usec": {
+            "batches": 11,
+            "cells": 1,
+            "clip": 1829,
+            "clip_wall": 110653,
+            "facades": 1,
+            "id": "admin1",
+            "instances": 1685,
+            "instantiate": 728,
+            "landings": 27195,
+            "landings_wall": 94950,
+            "longest_step": 24380,
+            "longest_step_from": "materials",
+            "materials": 36692,
+            "mount": 1450,
+            "occlusion": 2,
+            "read_wall": 1899918,
+            "refit": 20,
+            "tier": 0
+          },
+          "pipelines_after": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 98,
+            "specialization": 115,
+            "surface": 49
+          },
+          "pipelines_before": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 83,
+            "specialization": 85,
+            "surface": 37
+          },
+          "switch_ms": 1238.379,
+          "to": "admin1",
+          "over_budget": false,
+          "step": 1
+        },
+        {
+          "cached": false,
+          "direction": "outbound",
+          "frames_ms": {
+            "max": 179.433,
+            "one_percent_low_fps": 5.57311085474801,
+            "over_33_ms": 6,
+            "p50": 115.356,
+            "p95": 179.433,
+            "p99": 179.433,
+            "samples": 6
+          },
+          "from": "admin1",
+          "model_ms": 778.643,
+          "phases_usec": {
+            "batches": 5,
+            "cells": 2,
+            "clip": 4022,
+            "facades": 2,
+            "id": "stair_admin",
+            "instances": 21,
+            "instantiate": 93,
+            "landings": 5761,
+            "longest_step": 5766,
+            "longest_step_from": "landings",
+            "materials": 1382,
+            "mount": 809,
+            "occlusion": 2,
+            "read_wall": 333240,
+            "refit": 20,
+            "tier": 0
+          },
+          "pipelines_after": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 99,
+            "specialization": 119,
+            "surface": 49
+          },
+          "pipelines_before": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 98,
+            "specialization": 115,
+            "surface": 49
+          },
+          "switch_ms": 11.895,
+          "to": "stair_admin",
+          "over_budget": false,
+          "step": 2
+        },
+        {
+          "cached": false,
+          "direction": "outbound",
+          "frames_ms": {
+            "max": 256.025,
+            "one_percent_low_fps": 3.9058685675227,
+            "over_33_ms": 20,
+            "p50": 124.191,
+            "p95": 240.739,
+            "p99": 256.025,
+            "samples": 20
+          },
+          "from": "stair_admin",
+          "model_ms": 2857.386,
+          "phases_usec": {
+            "batches": 12,
+            "cells": 2,
+            "clip": 587,
+            "clip_wall": 0,
+            "facades": 2,
+            "id": "admin2",
+            "instances": 1278,
+            "instantiate": 2084,
+            "landings": 73756,
+            "landings_wall": 122145,
+            "longest_step": 61161,
+            "longest_step_from": "landings",
+            "materials": 30062,
+            "mount": 1525,
+            "occlusion": 2,
+            "read_wall": 1351042,
+            "refit": 18,
+            "tier": 0
+          },
+          "pipelines_after": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 106,
+            "specialization": 120,
+            "surface": 58
+          },
+          "pipelines_before": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 99,
+            "specialization": 119,
+            "surface": 49
+          },
+          "switch_ms": 48.896,
+          "to": "admin2",
+          "over_budget": false,
+          "step": 3
+        },
+        {
+          "cached": false,
+          "direction": "outbound",
+          "frames_ms": {
+            "max": 177.993,
+            "one_percent_low_fps": 5.6181984684791,
+            "over_33_ms": 5,
+            "p50": 116.754,
+            "p95": 177.993,
+            "p99": 177.993,
+            "samples": 5
+          },
+          "from": "admin2",
+          "model_ms": 640.089,
+          "phases_usec": {
+            "batches": 4,
+            "cells": 2,
+            "clip": 12765,
+            "facades": 2,
+            "id": "lift_admin",
+            "instances": 26,
+            "instantiate": 88,
+            "landings": 73,
+            "longest_step": 12850,
+            "longest_step_from": "refit",
+            "materials": 1605,
+            "mount": 1318,
+            "occlusion": 2,
+            "read_wall": 296340,
+            "refit": 17,
+            "tier": 0
+          },
+          "pipelines_after": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 107,
+            "specialization": 122,
+            "surface": 58
+          },
+          "pipelines_before": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 106,
+            "specialization": 120,
+            "surface": 58
+          },
+          "switch_ms": 3.671,
+          "to": "lift_admin",
+          "over_budget": false,
+          "step": 4
+        },
+        {
+          "cached": true,
+          "direction": "outbound",
+          "frames_ms": {
+            "max": 167.131,
+            "one_percent_low_fps": 5.98333044139029,
+            "over_33_ms": 1,
+            "p50": 167.131,
+            "p95": 167.131,
+            "p99": 167.131,
+            "samples": 1
+          },
+          "from": "lift_admin",
+          "model_ms": 167.131,
+          "phases_usec": {},
+          "pipelines_after": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 107,
+            "specialization": 129,
+            "surface": 58
+          },
+          "pipelines_before": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 107,
+            "specialization": 122,
+            "surface": 58
+          },
+          "switch_ms": 3.07,
+          "to": "admin1",
+          "over_budget": false,
+          "step": 5
+        },
+        {
+          "cached": true,
+          "direction": "outbound",
+          "frames_ms": {
+            "max": 115.748,
+            "one_percent_low_fps": 8.63945813318589,
+            "over_33_ms": 1,
+            "p50": 115.748,
+            "p95": 115.748,
+            "p99": 115.748,
+            "samples": 1
+          },
+          "from": "admin1",
+          "model_ms": 115.748,
+          "phases_usec": {},
+          "pipelines_after": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 107,
+            "specialization": 129,
+            "surface": 59
+          },
+          "pipelines_before": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 107,
+            "specialization": 129,
+            "surface": 58
+          },
+          "switch_ms": 10.582,
+          "to": "out",
+          "over_budget": false,
+          "step": 6
+        },
+        {
+          "cached": false,
+          "direction": "outbound",
+          "frames_ms": {
+            "max": 192.908,
+            "one_percent_low_fps": 5.18381819312833,
+            "over_33_ms": 17,
+            "p50": 125.19,
+            "p95": 192.908,
+            "p99": 192.908,
+            "samples": 17
+          },
+          "from": "out",
+          "model_ms": 2279.529,
+          "phases_usec": {
+            "batches": 2733,
+            "cells": 2,
+            "clip": 38,
+            "facades": 9,
+            "id": "dorm1",
+            "instances": 423,
+            "instantiate": 672,
+            "landings": 2347,
+            "longest_step": 4209,
+            "longest_step_from": "materials",
+            "materials": 12262,
+            "mount": 1204,
+            "occlusion": 2,
+            "read_wall": 1052948,
+            "refit": 2407,
+            "tier": 0
+          },
+          "pipelines_after": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 114,
+            "specialization": 131,
+            "surface": 60
+          },
+          "pipelines_before": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 107,
+            "specialization": 129,
+            "surface": 59
+          },
+          "switch_ms": 13.486,
+          "to": "dorm1",
+          "over_budget": false,
+          "step": 7
+        },
+        {
+          "cached": true,
+          "direction": "outbound",
+          "frames_ms": {
+            "max": 102.418,
+            "one_percent_low_fps": 9.76390868792595,
+            "over_33_ms": 1,
+            "p50": 102.418,
+            "p95": 102.418,
+            "p99": 102.418,
+            "samples": 1
+          },
+          "from": "dorm1",
+          "model_ms": 102.418,
+          "phases_usec": {},
+          "pipelines_after": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 114,
+            "specialization": 131,
+            "surface": 61
+          },
+          "pipelines_before": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 114,
+            "specialization": 131,
+            "surface": 60
+          },
+          "switch_ms": 10.91,
+          "to": "out",
+          "over_budget": false,
+          "step": 8
+        },
+        {
+          "cached": false,
+          "direction": "outbound",
+          "frames_ms": {
+            "max": 117.823,
+            "one_percent_low_fps": 8.48730723203449,
+            "over_33_ms": 8,
+            "p50": 59.169,
+            "p95": 117.823,
+            "p99": 117.823,
+            "samples": 8
+          },
+          "from": "out",
+          "model_ms": 557.38,
+          "phases_usec": {
+            "batches": 4,
+            "cells": 1,
+            "clip": 1672,
+            "facades": 2,
+            "id": "stair_garage",
+            "instances": 17,
+            "instantiate": 93,
+            "landings": 1460,
+            "longest_step": 3175,
+            "longest_step_from": "refit",
+            "materials": 1060,
+            "mount": 610,
+            "occlusion": 2,
+            "read_wall": 393943,
+            "refit": 18,
+            "tier": 0
+          },
+          "pipelines_after": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 115,
+            "specialization": 132,
+            "surface": 61
+          },
+          "pipelines_before": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 114,
+            "specialization": 131,
+            "surface": 61
+          },
+          "switch_ms": 4.457,
+          "to": "stair_garage",
+          "over_budget": false,
+          "step": 9
+        },
+        {
+          "cached": false,
+          "direction": "outbound",
+          "frames_ms": {
+            "max": 600.708,
+            "one_percent_low_fps": 1.66470231793151,
+            "over_33_ms": 16,
+            "p50": 62.977,
+            "p95": 600.708,
+            "p99": 600.708,
+            "samples": 16
+          },
+          "from": "stair_garage",
+          "model_ms": 2480.66,
+          "phases_usec": {
+            "batches": 16,
+            "cells": 3,
+            "clip": 38,
+            "facades": 3,
+            "id": "garage1",
+            "instances": 1638,
+            "instantiate": 1034,
+            "landings": 1338,
+            "longest_step": 127464,
+            "longest_step_from": "materials",
+            "materials": 139399,
+            "mount": 1096,
+            "occlusion": 3,
+            "read_wall": 1286189,
+            "refit": 18,
+            "tier": 0
+          },
+          "pipelines_after": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 123,
+            "specialization": 143,
+            "surface": 68
+          },
+          "pipelines_before": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 115,
+            "specialization": 132,
+            "surface": 61
+          },
+          "switch_ms": 13.851,
+          "to": "garage1",
+          "over_budget": false,
+          "step": 10
+        },
+        {
+          "cached": true,
+          "direction": "outbound",
+          "frames_ms": {
+            "max": 110.373,
+            "one_percent_low_fps": 9.06018682105225,
+            "over_33_ms": 1,
+            "p50": 110.373,
+            "p95": 110.373,
+            "p99": 110.373,
+            "samples": 1
+          },
+          "from": "garage1",
+          "model_ms": 110.373,
+          "phases_usec": {},
+          "pipelines_after": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 123,
+            "specialization": 143,
+            "surface": 68
+          },
+          "pipelines_before": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 123,
+            "specialization": 143,
+            "surface": 68
+          },
+          "switch_ms": 6.5,
+          "to": "stair_garage",
+          "over_budget": false,
+          "step": 11
+        },
+        {
+          "cached": true,
+          "direction": "outbound",
+          "frames_ms": {
+            "max": 110.036,
+            "one_percent_low_fps": 9.08793485768294,
+            "over_33_ms": 1,
+            "p50": 110.036,
+            "p95": 110.036,
+            "p99": 110.036,
+            "samples": 1
+          },
+          "from": "stair_garage",
+          "model_ms": 110.036,
+          "phases_usec": {},
+          "pipelines_after": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 123,
+            "specialization": 143,
+            "surface": 69
+          },
+          "pipelines_before": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 123,
+            "specialization": 143,
+            "surface": 68
+          },
+          "switch_ms": 11.95,
+          "to": "out",
+          "over_budget": false,
+          "step": 12
+        },
+        {
+          "cached": true,
+          "direction": "outbound",
+          "frames_ms": {
+            "max": 243.975,
+            "one_percent_low_fps": 4.0987806127677,
+            "over_33_ms": 1,
+            "p50": 243.975,
+            "p95": 243.975,
+            "p99": 243.975,
+            "samples": 1
+          },
+          "from": "out",
+          "model_ms": 243.975,
+          "phases_usec": {},
+          "pipelines_after": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 123,
+            "specialization": 145,
+            "surface": 71
+          },
+          "pipelines_before": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 123,
+            "specialization": 143,
+            "surface": 69
+          },
+          "switch_ms": 21.787,
+          "to": "teach1",
+          "over_budget": false,
+          "step": 13
+        },
+        {
+          "cached": true,
+          "direction": "outbound",
+          "frames_ms": {
+            "max": 138.119,
+            "one_percent_low_fps": 7.24013350806189,
+            "over_33_ms": 1,
+            "p50": 138.119,
+            "p95": 138.119,
+            "p99": 138.119,
+            "samples": 1
+          },
+          "from": "teach1",
+          "model_ms": 138.119,
+          "phases_usec": {},
+          "pipelines_after": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 123,
+            "specialization": 146,
+            "surface": 71
+          },
+          "pipelines_before": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 123,
+            "specialization": 145,
+            "surface": 71
+          },
+          "switch_ms": 7.779,
+          "to": "stair_teach_e",
+          "over_budget": false,
+          "step": 14
+        },
+        {
+          "cached": true,
+          "direction": "outbound",
+          "frames_ms": {
+            "max": 200.431,
+            "one_percent_low_fps": 4.98924817019323,
+            "over_33_ms": 1,
+            "p50": 200.431,
+            "p95": 200.431,
+            "p99": 200.431,
+            "samples": 1
+          },
+          "from": "stair_teach_e",
+          "model_ms": 200.431,
+          "phases_usec": {},
+          "pipelines_after": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 123,
+            "specialization": 146,
+            "surface": 73
+          },
+          "pipelines_before": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 123,
+            "specialization": 146,
+            "surface": 71
+          },
+          "switch_ms": 20.214,
+          "to": "teach2",
+          "over_budget": false,
+          "step": 15
+        },
+        {
+          "cached": true,
+          "direction": "outbound",
+          "frames_ms": {
+            "max": 112.166,
+            "one_percent_low_fps": 8.91535759499314,
+            "over_33_ms": 1,
+            "p50": 112.166,
+            "p95": 112.166,
+            "p99": 112.166,
+            "samples": 1
+          },
+          "from": "teach2",
+          "model_ms": 112.166,
+          "phases_usec": {},
+          "pipelines_after": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 123,
+            "specialization": 146,
+            "surface": 73
+          },
+          "pipelines_before": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 123,
+            "specialization": 146,
+            "surface": 73
+          },
+          "switch_ms": 6.548,
+          "to": "link2",
+          "over_budget": false,
+          "step": 16
+        },
+        {
+          "cached": false,
+          "direction": "outbound",
+          "frames_ms": {
+            "max": 335.979,
+            "one_percent_low_fps": 2.97637649972171,
+            "over_33_ms": 29,
+            "p50": 114.507,
+            "p95": 198.485,
+            "p99": 335.979,
+            "samples": 29
+          },
+          "from": "link2",
+          "model_ms": 3609.121,
+          "phases_usec": {
+            "batches": 4,
+            "cells": 2,
+            "clip": 7641,
+            "clip_wall": 109754,
+            "facades": 1,
+            "id": "lab2",
+            "instances": 843,
+            "instantiate": 585,
+            "landings": 35693,
+            "landings_wall": 93349,
+            "longest_step": 31545,
+            "longest_step_from": "landings",
+            "materials": 17697,
+            "mount": 1285,
+            "occlusion": 2,
+            "read_wall": 1799843,
+            "refit": 17,
+            "tier": 0
+          },
+          "pipelines_after": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 134,
+            "specialization": 153,
+            "surface": 85
+          },
+          "pipelines_before": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 123,
+            "specialization": 146,
+            "surface": 73
+          },
+          "switch_ms": 15.343,
+          "to": "lab2",
+          "over_budget": false,
+          "step": 17
+        },
+        {
+          "cached": true,
+          "direction": "outbound",
+          "frames_ms": {
+            "max": 159.259,
+            "one_percent_low_fps": 6.27907998919998,
+            "over_33_ms": 1,
+            "p50": 159.259,
+            "p95": 159.259,
+            "p99": 159.259,
+            "samples": 1
+          },
+          "from": "lab2",
+          "model_ms": 159.259,
+          "phases_usec": {},
+          "pipelines_after": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 134,
+            "specialization": 153,
+            "surface": 85
+          },
+          "pipelines_before": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 134,
+            "specialization": 153,
+            "surface": 85
+          },
+          "switch_ms": 10.369,
+          "to": "stair_lab",
+          "over_budget": false,
+          "step": 18
+        },
+        {
+          "cached": false,
+          "direction": "outbound",
+          "frames_ms": {
+            "max": 329.388,
+            "one_percent_low_fps": 3.03593330661712,
+            "over_33_ms": 28,
+            "p50": 118.739,
+            "p95": 166.313,
+            "p99": 329.388,
+            "samples": 28
+          },
+          "from": "stair_lab",
+          "model_ms": 3655.705,
+          "phases_usec": {
+            "batches": 2154,
+            "cells": 2,
+            "clip": 4366,
+            "clip_wall": 117507,
+            "facades": 9,
+            "id": "lab3",
+            "instances": 1686,
+            "instantiate": 433,
+            "landings": 35239,
+            "landings_wall": 108919,
+            "longest_step": 31998,
+            "longest_step_from": "landings",
+            "materials": 12370,
+            "mount": 1692,
+            "occlusion": 3,
+            "read_wall": 1882371,
+            "refit": 8267,
+            "tier": 0
+          },
+          "pipelines_after": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 145,
+            "specialization": 157,
+            "surface": 91
+          },
+          "pipelines_before": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 134,
+            "specialization": 153,
+            "surface": 85
+          },
+          "switch_ms": 16.566,
+          "to": "lab3",
+          "over_budget": false,
+          "step": 19
+        },
+        {
+          "cached": true,
+          "direction": "outbound",
+          "frames_ms": {
+            "max": 150.435,
+            "one_percent_low_fps": 6.64738923787682,
+            "over_33_ms": 1,
+            "p50": 150.435,
+            "p95": 150.435,
+            "p99": 150.435,
+            "samples": 1
+          },
+          "from": "lab3",
+          "model_ms": 150.435,
+          "phases_usec": {},
+          "pipelines_after": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 145,
+            "specialization": 157,
+            "surface": 91
+          },
+          "pipelines_before": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 145,
+            "specialization": 157,
+            "surface": 91
+          },
+          "switch_ms": 5.561,
+          "to": "stair_lab_e",
+          "over_budget": false,
+          "step": 20
+        },
+        {
+          "cached": true,
+          "direction": "outbound",
+          "frames_ms": {
+            "max": 213.519,
+            "one_percent_low_fps": 4.68342395758691,
+            "over_33_ms": 1,
+            "p50": 213.519,
+            "p95": 213.519,
+            "p99": 213.519,
+            "samples": 1
+          },
+          "from": "stair_lab_e",
+          "model_ms": 213.519,
+          "phases_usec": {},
+          "pipelines_after": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 145,
+            "specialization": 163,
+            "surface": 96
+          },
+          "pipelines_before": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 145,
+            "specialization": 157,
+            "surface": 91
+          },
+          "switch_ms": 30.853,
+          "to": "lab2",
+          "over_budget": false,
+          "step": 21
+        },
+        {
+          "cached": true,
+          "direction": "outbound",
+          "frames_ms": {
+            "max": 165.239,
+            "one_percent_low_fps": 6.05184006197084,
+            "over_33_ms": 1,
+            "p50": 165.239,
+            "p95": 165.239,
+            "p99": 165.239,
+            "samples": 1
+          },
+          "from": "lab2",
+          "model_ms": 165.239,
+          "phases_usec": {},
+          "pipelines_after": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 145,
+            "specialization": 163,
+            "surface": 96
+          },
+          "pipelines_before": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 145,
+            "specialization": 163,
+            "surface": 96
+          },
+          "switch_ms": 3.678,
+          "to": "link1",
+          "over_budget": false,
+          "step": 22
+        },
+        {
+          "cached": true,
+          "direction": "outbound",
+          "frames_ms": {
+            "max": 145.802,
+            "one_percent_low_fps": 6.85861647988368,
+            "over_33_ms": 1,
+            "p50": 145.802,
+            "p95": 145.802,
+            "p99": 145.802,
+            "samples": 1
+          },
+          "from": "link1",
+          "model_ms": 145.802,
+          "phases_usec": {},
+          "pipelines_after": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 145,
+            "specialization": 163,
+            "surface": 96
+          },
+          "pipelines_before": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 145,
+            "specialization": 163,
+            "surface": 96
+          },
+          "switch_ms": 3.212,
+          "to": "admin2",
+          "over_budget": false,
+          "step": 23
+        },
+        {
+          "cached": true,
+          "direction": "inbound",
+          "frames_ms": {
+            "max": 131.773,
+            "one_percent_low_fps": 7.58880802592337,
+            "over_33_ms": 1,
+            "p50": 131.773,
+            "p95": 131.773,
+            "p99": 131.773,
+            "samples": 1
+          },
+          "from": "admin2",
+          "model_ms": 131.773,
+          "phases_usec": {},
+          "pipelines_after": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 145,
+            "specialization": 163,
+            "surface": 96
+          },
+          "pipelines_before": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 145,
+            "specialization": 163,
+            "surface": 96
+          },
+          "switch_ms": 2.398,
+          "to": "link1",
+          "over_budget": false,
+          "step": 24
+        },
+        {
+          "cached": true,
+          "direction": "inbound",
+          "frames_ms": {
+            "max": 180.626,
+            "one_percent_low_fps": 5.53630152912648,
+            "over_33_ms": 1,
+            "p50": 180.626,
+            "p95": 180.626,
+            "p99": 180.626,
+            "samples": 1
+          },
+          "from": "link1",
+          "model_ms": 180.626,
+          "phases_usec": {},
+          "pipelines_after": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 145,
+            "specialization": 167,
+            "surface": 98
+          },
+          "pipelines_before": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 145,
+            "specialization": 163,
+            "surface": 96
+          },
+          "switch_ms": 15.121,
+          "to": "lab2",
+          "over_budget": false,
+          "step": 25
+        },
+        {
+          "cached": true,
+          "direction": "inbound",
+          "frames_ms": {
+            "max": 149.269,
+            "one_percent_low_fps": 6.69931466011027,
+            "over_33_ms": 1,
+            "p50": 149.269,
+            "p95": 149.269,
+            "p99": 149.269,
+            "samples": 1
+          },
+          "from": "lab2",
+          "model_ms": 149.269,
+          "phases_usec": {},
+          "pipelines_after": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 145,
+            "specialization": 167,
+            "surface": 98
+          },
+          "pipelines_before": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 145,
+            "specialization": 167,
+            "surface": 98
+          },
+          "switch_ms": 4.054,
+          "to": "stair_lab_e",
+          "over_budget": false,
+          "step": 26
+        },
+        {
+          "cached": true,
+          "direction": "inbound",
+          "frames_ms": {
+            "max": 173.214,
+            "one_percent_low_fps": 5.77320539910169,
+            "over_33_ms": 1,
+            "p50": 173.214,
+            "p95": 173.214,
+            "p99": 173.214,
+            "samples": 1
+          },
+          "from": "stair_lab_e",
+          "model_ms": 173.214,
+          "phases_usec": {},
+          "pipelines_after": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 145,
+            "specialization": 169,
+            "surface": 100
+          },
+          "pipelines_before": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 145,
+            "specialization": 167,
+            "surface": 98
+          },
+          "switch_ms": 17.999,
+          "to": "lab3",
+          "over_budget": false,
+          "step": 27
+        },
+        {
+          "cached": true,
+          "direction": "inbound",
+          "frames_ms": {
+            "max": 139.254,
+            "one_percent_low_fps": 7.1811222657877,
+            "over_33_ms": 1,
+            "p50": 139.254,
+            "p95": 139.254,
+            "p99": 139.254,
+            "samples": 1
+          },
+          "from": "lab3",
+          "model_ms": 139.254,
+          "phases_usec": {},
+          "pipelines_after": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 145,
+            "specialization": 169,
+            "surface": 100
+          },
+          "pipelines_before": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 145,
+            "specialization": 169,
+            "surface": 100
+          },
+          "switch_ms": 3.992,
+          "to": "stair_lab",
+          "over_budget": false,
+          "step": 28
+        },
+        {
+          "cached": true,
+          "direction": "inbound",
+          "frames_ms": {
+            "max": 160.541,
+            "one_percent_low_fps": 6.22893840202814,
+            "over_33_ms": 1,
+            "p50": 160.541,
+            "p95": 160.541,
+            "p99": 160.541,
+            "samples": 1
+          },
+          "from": "stair_lab",
+          "model_ms": 160.541,
+          "phases_usec": {},
+          "pipelines_after": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 145,
+            "specialization": 174,
+            "surface": 102
+          },
+          "pipelines_before": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 145,
+            "specialization": 169,
+            "surface": 100
+          },
+          "switch_ms": 16.047,
+          "to": "lab2",
+          "over_budget": false,
+          "step": 29
+        },
+        {
+          "cached": true,
+          "direction": "inbound",
+          "frames_ms": {
+            "max": 114.667,
+            "one_percent_low_fps": 8.72090488109046,
+            "over_33_ms": 1,
+            "p50": 114.667,
+            "p95": 114.667,
+            "p99": 114.667,
+            "samples": 1
+          },
+          "from": "lab2",
+          "model_ms": 114.667,
+          "phases_usec": {},
+          "pipelines_after": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 145,
+            "specialization": 174,
+            "surface": 102
+          },
+          "pipelines_before": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 145,
+            "specialization": 174,
+            "surface": 102
+          },
+          "switch_ms": 3.293,
+          "to": "link2",
+          "over_budget": false,
+          "step": 30
+        },
+        {
+          "cached": true,
+          "direction": "inbound",
+          "frames_ms": {
+            "max": 190.4,
+            "one_percent_low_fps": 5.25210084033613,
+            "over_33_ms": 1,
+            "p50": 190.4,
+            "p95": 190.4,
+            "p99": 190.4,
+            "samples": 1
+          },
+          "from": "link2",
+          "model_ms": 190.4,
+          "phases_usec": {},
+          "pipelines_after": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 145,
+            "specialization": 174,
+            "surface": 104
+          },
+          "pipelines_before": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 145,
+            "specialization": 174,
+            "surface": 102
+          },
+          "switch_ms": 15.938,
+          "to": "teach2",
+          "over_budget": false,
+          "step": 31
+        },
+        {
+          "cached": true,
+          "direction": "inbound",
+          "frames_ms": {
+            "max": 139.812,
+            "one_percent_low_fps": 7.15246187737819,
+            "over_33_ms": 1,
+            "p50": 139.812,
+            "p95": 139.812,
+            "p99": 139.812,
+            "samples": 1
+          },
+          "from": "teach2",
+          "model_ms": 139.812,
+          "phases_usec": {},
+          "pipelines_after": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 145,
+            "specialization": 174,
+            "surface": 104
+          },
+          "pipelines_before": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 145,
+            "specialization": 174,
+            "surface": 104
+          },
+          "switch_ms": 6.544,
+          "to": "stair_teach_e",
+          "over_budget": false,
+          "step": 32
+        },
+        {
+          "cached": true,
+          "direction": "inbound",
+          "frames_ms": {
+            "max": 236.847,
+            "one_percent_low_fps": 4.22213496476628,
+            "over_33_ms": 1,
+            "p50": 236.847,
+            "p95": 236.847,
+            "p99": 236.847,
+            "samples": 1
+          },
+          "from": "stair_teach_e",
+          "model_ms": 236.847,
+          "phases_usec": {},
+          "pipelines_after": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 145,
+            "specialization": 174,
+            "surface": 106
+          },
+          "pipelines_before": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 145,
+            "specialization": 174,
+            "surface": 104
+          },
+          "switch_ms": 21.514,
+          "to": "teach1",
+          "over_budget": false,
+          "step": 33
+        },
+        {
+          "cached": true,
+          "direction": "inbound",
+          "frames_ms": {
+            "max": 125.123,
+            "one_percent_low_fps": 7.99213573843338,
+            "over_33_ms": 1,
+            "p50": 125.123,
+            "p95": 125.123,
+            "p99": 125.123,
+            "samples": 1
+          },
+          "from": "teach1",
+          "model_ms": 125.123,
+          "phases_usec": {},
+          "pipelines_after": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 145,
+            "specialization": 174,
+            "surface": 107
+          },
+          "pipelines_before": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 145,
+            "specialization": 174,
+            "surface": 106
+          },
+          "switch_ms": 15.223,
+          "to": "out",
+          "over_budget": false,
+          "step": 34
+        },
+        {
+          "cached": true,
+          "direction": "inbound",
+          "frames_ms": {
+            "max": 129.7,
+            "one_percent_low_fps": 7.71010023130301,
+            "over_33_ms": 1,
+            "p50": 129.7,
+            "p95": 129.7,
+            "p99": 129.7,
+            "samples": 1
+          },
+          "from": "out",
+          "model_ms": 129.7,
+          "phases_usec": {},
+          "pipelines_after": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 145,
+            "specialization": 174,
+            "surface": 107
+          },
+          "pipelines_before": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 145,
+            "specialization": 174,
+            "surface": 107
+          },
+          "switch_ms": 21.875,
+          "to": "stair_garage",
+          "over_budget": false,
+          "step": 35
+        },
+        {
+          "cached": true,
+          "direction": "inbound",
+          "frames_ms": {
+            "max": 178.451,
+            "one_percent_low_fps": 5.60377918868485,
+            "over_33_ms": 1,
+            "p50": 178.451,
+            "p95": 178.451,
+            "p99": 178.451,
+            "samples": 1
+          },
+          "from": "stair_garage",
+          "model_ms": 178.451,
+          "phases_usec": {},
+          "pipelines_after": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 145,
+            "specialization": 176,
+            "surface": 108
+          },
+          "pipelines_before": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 145,
+            "specialization": 174,
+            "surface": 107
+          },
+          "switch_ms": 20.093,
+          "to": "garage1",
+          "over_budget": false,
+          "step": 36
+        },
+        {
+          "cached": true,
+          "direction": "inbound",
+          "frames_ms": {
+            "max": 97.506,
+            "one_percent_low_fps": 10.2557791315406,
+            "over_33_ms": 1,
+            "p50": 97.506,
+            "p95": 97.506,
+            "p99": 97.506,
+            "samples": 1
+          },
+          "from": "garage1",
+          "model_ms": 97.506,
+          "phases_usec": {},
+          "pipelines_after": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 145,
+            "specialization": 176,
+            "surface": 108
+          },
+          "pipelines_before": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 145,
+            "specialization": 176,
+            "surface": 108
+          },
+          "switch_ms": 4.105,
+          "to": "stair_garage",
+          "over_budget": false,
+          "step": 37
+        },
+        {
+          "cached": true,
+          "direction": "inbound",
+          "frames_ms": {
+            "max": 131.474,
+            "one_percent_low_fps": 7.60606659871914,
+            "over_33_ms": 1,
+            "p50": 131.474,
+            "p95": 131.474,
+            "p99": 131.474,
+            "samples": 1
+          },
+          "from": "stair_garage",
+          "model_ms": 131.474,
+          "phases_usec": {},
+          "pipelines_after": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 145,
+            "specialization": 176,
+            "surface": 109
+          },
+          "pipelines_before": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 145,
+            "specialization": 176,
+            "surface": 108
+          },
+          "switch_ms": 9.605,
+          "to": "out",
+          "over_budget": false,
+          "step": 38
+        },
+        {
+          "cached": true,
+          "direction": "inbound",
+          "frames_ms": {
+            "max": 188.23,
+            "one_percent_low_fps": 5.31264941826489,
+            "over_33_ms": 1,
+            "p50": 188.23,
+            "p95": 188.23,
+            "p99": 188.23,
+            "samples": 1
+          },
+          "from": "out",
+          "model_ms": 188.23,
+          "phases_usec": {},
+          "pipelines_after": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 145,
+            "specialization": 177,
+            "surface": 110
+          },
+          "pipelines_before": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 145,
+            "specialization": 176,
+            "surface": 109
+          },
+          "switch_ms": 12.558,
+          "to": "dorm1",
+          "over_budget": false,
+          "step": 39
+        },
+        {
+          "cached": true,
+          "direction": "inbound",
+          "frames_ms": {
+            "max": 126.572,
+            "one_percent_low_fps": 7.90064153209241,
+            "over_33_ms": 1,
+            "p50": 126.572,
+            "p95": 126.572,
+            "p99": 126.572,
+            "samples": 1
+          },
+          "from": "dorm1",
+          "model_ms": 126.572,
+          "phases_usec": {},
+          "pipelines_after": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 145,
+            "specialization": 177,
+            "surface": 111
+          },
+          "pipelines_before": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 145,
+            "specialization": 177,
+            "surface": 110
+          },
+          "switch_ms": 10.352,
+          "to": "out",
+          "over_budget": false,
+          "step": 40
+        },
+        {
+          "cached": true,
+          "direction": "inbound",
+          "frames_ms": {
+            "max": 145.149,
+            "one_percent_low_fps": 6.88947219753495,
+            "over_33_ms": 1,
+            "p50": 145.149,
+            "p95": 145.149,
+            "p99": 145.149,
+            "samples": 1
+          },
+          "from": "out",
+          "model_ms": 145.149,
+          "phases_usec": {},
+          "pipelines_after": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 145,
+            "specialization": 177,
+            "surface": 111
+          },
+          "pipelines_before": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 145,
+            "specialization": 177,
+            "surface": 111
+          },
+          "switch_ms": 2.798,
+          "to": "admin1",
+          "over_budget": false,
+          "step": 41
+        },
+        {
+          "cached": true,
+          "direction": "inbound",
+          "frames_ms": {
+            "max": 210.872,
+            "one_percent_low_fps": 4.74221328578474,
+            "over_33_ms": 1,
+            "p50": 210.872,
+            "p95": 210.872,
+            "p99": 210.872,
+            "samples": 1
+          },
+          "from": "admin1",
+          "model_ms": 210.872,
+          "phases_usec": {},
+          "pipelines_after": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 145,
+            "specialization": 177,
+            "surface": 111
+          },
+          "pipelines_before": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 145,
+            "specialization": 177,
+            "surface": 111
+          },
+          "switch_ms": 2.944,
+          "to": "lift_admin",
+          "over_budget": false,
+          "step": 42
+        },
+        {
+          "cached": true,
+          "direction": "inbound",
+          "frames_ms": {
+            "max": 144.667,
+            "one_percent_low_fps": 6.91242646906344,
+            "over_33_ms": 1,
+            "p50": 144.667,
+            "p95": 144.667,
+            "p99": 144.667,
+            "samples": 1
+          },
+          "from": "lift_admin",
+          "model_ms": 144.667,
+          "phases_usec": {},
+          "pipelines_after": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 145,
+            "specialization": 177,
+            "surface": 111
+          },
+          "pipelines_before": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 145,
+            "specialization": 177,
+            "surface": 111
+          },
+          "switch_ms": 4.106,
+          "to": "admin2",
+          "over_budget": false,
+          "step": 43
+        },
+        {
+          "cached": true,
+          "direction": "inbound",
+          "frames_ms": {
+            "max": 152.224,
+            "one_percent_low_fps": 6.56926634433467,
+            "over_33_ms": 1,
+            "p50": 152.224,
+            "p95": 152.224,
+            "p99": 152.224,
+            "samples": 1
+          },
+          "from": "admin2",
+          "model_ms": 152.224,
+          "phases_usec": {},
+          "pipelines_after": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 145,
+            "specialization": 177,
+            "surface": 111
+          },
+          "pipelines_before": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 145,
+            "specialization": 177,
+            "surface": 111
+          },
+          "switch_ms": 4.243,
+          "to": "stair_admin",
+          "over_budget": false,
+          "step": 44
+        },
+        {
+          "cached": true,
+          "direction": "inbound",
+          "frames_ms": {
+            "max": 135.679,
+            "one_percent_low_fps": 7.37033734034007,
+            "over_33_ms": 1,
+            "p50": 135.679,
+            "p95": 135.679,
+            "p99": 135.679,
+            "samples": 1
+          },
+          "from": "stair_admin",
+          "model_ms": 135.679,
+          "phases_usec": {},
+          "pipelines_after": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 145,
+            "specialization": 177,
+            "surface": 111
+          },
+          "pipelines_before": {
+            "canvas": 9,
+            "draw": 0,
+            "mesh": 145,
+            "specialization": 177,
+            "surface": 111
+          },
+          "switch_ms": 3.789,
+          "to": "admin1",
+          "over_budget": false,
+          "step": 45
+        }
+      ],
+      "scenario": "continue",
+      "sampled_peak_pss_kib": 4082443,
+      "failed_crossings": []
+    }
+  ]
+}

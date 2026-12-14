@@ -13,6 +13,14 @@ from ci import package_size_report
 
 
 class PackageSizeReportTests(unittest.TestCase):
+    def test_apk_comparison_requires_same_variant_and_signer(self):
+        build = dict(engine="4.7.2", abi="arm64-v8a", debug=True, variant="Low", signing_certificate_sha256="1" * 64)
+        base = dict(format="apk", build=build)
+        for variant, signer in [("Less", "1"), ("Normal", "1"), ("Low", "2")]:
+            candidate = dict(base, build=dict(build, variant=variant, signing_certificate_sha256=signer * 64))
+            with self.assertRaisesRegex(ValueError, "signing"):
+                package_size_report.compare_packages(base, candidate)
+
     def test_growth_budget_uses_the_larger_threshold(self):
         mib = 1024 ** 2
         for size, warning, blocking in [(100 * mib, 5 * mib, 15 * mib), (900 * mib, 9 * mib, 27 * mib)]:
@@ -108,6 +116,13 @@ class PackageSizeReportTests(unittest.TestCase):
             "<QQ16sI", 0, len(payload), hashlib.md5(payload, usedforsecurity=False).digest(), 0,
         )
         data = header + payload.ljust(16, b"\0") + table
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "game.zip"
+            with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+                archive.writestr("game.pck", data)
+            nested = package_size_report.audit_package(path)["nested_packs"]["game.pck"]
+            self.assertEqual(nested["sha256"], hashlib.sha256(data).hexdigest())
+            self.assertEqual(nested["container_bytes"], len(data))
         report = package_size_report.inspect_pck(io.BytesIO(data), len(data))
         self.assertEqual(report["optimizer_payload"]["unique_textures"], 1)
         self.assertEqual(report["unrecognized_texture_headers"], [name.rstrip(b"\0").decode()])

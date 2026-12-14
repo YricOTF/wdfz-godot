@@ -1,6 +1,10 @@
 # 武大附中 · 里世界 — Godot 移植版
 
+[玩家 Wiki](docs/wiki/README.md) · [下载客户端](https://github.com/wd-fz/wdfz/releases) · [Godot Web 构建说明](tools/web/README.md)
+
 后续开发在本仓库进行。[旧 Web 版仓库](https://github.com/wd-fz/wd-fz.github.io)已停止维护，仅作为移植参考。
+
+从 v0.8.3 快照起，Android 每次提供三份 APK。**Low** 下载最小，**Normal** 体积折中，**Ultra** 的 APK 不做额外压缩。只需选择一份，三者保留相同的画质选项、离线内容和联机规则。
 
 正式版提供 Android ARM64、Windows／Linux x86_64 正式包，以及供自行签名的 iOS ARM64 IPA。iOS 版使用原生 Metal 渲染。iPhone 和 iPad 需要 iOS／iPadOS 14 或更新版本，使用 AltStore Classic 或 Sideloadly 等工具签名后安装。Android 可覆盖升级此前的正式版，也可与 Debug 包同时安装。[下载正式版](https://github.com/wd-fz/wdfz/releases/latest) · [v0.8.1 发布说明](docs/releases/0.8.1.md)
 
@@ -18,7 +22,7 @@
 
 ![教学楼一楼开局位置](pictures/正式校园建筑/01-教学楼1F-开局起身位置.jpg)
 
-普通校园的 47 个区域共用三维坐标和物理世界。入场时准备整个校园的碰撞与玩家附近的模型，走动时补载附近楼层、连廊与车库。远处楼层使用建筑外观，附近展开室内细节，避免整校同时绘制家具。楼内外共用昼夜环境，车库、停电保留特殊光照；异空间仍独立进入。联机门内外的队友共享位置与碰撞空间。实现与验证见[整校常驻与连续空间](docs/plan/整校常驻与连续空间.md)。
+普通校园的 52 个区域共用三维坐标和物理世界。入场时准备整个校园的碰撞与玩家附近的模型，走动时补载附近楼层、连廊与车库。远处楼层使用建筑外观，附近展开室内细节，避免整校同时绘制家具。楼内外共用昼夜环境，车库、停电保留特殊光照；异空间仍独立进入。联机门内外的队友共享位置与碰撞空间。实现与验证见[整校常驻与连续空间](docs/plan/整校常驻与连续空间.md)。
 
 画面默认以 60 FPS 和有限 3D 像素预算运行；所有档位使用哑光材质与有限局部光照，保留昼夜、太阳和手电投影，移除昂贵的逐窗投影及多层特效。可在设置中独立调整清晰度与帧率，详见[自定义画质与帧率](docs/自定义画质与帧率.md)。
 
@@ -100,7 +104,7 @@ godot --windowed --path . --script res://tools/capture/capture_preview.gd
 
 所有平台导出均自动执行[包体积优化](docs/包体积优化.md)：排除停用的第五套校园模型，无损压缩场景并共享相同纹理。原始美术保留在仓库，五档画质预设继续可用。
 
-Android 调试包在 [Actions → Android Debug](https://github.com/wd-fz/wdfz/actions/workflows/android-debug.yml) 的成功运行中下载 `wdfz-android-debug-arm64-<SHA>`。解压后安装其中的 APK，支持 ARM64、Android 7.0 及以上且具备 Vulkan 的设备；采用独立调试包名，横屏运行并自动启用触屏控件。构建检查签名、Debug 标记、启动横屏与 Vulkan 必需功能声明、Mobile 渲染器元数据、16 KB 对齐和运行时资源，尚未代表 Android 真机运行验收。本地 Linux 构建入口为 `python tools/export_android.py --sdk <Android SDK 路径>`。
+Android 调试包在 [Actions → Android Debug](https://github.com/wd-fz/wdfz/actions/workflows/android-debug.yml) 的成功运行中下载 `wdfz-android-debug-arm64-<SHA>-<档位>`。解压后安装其中的 APK，支持 ARM64、Android 7.0 及以上且具备 Vulkan 的设备；采用独立调试包名，横屏运行并自动启用触屏控件。构建检查签名、Debug 标记、启动横屏与 Vulkan 必需功能声明、Mobile 渲染器元数据、16 KB 对齐和运行时资源，尚未代表 Android 真机运行验收。本地 Linux 构建入口为 `python tools/export_android.py --sdk <Android SDK 路径>`。
 
 ## 存档与范围
 

@@ -80,10 +80,46 @@ func test_menus() -> void:
 	await _frames(4)
 	ui.focus_list_entry("first")
 	check(root.gui_get_focus_owner().get_meta("entry_id","") == "first", "archive return restores focus inside an entry card")
+	await _nested_sheets(ui)
 	ui.queue_free()
 	await _frames(3)
 	root.size = original_size
 	root.content_scale_size = original_scale
+
+
+func _nested_sheets(ui: GameUI) -> void:
+	ui.set_mode("play")
+	var scroll := TouchScroll.new()
+	scroll.size = Vector2(220, 100)
+	var first := Button.new()
+	first.custom_minimum_size.y = 600
+	scroll.add_child(first)
+	var bottom := Control.new()
+	bottom.add_child(scroll)
+	ui.add_world_sheet(bottom)
+	await _frames(3)
+	first.grab_focus()
+	scroll.scroll_vertical = 120
+	scroll._finger = 2
+	var middle := Button.new()
+	ui.add_world_sheet(middle)
+	check(scroll._finger == -1 and first.get_focus_mode_with_override() == Control.FOCUS_NONE,
+		"covering a scrolling page cancels its live finger and prevents keyboard input")
+	middle.grab_focus()
+	var top := Button.new()
+	ui.add_world_sheet(top)
+	top.grab_focus()
+	scroll.scroll_vertical = 0
+	check(ui._world_blur.visible and ui._world_blur.get_index() + 1 == top.get_index()
+		and not ui._world_shade.visible and middle.get_mouse_filter_with_override() == Control.MOUSE_FILTER_IGNORE,
+		"one blur pass sits below the third sheet while both lower layers ignore input")
+	top.hide()
+	check(root.gui_get_focus_owner() == middle and ui._world_blur.visible, "closing the third sheet restores only the second")
+	middle.queue_free()
+	await _frames(3)
+	check(root.gui_get_focus_owner() == first and scroll.scroll_vertical == 120 and not ui._world_blur.visible,
+		"removing a visible sheet restores original scroll, touch and focus")
+	bottom.hide()
 
 
 func test_pause_layout() -> void:

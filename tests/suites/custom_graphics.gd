@@ -144,7 +144,16 @@ func test_app() -> void:
 	var saved:=app.session.capture(app.player.capture_pose()).duplicate(true)
 	var world:=app._campus_world()
 	var collision:=world.get_node("Collision").get_instance_id()
+	var previous := world.get_node("Model").get_instance_id()
+	var old_tier := world.visual_tier
 	app._setting_changed("model_detail",0)
+	if world.resident and app.router.resident.nearby_visuals and not CampusStream.uses_dummy_renderer() and old_tier != 0:
+		check(world.visual_tier == old_tier and world.get_node("Model").get_instance_id() == previous,
+			"a tier change leaves the mounted model intact during background loading")
+		var deadline := Time.get_ticks_msec() + 30000
+		while world.visual_tier != 0 and Time.get_ticks_msec() < deadline: await _frames(1)
+		check(world.visual_tier == 0 and world.get_node("Model").get_instance_id() != previous,
+			"the resident replaces the current room after preparation")
 	var model:=world.get_node("Model").get_instance_id()
 	app._setting_changed("lighting_detail",3)
 	var contact_shadows := RenderingServer.get_current_rendering_method() == "forward_plus" and not CampusLighting.mobile_renderer

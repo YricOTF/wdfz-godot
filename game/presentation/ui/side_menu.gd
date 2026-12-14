@@ -291,6 +291,9 @@ func _style_action(button: Button) -> void:
 
 func add_coop_action(action: Callable) -> void:
 	var button := _action(_secondary, "LanCoop", "好友联机")
+	if OS.has_feature("web"):
+		button.text = "联机仅限客户端"
+		button.disabled = true
 	button.tooltip_text = "2–4 人合作"
 	button.pressed.connect(action)
 	refit()

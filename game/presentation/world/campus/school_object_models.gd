@@ -12,9 +12,25 @@ static var _material_lock := Mutex.new()
 static var _finishes: Dictionary[String, WeakRef] = {}
 
 
+static var _catalogue_epoch := 0
+
+
+## Mounted cars and handheld objects retain their own mesh references.
+## Release the old dictionary outside the mutex: disposal can call the renderer.
+static func release_catalogues() -> void:
+	_catalogue_lock.lock()
+	var retired := _catalogues
+	_catalogues = {}
+	_mesh_variants.clear()
+	_catalogue_epoch += 1
+	_catalogue_lock.unlock()
+	retired.clear()
+
+
 static func _catalogue(path: String) -> Dictionary:
 	var key := CampusData.actor_key(path)
 	_catalogue_lock.lock()
+	var epoch := _catalogue_epoch
 	var cached: Variant = _catalogues.get(key)
 	_catalogue_lock.unlock()
 	if cached != null: return cached
@@ -29,7 +45,7 @@ static func _catalogue(path: String) -> Dictionary:
 		scene.free()
 	_catalogue_lock.lock()
 	cached = _catalogues.get(key)
-	if cached == null: _catalogues[key] = meshes
+	if cached == null and epoch == _catalogue_epoch: _catalogues[key] = meshes
 	_catalogue_lock.unlock()
 	return cached if cached != null else meshes
 

@@ -93,6 +93,7 @@ func setup(seed_value: int) -> void:
 		a.watcher().zone_active = func(z: Dictionary) -> bool: return z.get("when") == "broadcast" and (sim.shared[&"story.broadcast"] as BroadcastModule).zone_live()
 		var phone := a.feature(&"phone.network") as PhoneModule
 		phone.set_seed(seed_value)
+		(a.feature(&"story.routes") as RoutesModule).bind_run(phone.run_seed)
 	stories.setup(seed_value)
 	var exchange := sim.shared[&"story.exchange"] as ExchangeModule
 	exchange.roll(seed_value)
@@ -276,7 +277,7 @@ func personal(a: CooperativeActor, dt: float, game_minutes: float = 0.0) -> void
 	body.tick(dt)
 	if a.bag().count("medkit") < medkits:
 		sim.inventory.take_uid(sim.inventory.owners[a.id], "medkit", treating_unit)
-	a.school().stam = clampf(a.school().stam, 0, maxf(0, a.school().stamina_max() - body.stamina_cap_drop()))
+	a.school().apply_injury_cap(body.stamina_cap_drop())
 	drain(a, "body")
 	var mates := a.feature(&"school.classmates") as ClassmatesModule
 	mates.tick(a.location(), a.point(CampusData.rooms()), a.school().viol, false)
@@ -305,9 +306,22 @@ func personal(a: CooperativeActor, dt: float, game_minutes: float = 0.0) -> void
 	if a.location() != MazeModule.ROOM and float(a.pose["position"][1]) < -8.0: kill(a, "你跌出了有支撑的地方。", "abyss", "campus_fall")
 
 
+func _office_day(a: CooperativeActor, knock: bool) -> void:
+	var text := sim.campus().office_day(a.school().day,(a.feature(&"phone.network") as PhoneModule).run_seed,knock)
+	if sim.campus().office.open:
+		for person: CooperativeActor in sim.active_actors():
+			person.event("notice",{"text":text})
+			person.event("sound",{"cue":"dread.radio"})
+	elif not text.is_empty():
+		a.event("notice",{"text":text})
+	sim.checkpoint_requested.emit()
+
+
 func shared_tick(dt: float) -> void:
 	var a := _owner("routes")
 	if a == null: return
+	var office := sim.campus().office
+	if office.total>=3 and not office.open and office.day<a.school().day: _office_day(a,false)
 	prepare(a)
 	(a.feature(&"story.routes") as RoutesModule).tick(dt)
 	drain(a, "routes")
@@ -403,7 +417,7 @@ func command(a: CooperativeActor, data: Dictionary) -> Dictionary:
 		"choice":
 			if data.get("choice_id") != a.choice.get("id", -1): return {"ok": false, "error": "这个问题已结束，请回答当前问题。"}
 			if not SaveSchema.is_integer(data.get("index"), -1, 32): return {"ok": false, "error": "选项无效。"}
-			choose(a, int(data["index"]))
+			choose(a, int(data["index"]), data.get("digits","") if data.get("digits") is String else "")
 		"cancel":
 			if data.get("choice_id", -1) != a.choice.get("id", -1): return {"ok": false, "error": "这个选择已过期。"}
 			if a.choice.get("source") == "day": (a.feature(&"school.days") as DayModule).answer(-1, ctx)
@@ -525,6 +539,7 @@ func command(a: CooperativeActor, data: Dictionary) -> Dictionary:
 			match String(data.get("operation", "")):
 				"wireless": phone.toggle_wireless()
 				"download": phone.toggle_download()
+				"navigation": phone.download_map()
 				"sync":
 					if phone.available() and phone.device["network"]: (a.feature(&"story.routes") as RoutesModule).sync("phone")
 				_: return {"ok": false, "error": "手机操作无效。"}
@@ -673,6 +688,17 @@ func apply_result(a: CooperativeActor, result: Dictionary, unit: int = 0) -> voi
 		for e: Dictionary in a.watcher().take_events(): apply_event(a, "patrol", e)
 	if result.has("elevator"): apply_result(a, _lift_for(a).use_at(a.location(), a.point(CampusData.rooms())))
 	var routes := a.feature(&"story.routes") as RoutesModule
+	if result.has("office_visit"):
+		_office_day(a,true)
+		return
+	if result.has("office_note") and sim.campus().office.open:
+		sim.campus().office.note = true
+		a.event("notice",{"text":"收起了《写有 SSH 信息的纸条》。背面写着：回机房。"})
+		sim.checkpoint_requested.emit()
+		return
+	if result.has("paper_bin"):
+		routes.collect_paper()
+		drain(a, "routes")
 	if result.has("identity_gap"):
 		sim.inventory.prepare_search(a)
 		a.bag().search_identity("gap")
@@ -712,7 +738,7 @@ func apply_result(a: CooperativeActor, result: Dictionary, unit: int = 0) -> voi
 		if a.location() == "lab3" and String(f[0]) in ["n", "K"]:
 			if lease(a, "terminal"):
 				var at := CampusGeometry.tile_center(CampusData.rooms()["lab3"], int(f[1]), int(f[2]))
-				(a.feature(&"phone.network") as PhoneModule).computer_menu(at.x, at.y)
+				(a.feature(&"phone.network") as PhoneModule).computer_menu(at.x, at.y,sim.campus().office)
 				drain(a, "phone")
 		elif lease(a, "facilities"):
 			(a.feature(&"campus.facilities") as FacilitiesModule).use(CampusData.rooms().get(a.location()), String(f[0]), int(f[1]), int(f[2]))
@@ -775,7 +801,7 @@ func _choice(a: CooperativeActor, source: String, e: Dictionary) -> void:
 	a.event("choice", {"id": data["id"]})
 
 
-func choose(a: CooperativeActor, index: int) -> void:
+func choose(a: CooperativeActor, index: int, digits: String = "") -> void:
 	if a.choice.is_empty(): return
 	var choice := a.choice.duplicate(true)
 	var source := String(choice["source"])
@@ -786,6 +812,13 @@ func choose(a: CooperativeActor, index: int) -> void:
 	if source == "garage": (a.feature(&"garage.world") as GarageModule).job = garage_jobs.get(a.id)
 	if source == "exchange": (a.feature(&"phone.network") as PhoneModule).set_context(ctx)
 	match source:
+		"access_code":
+			if index!=0: return
+			if choice.channel=="terminal" and a.location()!="admin3": return
+			var handset := a.feature(&"phone.network") as PhoneModule
+			if choice.channel=="phone" and (not handset.available() or not handset.device.network): return
+			(a.feature(&"story.routes") as RoutesModule).sync(choice.channel,digits)
+			drain(a,"routes")
 		"admin_form":
 			if index < 0 or a.location() != "admin3": return
 			var form := a.feature(&"school.admin_form") as AdminForm
@@ -846,6 +879,10 @@ func choose(a: CooperativeActor, index: int) -> void:
 		"phone":
 			var phone := a.feature(&"phone.network") as PhoneModule
 			if choice.get("menu") == "phone": phone.phone_choose(index)
+			elif choice.get("menu")=="office" or index==5:
+				if index>=0 and phone.termination.status=="idle" and not cyber_unlocked:
+					phone.office_choose(sim.campus().office,choice.x,choice.y,index if choice.menu=="office" else -1)
+					if phone.termination.status=="accepted": termination_owner = a.id
 			else: phone.computer_choose(index, float(choice.get("x", 0)), float(choice.get("y", 0)))
 		"day":
 			if choice.get("menu") == "lesson": (a.feature(&"school.days") as DayModule).answer(index, ctx)
@@ -912,6 +949,7 @@ func apply_event(a: CooperativeActor, source: String, e: Dictionary) -> void:
 			var landing := CampusLandmarks.vault_landing(outside, sim.patrol.main.nav, room, int(e["side"]), e["from"])
 			if landing.is_finite():
 				sim.travel(a, "out", {"position": [landing.x, landing.y, landing.z], "yaw": a.pose["yaw"], "pitch": 0.0})
+		"access_code": _choice(a,"access_code",e)
 		"choice": _choice(a, source, e)
 		"kill": kill(a, String(e.get("msg", e.get("text", ""))), String(e["fx"]), String(e["source"]), true, bool(e.get("retargeted", false)), source == "body" and bool(e.get("vault", false)))
 		"save": sim.checkpoint_requested.emit()
@@ -925,6 +963,10 @@ func apply_event(a: CooperativeActor, source: String, e: Dictionary) -> void:
 			if source == "phone" and e["id"] == "cyber":
 				if cyber_unlocked: return
 				cyber_unlocked = true
+				if e.get("direct",false):
+					for survivor: CooperativeActor in sim.active_actors():
+						if not survivor.fate().over(): finish_route(survivor,"cyber")
+					return
 				for member: CooperativeActor in sim.active_actors():
 					if not member.fate().over(): member.event("notice", {"text": "服务器已停机。想离开的人可以去北门闸机。"})
 				sim.checkpoint_requested.emit()
@@ -953,6 +995,21 @@ func apply_event(a: CooperativeActor, source: String, e: Dictionary) -> void:
 		"exam_start":
 			for other: CooperativeActor in sim.active_actors(): other.school().exam_start()
 		"later": a.pending.append({"kind": "portal_ask", "world": a.location(), "left": float(e["seconds"])})
+		"warning", "sweep":
+			for member: CooperativeActor in sim.active_actors():
+				if member.fate().over() or member.vehicle or member.branch().engaged() or CooperativeContext.base(member).busy: continue
+				var receiver := member.feature(&"phone.network") as PhoneModule
+				if e.kind=="sweep":
+					if not receiver.consume_warning(e.wave): continue
+					member.watcher().set_context(CooperativeContext.patrol(member,CooperativeContext.base(member)))
+					sim.patrol.report(member)
+					continue
+				var budget := member.feature(&"story.dread") as DreadModule
+				if budget.allow(1):
+					receiver.warned_wave = e.wave
+					budget.note("radio",1)
+					member.event("notice",{"text":e.text})
+					member.event("sound",{"cue":"dread.radio","options":{"k":.4+float(e.stage)*.15}})
 		"reveal": sim.patrol.report(a)
 		"sync":
 			(a.feature(&"story.routes") as RoutesModule).sync("phone")
@@ -1116,6 +1173,10 @@ func _record_identity_cards(a: CooperativeActor) -> void:
 func _open_admin_form(a: CooperativeActor) -> void:
 	var form := a.feature(&"school.admin_form") as AdminForm
 	var phone := a.feature(&"phone.network") as PhoneModule
+	if form.day == a.school().day and form.phase == "graded" and form.score >= AdminForm.PASS:
+		(a.feature(&"story.routes") as RoutesModule).use_data("admin3")
+		drain(a, "routes")
+		return
 	if form.begin(a.school().day, phone.run_seed):
 		_choice(a, "admin_form", form.card())
 	else:
@@ -1291,7 +1352,9 @@ func cancel_actor_jobs(a: CooperativeActor, stop_movement: bool = true) -> void:
 
 
 func _lift_host(a: CooperativeActor) -> String:
-	return "lab" if a.location().begins_with("lab") or a.location() == "lift_lab" else "teach"
+	for host: String in ElevatorModule.HOSTS:
+		if a.location().begins_with(host) or a.location() == "lift_" + host: return host
+	return "teach"
 
 
 func _lift_for(a: CooperativeActor) -> ElevatorModule:
@@ -1390,7 +1453,19 @@ func _garage_tick(dt: float) -> void:
 		var axis := Vector2(a.input["x"], a.input["y"]) if online else Vector2.DOWN
 		garage.chase_step(dt, CarChaseRules.controls(axis))
 		for e: Dictionary in garage.take_events():
-			if e["kind"] == "kill":
+			if e.kind == "road_cost" or e.kind == "san":
+				for id: String in passengers.duplicate():
+					var occupant := sim.actor(id)
+					if occupant.fate().over(): continue
+					if e.kind == "road_cost":
+						var handset := occupant.feature(&"phone.network") as PhoneModule
+						handset.navigation_tick(dt, occupant.bag().has("phone"))
+						occupant.school().change_san(-float(e.amount), 0.0)
+					elif id == driver: occupant.school().change_san(float(e.amount), 0.0)
+					if occupant.school().san <= 0:
+						kill(occupant, "我认不出眼前的路了。", "vignette", "san")
+				if driver.is_empty(): break
+			elif e["kind"] == "kill":
 				garage.cancel_chase()
 				for id: String in _disembark(): apply_event(sim.actor(id), "garage", e)
 				sim.checkpoint_requested.emit()
@@ -1612,14 +1687,19 @@ func capture() -> Dictionary:
 
 
 func restore(data: Dictionary) -> void:
+	for member: CooperativeActor in sim.active_actors():
+		(member.feature(&"story.routes") as RoutesModule).bind_run((member.feature(&"phone.network") as PhoneModule).run_seed)
+		break
 	jump_committed = bool(data.get("jump_committed", false))
 	_sleep_votes.clear()
 	lifts.restore(data["lifts"])
 	for host: String in lift_engines:
-		lift_engines[host].restore(data["lift_engines"][host])
+		if data.lift_engines.has(host): lift_engines[host].restore(data["lift_engines"][host])
+		else: lift_engines[host].reset()
 		lifts.lifts[host] = lift_engines[host].lifts[host]
 	lift_owners = data["lift_owners"].duplicate()
 	lift_riders = data["lift_riders"].duplicate(true)
+	if not lift_riders.has("admin"): lift_riders.admin = []
 	driver = String(data["driver"])
 	passengers = data["passengers"].duplicate()
 	anomaly_owner = String(data["anomaly_owner"])

@@ -236,6 +236,48 @@ func _test_elevator_rules() -> void:
 	check(rare_rolls > 0 and rare_rolls < 40, "seeded natural boarding includes rare rides alongside ordinary ones (%d / 200)" % rare_rolls)
 
 
+func test_public_landings() -> void:
+	var lift := ElevatorModule.new(CampusData.rooms())
+	lift.reset()
+	var legacy := lift.capture()
+	legacy.lifts.erase("admin")
+	check(lift.validate(legacy).is_empty(), "older two-car saves remain valid")
+	lift.restore(legacy)
+	check(lift.lifts.admin.floor == 1, "old saves gain an idle administrative car")
+	for floor_no in range(1, 6):
+		var id := "admin%d" % floor_no
+		var hall := lift.world(id, 1.2, 0)
+		var pose := _campus_pose(CampusData.layout(id), hall, PI/2)
+		lift.use_at(id, hall)
+		_run_lift(lift, 1.2 if floor_no == 1 else 5.0, id, pose)
+		check(lift.door_amount("admin", floor_no) > .9, id + " landing can call the same cabin")
+	var inside := lift.world("admin5", -1.2, 0)
+	var rider := _campus_pose(CampusData.layout("admin5"), inside, PI/2)
+	_run_lift(lift, .1, "admin5", rider)
+	lift.ride.rare = false
+	check(lift.controls("admin5", inside).choice.values.size() == 5, "five destinations")
+	lift.press(1, "admin5", rider)
+	var moved := _run_lift(lift, 2, "admin5", rider)
+	var saved: Dictionary = JSON.parse_string(JSON.stringify(lift.capture()))
+	check(lift.validate(saved).is_empty() and moved.travel.world == "lift_admin", "in-flight snapshot")
+	lift.reset()
+	lift.restore(saved)
+	var arrived := _run_lift(lift, 6, "lift_admin", moved.travel.pose)
+	check(arrived.travel.world == "admin1", "administrative cabin arrives after restore")
+	lift.ride.rare = true
+	check(lift.controls("admin1", lift.world("admin1", -1.2, 0)).choice.values == ["67","89"], "special cabin retains its alternate controls")
+	var nav := CampusData.patrol_nav()
+	for host: String in ["teach", "lab", "admin"]:
+		for level in range(1,6):
+			var room := host + str(level)
+			check(CampusData.rules().stair_doorways(room).size() == 2, room + " has two exits")
+			var east: Dictionary = nav.nodes[room + ":east-stairs"]
+			var west: Dictionary = nav.nodes[room + ":stairs"]
+			check(not nav.path(west,east).is_empty(), room + " corridor joins both doors")
+			var other := host + ("1" if level == 5 else "5")
+			check(is_finite(nav.travel_distance(east, nav.nodes[other + ":east-stairs"])), room + " second escape route is connected")
+
+
 func _test_inventory_rules() -> void:
 	var rooms := CampusData.rooms()
 	var inv := InventoryModule.new(rooms, CampusData.campus())

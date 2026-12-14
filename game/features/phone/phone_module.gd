@@ -19,6 +19,8 @@ var puzzle: Dictionary = {}
 var termination: Dictionary = {}
 var terminal_open := false
 var page := "home"           # the app open on the phone (PhoneNetwork.page)
+# A cue belongs to the player who received it, even when the clock is shared.
+var warned_wave := 0
 var plane := PlaneGame.new()
 var events: Array = []
 
@@ -40,6 +42,7 @@ func state_version() -> int:
 
 
 func reset() -> void:
+	warned_wave = 0
 	device = PhoneEnergy.fresh()
 	connection = null
 	attempt_id = 1
@@ -61,7 +64,7 @@ func set_seed(value: int) -> void:
 
 func capture() -> Dictionary:
 	return {"run_seed": run_seed, "attempt_id": attempt_id, "device": device.duplicate(true), "puzzle": puzzle.duplicate(true),
-		"termination": termination.duplicate(), "random": RandomState.capture(_rng)}
+		"termination": termination.duplicate(), "warned_wave": warned_wave, "random": RandomState.capture(_rng)}
 
 
 func validate(data: Dictionary) -> String:
@@ -70,18 +73,23 @@ func validate(data: Dictionary) -> String:
 	if not (data.get("device") is Dictionary) or not (data.get("termination") is Dictionary):
 		return "手机状态无效"
 	var t: Dictionary = data["termination"]
+	if not SaveSchema.is_integer(data.get("warned_wave", 0), 0, SURVIVE): return "状态无效"
 	if t.get("status") == "accepted":
+		if not t.get("direct",false) is bool: return "状态无效"
 		if t.get("requestId") != "%s:%d:shutdown" % [data["run_seed"], int(data["attempt_id"])] or not SaveSchema.number_in(t.get("remaining"), 0, SURVIVE):
 			return "非法停机请求"
 	return ""
 
 
 func restore(data: Dictionary) -> void:
+	warned_wave = int(data.get("warned_wave", 0))
 	RandomState.restore(_rng, data)
 	run_seed = String(data["run_seed"])
 	attempt_id = int(data["attempt_id"])
 	var d := PhoneEnergy.fresh()
 	var src: Dictionary = data["device"]
+	d["cipher"] = WhitelistAccess.encoded(run_seed) if src.get("cipher") == WhitelistAccess.encoded(run_seed) else ""
+	d["road_map"] = src.get("road_map", false) == true
 	d["initialized"] = bool(src.get("initialized", false))
 	d["battery"] = clampf(float(src.get("battery", 0.0)), 0.0, 100.0)
 	d["powered"] = bool(src.get("powered", false))
@@ -108,6 +116,7 @@ func restore(data: Dictionary) -> void:
 	var t: Dictionary = data["termination"]
 	if t.get("status") == "accepted":
 		termination = {"status": "accepted", "requestId": t["requestId"], "remaining": float(t["remaining"])}
+		if t.get("direct",false): termination["direct"] = true
 	terminal_open = false
 
 
@@ -219,6 +228,34 @@ func wireless_remaining() -> float:
 	return task_remaining("wireless")
 
 
+func xor_screen() -> String:
+	if not available() or not device.network: return "连接学校网络后才能打开密文。"
+	var cipher := String(device.get("cipher",""))
+	if cipher.is_empty(): return "请在机房终端读取 " + WhitelistAccess.FILE
+	return "已从终端导入\n%s\n\n逐字节异或还原    %s" % [cipher,WhitelistAccess.decode(cipher)]
+
+
+func download_map() -> bool:
+	if not available() or not device.get("network",false) or device.get("road_map",false): return false
+	if float(device.battery) <= 1 or not spend_charge(1): return false
+	device.road_map = true
+	_toast("离线公路图已保存，上车后自动导航。")
+	_emit("save")
+	return true
+
+
+func navigating(held: bool) -> bool:
+	return held and device.get("powered",false) and float(device.get("battery",0)) > 0 and device.get("road_map",false)
+
+
+func navigation_tick(dt: float, held: bool) -> void:
+	if dt <= 0 or not navigating(held): return
+	device.battery = maxf(0, float(device.battery) - dt * .05 * _factor(-.15))
+	var changes: Array = []
+	PhoneEnergy.update_power(device, changes)
+	_energy_feedback(changes)
+
+
 func toggle_download() -> void:
 	if not available() or not bool(device["network"]):
 		return
@@ -269,13 +306,41 @@ func _energy_feedback(changes: Array) -> void:
 
 ## Shared countdown can progress independently of the operator's life and phone battery.
 func tick_termination(dt: float) -> void:
-	if dt > 0.0 and termination["status"] == "accepted":
+	if dt > 0.0 and is_finite(dt) and termination["status"] == "accepted":
+		var before := SURVIVE - float(termination.remaining)
 		termination["remaining"] = maxf(0.0, float(termination["remaining"]) - dt)
 		if float(termination["remaining"]) <= 1e-7 and not bool(_c.get("dead", false)):
 			termination["status"] = "completed"
 			termination["remaining"] = 0.0
 			terminal_open = false
-			_emit("ending", {"id": "cyber"})
+			_emit("ending", {"id": "cyber", "direct":termination.get("direct",false)})
+		elif termination.get("direct",false) and not _c.get("dead",false):
+			_pulse(before,SURVIVE - float(termination.remaining))
+
+
+# Six seconds of warning before a position report. No repeated scare on resume.
+const WAVES := [12, 70, 128, 180, 222, 264, 306, 348, 390, 420, 448, 476, 504, 532, 560, 588]
+
+
+func _pulse(before: float, elapsed: float) -> void:
+	for start: int in WAVES:
+		if before < start and elapsed >= start and elapsed < start+6:
+			var stage := 0 if start<180 else (1 if start<420 else 2)
+			_emit("warning",{"wave":start, "stage":stage,"text":["广播：请留在原地，巡察员正在靠近。","广播：走廊已封闭。正在核对最后位置。","广播：我看见你了。"][stage]})
+		elif before < start+6 and before >= start and elapsed >= start+6:
+			_emit("sweep", {"wave":start})
+
+
+func consume_warning(wave: int) -> bool:
+	if wave <= 0 or warned_wave != wave: return false
+	warned_wave = 0
+	return true
+
+
+func warning_light() -> float:
+	if warned_wave == 0 or not termination.get("direct",false) or termination.status!="accepted": return 0.0
+	var t := SURVIVE - float(termination.remaining) - warned_wave
+	return sin(t * PI / 6.0) * .32 if t > 0 and t < 6 else 0.0
 
 ## Status line of the phone (the phone shell header).
 func status_text() -> String:
@@ -318,8 +383,25 @@ func phone_choose(index: int) -> void:
 
 
 ## The lab3 computer (PhoneNetwork.computerMenu).
-func computer_menu(x: float, y: float) -> void:
-	_emit("choice", {"menu": "computer", "x": x, "y": y, "text": "机房电脑", "labels": ["玩贪吃蛇", "连接手机", "打开服务器终端", "断开手机", "为手机接通电源"]})
+func computer_menu(x: float, y: float, office: Dictionary = {}) -> void:
+	var labels := ["玩贪吃蛇", "连接手机", "打开服务器终端", "断开手机", "为手机接通电源"]
+	if office.get("note",false) and termination.status=="idle": labels.append("用便条接入 SSH（模拟）")
+	_emit("choice", {"menu": "computer", "x": x, "y": y, "text": "机房电脑", "labels": labels})
+
+
+func office_choose(office: Dictionary, x: float, y: float, index: int = -1) -> void:
+	if _c.get("scene")!="lab3" or termination.status!="idle" or not office.get("note",false): return
+	if Vector2(_c.x,_c.y).distance_to(Vector2(x,y)) > CONNECT_REACH: return
+	if index < 0 or not OfficeRecord.accept(office,index):
+		var card := OfficeRecord.question(office,run_seed)
+		if index >= 0: card.text = "未通过，请重试。\n" + card.text
+		card.merge({"menu":"office", "x":x, "y":y})
+		_emit("choice",card)
+		_emit("save")
+		return
+	termination = {"status":"accepted", "requestId":"%s:%d:shutdown" % [run_seed,attempt_id], "remaining":SURVIVE, "direct":true}
+	_toast("停机确认。坚持十分钟。巡察者会沿广播声寻找你。")
+	_emit("save")
 
 
 func computer_choose(index: int, x: float, y: float) -> void:
@@ -368,6 +450,9 @@ func run_line(line: String) -> String:
 		return ""
 	_emit("hand_action", {"action": "keyboard", "contact": {"computer": [connection.x, connection.y]}})
 	var result := CampusTerminal.run(puzzle, line)
+	if device.network and result.get("text") == WhitelistAccess.encoded(run_seed):
+		device["cipher"] = result.text
+		_toast("已导入手机的 XOR 工具")
 	if result.get("request") == "shutdown" and not _submit():
 		result = {"text": "请求未被接受，请重新校验。", "error": true}
 	puzzle["history"].append("%s $ %s" % [puzzle["cwd"], line])

@@ -10,6 +10,8 @@ extends FeatureModule
 ## patrol threats and talents.
 
 const STATE_VERSION := 1
+const STAMINA_DEFAULTS := {"back": 30, "run": 8, "rest": 12}
+const EXHAUSTED := 6.0
 const TT_CFG := {"seat": 0.26, "dorm": 0.22, "decay": 0.6}
 const TT_LINES := [
 	"我：最近睡得挺好。铃一响就醒，不用闹钟。醒的时候，我已经坐在位子上了。",
@@ -257,6 +259,17 @@ static func stamina_max_for(value: float) -> float:
 
 func stamina_max() -> float:
 	return stamina_max_for(san)
+
+
+## Both the player and the LAN host settle injury after the stamina tick.
+## Low SAN plus an injury can put a full recovery below the usual threshold.
+## Severe injuries still prevent sprinting independently through BodyModule.
+func apply_injury_cap(drop: float) -> void:
+	var cap := maxf(0.0, stamina_max() - drop)
+	stam = clampf(stam, 0.0, cap)
+	if tired and stam >= cap and cap > EXHAUSTED:
+		var cfg: Dictionary = _campus.get("stamina", STAMINA_DEFAULTS)
+		if cap < float(cfg["back"]): tired = false
 
 
 func _perk_factor(delta: float) -> float:
@@ -572,9 +585,9 @@ func can_run(snack: bool = false) -> bool:
 
 ## input.js: the snack lets you run while out of breath and running costs nothing.
 func _stamina(dt: float, moving: bool, running: bool, snack: bool = false, hiding: bool = false, recovery: float = 1.0) -> void:
-	var cfg: Dictionary = _campus.get("stamina", {"back": 30, "run": 8, "rest": 12})
+	var cfg: Dictionary = _campus.get("stamina", STAMINA_DEFAULTS)
 	stam = clampf(stam, 0.0, stamina_max())
-	if stam <= 6.0:
+	if stam <= EXHAUSTED:
 		tired = true
 	elif stam >= float(cfg["back"]):
 		tired = false

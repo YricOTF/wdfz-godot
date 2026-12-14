@@ -71,15 +71,180 @@ func test_mesh_loading_backend() -> void:
 		var floor_body := region.get_node("Collision")
 		resident.warm_entry_models(PackedStringArray([id]))
 		resident._start_model(id)
-		check((resident._worker != null) == has_renderer and region.geometry_ready != has_renderer,
+		check((resident._worker != null) == has_renderer and not region.geometry_ready,
 			"the renderer determines whether the cold scene is read asynchronously: " + id)
 		var deadline := Time.get_ticks_msec() + 30000
 		while resident.entry_models_left() > 0 and Time.get_ticks_msec() < deadline:
 			await _frames(1)
 		check(region.geometry_ready and region.visual_tier == 0 and region.get_node("Collision") == floor_body,
 			"raw or baked geometry installs on the original collision body: " + id)
+		check(resident.last_visual_costs.has("mount") and resident.last_visual_costs.has("clip"), "mount and clipping are timed separately")
+	var partial := resident.prepare("admin2", false)
+	var body := partial.get_node("Collision")
+	resident.warm_entry_models(PackedStringArray(["admin2"]))
+	resident._start_model("admin2")
+	var end := Time.get_ticks_msec() + 30000
+	while resident._candidate == null and Time.get_ticks_msec() < end: await _frames(1)
+	check(resident._candidate != null and not partial.geometry_ready, "instantiation yields before publishing")
+	resident.cancel_entry_models()
+	check(resident._candidate == null and resident._staging == null and not partial.has_node("Model") and partial.get_node("Collision") == body, "cancelling a detached candidate keeps physics")
+	resident.warm_entry_models(PackedStringArray(["admin2"]))
+	resident._start_model("admin2")
+	CampusData.tier = 1
+	while resident.entry_models_left() > 0 and Time.get_ticks_msec() < end: await _frames(1)
+	check(partial.geometry_ready and partial.visual_tier == 1 and partial.get_node("Collision") == body and resident.cancelled_requests >= 2, "a stale tier cannot replace the requested model")
+	var by_size := {}
+	var reused := 0
+	for node: CollisionShape3D in body.get_children():
+		var box := node.shape as BoxShape3D
+		if box == null: continue
+		if by_size.get(box.size) == box: reused += 1
+		by_size[box.size] = box
+	check(reused > 0, "static colliders share immutable shapes without merging state")
+	await _check_opening_worker(resident)
+	_check_sliced_surfaces()
+	for tier in CampusData.MODEL_TIERS:
+		var garage := CampusData.instantiate_model("garage1", tier)
+		var slots := CampusArchitecture.SURFACE_SLOTS
+		if tier == CampusData.DEFAULT_TIER:
+			# A mobile render comparison found one wheel pixel changed by
+			# reimporting this tier. Keep the reference import and runtime fit.
+			check(not garage.has_meta(slots.PREPARED), "the reference garage keeps its original import")
+			garage = CampusArchitecture.refit(garage, "garage1")
+		check(int(garage.get_meta(slots.PREPARED, -1)) == slots.SLOT_VERSION,
+			"garage materials ready at tier %d" % tier)
+		garage.free()
+	CampusData.tier = 0
+	await _check_crossing_priority(resident)
+	await _check_approach(resident)
 	resident.free()
 	CampusData.tier = previous_tier
+
+
+func _check_crossing_priority(school: CampusResident) -> void:
+	# The first draw outside can still see a previous neighbour. A second
+	# crossing before the next draw must take the only reader for itself.
+	var room := school.prepare("admin1", false)
+	var body := room.get_node("Collision")
+	var other := school.prepare("teach2", false)
+	school.select("lab1", true)
+	school.select("out", true)
+	school._wanted = PackedStringArray(["out", "teach2"])
+	school._process(0.0)
+	check(school._staging == null, "crossing the threshold does not dispatch a stale neighbour")
+	school.select("admin1", true)
+	if CampusStream.uses_dummy_renderer(): school._process(0.0)
+	check(school.has_pending_model("admin1") and not room.geometry_ready,
+		"a cold destination starts before speculative neighbours or eviction")
+	var cancellations := school.cancelled_requests
+	school.select("teach2", true)
+	check(school._staging != null and school._staging.scene_id == "admin1",
+		"a rapid turn does not start a second concurrent scene reader")
+	var until := Time.get_ticks_msec() + 20000
+	while school.cancelled_requests == cancellations and Time.get_ticks_msec() < until: await _frames(1)
+	check(school.has_pending_model("teach2") and not room.geometry_ready and room.get_node("Collision") == body,
+		"obsolete work is discarded and its slot reused in the same tick")
+	while not other.geometry_ready and Time.get_ticks_msec() < until: await _frames(1)
+	check(other.geometry_ready and school.active == "teach2" and not room.has_node("Model"),
+		"only the last direction installs a visual")
+	school.suspend()
+
+
+func _check_approach(school: CampusResident) -> void:
+	var door := {}
+	for portal: Dictionary in school._portals:
+		if portal.a == "out" and portal.b == "admin1":
+			door = portal
+			break
+	check(not door.is_empty(), "the administrative building has an exterior threshold")
+	if door.is_empty(): return
+	var world: CampusWorld = school.regions.admin1
+	var collision := world.get_node("Collision")
+	CampusData.tier = 2
+	school.select("out", true)
+	var yard: CampusWorld = school.regions.out
+	var previous := yard.visual_tier
+	# The outdoor model is already present. Isolate the two indoor loading passes.
+	yard.visual_tier = CampusData.tier
+	for distance: float in [54.0, 24.0, 5.0, 54.0]:
+		school.update_view(door.at - door.toward_b * distance)
+		var expected := 0 if distance == 54.0 and world.visual_tier != 2 else 2
+		check(school._wanted.has("admin1") and school._detail_count() <= CampusResident.MOBILE_DETAIL_LIMIT, "bounded approach work")
+		var deadline := Time.get_ticks_msec() + 20000
+		while not school._current(world) and Time.get_ticks_msec() < deadline: await _frames(1)
+		check(world.visual_tier == expected and world.get_node("Collision") == collision,
+			"entrance preview, promotion and retreat preserve collision at %d m" % int(distance))
+	school.select("admin1", true)
+	check(school.waiting_region().is_empty() and not school.has_pending_model("admin1"), "walk-in needs no new active ticket")
+	school.trim_memory(true)
+	check(school._previews.is_empty() and school._current(world), "memory pressure releases speculative work, not the active room")
+	yard.visual_tier = previous
+	school.suspend()
+
+
+func _check_sliced_surfaces() -> void:
+	var model := Node3D.new()
+	var node := MeshInstance3D.new()
+	var source := ArrayMesh.new()
+	var material := StandardMaterial3D.new()
+	for n in 3:
+		source.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, BoxMesh.new().get_mesh_arrays())
+		source.surface_set_material(n, material)
+	node.mesh = source
+	model.add_child(node)
+	var cut := AABB(Vector3(-.25, -.25, -.7), Vector3(.5, .5, 1.4))
+	var work := CampusShell.start_openings(model, [cut])
+	# An expired deadline always makes one unit of progress, even on slow devices.
+	check(not work.apply(model, 0) and work.reading and work.parts[0][0].size() == 1,
+		"readback yields after one surface and leaves the source unchanged")
+	work.join()
+	check(node.mesh == source and not work.busy(), "cancellation during readback has no worker to reap")
+	work = CampusShell.start_openings(model, [cut])
+	while work.reading: work.apply(model, 0)
+	work.join()
+	if work.slot == 0: work.apply(model, 0)
+	check(work.slot == 1 and node.mesh == source, "a partial upload never replaces a mesh")
+	while not work.apply(model, 0): pass
+	check(node.mesh != source and node.mesh.get_surface_count() == 3 and node.mesh.surface_get_material(2) == material,
+		"all clipped surfaces and their materials commit together")
+	model.free()
+
+
+func _check_opening_worker(resident: CampusResident) -> void:
+	for id: String in ["teach1", "admin1", "lab2", "teach3", "lab3", "teach4", "lab4"]:
+		var world := resident._make(id)
+		world.layout = CampusData.layout(id)
+		var original := CampusData.instantiate_model(id, 0)
+		var staged := CampusData.instantiate_model(id, 0)
+		for phase: String in ["refit", "instances", "clip", "landings"]:
+			original = world.advance_visual(original, 0, phase)
+			var work: CampusShell.OpeningWork
+			if phase in ["clip", "landings"]: work = world.start_openings(staged, phase)
+			if work != null:
+				var deadline := Time.get_ticks_msec() + 20000
+				while not work.apply(staged, Time.get_ticks_usec() + 1):
+					if Time.get_ticks_msec() > deadline:
+						work.join()
+						check(false, "opening worker timed out")
+						break
+					await _frames(1)
+			staged = world.advance_visual(staged, 0, phase, work != null)
+		var a := original.find_children("*", "MeshInstance3D", true, false)
+		var b := staged.find_children("*", "MeshInstance3D", true, false)
+		var same := a.size() == b.size()
+		for n in mini(a.size(), b.size()):
+			var old: Mesh = a[n].mesh
+			var current: Mesh = b[n].mesh
+			if old == current: continue
+			if old == null or current == null or old.get_surface_count() != current.get_surface_count():
+				same = false
+				break
+			for slot in old.get_surface_count():
+				if old.surface_get_arrays(slot) != current.surface_get_arrays(slot): same = false
+		check(same, id + " staged opening surfaces match the synchronous preview")
+		original.free()
+		staged.free()
+		world.free()
 
 
 ## The exporter folds small furniture batches into static geometry on lower tiers.
@@ -210,7 +375,36 @@ func test_connections() -> void:
 	check(CampusConnections.nearby("missing", Vector3.ZERO).is_empty(), "unregistered space cannot request arbitrary assets")
 
 
+func _check_exterior_lights() -> void:
+	var model := Node3D.new()
+	var lights := CampusLighting.new()
+	for i in 3:
+		var node := MeshInstance3D.new()
+		node.name = "Window%d" % i
+		node.mesh = BoxMesh.new()
+		var material := StandardMaterial3D.new()
+		material.resource_name = "wdfz_live:lit" if i < 2 else "static"
+		node.mesh.surface_set_material(0, material)
+		model.add_child(node)
+	lights._collect_live(model)
+	var expected := lights.live_mats.duplicate(true)
+	CampusLighting.index_exterior(model)
+	var index: Dictionary = model.get_meta(CampusLighting.LIVE_INDEX)
+	check(index.paths.size() == 2 and lights.live_count() == 2, "distinct live materials sharing a name keep their own bindings")
+	lights._collect_live(model)
+	check(lights.live_mats == expected, "indexed light binding preserves the original material references")
+	index.paths.pop_back()
+	lights._collect_live(model)
+	check(lights.live_mats == expected, "an incomplete light index falls back to a full scan")
+	index.paths.append(NodePath("Missing"))
+	lights._collect_live(model)
+	check(lights.live_mats == expected, "a missing indexed mesh cannot suppress window lights")
+	model.free()
+	lights.free()
+
+
 func test_daylight() -> void:
+	_check_exterior_lights()
 	var previous_mobile := CampusLighting.mobile_renderer
 	CampusLighting.mobile_renderer = RenderingServer.get_current_rendering_method() == "mobile"
 	var outside := CampusLighting.new()

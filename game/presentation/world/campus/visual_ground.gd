@@ -7,6 +7,11 @@ var _model: Node3D
 var _nodes: Array[GeometryInstance3D]=[]
 var _trees: Dictionary={}
 var _instances: Dictionary={}
+const CELL := 4.0
+
+
+func _cell(p: Vector3) -> Vector2i:
+	return Vector2i(floori(p.x / CELL), floori(p.z / CELL))
 
 
 func set_model(model: Node3D) -> void:
@@ -48,8 +53,14 @@ func height(x: float, z: float) -> float:
 			var inverse:=xf.affine_inverse()
 			if mm==null: continue
 			if not _instances.has(n):
+				if not CampusStream.uses_dummy_renderer():
+					var broad := mm.get_aabb()
+					if broad.has_volume() and broad.intersects_segment(inverse * begin, inverse * end) == null: continue
 				var transforms: Array[Transform3D]=[]
 				var box:=AABB()
+				var cells := {}
+				var indexed := mm.instance_count >= 32
+				var wide := PackedInt32Array()
 				var data: PackedFloat32Array=n.get_meta("campus_transforms",PackedFloat32Array())
 				for i in mm.instance_count:
 					var o:=i*12
@@ -57,9 +68,29 @@ func height(x: float, z: float) -> float:
 					transforms.append(transform)
 					var bounds: AABB=transform*mm.mesh.get_aabb()
 					box=bounds if i==0 else box.merge(bounds)
-				_instances[n]={"xf":transforms,"box":box}
+					if not indexed: continue
+					var start := _cell(bounds.position)
+					var stop := _cell(bounds.end)
+					if (stop.x - start.x + 1) * (stop.y - start.y + 1) > 16:
+						wide.append(i)
+						continue
+					for cx in range(start.x, stop.x + 1):
+						for cz in range(start.y, stop.y + 1):
+							var key := Vector2i(cx, cz)
+							if not cells.has(key): cells[key] = []
+							cells[key].append(i)
+				_instances[n]={"xf":transforms,"box":box,"cells":cells,"wide":wide}
 			var entry: Dictionary=_instances[n]
 			if (entry["box"] as AABB).intersects_segment(inverse*begin,inverse*end)==null: continue
 			var count:=mm.instance_count if mm.visible_instance_count<0 else mm.visible_instance_count
-			for i in count: highest=maxf(highest,_hit(mm.mesh,xf*entry["xf"][i],begin,end))
+			var first := _cell(inverse * begin)
+			var last := _cell(inverse * end)
+			if mm.instance_count < 32 or first != last:
+				# Inclined batches may cross multiple cells during a vertical query.
+				for i in count: highest=maxf(highest,_hit(mm.mesh,xf*entry["xf"][i],begin,end))
+			else:
+				for i: int in entry.cells.get(first, []):
+					if i < count: highest=maxf(highest,_hit(mm.mesh,xf*entry.xf[i],begin,end))
+				for i: int in entry.wide:
+					if i < count: highest=maxf(highest,_hit(mm.mesh,xf*entry.xf[i],begin,end))
 	return highest if is_finite(highest) else base

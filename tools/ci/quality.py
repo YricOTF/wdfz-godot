@@ -36,6 +36,7 @@ def rendering_errors(text):
     rendering = config["rendering"] if config.has_section("rendering") else {}
     expected = {"renderer/rendering_method": '"forward_plus"',
                 "renderer/rendering_method.mobile": '"mobile"',
+                "renderer/rendering_method.web": '"gl_compatibility"',
                 "rendering_device/driver": '"vulkan"',
                 **{f"rendering_device/driver.{platform}": '"vulkan"' for platform in ("linuxbsd", "windows", "android")},
                 "rendering_device/driver.ios": '"metal"', "rendering_device/fallback_to_vulkan.ios": "false",
@@ -49,7 +50,7 @@ def rendering_errors(text):
                 errors.append(f"project.godot: {key} must be {driver}")
         if "ios" in features and base in ("rendering_device/fallback_to_vulkan", "rendering_device/fallback_to_opengl3") and value != "false":
             errors.append(f"project.godot: {key} enables an iOS renderer fallback")
-        if key.startswith("renderer/rendering_method") and value not in ('"forward_plus"', '"mobile"'):
+        if key.startswith("renderer/rendering_method") and key != "renderer/rendering_method.web" and value not in ('"forward_plus"', '"mobile"'):
             errors.append(f"project.godot: {key} selects a non-Vulkan renderer")
     return errors
 

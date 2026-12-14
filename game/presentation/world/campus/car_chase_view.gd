@@ -5,6 +5,8 @@ extends Node3D
 
 const STAGE_ORIGIN := Vector3(0, 400.0, 0)
 const EYE := 1.25
+const MIRROR_INTERVAL := 1.0 / 30.0
+const URGENT_GAP := 20.0
 const CABIN_LAYER := 18
 const PURSUIT_LAYER := 19
 const SHADE_OFFSETS := [-.55, .50, -.96, .95, .18, -.36]
@@ -29,6 +31,7 @@ var _wheel: Node3D
 var _speed_needle: Node3D
 var _tach_needle: Node3D
 var _mirror := SubViewport.new()
+var _mirror_wait := 0.0
 var _rear := Camera3D.new()
 var _lamps := Node3D.new()
 var _shades: Array[OtherworldFigure] = []
@@ -38,6 +41,8 @@ var _damage := 3
 var _impact := 0.0
 var _pitch := 0.0
 var _roll := 0.0
+var initial_road: Dictionary = {}
+var _focus: ColorRect
 var _age := 0.0
 var _outside_mix := 0.0
 
@@ -52,12 +57,36 @@ func _ready() -> void:
 	camera.set_cull_mask_value(PURSUIT_LAYER, false)
 	add_child(camera)
 	_highway = HIGHWAY.new()
+	_highway.route = initial_road
 	_highway.name = "Highway"
 	add_child(_highway)
 	_build_dash()
 	_build_lamps()
 	_build_pursuit()
-	update(CarChaseRules.new_state())
+	_focus = ColorRect.new()
+	_focus.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_focus.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var effect := ShaderMaterial.new()
+	effect.shader = preload("res://game/presentation/world/campus/road_focus.gdshader")
+	_focus.material = effect
+	_focus.hide()
+	add_child(_focus)
+	_state = CarChaseRules.new_state()
+	_state.route = initial_road
+
+
+func focus_sanity(san: float, distortion: int, reduced: bool) -> void:
+	var stage := 0 if san >= 75 else (1 if san >= 50 else (2 if san >= 25 else 3))
+	_focus.visible = stage > 0 and horror_enabled and distortion > 0
+	if not _focus.visible: return
+	var scale_fx := .5 if distortion == 1 else 1.0
+	var effect := _focus.material as ShaderMaterial
+	effect.set_shader_parameter("strength", stage * scale_fx)
+	effect.set_shader_parameter("distortion", scale_fx if stage == 3 and not reduced else 0.0)
+
+
+func _grade(s: float) -> float:
+	return RoadItinerary.height(_highway.route, s)
 
 
 static func _night() -> Environment:
@@ -268,7 +297,7 @@ func _build_pursuit() -> void:
 
 static func eye(d: Dictionary) -> Vector3:
 	var s := float(d["distance"])
-	return Vector3(CarChaseRules.world_x(d, s), EYE, -s) + Basis(Vector3.UP, heading(d)) * Vector3(-.31, 0.0, 0.0)
+	return Vector3(CarChaseRules.world_x(d, s), EYE + RoadItinerary.height(d.get("route",{}), s), -s) + Basis(Vector3.UP, heading(d)) * Vector3(-.31, 0.0, 0.0)
 
 
 static func heading(d: Dictionary) -> float:
@@ -280,6 +309,15 @@ static func heading(d: Dictionary) -> float:
 
 
 func update(d: Dictionary) -> void:
+	var route: Dictionary = d.get("route", {})
+	if route.get("seed", -1) != _highway.route.get("seed", -1):
+		_highway.free()
+		_highway = HIGHWAY.new()
+		_highway.route = route
+		_highway.name = "Highway"
+		add_child(_highway)
+		_incident_id = -1
+	_highway.sync_course(route)
 	if not _state.is_empty() and float(d["distance"]) < float(_state["distance"]) - 1.0:
 		_impact = 0.0
 		_previous_speed = float(d["speed"])
@@ -328,7 +366,7 @@ func _sync_incident(dt: float) -> void:
 		_pedestrian.advance("walk" if absf(_pedestrian.position.x - from) > .001 else "idle", dt)
 	if kind == "oncoming" and is_instance_valid(_incident_node):
 		var at := float(e["at"]) + float(e["remaining"]) * 10.0
-		_incident_node.position = Vector3(CarChaseRules.approach_center(at, CarChaseRules.FORKS.size()) + int(e["blocked"]) * 1.85, 0, -at)
+		_incident_node.position = Vector3(CarChaseRules.approach_center(at, CarChaseRules.forks(_state).size(), _highway.route) + int(e["blocked"]) * 1.85, _grade(at), -at)
 		_incident_node.rotation.y = PI
 
 
@@ -349,17 +387,17 @@ func _process(dt: float) -> void:
 	var position_in_road := eye(_state)
 	var yaw := heading(_state)
 	camera.position = position_in_road + Vector3(0.0, (sin(s * 2.3) * .007 * pace + rough) * motion, 0.0)
-	camera.rotation = Vector3(-.042 + motion * (_pitch + sin(_age * 48.0) * _impact * .032),
+	camera.rotation = Vector3(-.042 + atan((_grade(s + 4.0) - _grade(s - 4.0)) / 8.0) + motion * (_pitch + sin(_age * 48.0) * _impact * .032),
 		lerp_angle(camera.rotation.y, yaw, dt_weight), motion * (_roll + sin(_age * 39.0) * _impact * .025))
 	_wheel.rotation.z = GESTURES.wheel_rotation(float(_state.get("steering", 0.0)))
 	_speed_needle.rotation.z = lerpf(2.17, -2.17, speed * 3.6 / 160.0)
 	_tach_needle.rotation.z = lerpf(2.17, -2.17, .13 + pace * .59)
-	_lamps.position = Vector3(CarChaseRules.world_x(_state, s), 0.0, -s)
+	_lamps.position = Vector3(CarChaseRules.world_x(_state, s), _grade(s), -s)
 	_lamps.rotation.y = camera.rotation.y
 	_highway.update_lights(s)
 	# The old road first returned to natural colours at 245 m of a 320 m
 	# run. Keep that transition over the final quarter of the longer road.
-	var outside := smoothstep(245.0 / 320.0, 1.0, s / CarChaseRules.DISTANCE)
+	var outside := smoothstep(245.0 / 320.0, 1.0, s / CarChaseRules.length_m(_state))
 	if not is_equal_approx(outside, _outside_mix):
 		_outside_mix = outside
 		camera.environment.fog_light_color = NIGHT_AIR.lerp(OUTSIDE_AIR, outside)
@@ -372,19 +410,31 @@ func _update_mirror(s: float, at: Vector3, dt: float) -> void:
 	var next_fork := int(_state.get("nextFork", 0))
 	var branch := int(_state.get("branch", 0))
 	var gap := CarChaseRules.shadow_gap(_state)
-	var road_x := CarChaseRules.centre_at(s, next_fork, branch)
+	# Only limit the extra render pass. Motion, steering and pursuit stay in
+	# sync every tick. Never throttle an imminent threat or a new impact.
+	if CampusLighting.quality <= 1 and gap > URGENT_GAP and _impact <= 0.0:
+		if _mirror_wait > 0.0: _mirror_wait -= dt
+		if _mirror_wait > 0.00001:
+			_mirror.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		else:
+			_mirror.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
+			_mirror_wait = maxf(0.0, _mirror_wait + MIRROR_INTERVAL)
+	else:
+		_mirror_wait = 0.0
+		_mirror.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
+	var road_x := CarChaseRules.centre_at(s, next_fork, branch, _highway.route)
 	_rear.global_position = to_global(at + Basis(Vector3.UP, camera.rotation.y) * CABIN.MIRROR_ORIGIN)
 	# Aim down the road behind the door. Keep the mirror centred near the
 	# shoulder rather than pivoting it towards the creatures as they approach.
-	var aim := CarChaseRules.centre_at(s - 23.0, next_fork, branch) - .67
-	_rear.look_at(to_global(Vector3(aim, 1.07, -s + 23.0)))
+	var aim := CarChaseRules.centre_at(s - 23.0, next_fork, branch, _highway.route) - .67
+	_rear.look_at(to_global(Vector3(aim, 1.07 + _grade(s - 23), -s + 23.0)))
 	for i in _shades.size():
 		var shade := _shades[i]
 		var lag := gap + float(i) * 2.85 + sin(_age * 2.15 + i * 1.8) * .65
 		var behind := s - lag
-		var centre := CarChaseRules.centre_at(behind, next_fork, branch)
+		var centre := CarChaseRules.centre_at(behind, next_fork, branch, _highway.route)
 		var spread := lerpf(1.55, 2.85, smoothstep(10.0, 35.0, lag))
 		var x := centre + float(SHADE_OFFSETS[i]) * spread + sin(_age * 3.4 + i * 2.15) * .29
-		shade.position = Vector3(x, .016, -behind)
+		shade.position = Vector3(x, .016 + _grade(behind), -behind)
 		shade.rotation.y = -atan2(road_x - x, maxf(lag, 1.0))
 		FigureGait.step(shade, minf(dt * (12.0 + 10.0 * float(_state["speed"]) / CarChaseRules.MAX_SPEED), 1.45), dt)

@@ -36,9 +36,17 @@ func test_original_props() -> void:
 	for sample: Dictionary in original_data()["floors"]:
 		var room := CampusData.layout(sample["room"])
 		fx.setup(room)
-		check(fx.get_child_count()==sample["props"].size(),sample["room"]+" original floor decoration count")
-		for i in mini(fx.get_child_count(), sample["props"].size()):
-			var expected: Dictionary = sample["props"][i]
+		var props: Array = sample["props"].duplicate(true)
+		if room.host == "lab":
+			# The new east stair mouth is at +7 m. Reuse the historical west
+			# sign and glow specifications at this second doorway on all floors.
+			for i in 2:
+				var east: Dictionary = props[i].duplicate(true)
+				east.p[0] = 7.0
+				props.insert(2 + i, east)
+		check(fx.get_child_count()==props.size(),sample["room"]+" floor decoration count including both exits")
+		for i in mini(fx.get_child_count(),props.size()):
+			var expected: Dictionary = props[i]
 			if room.host == "teach" and i < 2:
 				# The east stair opening moved one metre in floor-local X. Its
 				# exit sign and glow follow it; their geometry and materials still match.

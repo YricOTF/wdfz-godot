@@ -303,7 +303,7 @@ func _add_graphics(column: VBoxContainer) -> void:
 		if id=="细节": _add_setting(box,PRESET_ROW)
 		for row: Array in section[1]: _add_setting(box,row)
 		if id == "细节":
-			var extended := _label("拓展模型 · 预览\n模型细节选「精细」或「高」时启用。低和标准保留原模型。", 13, MUTED)
+			var extended := _label("新版人物 · 全档启用\n模型细节影响建筑与道具。精细和高启用拓展道具。", 13, MUTED)
 			extended.name = "ExtendedModelsStatus"
 			extended.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			box.add_child(extended)

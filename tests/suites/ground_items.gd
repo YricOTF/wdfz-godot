@@ -278,12 +278,7 @@ func test_app() -> void:
 	root.size = Vector2i(390, 844)
 	app.ui.set_touch_enabled(true)
 	await _frames(3)
-	await _tap(app.ui._touch_buttons["manual"])
-	for button: Button in app.ui.notes_panel.entries.find_children("*", "Button", true, false):
-		if button.text == "背包":
-			app.ui.notes_panel._body.ensure_control_visible(button)
-			await _tap(button)
-			break
+	await _tap(app.ui._touch_buttons["bag"])
 	await _tap(app.ui.bag_panel.find_child("Slot_torch", true, false))
 	var drop := app.ui.bag_panel.find_child("Drop_torch", true, false) as Button
 	check(app.ui.bag_open() and not app.ui.touch_controls.is_visible_in_tree() and app.ui._bag_scroll.get_global_rect().encloses(drop.get_global_rect()), "the portrait bag exposes the selected item's drop button to touch")
