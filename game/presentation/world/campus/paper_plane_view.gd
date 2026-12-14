@@ -57,7 +57,7 @@ func build() -> void:
 	marker.name = "PlaneDirection"
 	marker.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	marker.theme = preload("res://content/ui/theme.tres")
-	marker.add_theme_font_size_override("font_size", 20)
+	marker.add_theme_font_size_override("font_size", 24)
 	marker.add_theme_constant_override("outline_size", 6)
 	marker.add_theme_color_override("font_outline_color", Color("100f0e"))
 	marker.add_theme_color_override("font_color", Color("ffdfac"))
@@ -77,7 +77,7 @@ func _guide(cam: Camera3D, target: Vector3, text: String) -> void:
 	else: text += " ◇"
 	marker.text = text
 	marker.reset_size()
-	marker.position = (screen - Vector2(marker.size.x * .5, marker.size.y + 10)).clamp(
+	marker.position = (screen - Vector2(marker.size.x * .5, marker.size.y + 48)).clamp(
 		viewport * Vector2(.12,.22), viewport * Vector2(.86,.76) - marker.size)
 
 

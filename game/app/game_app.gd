@@ -175,6 +175,7 @@ func _ready() -> void:
 		_hint_cooldown = 0.0
 		if not player.network_driven: _refresh_interaction_prompt())
 	player.interaction_requested.connect(_interact)
+	player.priority_interaction = _plane_interactable
 	player.free_interaction_requested.connect(_campus_interact)
 	ui.choice_selected.connect(_choice_made)
 	ui.lift_close_requested.connect(_lift_close)

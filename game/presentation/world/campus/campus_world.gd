@@ -840,7 +840,7 @@ func advance_visual(model: Node3D, tier: int, phase: String, prepared: bool = fa
 			if scene_id != "garage1" and not streamed_detail:
 				CampusBatches.optimize(model)
 		"facades":
-			if scene_id != "garage1" and not streamed_detail:
+			if not OS.has_feature("web") and scene_id != "garage1" and not streamed_detail:
 				if resident and scene_id == "out":
 					model.set_meta("facades", CampusShell.partition(model, space))
 					var lining := StandardMaterial3D.new()

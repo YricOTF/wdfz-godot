@@ -40,6 +40,8 @@ var _touch_move := Vector2.ZERO
 var _touch_sprint := false
 var _keyboard_sprint_mode := GameSettings.SprintMode.HOLD
 var _keyboard_sprint := false
+## Timed interactions may temporarily take precedence over an aimed prop.
+var priority_interaction: Callable
 var _focus: WorldInteractable
 var _prompt := ""
 var view_motion := CameraMotion.new()
@@ -133,7 +135,7 @@ func _update_focus() -> void:
 func request_interaction() -> void:
 	if not enabled or debug_frozen:
 		return
-	if seated or hiding:
+	if seated or hiding or (priority_interaction.is_valid() and priority_interaction.call()):
 		free_interaction_requested.emit()
 		return
 	_update_focus() # Never use a target cached before a teleport/pause.

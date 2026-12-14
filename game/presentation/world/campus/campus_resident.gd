@@ -6,7 +6,7 @@ const INDOOR_VIEW_DISTANCE := 10.0
 # final pass well before a doorway can reveal it (also for sprinting players).
 const PREVIEW_DISTANCE := 64.0
 const PROMOTE_DISTANCE := 32.0
-const GARAGE_PREFETCH_DISTANCE := 27.0
+const GARAGE_PREFETCH_DISTANCE := 54.0
 const PORTAL_TRANSITION_DISTANCE := 2.0
 const PORTAL_VIEW_HEIGHT := 1.5
 const MODEL_RETRY_MS := 10000
@@ -333,9 +333,14 @@ func _prefetch_garage() -> void:
 	for portal: Dictionary in _portals:
 		if portal["a"] not in ["garage1", "stair_garage"] and portal["b"] not in ["garage1", "stair_garage"]: continue
 		var offset: Vector3 = _view_at - portal["at"]
-		if absf(offset.y) > 5.0 or Vector2(offset.x, offset.z).length() > GARAGE_PREFETCH_DISTANCE: continue
+		var distance := Vector2(offset.x, offset.z).length()
+		if absf(offset.y) > 5.0 or distance > GARAGE_PREFETCH_DISTANCE: continue
 		for id: String in ["stair_garage", "garage1"]:
-			if id != active and not _wanted.has(id): _wanted.append(id)
+			if id == active or _wanted.has(id) or not regions.has(id): continue
+			if mobile_streaming and _detail_count() >= MOBILE_DETAIL_LIMIT: break
+			_wanted.append(id)
+			if active == "out" and id == "garage1" and distance > PROMOTE_DISTANCE:
+				_previews[id] = true
 		return
 
 
