@@ -23,3 +23,14 @@ gh workflow run pages.yml --repo wd-fz/wdfz --ref main
 ```
 
 构建任务以只读权限提取 `gh-pages` 当前快照，在日志中打印站点提交号，核对启动文件、Wiki、WASM 大小以及游戏分片的偏移、长度与 SHA-256。校验通过后，部署任务把该快照发布到 [游戏首页](https://wd-fz.github.io/wdfz/) 和 [玩家 Wiki](https://wd-fz.github.io/wdfz/wiki/)。上线后在浏览器确认进入中文菜单和开场考试，并试用 Wiki 搜索。
+
+## 单独更新玩家手册
+
+编辑 [手册正文](../../docs/wiki/README.md)。每个二级标题对应一个原生 Wiki 页面和网页锚点。已有章节名称保留旧链接。内链使用同名锚点。插图放在正文旁，文件名用英文小写、数字和短横线。
+
+```sh
+python tools/web/handbook.py github build/wiki-native
+python tools/web/handbook.py pages build/wiki-pages
+```
+
+第一份结果包含 Home、侧栏、各章节和 images，适用于 wdfz.wiki.git。第二份用于 gh-pages 的 wiki/，依赖站点根目录中已有的 hall.jpg 和 index.icon.png。先检查变更与站点中的其他页面，再分别提交。完整 Web 构建也会调用同一个生成器。
