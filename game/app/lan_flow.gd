@@ -1221,7 +1221,9 @@ func _present(dt: float) -> void:
 		app.garage().set_context(app._garage_context())
 		var shadow := app.session.world_id == GarageModule.ROOM and app.garage().roam_visible()
 		var shadow_at := CampusGeometry.to_scene(room, Vector2(float(app.garage().roam["x"]), float(app.garage().roam["y"]))) if shadow else Vector2.ZERO
-		if not death_playing: world.show_garage_shadow(shadow, shadow_at, float(pose["position"][1]))
+		if not death_playing:
+			world.show_garage_shadow(shadow, shadow_at, float(pose["position"][1]),
+					dt, app.story().diff == "hard", school.san, app.settings.get_int("reduce_flash") == 1)
 		app._present_car_highlight(world, senses_enabled)
 		world.show_silhouettes(school.inspection_points(), room, float(pose["position"][1]))
 		world.show_portal(bool(app.facilities().portal["open"]), bool(app.facilities().portal["sketch"]))

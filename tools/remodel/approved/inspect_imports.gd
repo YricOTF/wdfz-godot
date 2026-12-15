@@ -5,10 +5,37 @@ var camera := Camera3D.new()
 var count := 0
 var out: String
 var failed := false
+var sweep := false
 
 
 func _initialize() -> void:
 	call_deferred("_run")
+
+
+func _sweep(label: String, center: Vector3, extent: float) -> void:
+	const N := 160
+	var line := Image.create_empty(24*N,N,false,Image.FORMAT_RGB8)
+	var angle := 0
+	var base := Vector3(0,0,-1)
+	if label.contains("props") or label.contains("gesture_objects") or label.contains("architecture") or label.begins_with("base-q"): base = Vector3(0,.42,1)
+	elif label.begins_with("base-fx-"): base = Vector3.BACK
+	elif label.contains("hands"): base = Vector3(0,.7,-1)
+	camera.near = extent*.01
+	camera.far = extent*5.0
+	camera.size = extent*1.02
+	for yaw in range(-90,270,15):
+		camera.position = center + base.normalized().rotated(Vector3.UP, deg_to_rad(float(yaw)))*extent*2
+		camera.look_at(center)
+		camera.reset_physics_interpolation()
+		await process_frame
+		await RenderingServer.frame_post_draw
+		var frame := root.get_texture().get_image()
+		frame.convert(Image.FORMAT_RGB8)
+		line.blit_rect(frame,Rect2i(0,0,N,N),Vector2i(angle*N,0))
+		angle += 1
+	if line.save_jpg(out.path_join(label+".jpg"),.96) != OK: failed = true
+	print("SWEEP ",label," x", angle)
+	count += 1
 
 
 func _shot(label: String, parts: Array[MeshInstance3D]) -> void:
@@ -22,6 +49,9 @@ func _shot(label: String, parts: Array[MeshInstance3D]) -> void:
 		return
 	var center := bounds.get_center()
 	var extent := bounds.size.length()
+	if sweep:
+		await _sweep(label, center, extent)
+		return
 	var direction := Vector3(.42, .16, -1)
 	if label.begins_with("props"):
 		direction = Vector3(.46, .53, 1)
@@ -50,11 +80,12 @@ func _run() -> void:
 		quit(2)
 		return
 	out = args[0]
+	sweep = args.has("--rotations")
 	DirAccess.make_dir_recursive_absolute(out)
 	CampusData.selected_model_detail = 2
 	CampusData.tier = 2
 	root.content_scale_mode = Window.CONTENT_SCALE_MODE_DISABLED
-	root.size = Vector2i(512, 512)
+	root.size = Vector2i(160,160) if sweep else Vector2i(512, 512)
 	root.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	root.add_child(camera)
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
@@ -70,9 +101,18 @@ func _run() -> void:
 		light.rotation_degrees = pair[0]
 		light.light_energy = pair[1]
 		root.add_child(light)
-	for key: String in CampusData.EXTENDED_MODELS:
-		var path: String = CampusData.EXTENDED_MODELS[key]
-		var scene := CampusData.extended_actor_scene(key)
+	var catalogue := CampusData.EXTENDED_MODELS.duplicate()
+	if sweep:
+		var groups := ["hands", "props", "figures", "fx", "architecture"]
+		for q in 5: groups.append("anomalies/falling/q%d" % q)
+		for group in groups:
+			var folder := "res://assets/campus/" + str(group) + "/"
+			for path in DirAccess.get_files_at(folder):
+				if path.ends_with(".glb"): catalogue["base/"+str(group)+"/"+path] = folder + path
+	for key: String in catalogue:
+		var path: String = catalogue[key]
+		var base := key.begins_with("base/")
+		var scene := CampusData.actor_scene(path,false) if base else CampusData.extended_actor_scene(key)
 		if scene == null or scene.resource_path != path:
 			failed = true
 			push_error("Missing approved scene: " + key)
@@ -89,12 +129,13 @@ func _run() -> void:
 			player.stop()
 		await process_frame
 		var group := path.get_base_dir().get_base_dir().get_file()
+		if base: group = path.get_base_dir().get_file()
 		var name := path.get_file().get_basename()
-		var label := group + "-" + name
+		var label := ("base-" if base else "") + group + "-" + name
 		var parts: Array[MeshInstance3D] = []
 		# GLES queries surface dependencies while detaching the last instance.
 		var retained: Array[Material] = []
-		var split := group == "props" or name in ["classmates", "gesture_objects"]
+		var split := group == "architecture" or (group == "props" and (not base or name in ["garage_vehicle","school_fixtures","school_objects"])) or name in ["classmates", "gesture_objects"]
 		for node: MeshInstance3D in instance.find_children("*", "MeshInstance3D", true, false):
 			if group == "characters":
 				RenderMaterials.apply_character_palette(node.mesh)
@@ -129,5 +170,5 @@ func _run() -> void:
 			await _shot(label, parts)
 		instance.free()
 		retained.clear()
-	print("Imported GLBs ", CampusData.EXTENDED_MODELS.size(), ", views ", count)
+	print("Imported GLBs ", catalogue.size(), ", views ", count)
 	quit(1 if failed or count < CampusData.EXTENDED_MODELS.size() else 0)

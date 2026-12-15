@@ -4,7 +4,6 @@ import sys
 from io import BytesIO
 from pathlib import Path
 
-import meshoptimizer
 import numpy as np
 from PIL import Image
 from scipy.spatial.transform import Rotation
@@ -45,6 +44,7 @@ def skin_at_rest(actor):
 
 
 def compact(p):
+    import meshoptimizer
     # Collapse triangles in bind space, preserving the UV islands and vertex normals.
     idx = p["indices"].astype(np.uint32).ravel()
     kind = p["material"]

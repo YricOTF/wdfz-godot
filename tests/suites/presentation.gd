@@ -549,6 +549,34 @@ func _test_ending_cut() -> void:
 	check(Vector2(g.x,g.z).is_equal_approx(CampusGeometry.to_scene(null,CampusGeometry.gate_center(CampusData.campus(),"w"))), "the gate is placed from the campus plan")
 
 
+func _check_garage_face(live: OtherworldFigure, cut: OtherworldFigure) -> void:
+	var cycle := live._face_cycle
+	check(cycle != null and cycle.material != null, "garage face resolves its imported ash material")
+	if cycle == null or cycle.material == null: return
+	check(live.face.get_surface_override_material(0) == cycle.material and live.face.get_surface_override_material(1) == null and cut.face.get_surface_override_material(0) == null, "only the live shadow's skin changes, never its eyes or the cutscene's shared mesh")
+	check(cycle.material.get_shader_parameter(&"ash") != null and cycle.material.get_shader_parameter(&"detail") != null, "garage face preserves both textures")
+	var previous := -1.0
+	for san in [100., 75., 50., 25., 0.]:
+		var normal := OtherworldFigure.GarageFaceCycle.white_seconds(false, san)
+		var hard := OtherworldFigure.GarageFaceCycle.white_seconds(true, san)
+		check(normal > previous and hard > normal, "lower SAN and harder difficulty lengthen the white phase at %s" % san)
+		previous = normal
+	cycle._hold = .1
+	cycle.advance(.30, true, 0., true)
+	check(cycle._amount > 0.0 and cycle._amount < .5, "reduced flash fades slowly")
+	cycle.advance(.65, true, 0., true)
+	var hold := cycle._hold
+	check(is_equal_approx(hold, 3.25) and cycle.material.get_shader_parameter(&"white_phase") == 1., "nightmare at zero SAN holds full white")
+	cycle.advance(0., false, 100., false)
+	check(cycle._hold == hold, "the garage clock pauses with gameplay")
+	cycle.advance(hold + .17, false, 100., false)
+	check(cycle.material.get_shader_parameter(&"white_phase") == 0. and cycle._hold >= .85 and cycle._hold <= 4.1, "black returns for a bounded random interval")
+	cycle.advance(cycle._hold + .17, false, 100., false)
+	check(is_equal_approx(cycle._hold, .8), "the next cycle samples current SAN")
+	cycle.advance(cycle._hold + .66, false, 100., true)
+	check(cycle._hold >= 2.2 and cycle._hold <= 5.2, "reduced flash increases the black interval")
+
+
 func test_cinematic_cast() -> void:
 	var stage := Node3D.new()
 	root.add_child(stage)
@@ -588,6 +616,7 @@ func test_cinematic_cast() -> void:
 				var shadow := cut._thing as OtherworldFigure
 				world.show_garage_shadow(true, Vector2.ZERO, 0.0)
 				check(shadow != null and shadow.face.has_node("LuminousGrin") and shadow.face.rotation == world._garage_shadow.face.rotation, "the garage cut uses the gameplay shadow's luminous face")
+				_check_garage_face(world._garage_shadow, shadow)
 				world.show_garage_shadow(false, Vector2.ZERO, 0.0)
 				cut.tick(6.0)
 				check(cut._walk[0].animation.current_animation == "walk", "the crowd in the vehicle cut actually walks")

@@ -90,7 +90,9 @@ class Finish:
     def stream(self, index, values):
         a = self.doc["accessors"][index]
         view = a["bufferView"]
-        if a.get("byteOffset", 0) or self.doc["bufferViews"][view].get("byteStride"):
+        stride = self.doc["bufferViews"][view].get("byteStride")
+        width = np.dtype(COMP[a["componentType"]]).itemsize * values.shape[1]
+        if a.get("byteOffset", 0) or stride not in (None, width):
             raise ValueError("Only tightly packed streams are supported")
         if not np.isfinite(values).all():
             raise ValueError("Nonfinite attribute")

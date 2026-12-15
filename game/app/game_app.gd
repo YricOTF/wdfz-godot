@@ -6109,7 +6109,8 @@ func _garage_step(delta: float, room: Variant, pose: Dictionary) -> void:
 		var at := Vector2.ZERO
 		if shown:
 			at = CampusGeometry.to_scene(room, Vector2(float(cars.roam["x"]), float(cars.roam["y"])))
-		world.show_garage_shadow(shown, at, float(pose["position"][1]))
+		world.show_garage_shadow(shown, at, float(pose["position"][1]),
+				delta, story().diff == "hard", school().san, settings.get_int("reduce_flash") == 1)
 		_present_car_highlight(world)
 	_apply_garage_events()
 

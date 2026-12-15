@@ -1265,7 +1265,8 @@ func show_car_candidates(cells: PackedStringArray) -> void:
 var _garage_shadow: OtherworldFigure
 
 
-func show_garage_shadow(visible_now: bool, scene_pos: Vector2, height: float) -> void:
+func show_garage_shadow(visible_now: bool, scene_pos: Vector2, height: float,
+		dt: float = 0.0, hard: bool = false, san: float = 100.0, reduced: bool = true) -> void:
 	if not visible_now:
 		if is_instance_valid(_garage_shadow): _garage_shadow.hide()
 		return
@@ -1275,6 +1276,7 @@ func show_garage_shadow(visible_now: bool, scene_pos: Vector2, height: float) ->
 	_garage_shadow.position = Vector3(scene_pos.x,height,scene_pos.y)
 	_garage_shadow.rotation.y = atan2(scene_pos.x-_player_scene.x,scene_pos.y-_player_scene.z)
 	_garage_shadow.face.rotation = Vector3(-.28, .20, -.24)
+	_garage_shadow.advance_garage_face(dt, hard, san, reduced)
 	_garage_shadow.show()
 
 
