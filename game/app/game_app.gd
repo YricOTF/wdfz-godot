@@ -870,7 +870,6 @@ func _unwire(old: GameSession) -> void:
 	if rules != null:
 		rules.car_hint = Callable()
 		rules.door_blocked = Callable()
-		rules.desk_taken = Callable()
 		var day_old := old.modules.get_module(&"school.day") as SchoolModule
 		if day_old != null:
 			day_old.danger_mul = Callable()
@@ -887,6 +886,7 @@ func _unwire(old: GameSession) -> void:
 
 func _install_session(candidate: GameSession, pose: Dictionary) -> void:
 	_ground_handoff.clear()
+	_clear_pickup_focus()
 	if is_instance_valid(_hands): _hands.cancel_action()
 	atmosphere_view.clear(self)
 	_atmos_join_grace = 30.0 if player.network_driven else 0.0
@@ -901,6 +901,10 @@ func _install_session(candidate: GameSession, pose: Dictionary) -> void:
 		session.stop()
 	session = candidate
 	if routes()!=null and phone()!=null: routes().bind_run(phone().run_seed)
+	if is_instance_valid(router.resident) and items() != null:
+		for region: CampusWorld in router.resident.regions.values():
+			if region.loot_fixtures != null:
+				region.loot_fixtures.apply(items().open_loot_sites, false)
 	var mark_file:=_window_mark_file()
 	ui.glass.state.restore_limiter(_read_side(mark_file) if not mark_file.is_empty() else null)
 	_map_route = ""
@@ -911,7 +915,6 @@ func _install_session(candidate: GameSession, pose: Dictionary) -> void:
 		campus().car_hint = garage().car_hint
 	if campus() != null and classmates() != null:
 		campus().door_blocked = classmates().blocked
-		campus().desk_taken = classmates().occupied
 	if campus() != null and facilities() != null:
 		campus().facility_hint = facilities().hint
 		facilities().rest_intercept=inception_flow.rest
@@ -1171,6 +1174,7 @@ func _cancel_cinematics() -> void:
 
 func return_to_menu() -> void:
 	_ground_handoff.clear()
+	_clear_pickup_focus()
 	if is_instance_valid(_hands): _hands.cancel_action()
 	atmosphere_view.clear(self)
 	cancel_loading()
@@ -1459,8 +1463,8 @@ func _refresh_interaction_prompt(delta: float = 0.0) -> void:
 	if _plane_interactable():
 		_show_immediate_prompt(paper().hint())
 		return
-	if _targeting_pack(_ground_target) and (player.seated or not player.has_focus()):
-		_show_immediate_prompt(items().ground_prompt(_ground_target))
+	if InventoryModule.is_pack(_ground_focus.get("id", "")) and (player.seated or not player.has_focus()):
+		_show_immediate_prompt("背上「%s」" % items().item_name(_ground_focus.id))
 		return
 	if player.seated:
 		var door := rules.aimed_door(session.world_id, player.capture_pose(), CameraMotion.SEATED_EYE)
@@ -1470,8 +1474,14 @@ func _refresh_interaction_prompt(delta: float = 0.0) -> void:
 	if player.has_focus():
 		_show_immediate_prompt(player.focus_prompt())
 		return
-	if _ground_target >= 0 and items() != null:
-		_show_immediate_prompt(items().ground_prompt(_ground_target))
+	if not _ground_focus.is_empty() and items() != null:
+		_show_immediate_prompt("拾取「%s」" % items().item_name(_ground_focus["id"]))
+		return
+	if not _loot_fixture_focus.is_empty():
+		_show_immediate_prompt(LootFixtures.action_text(_loot_fixture_focus, items().open_loot_sites.has(_loot_fixture_focus.id)))
+		return
+	if not _student_drawer_focus.is_empty():
+		_show_immediate_prompt("翻找抽屉")
 		return
 	if _hint_cooldown <= 0.0:
 		_hint_cooldown = 0.1
@@ -1549,7 +1559,9 @@ func _campus_interact() -> void:
 		elif paper().use_here(): _apply_paper_events()
 		return
 	if is_instance_valid(lan) and lan.playing():
-		var ground_index := _ground_pick_index()
+		# Only seated players need the desk backpack exception. When standing
+		# the server resolves the handle, supplies and dropped units together.
+		var ground_index := _ground_pick_index() if player.seated else -1
 		if _targeting_pack(ground_index) and not player.hiding and (anomaly() == null or not anomaly().near_roster()):
 			lan.send("pickup", {"uid": items().ground[ground_index]["uid"]})
 		elif player.seated and not school().exam_now() and school().looking_at_card(player.look_pitch()) and campus().aimed_door(session.world_id, player.capture_pose(), CameraMotion.SEATED_EYE).is_empty() and (anomaly() == null or not anomaly().near_roster()): lan.send("seat_card")
@@ -1577,7 +1589,7 @@ func _campus_interact() -> void:
 		var bag_here := items()
 		weird.use_roster(bag_here != null and (bag_here.has("pen") or bag_here.has("chalk")))
 		return
-	var lying := _ground_pick_index()
+	var lying := _ground_pick_index() if player.seated else -1
 	if _targeting_pack(lying):
 		_pick_up_ground(lying)
 		return
@@ -1589,8 +1601,26 @@ func _campus_interact() -> void:
 		elif day_rules.looking_at_card(float(pose["pitch"])): _read_seat_card()
 		else: _stand_up("我站了起来。")
 		return
-	if lying >= 0:
-		_pick_up_ground(lying)
+	var world := _campus_world()
+	var pickups := _pickup_entries(items())
+	var focused := _aimed_pickup(pickups, world)
+	var fixture := _preferred_fixture(world, pickups[focused] if focused >= 0 else {})
+	if not fixture.is_empty():
+		var opened := items().open_loot_sites.has(fixture.id)
+		var handle := LootFixtures.handle_position(fixture, opened)
+		var drawer: bool = fixture.type == "drawer"
+		items().toggle_loot_fixture(fixture.id)
+		_play_hand_action("drawer" if drawer else "door", "", {"position": [handle.x, handle.y, handle.z]})
+		audio.play("dread.desk" if drawer else "foley.door")
+		world.loot_fixtures.apply(items().open_loot_sites)
+		_ground_step(items())
+		return
+	if focused >= 0:
+		_pick_up_world(pickups[focused])
+		return
+	var student_drawer := _aimed_student_drawer(world)
+	if not student_drawer.is_empty():
+		_apply_result({"search": student_drawer})
 		return
 	var radio := broadcast()
 	if radio != null:
@@ -1668,16 +1698,21 @@ func _apply_result(result: Dictionary, unit: int = 0) -> void:
 	if result.has("toast"):
 		text = (text + "\n" if not text.is_empty() else "") + String(result["toast"])
 	if result.has("search") and items() != null:
-		var room: Variant = campus().room(session.world_id)
-		var p: Array = player.capture_pose()["position"]
-		if items().start_search(session.world_id, int(result["search"][0]), int(result["search"][1]), CampusGeometry.to_world(room, float(p[0]), float(p[2]))):
+		var col := int(result.search[0])
+		var row := int(result.search[1])
+		var layout: Dictionary = campus().room(session.world_id)
+		if CampusLoot.is_student_desk(layout, col, row) and classmates().occupied(session.world_id, col, row):
+			ui.show_notice("我：他坐在这儿。我不能翻他的抽屉。")
+			return
+		var p := player.position
+		if items().start_search(session.world_id, col, row, CampusGeometry.to_world(layout, p.x, p.z)):
 			_play_hand_action("drawer", "", {"cell": result.search})
+		return
 	if result.has("podium") and investigation() != null and CampusGeometry.is_handover_podium(CampusData.campus(), session.world_id, result["podium"]):
 		_invest_do(func(inv: InvestigationModule) -> void: inv.notice())
 		return
-	if result.has("podium") and items() != null:
-		var said := items().podium(session.world_id, int(result["podium"][0]), int(result["podium"][1]))
-		text = String(said.get("notice", text))
+	if result.has("podium") and session.world_id != "teach1":
+		text = "我：讲台是空的。"
 	if result.has("office_visit"):
 		_office_day(true)
 		return
@@ -1850,7 +1885,10 @@ func _school_step(delta: float, rules: CampusModule, advance_calendar: bool = tr
 		snack = bag.snack_active()
 		var room_here: Variant = rules.room(session.world_id)
 		var here: Array = player.capture_pose()["position"]
-		bag.search_tick(60.0 if debug_flow.instant_search else delta, session.world_id, CampusGeometry.to_world(room_here, float(here[0]), float(here[2])), _pack_floor_site)
+		if _dead() or player.seated or player.hiding:
+			bag.cancel_search()
+		else:
+			bag.search_tick(60.0 if debug_flow.instant_search else delta, session.world_id, CampusGeometry.to_world(room_here, float(here[0]), float(here[2])))
 		_record_identity_cards()
 		for text: String in bag.take_notices():
 			ui.show_notice(text)
@@ -2443,11 +2481,20 @@ func _pack_floor_site() -> Dictionary:
 	return world.drop_site(player.capture_pose(), school().seated_anchor(true), true, items().ground)
 
 
-# ---- dropped items on the floor (InventoryModule.ground, presentation GroundItems) ----
+# ---- campus loot and dropped items ----
 
-## The bag index of the ground item in reach and in front, -1 for none; refreshed every campus step.
-var _ground_target := -1
+var _ground_focus := {}
+var _loot_fixture_focus := {}
+var _student_drawer_focus := []
 var _ground_handoff := {}
+
+
+## The handle may be a direct reference to an entry in CampusData's cached
+## layout. Release our references without clearing the shared dictionaries.
+func _clear_pickup_focus() -> void:
+	_ground_focus = {}
+	_loot_fixture_focus = {}
+	_student_drawer_focus = []
 
 
 ## Only ordinary scenes keep what is put down; moving cabins, the maze and dreams are rebuilt or left for good.
@@ -2457,14 +2504,46 @@ func _ground_allowed() -> bool:
 		and not session.world_id in ElevatorModule.RIDE_ROOMS and not driving()
 
 
+func _pickup_entries(bag: InventoryModule) -> Array:
+	if bag == null or not _ground_allowed(): return []
+	if is_instance_valid(lan) and lan.playing():
+		var space: CampusSpace = router.resident.space if is_instance_valid(router.resident) else null
+		return bag.pickup_entries(session.world_id, space)
+	bag.stock_room(session.world_id)
+	return bag.pickup_entries(session.world_id)
+
+
+func _aimed_pickup(entries: Array, world: CampusWorld) -> int:
+	if world == null or _dead() or player.seated or player.hiding: return -1
+	var eye := player.scene_camera_transform()
+	return CooperativeGround.target(entries, player.position, eye.origin, -eye.basis.z, world.ground_visible)
+
+
+func _preferred_fixture(world: CampusWorld, item: Dictionary) -> Dictionary:
+	if world == null or world.loot_fixtures == null or _dead() or player.seated or player.hiding: return {}
+	var eye := player.scene_camera_transform()
+	var look := -eye.basis.z
+	var site := world.loot_fixtures.target(player.position, eye.origin, look, world.ground_visible)
+	if site.is_empty(): return {}
+	return site if LootFixtures.prefers_handle(site, items().open_loot_sites.has(site.id), eye.origin, look, item) else {}
+
+
+func _aimed_student_drawer(world: CampusWorld) -> Array:
+	if world == null or items() == null or _dead() or player.seated or player.hiding: return []
+	var eye := player.scene_camera_transform()
+	return items().target_student_drawer(session.world_id, player.position, eye.origin, -eye.basis.z,
+		world.ground_visible, campus().seat_query)
+
+
 func _ground_pick_index() -> int:
 	var bag := items()
-	if bag == null or bag.ground.is_empty() or not _ground_allowed() or _dead():
-		return -1
-	if is_instance_valid(lan) and lan.playing(): return lan.ground_target()
-	var eye := player.scene_camera_transform()
 	var world := _campus_world()
-	return bag.ground_target(session.world_id, player.position, eye.origin, -eye.basis.z, world.ground_visible) if world != null else -1
+	if bag == null or world == null or not _ground_allowed() or _dead(): return -1
+	var space: CampusSpace = router.resident.space if is_instance_valid(lan) and lan.playing() and is_instance_valid(router.resident) else null
+	var entries := CooperativeGround.local_entries(bag.ground, session.world_id, space)
+	var eye := player.scene_camera_transform()
+	var selected := CooperativeGround.target(entries, player.position, eye.origin, -eye.basis.z, world.ground_visible)
+	return int(entries[selected].index) if selected >= 0 else -1
 
 
 func _targeting_pack(index: int) -> bool:
@@ -2473,25 +2552,21 @@ func _targeting_pack(index: int) -> bool:
 
 
 func _ground_step(bag: InventoryModule) -> void:
-	_ground_target = _ground_pick_index()
 	var world := _campus_world()
-	if world == null:
-		return
-	if is_instance_valid(lan) and lan.playing():
-		var entries := lan.ground_entries()
-		var selected := -1
-		for i in entries.size():
-			if entries[i]["index"] == _ground_target: selected = i
-		_show_ground(world, entries if _ground_allowed() else [], selected)
-		return
-	var local := -1
-	var n := 0
-	for i in bag.ground.size():
-		if String(bag.ground[i]["world"]) == session.world_id:
-			if i == _ground_target:
-				local = n
-			n += 1
-	_show_ground(world, bag.ground_in(session.world_id) if _ground_allowed() else [], local)
+	if world != null and world.loot_fixtures != null: world.loot_fixtures.apply(bag.open_loot_sites)
+	var entries := _pickup_entries(bag)
+	var selected := _aimed_pickup(entries, world)
+	if player.seated:
+		var index := _ground_pick_index()
+		if _targeting_pack(index):
+			selected = entries.find_custom(func(entry: Dictionary) -> bool: return entry.get("index", -1) == index)
+	_ground_focus = entries[selected] if selected >= 0 else {}
+	_loot_fixture_focus = _preferred_fixture(world, _ground_focus) if _ground_allowed() else {}
+	if not _loot_fixture_focus.is_empty():
+		_ground_focus = {}
+		selected = -1
+	_student_drawer_focus = _aimed_student_drawer(world) if _ground_allowed() and _ground_focus.is_empty() and _loot_fixture_focus.is_empty() else []
+	if world != null: _show_ground(world, entries, selected)
 
 
 ## Inventory and collision change at confirmation. The one unit in the local
@@ -2512,20 +2587,29 @@ func _show_ground(world: CampusWorld, list: Array, focus: int) -> void:
 		focus = -1 if unit == focus else (focus - 1 if unit < focus else focus)
 	elif _ground_handoff.action == "pickup" and unit < 0:
 		list = list.duplicate()
-		list.append({"id": _ground_handoff.item, "world": session.world_id, "x": point.x, "y": point.y, "z": point.z})
+		var lifted := {"id": _ground_handoff.item, "world": session.world_id, "x": point.x, "y": point.y, "z": point.z}
+		if not _ground_handoff.site.is_empty(): lifted["site"] = _ground_handoff.site
+		list.append(lifted)
 	world.sync_ground_items(list, focus)
 
 
 func _pick_up_ground(index: int) -> void:
+	if index >= 0 and index < items().ground.size():
+		var entry: Dictionary = items().ground[index].duplicate()
+		entry["index"] = index
+		_pick_up_world(entry)
+
+
+func _pick_up_world(entry: Dictionary) -> void:
 	var bag := items()
-	var entry: Dictionary = bag.ground[index] if index >= 0 and index < bag.ground.size() else {}
-	var id := bag.pick_up(index)
+	var id := bag.pick_up_loot(entry) if entry.has("site") else bag.pick_up(int(entry["index"]))
 	if not id.is_empty():
 		if InventoryModule.is_pack(id) and entry.has("phone_device") and bag.has("phone"):
 			var device_state := phone().capture()
 			device_state["device"] = entry["phone_device"]
 			phone().restore(device_state)
-		if not InventoryModule.is_pack(id): _play_hand_action("pickup", id, {"position": [entry.x, entry.y, entry.z]})
+		if not InventoryModule.is_pack(id):
+			_play_hand_action("pickup", id, {"position": [entry.x, entry.y, entry.z], "site": entry.get("site", "")})
 		audio.play("ui.pickup")
 		if id in ["coil", "lens", "vial"] and facilities() != null:
 			facilities().flags[id] = true     # carried again: the source does not hand out a second one
@@ -2688,8 +2772,7 @@ func kill(msg: String, fx: String, source: String, retargeted: bool = false) -> 
 		death_world.atmos_fx.clear()
 	ui.hide_choice()
 	ui.hide_bag()
-	if bag != null:
-		bag.cancel_search()
+	if bag != null: bag.cancel_search()
 	if school() != null:
 		school().cancel_inspection()
 	if elevator() != null:
@@ -4064,7 +4147,7 @@ func _explore_step(delta: float) -> void:
 	ex.tick(delta)
 
 
-## The mark of a tile on a sketch (exploration-map.js label): what was left behind, searched, locked, tried.
+## The mark of a tile on a sketch (exploration-map.js label).
 func _map_label(r: Dictionary, c: int, row: int) -> String:
 	var key := "%s:%d:%d" % [r["id"], c, row]
 	var ch := String(r["grid"][row]).substr(c, 1)
@@ -4072,8 +4155,6 @@ func _map_label(r: Dictionary, c: int, row: int) -> String:
 		var site: Array = CampusObservations.INDOORS[r.id]
 		if c == site[0] and row == site[1] and investigation().visible("campus:" + String(r.id)): return "记"
 	var bag := items()
-	if bag != null and bag.pending_loot.has(key):
-		return "留"
 	if bag != null and bag.desk_used.has(key):
 		return "✓"
 	if ch == "=":
@@ -6391,8 +6472,7 @@ func _reach_ending(id: String) -> void:
 	audio.play("ui.achieve.epic")
 	ui.hide_choice()
 	ui.hide_bag()
-	if items() != null:
-		items().cancel_search()
+	if items() != null: items().cancel_search()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	var run_line := ""
 	if fake and not terminal_false:
@@ -6790,7 +6870,7 @@ func _play_hand_action(action: String, item: String = "", contact: Dictionary = 
 		var point := router.coordinate_frame.to_local(target)
 		var uid := String(contact.get("uid", ""))
 		_ground_handoff = {"action": action, "item": item, "world": session.world_id,
-			"point": point, "uid": uid, "started": true}
+			"point": point, "uid": uid, "site": String(contact.get("site", "")), "started": true}
 		var world := _campus_world()
 		if action == "pickup" and world != null and is_instance_valid(world.ground_items):
 			var origin := world.ground_items.unit_pose(item, point, uid)

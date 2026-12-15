@@ -36,7 +36,7 @@ static func _relative(node: Node3D, root: Node3D) -> Transform3D:
 static func _dynamic(node: Node, root: Node) -> bool:
 	while node != root:
 		var extras: Dictionary = node.get_meta("extras", {})
-		if extras.has("door_key") or extras.get("liftLeaf", false): return true
+		if extras.has("door_key") or extras.get("liftLeaf", false) or extras.has("loot_part"): return true
 		node = node.get_parent()
 	return false
 

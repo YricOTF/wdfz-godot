@@ -390,6 +390,7 @@
       shift:shift, ...(host && window.CampusGrounds.height((R.cx + shift.x)*U,(R.cy + shift.y)*U) ? {outside_ground_y:window.CampusGrounds.height((R.cx + shift.x)*U,(R.cy + shift.y)*U)} : {}), ...(host && host.turn ? {campus_turn:host.turn} : {}), exit_world:exit,
       ...(window.NativeCampus.retiredDoors[id] ? {retired_door:window.NativeCampus.retiredDoors[id]} : {}),
       grid:grid, spawn:spawn, start:start, seats:seatList(R),
+      ...(R.lootSites?.length ? {loot_sites:R.lootSites} : {}),
       flags:{principal:!!R.principal, stairwell:!!R.stairwell, spiral:!!R.spiral, custom:!!R.build, collide:!!R.collide, noClock:!!R.noClock, gallery:!!R.gallery, noMap:!!R.noMap,noAnomaly:!!R.noAnomaly},
       walls:wallRects(walls, R, toM), boxes:boxes, doors:doors, stairs:stairs
     };

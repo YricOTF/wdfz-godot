@@ -539,16 +539,38 @@ func _test_car_route(app: GameApp) -> void:
 	check(app.items().worn_pack == InventoryModule.STANDARD_PACK, "the driver wears their starting backpack")
 	app._stand_up()
 	app.patrol().pat["safety"] = 999.0
-	check(await _face_tile(app, "admin5", "d", "search"), "a principal's drawer can be reached")
+	var sites: Array = CampusData.layout("admin5").loot_sites
+	var drawer: Dictionary = sites[sites.find_custom(func(site: Dictionary) -> bool: return site.get("fixed") == "key")]
+	var feet := CampusLoot.point(drawer.stand)
+	var eye := feet + Vector3.UP * CameraMotion.EYE
+	var aim := CampusLoot.point(drawer.handle) - eye
+	var pose := {"position": drawer.stand.duplicate(), "yaw": atan2(-aim.x, -aim.z), "pitch": atan2(aim.y, Vector2(aim.x, aim.z).length())}
+	app.travel("admin5", pose, false)
+	await _frames(4)
 	var inventory := app.items()
-	check(inventory.add("roomkey"), "the computer room key is already carried before searching for the car key")
-	inventory.key_miss = 3
+	check(app._loot_fixture_focus.get("id") == drawer.id and not inventory.has("key"), "the principal's drawer handle offers to open")
 	app._campus_interact()
-	check(inventory.searching(), "interacting with the drawer starts a real search")
-	for i in 180:
-		if not inventory.searching(): break
-		await _frames(1)
-	check(inventory.has("key"), "the principal's drawer awards the car key through the search job")
+	check(inventory.open_loot_sites.has(drawer.id) and not inventory.has("key"), "opening the drawer reveals the car key")
+	var open_aim := LootFixtures.handle_position(drawer, true) - eye
+	app.player.restore_pose({"position": pose.position, "yaw": atan2(-open_aim.x, -open_aim.z),
+		"pitch": atan2(open_aim.y, Vector2(open_aim.x, open_aim.z).length())})
+	await _frames(4)
+	check(app._loot_fixture_focus.get("id") == drawer.id and String(app.ui.get_node("%Prompt").text).contains("推回"),
+		"the extended drawer offers a close prompt")
+	app._campus_interact()
+	check(not inventory.open_loot_sites.has(drawer.id) and inventory.pending_loot.get(drawer.id) == "key",
+		"pushing the drawer back hides its unclaimed key")
+	app.player.restore_pose(pose)
+	await _frames(4)
+	app._campus_interact()
+	check(inventory.open_loot_sites.has(drawer.id), "a closed drawer can be reopened")
+	aim = CampusLoot.point(drawer.point) + Vector3.UP * .04 - eye
+	pose["yaw"] = atan2(-aim.x, -aim.z)
+	pose["pitch"] = atan2(aim.y, Vector2(aim.x, aim.z).length())
+	app.player.restore_pose(pose)
+	await _frames(4)
+	app._campus_interact()
+	check(inventory.has("key"), "aiming at the car key and interacting picks it up")
 	if not inventory.has("key"):
 		app.return_to_menu()
 		return

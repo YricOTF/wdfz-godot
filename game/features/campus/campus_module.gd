@@ -22,7 +22,6 @@ const TILE_HINT := {"?": "翻找纸篓", "H": "躲进柜子", "Q": "看服务器
 	"X": "钻进去", "Z": "放开单摆", "C": "开离心机", "N": "看显微镜", "Y": "转地球仪", "p": "弹琴", "U": "撞钟", "A": "看供桌",
 	"x": "看挂图", "B": "隔间", "G": "隔间", "w": "洗把脸", "b": "床", "n": "用电脑", "M": "售货机", "k": "看柜台", "t": "看餐桌",
 	"V": "看车牌", "D": "使用终端", "K": "看实验台"}
-const SEARCHABLE := "dfRq"
 
 signal door_changed(key: String, open: bool)
 
@@ -42,8 +41,6 @@ var facility_hint: Callable
 var rest_out: Callable
 ## Classmates blocking a door (the classmates module).
 var door_blocked: Callable
-## Whether a desk is occupied by a classmate (no searching it).
-var desk_taken: Callable
 var seat_query: Callable
 const FACILITY := "ZCNYKQujxUABGMpbktwn"
 ## Inventory query (items.js hasItem), wired by the app to the bag module.
@@ -413,7 +410,10 @@ func _tile_actionable(hit: Dictionary, room: Dictionary) -> bool:
 		"!": return room.id=="admin2" and office.open and not office.note
 		"S": return not _walk_stair_rooms.has(room.id) and room.get("exit_world") != null
 		"O": return not _exit_is_open(room, hit.w) and (room.get("exit_world") != null or int(room.get("floor", 0)) > 1)
-	return ch in ["=", "J", "P", "T"] or SEARCHABLE.contains(ch) or TILE_HINT.has(ch)
+		"d": return CampusLoot.is_student_desk(room, int(hit.c), int(hit.r)) \
+			or (seat_query.is_valid() and not seat_query.call(room.id, int(hit.c), int(hit.r)).is_empty())
+		"R": return CampusLoot.is_identity_shelf(room, int(hit.c), int(hit.r))
+	return ch in ["=", "J", "P", "T"] or TILE_HINT.has(ch)
 
 
 ## Prompt shown for the current spot.
@@ -469,6 +469,8 @@ func _ordinary_hint(world_id: String, pose: Dictionary, cooperative: bool) -> St
 	if ch in ["P", "d"] and seat_query.is_valid():
 		var seat: Dictionary = seat_query.call(world_id, int(hit["c"]), int(hit["r"]))
 		if not seat.is_empty(): return "座位有人" if seat["occupied"] else ("坐到自己的座位" if seat["own"] else "坐下（队友座位）")
+	if CampusLoot.is_student_desk(r, int(hit.c), int(hit.r)): return "翻找抽屉"
+	if CampusLoot.is_identity_shelf(r, int(hit.c), int(hit.r)): return "翻找线索"
 	if FACILITY.contains(ch) and facility_hint.is_valid():
 		var fh := String(facility_hint.call(r, ch))
 		if fh != "":
@@ -484,7 +486,7 @@ func _ordinary_hint(world_id: String, pose: Dictionary, cooperative: bool) -> St
 		"T":
 			if CampusGeometry.is_handover_podium(_campus, world_id, [hit["c"], hit["r"]]):
 				return "看移交单"
-			return "拿粉笔" if world_id == "teach1" else "看讲台"
+			return "看讲台"
 		"D":
 			return "门禁管理终端" if world_id == "lab3" else "使用终端"
 		"K":
@@ -495,8 +497,6 @@ func _ordinary_hint(world_id: String, pose: Dictionary, cooperative: bool) -> St
 			return "查看封住的窗户" if int(r.get("floor", 0)) > 1 else "出去"
 		"V":
 			return car_hint.call(int(hit["c"]), int(hit["r"])) if car_hint.is_valid() else "看车牌"
-	if SEARCHABLE.contains(ch):
-		return "翻找"
 	return String(TILE_HINT.get(ch, ""))
 
 
@@ -537,6 +537,8 @@ func interact_at(world_id: String, pose: Dictionary) -> Dictionary:
 	if hit["ch"] in ["P", "d"] and seat_query.is_valid():
 		var seat: Dictionary = seat_query.call(world_id, int(hit["c"]), int(hit["r"]))
 		if not seat.is_empty(): return {"notice": "这个座位已经有人了。"} if seat["occupied"] else {"seat": [hit["c"], hit["r"]]}
+	if CampusLoot.is_student_desk(r, int(hit.c), int(hit.r)) or CampusLoot.is_identity_shelf(r, int(hit.c), int(hit.r)):
+		return {"search": [hit.c, hit.r]}
 	match hit["ch"]:
 		"=":
 			return _toggle_door(r, hit, me_in)
@@ -569,10 +571,6 @@ func interact_at(world_id: String, pose: Dictionary) -> Dictionary:
 			return {"notice": "", "hide": [hit["c"], hit["r"]]}
 		"T":
 			return {"notice": "", "podium": [hit["c"], hit["r"]]}
-		"d", "f", "R", "q":
-			if hit["ch"] == "d" and desk_taken.is_valid() and bool(desk_taken.call(world_id, int(hit["c"]), int(hit["r"]))):
-				return {"notice": "我：他坐在这儿。我不能翻他的抽屉。"}
-			return {"notice": "", "search": [hit["c"], hit["r"]]}
 		"S":
 			var ex: Variant = r.get("exit_world")
 			if ex == null:

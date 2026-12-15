@@ -61,6 +61,8 @@ func run() -> void:
 	transport_ordering()
 	lobby_reconnect()
 	await fresh()
+	await world_loot()
+	await fresh()
 	personal_rest()
 	await fresh()
 	stack_transactions()
@@ -183,6 +185,83 @@ func transactions() -> void:
 	sim.inventory.reconcile(a)
 	check(sim.inventory.ground.size() == InventoryModule.GROUND_MAX and sim.inventory.stash.size() == held.size(), "protected overflow returns when a slot opens")
 	check(CooperativeValidation.validate(sim.capture()).is_empty(), "overflow ownership save validates")
+
+
+func world_loot() -> void:
+	var a := sim.actor("a")
+	var b := sim.actor("b")
+	var stock := a.bag().pickup_entries("teach1")
+	var site: String = a.bag().pending_loot.find_key("hw")
+	check(not site.is_empty() and stock == b.bag().pickup_entries("teach1") and not stock.any(func(e: Dictionary) -> bool: return e.id == "hw"),
+		"the authority stocks one shared but hidden student drawer")
+	if site.is_empty(): return
+	var homework: Vector3 = CampusLoot.sites(CampusData.layout("teach1"), CampusData.campus())[site]
+	var look := Vector3(0.0, homework.y + .04 - .05 - CameraMotion.EYE, 1.0)
+	var pose := {"position": [homework.x, .05, homework.z - 1.0], "yaw": PI, "pitch": atan2(look.y, look.z)}
+	for actor: CooperativeActor in [a, b]:
+		sim.travel(actor, "teach1", pose)
+	await physics_frame
+	var before := sim.capture()
+	sim.restore(before)
+	await physics_frame
+	check(a.bag().pickup_entries("teach1") == stock and b.bag().pickup_entries("teach1") == stock, "unclaimed loot is unchanged across a cooperative checkpoint")
+	command(a, "interact")
+	command(b, "interact")
+	check(a.bag().searching() and not b.bag().searching(), "only one player can search a student drawer at a time")
+	sim.inventory.tick_search(a, a.bag().search_seconds() + .01, a.point(CampusData.rooms()))
+	check(a.bag().pickup_entries("teach1").size() == stock.size() + 1 and a.bag().pickup_entries("teach1") == b.bag().pickup_entries("teach1"),
+		"a completed drawer search reveals one item to both players")
+	command(a, "interact")
+	command(b, "interact")
+	check(a.bag().has("hw") and not b.bag().has("hw") and not b.bag().pending_loot.has(site), "the real interaction awards a shared site to only one player")
+	var after := sim.capture()
+	check(CooperativeValidation.validate(after).is_empty(), "a collected world item gets a valid inventory instance ID")
+	sim.restore(after)
+	check(a.bag().has("hw") and not b.bag().pending_loot.has(site), "a claimed site does not return on cooperative restore")
+	var sites: Array = CampusData.layout("admin5").loot_sites
+	var drawer: Dictionary = sites[sites.find_custom(func(site: Dictionary) -> bool: return site.get("fixed") == "key")]
+	var feet := CampusLoot.point(drawer.stand)
+	var delta := CampusLoot.point(drawer.handle) - (feet + Vector3.UP * CameraMotion.EYE)
+	pose = {"position": drawer.stand.duplicate(), "yaw": atan2(-delta.x, -delta.z), "pitch": atan2(delta.y, Vector2(delta.x, delta.z).length())}
+	for actor: CooperativeActor in [a, b]:
+		sim.travel(actor, "admin5", pose)
+	await physics_frame
+	var tray: Dictionary = drawer.parts[0]
+	var blocking := LootFixtures._pose(tray, true) * CampusLoot.point(tray.bounds)
+	b.pose["position"] = [blocking.x, 0.0, blocking.z]
+	command(a, "interact")
+	check(not a.bag().open_loot_sites.has(drawer.id), "a drawer cannot be pulled through a teammate")
+	b.pose["position"] = drawer.stand.duplicate()
+	command(a, "interact")
+	check(b.bag().open_loot_sites.has(drawer.id) and not a.bag().has("key") and not b.bag().has("key"),
+		"opening the principal drawer exposes its key to the team")
+	var opened := sim.capture()
+	check(CooperativeValidation.validate(opened).is_empty(), "a room checkpoint accepts the shared opened drawer")
+	var malformed := opened.duplicate(true)
+	malformed["items"]["containers"]["pending_loot"][drawer.id] = 12
+	check(not CooperativeValidation.validate(malformed).is_empty(), "reject malformed shared supplies before binding the drawer")
+	sim.restore(opened)
+	delta = LootFixtures.handle_position(drawer, true) - (feet + Vector3.UP * CameraMotion.EYE)
+	b.pose["yaw"] = atan2(-delta.x, -delta.z)
+	b.pose["pitch"] = atan2(delta.y, Vector2(delta.x, delta.z).length())
+	await physics_frame
+	command(b, "interact")
+	check(not a.bag().open_loot_sites.has(drawer.id) and a.bag().pending_loot.get(drawer.id) == "key",
+		"a teammate can push the shared drawer closed and leave the key inside")
+	a.pose["yaw"] = pose.yaw
+	a.pose["pitch"] = pose.pitch
+	await physics_frame
+	command(a, "interact")
+	check(b.bag().open_loot_sites.has(drawer.id), "the host can reopen the drawer for the whole team")
+	delta = CampusLoot.point(drawer.point) + Vector3.UP * .04 - (feet + Vector3.UP * CameraMotion.EYE)
+	for actor: CooperativeActor in [a, b]:
+		actor.pose["yaw"] = atan2(-delta.x, -delta.z)
+		actor.pose["pitch"] = atan2(delta.y, Vector2(delta.x, delta.z).length())
+	await physics_frame
+	command(a, "interact")
+	command(b, "interact")
+	check(a.bag().has("key") and not b.bag().has("key") and not sim.inventory.current_uid(a.id, "key").is_empty(),
+		"two teammates aiming at the same restored key claim one persistent instance")
 
 
 func stack_transactions() -> void:

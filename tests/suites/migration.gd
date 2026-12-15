@@ -102,7 +102,7 @@ func test_reference_collision() -> void:
 			node.queue_free()
 		await _frames(2)
 	check(data["scenes"].size() == 34 and total == 55954, "collision comparison covers 34 planar scenes and 55,954 original-game samples")
-	check(adjusted_total == 6464, "all previous collision adjustments remain under test")
+	check(adjusted_total == 6488, "all previous collision adjustments remain under test")
 	check(open_samples == 40, "five floors each of two east stairs and the administrative lift must now be traversable")
 
 
