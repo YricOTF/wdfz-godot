@@ -1127,15 +1127,34 @@ func _test_settings_app(app: GameApp) -> void:
 	app.ui.setting_changed.emit("bright", 120)
 	app.ui.setting_changed.emit("shake", 0)
 	var before_quality := app.session.capture(app.player.capture_pose())
-	var collision_before := app._campus_world().get_node("Collision").get_instance_id()
+	var cw := app._campus_world()
+	var collision_before := cw.get_node("Collision").get_instance_id()
+	var model_before := cw.get_node("Model").get_instance_id()
+	var tier_before := cw.visual_tier
 	app.ui.setting_changed.emit("quality", 0)
 	check(same_json(app.session.capture(app.player.capture_pose()), before_quality), "changing quality does not modify the run or player pose")
+	# A rendered resident changes quality in phases, including a worker read,
+	# clipping and material preparation. Observe the real mount, never flush it.
+	var deadline := Time.get_ticks_msec() + 30000
+	var old_model_kept := true
+	var physics_kept := true
+	while cw.visual_tier != 0 and Time.get_ticks_msec() < deadline:
+		old_model_kept = (old_model_kept and cw.visual_tier == tier_before and cw.has_node("Model")
+				and cw.get_node("Model").get_instance_id() == model_before)
+		physics_kept = (physics_kept and cw.has_node("Collision")
+				and cw.get_node("Collision").get_instance_id() == collision_before)
+		await _frames(1)
+	check(cw == app._campus_world() and old_model_kept, "quality keeps the old room visible until replacement")
+	check(cw.geometry_ready and cw.visual_tier == 0 and cw.has_node("Model")
+			and (tier_before == 0 or cw.get_node("Model").get_instance_id() != model_before),
+			"quality mounts the requested tier in 30 seconds (got %d)" % cw.visual_tier)
+	check(physics_kept and cw.has_node("Collision") and cw.get_node("Collision").get_instance_id() == collision_before,
+			"quality keeps the same collision body throughout")
+	check(cw.lighting.live_count() > 0, "quality rebinds the room lamps on mount")
 	await _frames(3)
 	check(absf(app.audio.volume - 0.4) < 0.0001 and not app.audio.ambience, "volume and ambience take effect")
 	check(app.ui._guidance.get_theme_font_size("font_size") == 21, "the hint size setting reaches the guidance HUD")
 	check(absf(app.player.mouse_sensitivity - 0.005) < 0.000001, "look sensitivity follows the setting")
-	var cw := app._campus_world()
-	check(cw.visual_tier == 0 and cw.get_node("Collision").get_instance_id() == collision_before and cw.lighting.live_count() > 0, "quality replaces the current visual models and rebinds lamps without replacing physics")
 	check(not app.player.view_motion.shake_enabled, "the shake setting reaches the player camera")
 	check(cw.lighting.reduce_flash and absf(cw.lighting.brightness - 1.2) < 0.0001, "reduce flash and brightness reach the lighting")
 	var rendered_size := Vector2(app.get_window().size) * app.get_viewport().scaling_3d_scale
