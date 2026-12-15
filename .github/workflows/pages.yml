@@ -1,0 +1,78 @@
+name: Publish game and Wiki to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/pages.yml']
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: false
+
+jobs:
+  bundle:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: gh-pages
+          persist-credentials: false
+      - name: Verify the exported site without executing branch code
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD
+          mkdir -p "$RUNNER_TEMP/site"
+          git archive HEAD | tar -x -C "$RUNNER_TEMP/site"
+          cd "$RUNNER_TEMP/site"
+          python3 -I - <<'PY'
+          from pathlib import Path
+          import hashlib, json, re
+
+          def require(condition, message):
+              if not condition:
+                  raise SystemExit(message)
+
+          for path in Path(".").rglob("*"):
+              require(not path.is_symlink(), f"Unexpected link {path}")
+          for file in ("index.html", "wiki/index.html", "index.js", "hall.jpg"):
+              require(Path(file).stat().st_size > 0, f"Empty {file}")
+          page = Path("index.html").read_text()
+          cfg, parts = re.search(r"^const config = (.*), parts = (.*);$", page, re.M).groups()
+          sizes = json.loads(cfg)["fileSizes"]
+          require(Path("index.wasm").stat().st_size == sizes["index.wasm"], "Invalid WASM size")
+          offset = 0
+          for part in json.loads(parts):
+              sha = part["sha256"]
+              require(re.fullmatch("[0-9a-f]{64}", sha) and part["url"] == f"game/{sha}.bin", "Invalid chunk URL")
+              data = Path(part["url"]).read_bytes()
+              require(part["start"] == offset and len(data) == part["size"], "Gap or truncated chunk")
+              require(hashlib.sha256(data).hexdigest() == sha, f"Corrupt chunk {sha}")
+              offset += len(data)
+          require(offset > 0 and offset == sizes["index.pck"], "Invalid pack size")
+          print(f"Verified {offset} bytes")
+          PY
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: ${{ runner.temp }}/site
+
+  deploy:
+    needs: bundle
+    permissions:
+      pages: write
+      id-token: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.page_url }}
+    steps:
+      - name: Publish verified site
+        id: publish
+        uses: actions/deploy-pages@v4
