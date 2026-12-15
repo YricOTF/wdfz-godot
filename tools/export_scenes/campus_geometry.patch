@@ -2,7 +2,11 @@ diff --git a/game3d/js/app/space-layout.js b/game3d/js/app/space-layout.js
 index 5684bf2..234422c 100644
 --- a/game3d/js/app/space-layout.js
 +++ b/game3d/js/app/space-layout.js
-@@ -17,12 +17,12 @@ var SpaceLayout={
+@@ -14,15 +14,15 @@ var SpaceLayout={
+-    ['foot','propExtra','stairExtra','stats'].forEach(function(key){room[key]=draft[key];});
++    ['foot','propExtra','stairExtra','stats','lootSites'].forEach(function(key){room[key]=draft[key];});
+     cached={grid:room.grid,foot:room.foot,propExtra:room.propExtra,stairExtra:room.stairExtra};SpaceLayout.rooms.set(room,cached);return cached;
+   },
    ensureOutside:function(){
      if(SpaceLayout.outsideReady)return;
      var k=new $imports.SpatialKit($imports.CollisionAssets),scale=$imports.SC*$imports.U2M;

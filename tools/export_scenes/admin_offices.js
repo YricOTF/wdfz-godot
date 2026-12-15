@@ -14,7 +14,7 @@ window.NativeOffices = (() => {
     meeting: [['meeting', 3.15, 7.4, 1], ['flipchart', 3.15, 3.05],
       ['files', 5.95, 2.45, -1], ['credenza', .12, 12.65, 1]],
     principal: [['executive', 4, 4.65, 2], ['credenza', 6.9, 5.5, -1],
-      ['officeAwards', .04, 4.95, 1], ['cabinet', 5, 2], ['plant', .4, 2.25],
+      ['officeAwards', .04, 4.95, 1], ['cabinet', 5.45, 2], ['plant', .4, 2.25],
       ['settee', 1.05, 10.82, 1], ['coffee', 4, 10.82], ['settee', 6.6, 10.82, -1],
       ['rug', 3.95, 11.55], ['plant', 6.92, 13.32]],
     registry: [['counter', 3.8, 8.1], ['mail', .05, 5.65, 1], ['files', 6, 5, -1],
@@ -30,6 +30,37 @@ window.NativeOffices = (() => {
   const columns = [1, 10, 18, 26, 34, 42];
   const tiles = {desk:'d', lending:'d', filing:'d', files:'R', cabinet:'f', archive:'R', credenza:'d',
     officeComputer:'K', executive:'d', island:'d', computerIsland:'d', counter:'d'};
+  // Bay, furniture index within that bay, stable site ID, label and optional item.
+  const loot = [
+    [[0,0,'clinic-drawer','医务室抽屉'],[0,1,'clinic-cabinet','医务室药柜'],
+      [1,0,'reception-drawer','接待台抽屉'],[1,2,'reception-forms','接待登记台'],
+      [2,0,'archive-a','档案架'],[2,1,'archive-b','档案架'],[3,0,'paperwork-drawer','文书室抽屉'],
+      [5,1,'registry-mail','收发架']],
+    [[1,3,'meeting-cabinet','会议边柜'],[2,0,'staff-drawer-a','教职工抽屉'],[2,1,'staff-drawer-b','教职工抽屉'],
+      [2,3,'staff-mail','教职工收发架'],[3,3,'records-files','档案柜开放格'],[5,1,'paperwork-drawer','文书室抽屉']],
+    [[0,0,'archive-a','档案架'],[0,1,'archive-b','档案架'],[0,5,'records-drawer','档案登记桌抽屉'],
+      [1,0,'paperwork-drawer','文书室抽屉'],[2,3,'meeting-cabinet','会议边柜'],
+      [3,1,'registry-mail','收发架'],[4,1,'staff-drawer','教职工抽屉'],[5,2,'reception-forms','接待登记台']],
+    [[0,0,'staff-drawer','教职工抽屉'],[1,3,'meeting-cabinet','会议边柜'],[2,2,'reception-forms','接待登记台'],
+      [3,1,'paperwork-drawer','文书室抽屉'],[4,1,'registry-mail','收发架'],[5,1,'archive','档案架']],
+    [[0,0,'principal-drawer','校长主桌抽屉','key'],[0,1,'principal-side-cabinet','校长室侧柜','roomkey'],
+      [0,3,'principal-files','校长室文件柜','atlas'],[1,0,'reception-drawer','接待台抽屉'],
+      [2,3,'meeting-cabinet','会议边柜'],[3,1,'archive','档案架'],[4,1,'staff-drawer','教职工抽屉']],
+  ];
+  const drawer = (x, z, depth) => ({
+    type:'drawer', point:[x,.497,z+depth/2+.24], handle:[x,.574,z+depth/2+.026], stand:[x,0,z+depth/2+1.05],
+  });
+  const cabinet = (x, y, z, handleY) => ({
+    type:'cabinet', point:[x,y,z-.13], handle:[.095,handleY,z+.044], stand:[0,0,z+1.20],
+  });
+  const open = (x, y, z, edge) => ({type:'surface', point:[x,y,z], stand:[x,0,edge+1.20]});
+  const sites = {
+    desk:drawer(-.55,0,.69), filing:drawer(-.55,0,.69), executive:drawer(-.89,.023,.84),
+    island:drawer(-.64,.445,.61), computerIsland:drawer(-.64,.445,.61),
+    counter:drawer(.80,.015,.62), credenza:cabinet(.39,.64,.26,.65), cabinet:cabinet(.19,.86,.25,1.02),
+    archive:open(0,.6475,.05,.28), mail:open(0,.7875,.04,.20),
+    forms:open(.55,.91,.155,.325), files:open(0,.629,.04,.215),
+  };
 
   function arrange(rooms) {
     floors.forEach((floor, index) => {
@@ -42,6 +73,10 @@ window.NativeOffices = (() => {
         if (!plan) return; // The broadcast studio has equipment and doors of its own.
         for (const [kind, dx, y, turn] of plans[plan]) add(kind, columns[bay]+dx, y, turn);
       });
+      for (const [bay, piece, id, label, fixed] of loot[index]) {
+        const [kind, dx, row] = plans[floor[bay]][piece];
+        window.NativeFurniture.site(room, columns[bay]+dx, row, {...sites[kind],id,label,...(fixed && {fixed})});
+      }
       // Keep the existing interaction cells for the report desk, tags and lending card.
       add('officeComputer', 26.48, 1.27);
       if (index === 0) {
@@ -55,7 +90,7 @@ window.NativeOffices = (() => {
     });
   }
 
-  function draw(kind, K, solid, x, y) {
+  function draw(kind, K, solid, x, y, site, part) {
     const walnut = 0x654a38, veneer = 0x997255, brass = 0xa08859;
     // Keep flat panels and fittings flat at every tier. Use bevels only on exposed edges.
     const box = (material,x,y,z,w,h,d,color) => K.g(material).boxFaces(x,y,z,w,h,d,color,1,'nsewud');
@@ -75,13 +110,50 @@ window.NativeOffices = (() => {
         box('wood',x+side*(width/2-.105),h*.46,z,.054,h-.065,depth-.105,frame);
       }
       if (back) box('wood',x,h*.48,z+back*(depth/2-.085),width-.21,h*.48,.043,frame);
-      solid(x,z,width,depth,h);
+      solid(x,z,width,depth,h,site?.type === 'drawer' ? h-.062 : 0);
     }
-    function drawers(x, z, depth, color) {
-      box('wood', x,.349,z,.46,.65,depth,color);
-      for (let j = 0; j < 3; j++) {
+    function drawers(x, z, depth, color, searchable = false) {
+      const face = z+depth/2;
+      box('wood',x,searchable ? .236 : .349,z,.46,searchable ? .424 : .65,depth,color);
+      for (let j = 0; j < (searchable ? 2 : 3); j++) {
         box('wood',x,.15+.192*j,z+depth/2,.425,.171,.028,color);
         box('metal',x,.19+.192*j,z+depth/2+.022,.16,.02,.024,0x514e44);
+      }
+      if (!searchable) return;
+      for (const side of [-1,1]) box('wood',x+side*.222,.552,z,.023,.206,depth,color);
+      box('wood',x,.552,z-depth/2,.43,.206,.03,color);
+      part('tray',x,face,[0,.535,0,.422,.168,.032],{slide:.43}, tray => {
+        const panel = (mat,a,h,b,w,t,d,c) => tray.g(mat).boxFaces(a,h,b,w,t,d,c,1,'nsewud');
+        panel('wood',x,.535,face,.422,.168,.028,color);
+        panel('metal',x,.574,face+.024,.16,.025,.025,brass);
+        panel('wood',x,.483,face-.194,.412,.028,.406,veneer);
+        for (const side of [-1,1]) panel('wood',x+side*.195,.526,face-.194,.024,.073,.40,color);
+        panel('wood',x,.526,face-.39,.39,.073,.023,color);
+      });
+    }
+    function openingCabinet(width, depth, height, front, shelf, bottom, handle) {
+      const side = width/2-.014;
+      const leaf = (width-.068)/2, doorH = height-bottom-.052;
+      const topY = height-.028;
+      box('wood',0,(height+bottom)/2,-depth/2+.016,width,height-bottom,.032,walnut);
+      solid(0,-depth/2+.016,width,.032,height,bottom);
+      for (const s of [-1,1]) {
+        box('wood',s*side,(height+bottom)/2,0,.035,height-bottom,depth,walnut);
+        solid(s*side,0,.035,depth,height,bottom);
+      }
+      box('wood',0,bottom/2,0,width,bottom,depth,walnut);
+      solid(0,0,width,depth,bottom);
+      for (const h of [shelf, topY]) {
+        box('wood',0,h-.018,0,width,.036,depth,veneer);
+        solid(0,0,width,depth,h,h-.036);
+      }
+      for (const s of [-1,1]) {
+        const hinge = s*(width/2-.03), x = hinge-s*leaf/2, y = bottom+doorH/2;
+        part(s < 0 ? 'left' : 'right', hinge, front,
+          [x-hinge,y,0,leaf,doorH,.044], {turn:s*Math.PI/2}, door => {
+            door.g('wood').boxFaces(x,y,front,leaf,doorH,.034,veneer,1,'nsewud');
+            door.g('metal').boxFaces(s*.095,handle,front+.025,.08,.025,.034,brass,1,'nsewud');
+          });
       }
     }
     function computer(x, z, h) {
@@ -123,7 +195,7 @@ window.NativeOffices = (() => {
           chair(0,z+dir*.76,dir < 0 ? Math.PI : 0);
           if (kind === 'computerIsland' && dir > 0) computer(-.32,.23,.765);
           else papers(.24,.765,z+dir*.10);
-          inFrame(0,z,dir < 0 ? Math.PI : 0,() => drawers(-.64,.015,.61,0x9e907d));
+          inFrame(0,z,dir < 0 ? Math.PI : 0,() => drawers(-.64,.015,.61,0x9e907d,site && dir>0));
         }
         box('metal',0,.94,0,1.85,.36,.054,0x757f7b);
         box('fabric',0,.97,0,1.76,.30,.060,0x637a76);
@@ -131,6 +203,7 @@ window.NativeOffices = (() => {
         break;
       case 'counter':
         centerDesk(2.55,.88,.91,0xb99d7d,0x8c7968);
+        if (site) drawers(.80,.015,.62,0x9f8568,true);
         box('wood',0,.59,-.39,2.50,.59,.072,0xa58a70);
         K.bevel('wood',0,.985,-.33,2.57,.083,.29,0xc0a082,1,.013);
         papers(.59,1.027,-.33);
@@ -150,7 +223,7 @@ window.NativeOffices = (() => {
         box('wood',0,.45,-.432,2.46,.626,.127,walnut);
         box('wood',0,.465,-.507,1.97,.36,.035,0x77573d);
         for (const at of [-1.15,1.15]) box('metal',at,.466,-.501,.022,.57,.031,brass);
-        drawers(-.89,.023,.84,walnut);
+        drawers(-.89,.023,.84,walnut,!!site);
         drawers(.89,.023,.84,walnut);
         box('plastic',0,.801,.077,1.12,.021,.58,0x383933);
         papers(.66,.79,-.19);
@@ -170,6 +243,11 @@ window.NativeOffices = (() => {
         solid(0,1.18,.64,.16,1.232,.68);
         break;
       case 'credenza':
+        if (site) {
+          openingCabinet(1.98,.54,.946,.26,.64,.112,.65);
+          papers(.51,.946,-.06);
+          break;
+        }
         K.bevel('wood',0,.47,0,1.98,.84,.52,walnut,1,.025);
         K.bevel('wood',0,.914,0,2.05,.065,.59,veneer,1,.015);
         for (const at of [-.63,0,.63]) {
@@ -269,18 +347,27 @@ window.NativeOffices = (() => {
           K.box('paper',sx,h+.05,.015,.32,.065,.29,0xd9c9a4,1);
           K.box('metal',sx,h-.015,.21,.14,.045,.015,0xc4bba1,1);
         }
-        solid(0,0,1.28,.40,1.52);
+        if (site) {
+          solid(0,0,1.28,.40,.7875);
+          solid(0,0,1.28,.40,1.52,1.12);
+          for (const sx of [-.42,.42]) solid(sx,0,.37,.40,1.12,.7875);
+        } else solid(0,0,1.28,.40,1.52);
         break;
       case 'archive':
         for (const sx of [-.76,.76]) for (const sz of [-.26,.26])
           K.box('metal',sx,.80,sz,.04,1.60,.04,0x646f6d,1);
         for (const h of [.13,.63,1.13,1.58]) K.box('metal',0,h,0,1.56,.035,.56,0x74807b,1);
         for (const h of [.15,.65,1.15]) for (const sx of [-.44,0,.44]) {
+          if (site && h === .65 && sx === 0) continue;
           K.box('paper',sx,h+.15,0,.40,.30,.44,0xaf9171,1);
           K.box('paper',sx,h+.31,0,.42,.035,.46,0xc0a07d,1);
           K.box('paper',sx,h+.18,.226,.17,.070,.010,0xe5ddc2,1);
         }
-        solid(0,0,1.56,.56,1.60);
+        if (site) {
+          solid(0,0,1.56,.56,.6475);
+          solid(0,0,1.56,.56,1.60,1.11);
+          for (const sx of [-.46,.46]) solid(sx,0,.41,.54,1.11,.6475);
+        } else solid(0,0,1.56,.56,1.60);
         break;
       case 'flipchart':
         // Freestanding meeting easel. The schedule faces the long conference table.
@@ -303,7 +390,7 @@ window.NativeOffices = (() => {
       case 'filing':
       case 'desk':
         centerDesk(1.82,.865,.774,0xb69a74,0x705b48);
-        drawers(-.55,0,.69,0x8d745b);
+        drawers(-.55,0,.69,0x8d745b,!!site);
         if (kind === 'filing') {
           // A tied archive folder and an open register on the searchable work surface.
           K.box('paper', -.44, .806, -.10, .36, .064, .28, 0xb79262, 1);
@@ -319,6 +406,10 @@ window.NativeOffices = (() => {
         chair(.10, .82);
         break;
       case 'cabinet':
+        if (site) {
+          openingCabinet(.88,.53,1.69,.25,.86,.08,1.02);
+          break;
+        }
         K.asset('cabinet_tall', 0, 0, 0, 0);
         solid(0,0,.70,.57,1.70);
         break;
@@ -333,13 +424,18 @@ window.NativeOffices = (() => {
         }
         for (const h of [.633,1.153]) {
           for (let j=0;j<8;j++) {
+            if (site && h === .633 && j >= 2 && j <= 5) continue;
             const bx=-.46+j*.110, bh=.315+.035*((j+x+y)%3);
             const tint=[0x46665f,0x596a80,0x9a775f,0xc4b38d][(j+x+y)%4];
             K.box('paper',bx,h+bh/2,-.015,.084,bh,.32,tint,1);
             K.box('paper',bx,h+.17,.148,.056,.085,.006,0xded8c9,1);
           }
         }
-        solid(0,0,1.16,.44,1.74);
+        if (site) {
+          solid(0,0,1.16,.44,.629);
+          solid(0,0,1.16,.44,1.74,1.111);
+          for (const sx of [-.43,.43]) solid(sx,0,.30,.44,1.111,.629);
+        } else solid(0,0,1.16,.44,1.74);
         break;
       case 'meeting':
         centerDesk(3.90,1.30,.782,0xb39a7c,0x817162,0,0,0);

@@ -91,24 +91,28 @@ func test_rules() -> void:
 	bag.start_hands()
 	bag.add("coat")
 	bag.add("phone")
-	var lab := CampusData.rooms()["teach2"] as Dictionary
-	var drawer := Vector2i(-1, -1)
-	for r in lab["grid"].size():
-		var c := String(lab["grid"][r]).find("d")
-		if c < 0: continue
-		drawer = Vector2i(c, r)
-		break
-	check(drawer.x >= 0, "fixture uses a real classroom drawer")
-	if drawer.x < 0: return
-	var drawer_key := "teach2:%d:%d" % [drawer.x, drawer.y]
-	for seed_value in 2048:
+	var large := {}
+	for seed_value in 512:
 		bag.set_seed(seed_value)
-		if bag._large_pack_roll(drawer_key): break
-	bag.do_search("teach2", drawer.x, drawer.y)
-	check(bag.ground.size() == 1 and bag.ground[0]["id"] == InventoryModule.LARGE_PACK, "a rare drawer find works even with both hands occupied")
-	bag.do_search("teach2", drawer.x, drawer.y)
-	check(bag.ground.size() == 1, "a successful drawer cannot create another backpack")
-	check(bag.pick_up(0) == InventoryModule.LARGE_PACK and bag.capacity() == 30 and BagPacking.columns(bag.capacity()) == 5, "the large backpack opens a 5x6 grid")
+		bag.stocked_rooms.erase("teach2")
+		bag.pending_loot.clear()
+		bag.stock_room("teach2")
+		var site: Variant = bag.pending_loot.find_key(InventoryModule.LARGE_PACK)
+		if site == null: continue
+		var cell := String(site).split(":")
+		bag.start_search("teach2", int(cell[1]), int(cell[2]), Vector2.ZERO)
+		bag.search_tick(2.0, "teach2", Vector2.ZERO)
+		var stock := bag.pickup_entries("teach2")
+		var found := stock.find_custom(func(item: Dictionary) -> bool: return item.id == InventoryModule.LARGE_PACK)
+		if found >= 0:
+			large = stock[found]
+			break
+	check(not large.is_empty(), "a rare large backpack appears in the classroom with both hands occupied")
+	if large.is_empty(): return
+	bag.stock_room("teach2")
+	check(bag.pickup_entries("teach2").has(large), "revisiting keeps the same backpack site")
+	check(bag.pick_up_loot(large) == InventoryModule.LARGE_PACK and bag.capacity() == 30 and BagPacking.columns(bag.capacity()) == 5, "the large backpack opens a 5x6 grid")
+	check(bag.pick_up_loot(large).is_empty(), "the same site cannot supply another backpack")
 
 
 ## Check the combined effects using legal layouts. The leave slip takes a real

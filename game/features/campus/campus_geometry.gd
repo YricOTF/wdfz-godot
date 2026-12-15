@@ -13,6 +13,8 @@ const TTILE := 9.0
 const PRAD := 3.0
 const STANDING_EYE := 1.65  # metres above the feet
 const SEATED_EYE := 1.12
+const CLASSROOM_DESK_TOP := .761
+const CLASSROOM_DESK_SETBACK := .14
 const NEAR_ROOM := 24.0
 const NEAR_BUILDING := 70.0
 const NORMALS := {"n": Vector2(0, -1), "s": Vector2(0, 1), "w": Vector2(-1, 0), "e": Vector2(1, 0)}
@@ -96,6 +98,11 @@ static func door_key(room: Dictionary, c: int, r: int) -> String:
 
 static func tile_center(room: Dictionary, c: int, r: int) -> Vector2:
 	return Vector2(float(room["ox"]) + (c + 0.5) * float(room["tw"]), float(room["oy"]) + (r + 0.5) * float(room["th"]))
+
+
+## The legacy furniture footprints include both the west-facing desk and its chair.
+static func classroom_cell(room: Dictionary, center: Vector2) -> Vector2i:
+	return Vector2i((center + Vector2(room.cols, room.rows) * .5 - Vector2(CLASSROOM_DESK_SETBACK, 0)).floor())
 
 
 ## Exported layout coordinates are JSON numbers. Compare tile coordinates numerically.
