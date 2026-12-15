@@ -4,8 +4,12 @@ import hashlib
 import json
 import re
 import shutil
-import subprocess
 from pathlib import Path
+
+if __package__:
+    from .handbook import wiki
+else:
+    from handbook import wiki
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
@@ -23,17 +27,6 @@ def pack(source, target):
             parts.append(dict(url=name, start=offset, size=len(data), sha256=digest))
             offset += len(data)
     return parts
-
-
-def wiki(target):
-    target.mkdir(exist_ok=True)
-    for image in (ROOT / "docs/wiki").glob("*.png"):
-        shutil.copyfile(image, target / image.name)
-    body = subprocess.check_output([
-        "pandoc", "--from=gfm", "--to=html5", "--section-divs",
-        str(ROOT / "docs/wiki/README.md")], text=True)
-    page = (HERE / "wiki.html").read_text(encoding="utf-8").replace("<!--WIKI-->", body)
-    (target / "index.html").write_text(page, encoding="utf-8")
 
 
 def assemble(source, target):

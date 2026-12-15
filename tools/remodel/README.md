@@ -306,3 +306,24 @@ git ls-files 'assets/campus_q4/*.glb' > "$tmp/archive.txt"
 godot --headless --path "$q" --import
 godot --headless --path "$q" --script res://catalogue.gd -- "$tmp/archive.txt" "$tmp/archive.csv"
 ```
+
+## v0.8.3 斜视修整与复核
+
+使用 #90 合入后的原始资源作输入。从项目根目录运行。需要 Blender 4.3、C 编译器和含 NumPy、SciPy、Pillow、OpenCV 的 Python 环境。Blender 的 Python 也需要能导入 SciPy。不要用已处理的文件再次叠加位移。
+
+```bash
+src="$(mktemp -d)"
+git archive 6883519 assets/characters/approved assets/campus/{figures,hands,props,architecture,anomalies/falling,fx} | tar -x -C "$src"
+python tools/remodel/approved/rotation_fit.py "$src" .
+python tools/remodel/approved/rotation_parts.py "$src" .
+python tools/remodel/approved/check_rotations.py "$src" .
+godot --headless --path . --import
+godot --headless --path . --script res://tools/remodel/approved/check_delivery.gd
+# 以下两条需要图形环境
+godot --path . --script res://tools/remodel/approved/inspect_angles.gd -- "$src/faces"
+godot --path . --script res://tools/remodel/approved/inspect_imports.gd -- "$src/views" --rotations
+```
+
+- 站姿依每人测量的眼高、鼻梁、耳根和颧弓位置调整。Blender 在颞部、颊部与下颌限制平滑位移，保留眼睑、发际、耳轮及 UV 边界。坐姿同学从原坐姿骨架传递位移。手部固定腕口和抓握点。实体保留原有的非人比例。
+- 以实际选取的资源为准。低、标准、精细和高共用新版人物。普通道具和拓展道具分别修整，不将高档资源拷到低档。平面按键板保留原形。建筑构件只处理曲面法线，保留场景、碰撞与接口。
+- 对每个文件分别比较体积、顶点和索引、材质表、内嵌纹理尺寸、动画、骨架、UV 与各三角面方向。投影宽度只用来发现大范围塌缩。检查局部凹陷时再看双侧 15°、30°、45°、60°、75° 和正侧面。脸部正交图还包括背面。转面条自 −90° 起，每 15° 一格，共 24 格。

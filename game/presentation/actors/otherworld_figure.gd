@@ -3,12 +3,14 @@ extends Node3D
 ## The campus actors face -Z. Their feet and routes belong to the simulation;
 ## their necks, expressions and uniforms belong to this presentation.
 const DIRECTORY := "figure/%s"
+const GarageFaceCycle := preload("res://game/presentation/actors/garage_face_cycle.gd")
 const GRIN_SHADER := preload("res://game/presentation/world/campus/garage_grin.gdshader")
 const APPARITION_SCALE := {"patroller":1.12, "roam":1.15}
 static var _models: Dictionary = {}
 static var _pupil_faces: Dictionary[String, Mesh] = {}
 var face: MeshInstance3D
 var animation: AnimationPlayer
+var _face_cycle: GarageFaceCycle
 var _patrol_time := 0.0
 
 
@@ -83,6 +85,11 @@ static func garage_shadow() -> OtherworldFigure:
 		RenderMaterials.set_override(enamel, glow)
 	actor.face.rotation = Vector3(-.28, .20, -.24)
 	return actor
+
+
+func advance_garage_face(dt: float, hard: bool, san: float, reduced: bool) -> void:
+	if _face_cycle == null: _face_cycle = GarageFaceCycle.new(face)
+	_face_cycle.advance(dt, hard, san, reduced)
 
 
 func set_limb(bone: String, degrees: Vector3) -> void:
