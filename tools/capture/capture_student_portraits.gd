@@ -15,8 +15,9 @@ func capture() -> void:
 	root.add_child(stage)
 	stage.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	for id: String in StudentCast.IDS:
+		if args.has("--lin-only") and id != "lin": continue
 		if args.has("--xu-only") and id != "xu": continue
-		if expansion and CampusData.extended_model_path("res://assets/characters/%s.glb" % id, 2).is_empty():
+		if expansion and CampusData.extended_model_path("cast/%s" % id, CampusData.EXTENDED_MIN_DETAIL).is_empty():
 			push_error("Missing approved actor " + id)
 			quit(1)
 			return
